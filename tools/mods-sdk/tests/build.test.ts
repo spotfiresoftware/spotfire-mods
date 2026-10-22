@@ -728,5 +728,116 @@ describe("build.ts", () => {
                 );
             });
         });
+
+        describe("tools", () => {
+            test("generate parameters with the input and a result type", async () => {
+                const manifest: Manifest = {
+                    apiVersion: "2.8",
+                    tools: [
+                        {
+                            id: "table-size",
+                            name: "Table size",
+                            file: "build/table-size.js",
+                            description: "Counts rows and columns.",
+                            inputSchema: {
+                                type: "object",
+                                properties: {
+                                    table: {
+                                        type: "string",
+                                        description: "The table name.",
+                                    },
+                                    unit: { enum: ["rows", "columns"] },
+                                    "max-rows": { type: ["integer", "null"] },
+                                },
+                                required: ["table"],
+                            },
+                            outputSchema: {
+                                type: "object",
+                                properties: {
+                                    counts: {
+                                        type: "array",
+                                        items: { type: "number" },
+                                    },
+                                    tags: {
+                                        type: "object",
+                                        additionalProperties: {
+                                            type: "string",
+                                        },
+                                    },
+                                },
+                                required: ["counts", "tags"],
+                            },
+                        },
+                    ],
+                };
+
+                const envFile = await generateEnvFile({ manifest, quiet: true });
+                assertSuccess(envFile);
+
+                expect(envFile.result).toContain(
+                    `interface TableSizeParameters {
+    /** The loaded {@link Spotfire.Dxp.Application.Document}, a snapshot of the analysis. */
+    document: Spotfire.Dxp.Application.Document;
+
+    /** The input from the AI, as declared by the tool's inputSchema. */
+    input: {
+        /** The table name. */
+        table: string;
+        unit?: "rows" | "columns";
+        "max-rows"?: number | null;
+    };
+}`
+                );
+                expect(envFile.result).toContain(
+                    `type TableSizeResult = {
+    counts: Array<number>;
+    tags: {
+        [key: string]: string | undefined;
+    };
+};`
+                );
+            });
+
+            test("result is unknown without an outputSchema", async () => {
+                const manifest: Manifest = {
+                    apiVersion: "2.8",
+                    tools: [
+                        {
+                            id: "my-tool",
+                            inputSchema: { type: "object" },
+                        },
+                    ],
+                };
+
+                const envFile = await generateEnvFile({ manifest, quiet: true });
+                assertSuccess(envFile);
+
+                expect(envFile.result).toContain(
+                    "input: {\n        [key: string]: unknown;\n    };"
+                );
+                expect(envFile.result).toContain("type MyToolResult = unknown;");
+            });
+
+            test("cannot be added if apiVersion is too low", async () => {
+                const manifest: Manifest = {
+                    apiVersion: "2.7",
+                    tools: [{ id: "my-tool", inputSchema: { type: "object" } }],
+                };
+
+                const envFile = await generateEnvFile({ manifest, quiet: true });
+                assertError(envFile);
+            });
+
+            test("cannot share an id with a script", async () => {
+                const manifest: Manifest = {
+                    apiVersion: "2.8",
+                    scripts: [{ id: "my-tool", name: "My tool" }],
+                    tools: [{ id: "my-tool", inputSchema: { type: "object" } }],
+                };
+
+                const envFile = await generateEnvFile({ manifest, quiet: true });
+                assertError(envFile);
+            });
+        });
     });
 });

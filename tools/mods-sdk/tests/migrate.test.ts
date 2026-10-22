@@ -94,7 +94,7 @@ describe("migrate.test.ts", () => {
         await setupProject(project, ModType.Action);
 
         const infoSpy = jest.spyOn(console, "info").mockImplementation(() => {});
-        await runMigrate("2.7", false);
+        await runMigrate("2.99", false);
 
         const warning = infoSpy.mock.calls
             .map((call) => String(call[0]))

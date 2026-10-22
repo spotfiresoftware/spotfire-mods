@@ -4,6 +4,7 @@ import { existsSync } from "fs";
 import { readFile, writeFile } from "fs/promises";
 import path from "path";
 import {
+    JsonSchema,
     Manifest,
     ManifestParameter,
     ModType,
@@ -138,6 +139,81 @@ function toArgumentType(param: ManifestParameter): string {
     }
 }
 
+/**
+ * Converts a JSON Schema to a TypeScript type. Constructs without a TypeScript
+ * counterpart, such as '$ref' or 'not', become 'unknown'.
+ */
+function toSchemaType(schema: JsonSchema, indent = ""): string {
+    if (schema.const !== undefined) {
+        return JSON.stringify(schema.const);
+    }
+
+    if (schema.enum) {
+        return schema.enum.map((x) => JSON.stringify(x)).join(" | ");
+    }
+
+    const union = schema.anyOf ?? schema.oneOf;
+    if (union) {
+        return union.map((s) => `(${toSchemaType(s, indent)})`).join(" | ");
+    }
+
+    if (schema.allOf) {
+        return schema.allOf
+            .map((s) => `(${toSchemaType(s, indent)})`)
+            .join(" & ");
+    }
+
+    if (Array.isArray(schema.type)) {
+        return schema.type
+            .map((type) => toSchemaType({ ...schema, type }, indent))
+            .join(" | ");
+    }
+
+    switch (schema.type) {
+        case "string":
+            return "string";
+        case "number":
+        case "integer":
+            return "number";
+        case "boolean":
+            return "boolean";
+        case "null":
+            return "null";
+        case "array":
+            return `Array<${schema.items ? toSchemaType(schema.items, indent) : "unknown"}>`;
+        case "object":
+            return toObjectType(schema, indent);
+        default:
+            return schema.properties ? toObjectType(schema, indent) : "unknown";
+    }
+}
+
+function toObjectType(schema: JsonSchema, indent: string): string {
+    const inner = indent + "    ";
+    let tsType = "{\n";
+    for (const [name, property] of Object.entries(schema.properties ?? {})) {
+        if (property.description) {
+            tsType += `${inner}/** ${property.description} */\n`;
+        }
+        const key = /^[$A-Z_][0-9A-Z_$]*$/i.test(name)
+            ? name
+            : JSON.stringify(name);
+        const optional = schema.required?.includes(name) ? "" : "?";
+        tsType += `${inner}${key}${optional}: ${toSchemaType(property, inner)};\n`;
+    }
+    // Declared properties would have to match an index signature, so an object
+    // with properties gets none.
+    const additional = schema.additionalProperties;
+    if (!schema.properties && additional !== false) {
+        const valueType =
+            typeof additional === "object"
+                ? `${toSchemaType(additional, inner)} | undefined`
+                : "unknown";
+        tsType += `${inner}[key: string]: ${valueType};\n`;
+    }
+    return tsType + indent + "}";
+}
+
 export type GenerateEnvFileResult = Result<string, string[]>;
 
 export async function generateEnvFile({
@@ -156,7 +232,7 @@ export async function generateEnvFile({
     envFileContent +=
         '/// <reference types="@spotfire/mods-api/action-mods/api.d.ts" />\n';
 
-    if (!manifest.scripts && !manifest.agents) {
+    if (!manifest.scripts && !manifest.agents && !manifest.tools) {
         return {
             status: "success",
             result: envFileContent,
@@ -393,6 +469,49 @@ export async function generateEnvFile({
             contextInterface += `    resources: Spotfire.Dxp.Application.Mods.ActionModResource${resourcesType};\n`;
             contextInterface += "}\n";
             envFileContent += contextInterface;
+        }
+    }
+
+    if (manifest.tools) {
+        if (
+            apiVersionResult.status === "success" &&
+            !apiVersionResult.result.supportsFeature("Tools")
+        ) {
+            error(
+                `The manifest declares tools but the mod targets an apiVersion earlier than ${formatVersion(
+                    features.Tools
+                )}. Consider targeting a later version to enable this feature.`
+            );
+        }
+
+        const scriptIds = new Set(manifest.scripts?.map((s) => s.id));
+        for (const tool of manifest.tools) {
+            if (!tool.id) {
+                error(`Missing id for tool '${tool.name}'`);
+                continue;
+            }
+
+            if (scriptIds.has(tool.id)) {
+                // The tool's types would merge with the script's parameters interface.
+                error(
+                    `Tool '${tool.id}' has the same id as a script. Give the tool a different id.`
+                );
+                continue;
+            }
+
+            const typeName = toTypeName(tool.id);
+            envFileContent += `
+interface ${typeName}Parameters {
+    /** The loaded {@link Spotfire.Dxp.Application.Document}, a snapshot of the analysis. */
+    document: Spotfire.Dxp.Application.Document;
+
+    /** The input from the AI, as declared by the tool's inputSchema. */
+    input: ${tool.inputSchema ? toSchemaType(tool.inputSchema, "    ") : "unknown"};
+}
+
+/** The result of the tool, as declared by its outputSchema. The tool can also return '{ Error: string }'. */
+type ${typeName}Result = ${tool.outputSchema ? toSchemaType(tool.outputSchema) : "unknown"};
+`;
         }
     }
 

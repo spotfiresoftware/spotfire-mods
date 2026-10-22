@@ -125,6 +125,33 @@ export interface ManifestSkill {
     icon?: string;
 }
 
+export interface ManifestTool {
+    id?: string;
+    name?: string;
+    file?: string;
+    description?: string;
+    visibility?: "public" | "internal";
+    inputSchema?: JsonSchema;
+    outputSchema?: JsonSchema;
+}
+
+/**
+ * The subset of JSON Schema that is turned into TypeScript types.
+ */
+export interface JsonSchema {
+    type?: string | string[];
+    description?: string;
+    enum?: unknown[];
+    const?: unknown;
+    properties?: Record<string, JsonSchema>;
+    required?: string[];
+    additionalProperties?: boolean | JsonSchema;
+    items?: JsonSchema;
+    anyOf?: JsonSchema[];
+    oneOf?: JsonSchema[];
+    allOf?: JsonSchema[];
+}
+
 export interface Manifest {
     apiVersion?: string;
     version?: string;
@@ -134,6 +161,7 @@ export interface Manifest {
     scripts?: ManifestScript[];
     agents?: ManifestAgent[];
     skills?: ManifestSkill[];
+    tools?: ManifestTool[];
     files?: string[];
 }
 
@@ -195,6 +223,7 @@ export const features = {
     Agents: { major: 2, minor: 5 },
     Esm: { major: 2, minor: 6 },
     Skills: { major: 2, minor: 6 },
+    Tools: { major: 2, minor: 8 },
 };
 type Feature = keyof typeof features;
 
