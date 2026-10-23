@@ -887,9 +887,12 @@ async function buildActionMod({
         format: isEsm ? "esm" : "iife",
         minify: !debug,
         sourcemap: debug,
-        entryNames: "[name]",
+        // Folders under 'scripts' are kept in the output, e.g.
+        // 'scripts/agents/my-agent.ts' becomes 'build/agents/my-agent.js'.
+        outbase: scriptsDir,
+        entryNames: "[dir]/[name]",
         entryPoints: [".js", ".ts"].map((extension) =>
-            path.join(scriptsDir, `*${extension}`)
+            path.join(scriptsDir, `**/*${extension}`)
         ),
         logOverride: { "empty-glob": "silent" },
 

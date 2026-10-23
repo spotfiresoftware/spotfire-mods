@@ -48,6 +48,8 @@ npx @spotfire/mods-sdk build
 Builds the current mod by generating the relevant TypeScript typings and by bundling the source files.
 The default values for the option are set up to match the structure produced by the new command.
 
+For action mods every file in `src/scripts` is an entry point, also in subfolders, which are kept in the output: `src/scripts/my-script.ts` is bundled to `build/my-script.js` and `src/scripts/agents/my-agent.ts` to `build/agents/my-agent.js`. Code shared between entry points belongs outside `src/scripts`, e.g. in `src/utils`.
+
 This command is run as part of the default Visual Studio Code build target and is made available in the default package.json file as the `build` and `build:dev` scripts.
 
 | Option  | Description                                                                             |

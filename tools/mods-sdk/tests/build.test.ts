@@ -6,7 +6,7 @@ import { existsSync } from "fs";
 import { ApiVersion, Manifest, ManifestParameter, ModType } from "../src/utils";
 import { assertError, assertSuccess, setupProject } from "./test-utils";
 import { addParameter } from "../src/add-parameter";
-import { readFile, writeFile } from "fs/promises";
+import { mkdir, readFile, writeFile } from "fs/promises";
 
 describe("build.ts", () => {
     describe("actions", () => {
@@ -103,6 +103,34 @@ describe("build.ts", () => {
 
             expect(
                 existsSync(path.join(buildDir, "new-script.js"))
+            ).toBeTruthy();
+        });
+
+        test("keeps subfolders of the scripts folder", async () => {
+            await setupProject(project, ModType.Action);
+            const toolsDir = path.join(scriptsDir, "tools");
+            await mkdir(toolsDir);
+            await writeFile(
+                path.join(toolsDir, "my-script.ts"),
+                "console.log('tool');"
+            );
+
+            await build({
+                outdir: buildDir,
+                src: srcDir,
+                watch: false,
+                debug: true,
+                manifestPath: manifestPath,
+                envPath,
+                esbuildConfig,
+                quiet: true,
+            });
+
+            expect(
+                existsSync(path.join(buildDir, "my-script.js"))
+            ).toBeTruthy();
+            expect(
+                existsSync(path.join(buildDir, "tools", "my-script.js"))
             ).toBeTruthy();
         });
 

@@ -32,7 +32,7 @@
             "type": "marking",
             "description": "Figures out insights about the marked data.",
             "entryPoint": "markingAgent",
-            "file": "build/marking-agent.js"
+            "file": "build/agents/marking-agent.js"
         }
     ]
 }

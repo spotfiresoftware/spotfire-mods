@@ -1,4 +1,4 @@
-import { schema, schemaStr } from "../utils/schema";
+import { schema, schemaStr } from "../../utils/schema";
 
 const { List } = System.Collections.Generic;
 const { DataTable } = Spotfire.Dxp.Data;

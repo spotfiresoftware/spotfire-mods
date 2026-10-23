@@ -1,4 +1,5 @@
 import { describe, expect, test } from "@jest/globals";
+import { existsSync } from "fs";
 import { readFile } from "fs/promises";
 import path from "path";
 import prettier from "prettier";
@@ -9,6 +10,7 @@ import { setupProject } from "./test-utils";
 describe("add-agent.test.ts", () => {
     const projectFolder = "tests/testprojects/add-agent";
     const scriptsFolder = path.join(projectFolder, "src", "scripts");
+    const agentsFolder = path.join(scriptsFolder, "agents");
     const manifest = path.join(projectFolder, "mod-manifest.json");
 
     test("can specify a custom name", async () => {
@@ -32,6 +34,8 @@ describe("add-agent.test.ts", () => {
         expect(newAgent["id"]).toEqual(id);
         expect(newAgent["name"]).toEqual(name);
         expect(newAgent["type"]).toEqual("marking");
+        expect(newAgent["file"]).toEqual("build/agents/new-agent.js");
+        expect(existsSync(path.join(agentsFolder, "new-agent.ts"))).toBeTruthy();
     });
 
     test("adding an insight retains manifest formatting", async () => {

@@ -33,7 +33,7 @@ This template ships a `marking` agent. To add a `visual` agent (or another `mark
 
 ### Adding more agents
 
-You can scaffold a new agent with the `add-agent` command. It adds an entry to the `agents` array in the manifest and creates a matching entry point file in `src/scripts/`:
+You can scaffold a new agent with the `add-agent` command. It adds an entry to the `agents` array in the manifest and creates a matching entry point file in `src/scripts/agents/`:
 
 ```sh
 npx mods-sdk add-agent my-visual-agent --type visual --name "My visual agent"
@@ -56,7 +56,7 @@ npm run build # Builds the mod and generates types from the manifest.
 Open this folder in Visual Studio Code and run the default build task, either by pressing "Ctrl + Shift + B" or by running the "Start watchers" task.
 This will launch three watchers:
 - the [TypeScript](https://www.typescriptlang.org/) typechecker, which makes sure you are using the API in a type-safe manner.
-- a build watcher, which automatically transforms the TypeScript files found in the `src/scripts` folder into JavaScript files which are output in the `build` folder.
+- a build watcher, which automatically transforms the TypeScript files found in the `src/scripts` folder into JavaScript files which are output in the `build` folder, keeping any subfolders.
 - the mods development server, which serves the mod files and mod manifest to Spotfire during development.
 Your mod will be rebuilt when any TypeScript file is changed or when the mod manifest changes.
 
@@ -72,12 +72,12 @@ In this template you will find the following files and directories:
 File/Directory Name | Explanation
 ---|---
 src/|Contains all source files for your agent and scripts.
-src/scripts/|Contains the entry points for each of the agents and scripts defined in your manifest. Each entry point should be self contained and not import any other entry point in this folder. To share code between them define a function in src/utils/ and import it.
-src/scripts/marking-agent.ts|The agent entry point. Runs on a background thread when data is marked, inspects the marked data through the read-only `context`, and reports insights.
+src/scripts/|Contains the entry points for each of the agents and scripts defined in your manifest, also in subfolders. Each entry point should be self contained and not import any other entry point in this folder. To share code between them define a function in src/utils/ and import it.
+src/scripts/agents/marking-agent.ts|The agent entry point. Runs on a background thread when data is marked, inspects the marked data through the read-only `context`, and reports insights.
 src/scripts/marking-insight.ts|The action mod script invoked when the user applies an insight produced by the agent. This runs on the main thread and can modify the document.
 src/utils/|Contains source code which can be shared across entry points.
 src/utils/schema.ts|Defines the [zod](https://zod.dev/) schema for the structured response requested from the LLM, shared between the agent and the insight script.
-build/|Contains a bundled result (and possibly source maps) for each entry point found in src/scripts/. This is the code which is actually run when your agent or script gets executed.
+build/|Contains a bundled result (and possibly source maps) for each entry point found in src/scripts/, in the same subfolder, e.g. build/agents/marking-agent.js. This is the code which is actually run when your agent or script gets executed.
 .vscode/|Contains files which make the development experience in Visual Studio Code seamless. This includes development tasks, debugging configuration, and IntelliSense support for the mods JSON schema.
 mod-manifest.json|Declares the mod's `agents` and `scripts`. For more information on the manifest file see the documentation website.
 package.json|Defines the npm dependencies of your project as well as a set of scripts used during development.

@@ -406,13 +406,16 @@ async function warnMissingRegisterEntryPoint(
     quiet: QuietOtions
 ) {
     const stdout = mkStdout(quiet);
-    const entries = await readdir(scriptsDir, { withFileTypes: true });
+    const entries = await readdir(scriptsDir, {
+        withFileTypes: true,
+        recursive: true,
+    });
     for (const entry of entries) {
         if (!entry.isFile() || !scriptFileRegex.test(entry.name)) {
             continue;
         }
 
-        const filePath = path.join(scriptsDir, entry.name);
+        const filePath = path.join(entry.parentPath, entry.name);
         let content: string;
         try {
             content = await readFile(filePath, "utf-8");

@@ -54,6 +54,7 @@ export async function addAgent(
     const stdout = mkStdout(quiet);
     const manifestPath = path.resolve(_manifestPath);
     const scriptsFolder = path.resolve(_scripts);
+    const agentsFolder = path.join(scriptsFolder, "agents");
 
     if (!existsSync(manifestPath)) {
         throw new Error(`Cannot find ${manifestPath}.`);
@@ -74,7 +75,7 @@ export async function addAgent(
 
     const manifest = await readManifest(manifestPath);
     const entryPoint = toAlphaNumWithSeparators(id);
-    const filePath = path.join(scriptsFolder, `${id}.ts`);
+    const filePath = path.join(agentsFolder, `${id}.ts`);
 
     if (manifest.type !== "action") {
         throw new Error(
@@ -101,7 +102,7 @@ export async function addAgent(
             id: id,
             name: name ?? id,
             entryPoint: entryPoint,
-            file: `build/${id}.js`,
+            file: `build/agents/${id}.js`,
             type: type,
         },
     ];
@@ -109,6 +110,7 @@ export async function addAgent(
     await writeManifest(manifestPath, manifest, false);
 
     const insightSrc = createAgentSkeleton({ entryPoint, type });
+    await mkdir(agentsFolder, { recursive: true });
     await writeFile(filePath, insightSrc.trimStart(), { encoding: "utf8" });
     stdout(`An agent file has been created at: ${filePath}`);
 }
