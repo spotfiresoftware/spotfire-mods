@@ -794,7 +794,7 @@ describe("build.ts", () => {
     tags: {
         [key: string]: string | undefined;
     };
-};`
+} | { error: string };`
                 );
             });
 

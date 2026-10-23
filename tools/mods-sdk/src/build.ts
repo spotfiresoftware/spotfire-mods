@@ -509,8 +509,11 @@ interface ${typeName}Parameters {
     input: ${tool.inputSchema ? toSchemaType(tool.inputSchema, "    ") : "unknown"};
 }
 
-/** The result of the tool, as declared by its outputSchema. The tool can also return '{ Error: string }'. */
-type ${typeName}Result = ${tool.outputSchema ? toSchemaType(tool.outputSchema) : "unknown"};
+/**
+ * The result of the tool, as declared by its outputSchema, or '{ error: string }', which the tool can always
+ * return to tell the AI what to do differently.
+ */
+type ${typeName}Result = ${tool.outputSchema ? `${toSchemaType(tool.outputSchema)} | { error: string }` : "unknown"};
 `;
         }
     }
