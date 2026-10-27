@@ -202,10 +202,16 @@
                 "default": true,
                 "pattern": "^(true)(false)$"
               },
+              "readOnly": {
+                "type": "boolean",
+                "title": "Read-only script",
+                "description": "Whether the script only reads the analysis, so that it can run on a snapshot of it. It must not declare 'wrapInTransaction'. Requires apiVersion >= 2.8.",
+                "default": false
+              },
               "visibility": {
                 "type": "string",
                 "title": "Script visibility",
-                "description": "Whether the script is offered as an action in the user interface. Requires apiVersion >= 2.6.",
+                "description": "Who outside the mod can use the script. A 'public' script is offered as an action in the user interface and to the AI. An 'internal' one is used only within the mod: by its agents and scripts, and by the AI once it has read a skill of the mod. Requires apiVersion >= 2.6.",
                 "default": "public",
                 "enum": ["public", "internal"]
               },
@@ -328,7 +334,8 @@
                           "DateTime",
                           "Boolean",
                           "Binary",
-                          "LongInteger"
+                          "LongInteger",
+                          "TimeSpan"
                         ]
                       }
                     },

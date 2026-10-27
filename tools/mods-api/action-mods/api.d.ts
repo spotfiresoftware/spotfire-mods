@@ -4,7 +4,7 @@
  * in the license file that is distributed with this file.
  * 
  * Spotfire Action Mods API declaration.
- * Version: 2.6
+ * Version: 2.8
  */
 
 declare namespace Spotfire.Dxp {
@@ -6098,6 +6098,17 @@ declare namespace Spotfire.Dxp {
              */
             class DocumentInsightAgentContext extends Object {
                 /**
+                 * Gets the A2A (Agent2Agent) service. {@link Spotfire.Dxp.Framework.Ai.A2A.A2aService.GetA2aEndpoints}
+                 * returns the A2A endpoints registered for the current session; call
+                 * {@link Spotfire.Dxp.Framework.Ai.A2A.A2aEndpoint.GetTool} on the ones whose agents you want to delegate
+                 * to, to get each agent as a tool to pass into a chat completion call.
+                 * 
+                 * @since 2.7
+                 * 
+                 * @group Extended capability 'AI'
+                 */
+                get A2aService(): Framework.Ai.A2A.A2aService;
+                /**
                  * Gets the AI service.
                  * 
                  * @since 2.6
@@ -6400,6 +6411,17 @@ declare namespace Spotfire.Dxp {
              */
             class MarkingInsightAgentContext extends Object {
                 /**
+                 * Gets the A2A (Agent2Agent) service. {@link Spotfire.Dxp.Framework.Ai.A2A.A2aService.GetA2aEndpoints}
+                 * returns the A2A endpoints registered for the current session; call
+                 * {@link Spotfire.Dxp.Framework.Ai.A2A.A2aEndpoint.GetTool} on the ones whose agents you want to delegate
+                 * to, to get each agent as a tool to pass into a chat completion call.
+                 * 
+                 * @since 2.7
+                 * 
+                 * @group Extended capability 'AI'
+                 */
+                get A2aService(): Framework.Ai.A2A.A2aService;
+                /**
                  * Gets the AI service.
                  * 
                  * @since 2.5
@@ -6645,6 +6667,17 @@ declare namespace Spotfire.Dxp {
              * @group Default capability
              */
             class VisualInsightAgentContext extends Object {
+                /**
+                 * Gets the A2A (Agent2Agent) service. {@link Spotfire.Dxp.Framework.Ai.A2A.A2aService.GetA2aEndpoints}
+                 * returns the A2A endpoints registered for the current session; call
+                 * {@link Spotfire.Dxp.Framework.Ai.A2A.A2aEndpoint.GetTool} on the ones whose agents you want to delegate
+                 * to, to get each agent as a tool to pass into a chat completion call.
+                 * 
+                 * @since 2.7
+                 * 
+                 * @group Extended capability 'AI'
+                 */
+                get A2aService(): Framework.Ai.A2A.A2aService;
                 /**
                  * Gets the AI service.
                  * 
@@ -9331,6 +9364,15 @@ declare namespace Spotfire.Dxp {
                  * @group Default capability
                  */
                 get Measures(): BoxPlotStatisticsTable.MeasureCollection;
+                /**
+                 * Gets or sets a value indicating whether to show the header displaying the categories.
+                 * 
+                 * @since 2.7
+                 * 
+                 * @group Default capability
+                 */
+                get ShowCategoryHeaders(): JsType<System.Boolean>;
+                set ShowCategoryHeaders(value: JsType<System.Boolean>);
                 /**
                  * Gets or sets a value indicating whether to render gridlines or not.
                  * 
@@ -15508,6 +15550,36 @@ declare namespace Spotfire.Dxp {
             }
             
             /**
+             * Represents the vector legend in a {@link Spotfire.Dxp.Application.Visuals.Legend}. Draws an arrow labelled with
+             * the round data value that its on-screen length currently represents — a ruler for
+             * reading vector magnitudes off the plot — and, when {@link Spotfire.Dxp.Application.Visuals.VectorMarker.ShowZeroVectors}
+             * is set, sample rows for the zero-length dot and the empty (×) marker, each shown only when the
+             * rendered data actually contains that kind. On a wafer map the scale-bar value shrinks as you
+             * zoom in (the arrows grow); on scatter and map plots it is constant.
+             * 
+             * @since 2.7
+             * 
+             * @group Default capability
+             */
+            class LegendVectorItem extends LegendAxisItem implements Explicit<System.IServiceProvider>, Explicit<Framework.DocumentModel.ITransactions>, Explicit<Framework.DocumentModel.INodeContext> {
+                /**
+                 * @ignore
+                 * @deprecated Do not use, constructor exists for type safety only and will throw at runtime.
+                 */
+                constructor();
+                /**
+                 * @ignore
+                 * @deprecated Do not use, exists for type safety only and will be undefined at runtime.
+                 */
+                _interfaces: {
+                    System_IServiceProvider: Implementation<System.IServiceProvider>,
+                    Spotfire_Dxp_Framework_DocumentModel_ITransactions: Implementation<Framework.DocumentModel.ITransactions>,
+                    Spotfire_Dxp_Framework_DocumentModel_INodeContext: Implementation<Framework.DocumentModel.INodeContext>,
+                };
+                private __type_1244286126: null;
+            }
+            
+            /**
              * LineChart class.
              * 
              * @since 2.0
@@ -15935,6 +16007,12 @@ declare namespace Spotfire.Dxp {
                 static readonly Simple: MarkerClass;
                 /** Tiled rectangles are used as markers. */
                 static readonly Tile: MarkerClass;
+                /**
+                 * Vector glyphs are used as markers.
+                 * 
+                 * @since 2.7
+                 */
+                static readonly Vector: MarkerClass;
                 private __type_2550592973: null;
             }
             
@@ -18185,6 +18263,14 @@ declare namespace Spotfire.Dxp {
                  * @group Default capability
                  */
                 get SizeAxis(): SizeAxis;
+                /**
+                 * Gets the vector marker settings to use when this plot draws markers as vectors.
+                 * 
+                 * @since 2.7
+                 * 
+                 * @group Default capability
+                 */
+                get VectorMarker(): VectorMarker;
                 /**
                  * Gets the X axis of this plot.
                  * 
@@ -21404,6 +21490,118 @@ declare namespace Spotfire.Dxp {
                 _interfaces: {
                 };
                 private __type_3606855060: null;
+            }
+            
+            /**
+             * A marker rendered as a vector glyph. The {@link Spotfire.Dxp.Application.Visuals.VectorMarker.XAxis} and {@link Spotfire.Dxp.Application.Visuals.VectorMarker.YAxis} data
+             * axes give each vector its direction, and its length relative to the other vectors; the
+             * longest vector is drawn at {@link Spotfire.Dxp.Application.Visuals.VectorMarker.Size} percent of the plot drawing area's shorter side
+             * (of the current extent on a wafer map, so the vectors grow as you zoom in). The shaft and open
+             * arrowhead are stroked at {@link Spotfire.Dxp.Application.Visuals.VectorMarker.LineWidth} pixels.
+             * 
+             * @since 2.7
+             * 
+             * @group Default capability
+             */
+            class VectorMarker extends Framework.DocumentModel.DocumentNode implements Explicit<System.IServiceProvider>, Explicit<Framework.DocumentModel.ITransactions>, Explicit<Framework.DocumentModel.INodeContext> {
+                /**
+                 * Gets the legend item that describes the vector length scale (an arrow labelled
+                 * with the round data value that its pixel length currently represents).
+                 * 
+                 * @since 2.7
+                 * 
+                 * @group Default capability
+                 */
+                get LegendItem(): LegendVectorItem;
+                /**
+                 * Gets or sets the line width in pixels used when drawing the vector shaft
+                 * and arrowhead. Allowed values are 1-6.
+                 * 
+                 * @since 2.7
+                 * 
+                 * @group Default capability
+                 */
+                get LineWidth(): JsType<System.Int32>;
+                set LineWidth(value: JsType<System.Int32>);
+                /**
+                 * Gets or sets a value indicating whether non-directional markers are drawn. This
+                 * covers both a zero-magnitude vector (both components 0) and an empty vector (either its X or
+                 * Y component is null); when false, neither is rendered. The default is true.
+                 * 
+                 * @since 2.7
+                 * 
+                 * @group Default capability
+                 */
+                get ShowZeroVectors(): JsType<System.Boolean>;
+                set ShowZeroVectors(value: JsType<System.Boolean>);
+                /**
+                 * Gets or sets the vector size: the on-screen length of the longest vector in the
+                 * data, as a percentage of the plot drawing area's shorter side (of the current extent on a
+                 * {@link Spotfire.Dxp.Application.Visuals.WaferMap}). Every other vector scales down linearly by magnitude. The default
+                 * is 10; allowed values are 1 to 100.
+                 * 
+                 * @since 2.7
+                 * 
+                 * @group Default capability
+                 */
+                get Size(): JsType<System.Single>;
+                set Size(value: JsType<System.Single>);
+                /**
+                 * Gets the X-component axis. Its numeric value drives the X component of each marker's vector.
+                 * 
+                 * @since 2.7
+                 * 
+                 * @group Default capability
+                 */
+                get XAxis(): VectorMarkerAxis;
+                /**
+                 * Gets the Y-component axis. Its numeric value drives the Y component of each marker's vector.
+                 * 
+                 * @since 2.7
+                 * 
+                 * @group Default capability
+                 */
+                get YAxis(): VectorMarkerAxis;
+                /**
+                 * @ignore
+                 * @deprecated Do not use, constructor exists for type safety only and will throw at runtime.
+                 */
+                constructor();
+                /**
+                 * @ignore
+                 * @deprecated Do not use, exists for type safety only and will be undefined at runtime.
+                 */
+                _interfaces: {
+                    System_IServiceProvider: Implementation<System.IServiceProvider>,
+                    Spotfire_Dxp_Framework_DocumentModel_ITransactions: Implementation<Framework.DocumentModel.ITransactions>,
+                    Spotfire_Dxp_Framework_DocumentModel_INodeContext: Implementation<Framework.DocumentModel.INodeContext>,
+                };
+                private __type_1758340522: null;
+            }
+            
+            /**
+             * A numeric axis giving one component of the vectors drawn by a {@link Spotfire.Dxp.Application.Visuals.VectorMarker}.
+             * 
+             * @since 2.7
+             * 
+             * @group Default capability
+             */
+            class VectorMarkerAxis extends ContinuousAxisBase implements Explicit<System.IServiceProvider>, Explicit<Framework.DocumentModel.ITransactions>, Explicit<Framework.DocumentModel.INodeContext> {
+                /**
+                 * @ignore
+                 * @deprecated Do not use, constructor exists for type safety only and will throw at runtime.
+                 */
+                constructor();
+                /**
+                 * @ignore
+                 * @deprecated Do not use, exists for type safety only and will be undefined at runtime.
+                 */
+                _interfaces: {
+                    System_IServiceProvider: Implementation<System.IServiceProvider>,
+                    Spotfire_Dxp_Framework_DocumentModel_ITransactions: Implementation<Framework.DocumentModel.ITransactions>,
+                    Spotfire_Dxp_Framework_DocumentModel_INodeContext: Implementation<Framework.DocumentModel.INodeContext>,
+                };
+                private __type_2255894409: null;
             }
             
             /**
@@ -29129,6 +29327,14 @@ declare namespace Spotfire.Dxp {
                      */
                     get SizeAxis(): SizeAxis;
                     /**
+                     * Gets the vector marker settings to use when this layer draws markers as vectors.
+                     * 
+                     * @since 2.7
+                     * 
+                     * @group Default capability
+                     */
+                    get VectorMarker(): VectorMarker;
+                    /**
                      * Gets the {@link Spotfire.Dxp.Application.Visuals.ScaleAxis} for the x-axis.
                      * 
                      * @since 2.0
@@ -30696,6 +30902,15 @@ declare namespace Spotfire.Dxp {
                      * @group Default capability
                      */
                     get SortInfos(): GraphicalTableColumnSortInfoCollection;
+                    /**
+                     * Gets or sets the font used for all cell texts.
+                     * 
+                     * @since 2.7
+                     * 
+                     * @group Default capability
+                     */
+                    get TableFontMetadata(): Framework.Styles.FontMetadata;
+                    set TableFontMetadata(value: Framework.Styles.FontMetadata);
                     /**
                      * Gets or sets the font used for all header cell texts.
                      * 
@@ -34778,10 +34993,17 @@ declare namespace Spotfire.Dxp {
                      */
                     get DieGrid(): BasemapElement;
                     /**
-                     * Gets or sets the percentage of the wafer radius excluded from the die grid.
-                     * Expressed as a percent (2 means 2%). The default value is 2.
-                     * The valid range is [-50, 100]; negative values extend the effective radius
-                     * beyond the wafer outline.
+                     * Gets an object with the visual properties for the edge exclusion circle.
+                     * 
+                     * @since 2.7
+                     * 
+                     * @group Default capability
+                     */
+                    get EdgeExclusion(): BasemapElement;
+                    /**
+                     * Gets or sets the percentage of the wafer radius excluded from the die grid when the wafer configuration
+                     * does not specify an edge exclusion. Expressed as a percent (2 means 2%). The default value is 2.
+                     * The valid range is [-50, 100]; negative values extend the effective radius beyond the wafer outline.
                      * 
                      * @since 2.6
                      * 
@@ -34961,6 +35183,20 @@ declare namespace Spotfire.Dxp {
                      * @deprecated Do not use, constructor exists for type safety only and will throw at runtime.
                      */
                     constructor();
+                    /**
+                     * Tries to generate approximate wafer configurations using the columns specified on the {@link Spotfire.Dxp.Application.Visuals.WaferMap.DieLayerVisualization.XDieAxis} and {@link Spotfire.Dxp.Application.Visuals.WaferMap.DieLayerVisualization.YDieAxis}.
+                     *  If the columns specified on the axes are not integers or if computation of the min and max values of the columns fails, this method returns false.
+                     *  The wafer configurations are stored as a {@link Spotfire.Dxp.Data.DataTable} which will be added to the {@link Spotfire.Dxp.Data.DataTableCollection} of the analysis.
+                     * @remark This is a potentially expensive computation and should be executed with {@link Spotfire.Dxp.Framework.ApplicationModel.Progress}.
+                     * @param configurationTable The generated configuration table.
+                     * @param configurationNames The configuration names in the generated table.
+                     * @returns true if generation of a wafer configuration table was successful; otherwise false.
+                     * 
+                     * @since 2.7
+                     * 
+                     * @group Default capability
+                     */
+                    TryGenerateWaferConfigurationTable(configurationTable: OutParam<Data.DataTable>, configurationNames: OutParam<System.String[]>): JsType<System.Boolean>;
                     /**
                      * @ignore
                      * @deprecated Do not use, exists for type safety only and will be undefined at runtime.
@@ -35489,6 +35725,16 @@ declare namespace Spotfire.Dxp {
                      */
                     get MarkerByAxis(): GroupByAxis;
                     /**
+                     * Gets or sets the class type of the markers in this marker layer visualization.
+                     * Using this property the markers can be switched between simple markers and vectors.
+                     * 
+                     * @since 2.7
+                     * 
+                     * @group Default capability
+                     */
+                    get MarkerClass(): MarkerClass;
+                    set MarkerClass(value: MarkerClass);
+                    /**
                      * Gets or sets the size of the markers.
                      * @remark The size is expressed in percent of the height or width of the plot. A value of 100 means that
                      * a marker will occupy the full height or width of the plot (whichever is smallest).
@@ -35541,6 +35787,14 @@ declare namespace Spotfire.Dxp {
                      * @group Default capability
                      */
                     get SizeAxis(): SizeAxis;
+                    /**
+                     * Gets the vector marker settings to use when this layer draws markers as vectors.
+                     * 
+                     * @since 2.7
+                     * 
+                     * @group Default capability
+                     */
+                    get VectorMarker(): VectorMarker;
                     /**
                      * Gets the {@link Spotfire.Dxp.Application.Visuals.ScaleAxis} for the x-axis.
                      * 
@@ -50716,6 +50970,14 @@ declare namespace Spotfire.Dxp {
              */
             class SbdfLibraryDataSource extends DataSource {
                 /**
+                 * Gets the identifier of the source library item.
+                 * 
+                 * @since 2.7
+                 * 
+                 * @group Extended capability 'LibraryRead'
+                 */
+                get Id(): JsType<System.Guid>;
+                /**
                  * Initializes a new instance of the {@link Spotfire.Dxp.Data.Import.SbdfLibraryDataSource} class.
                  * @param libraryItem The library item.
                  * 
@@ -53837,6 +54099,177 @@ declare namespace Spotfire.Dxp {
                 _interfaces: {
                 };
                 private __type_3494690333: null;
+            }
+            
+            namespace A2A {
+                /**
+                 * An endpoint for a single A2A (Agent2Agent) agent registered for the current session, returned by
+                 * {@link Spotfire.Dxp.Framework.Ai.A2A.A2aService.GetA2aEndpoints}. It exposes the endpoint's identifying metadata and a
+                 * {@link Spotfire.Dxp.Framework.Ai.A2A.A2aEndpoint.GetTool} method that returns the agent as one {@link Spotfire.Dxp.Framework.Ai.AiTool} to pass into a chat completion
+                 * call.
+                 * 
+                 * @since 2.7
+                 * 
+                 * @group Default capability
+                 */
+                class A2aEndpoint extends Object {
+                    /**
+                     * Gets the optional human-readable description of the A2A endpoint, or null when it has none.
+                     * 
+                     * @since 2.7
+                     * 
+                     * @group Extended capability 'AI'
+                     */
+                    get Description(): (JsType<System.String> | null);
+                    /**
+                     * Gets the identifier the Spotfire Server assigned to this endpoint.
+                     * 
+                     * @since 2.7
+                     * 
+                     * @group Extended capability 'AI'
+                     */
+                    get Id(): JsType<System.Guid>;
+                    /**
+                     * Gets the human-readable display name of the A2A endpoint.
+                     * 
+                     * @since 2.7
+                     * 
+                     * @group Extended capability 'AI'
+                     */
+                    get Name(): JsType<System.String>;
+                    /**
+                     * @ignore
+                     * @deprecated Do not use, constructor exists for type safety only and will throw at runtime.
+                     */
+                    constructor();
+                    /**
+                     * Retrieves the agent as an {@link Spotfire.Dxp.Framework.Ai.AiTool} to pass into a chat completion call. The first call fetches
+                     * the agent's skills to describe the tool with and blocks until they arrive or are given up on; later calls
+                     * return the same result.
+                     * @returns The retrieved tool and the status of the retrieval.
+                     * 
+                     * @since 2.7
+                     * 
+                     * @group Extended capability 'AI'
+                     */
+                    GetTool(): A2aToolRetrievalResult;
+                    /**
+                     * @ignore
+                     * @deprecated Do not use, exists for type safety only and will be undefined at runtime.
+                     */
+                    _interfaces: {
+                    };
+                    private __type_2208632801: null;
+                }
+                
+                /**
+                 * The A2A (Agent2Agent) entry point. Call {@link Spotfire.Dxp.Framework.Ai.A2A.A2aService.GetA2aEndpoints} to list the A2A endpoints registered for
+                 * the current session, then call {@link Spotfire.Dxp.Framework.Ai.A2A.A2aEndpoint.GetTool} on the ones whose agents you want to delegate
+                 * to, to get each agent as an {@link Spotfire.Dxp.Framework.Ai.AiTool} to pass into a chat completion call.
+                 * 
+                 * @since 2.7
+                 * 
+                 * @group Default capability
+                 */
+                class A2aService extends Object {
+                    /**
+                     * @ignore
+                     * @deprecated Do not use, constructor exists for type safety only and will throw at runtime.
+                     */
+                    constructor();
+                    /**
+                     * Lists the A2A endpoints registered for the current session, which can be filtered before calling
+                     * {@link Spotfire.Dxp.Framework.Ai.A2A.A2aEndpoint.GetTool} on the ones whose agents are wanted. The first call contacts the Spotfire
+                     * Server and blocks until it answers; later calls return the same endpoints.
+                     * @returns The A2A endpoints, or an empty sequence when none are available.
+                     * 
+                     * @since 2.7
+                     * 
+                     * @group Extended capability 'AI'
+                     */
+                    GetA2aEndpoints(): System.Collections.Generic.IEnumerable<A2aEndpoint>;
+                    /**
+                     * @ignore
+                     * @deprecated Do not use, exists for type safety only and will be undefined at runtime.
+                     */
+                    _interfaces: {
+                    };
+                    private __type_2191791767: null;
+                }
+                
+                /**
+                 * The result of a {@link Spotfire.Dxp.Framework.Ai.A2A.A2aEndpoint.GetTool} call.
+                 * 
+                 * @since 2.7
+                 * 
+                 * @group Default capability
+                 */
+                class A2aToolRetrievalResult extends Object {
+                    /**
+                     * Gets how the retrieval ended.
+                     * 
+                     * @since 2.7
+                     * 
+                     * @group Extended capability 'AI'
+                     */
+                    get Status(): A2aToolRetrievalStatus;
+                    /**
+                     * Gets the agent as an {@link Spotfire.Dxp.Framework.Ai.AiTool} to pass into a chat completion call, or null unless
+                     * {@link Spotfire.Dxp.Framework.Ai.A2A.A2aToolRetrievalResult.Status} is {@link Spotfire.Dxp.Framework.Ai.A2A.A2aToolRetrievalStatus.Success}.
+                     * 
+                     * @since 2.7
+                     * 
+                     * @group Extended capability 'AI'
+                     */
+                    get Tool(): (AiTool | null);
+                    /**
+                     * @ignore
+                     * @deprecated Do not use, constructor exists for type safety only and will throw at runtime.
+                     */
+                    constructor();
+                    /**
+                     * @ignore
+                     * @deprecated Do not use, exists for type safety only and will be undefined at runtime.
+                     */
+                    _interfaces: {
+                    };
+                    private __type_2540539065: null;
+                }
+                
+                /**
+                 * How a {@link Spotfire.Dxp.Framework.Ai.A2A.A2aEndpoint.GetTool} call ended.
+                 * 
+                 * @since 2.7
+                 * 
+                 * @group Default capability
+                 */
+                class A2aToolRetrievalStatus extends System.Enum {
+                    /**
+                     * @ignore
+                     * @deprecated Do not use, constructor exists for type safety only and will throw at runtime.
+                     */
+                    constructor();
+                    /**
+                     * The user has to sign in to the agent before it can be called.
+                     * 
+                     * @since 2.7
+                     */
+                    static readonly AuthorizationRequired: A2aToolRetrievalStatus;
+                    /**
+                     * The agent cannot be called from this client: it speaks a protocol binding or version the client does not
+                     * support, or the Spotfire Server gave no address to reach it through.
+                     * 
+                     * @since 2.7
+                     */
+                    static readonly Failed: A2aToolRetrievalStatus;
+                    /**
+                     * The agent can be called through its tool.
+                     * 
+                     * @since 2.7
+                     */
+                    static readonly Success: A2aToolRetrievalStatus;
+                    private __type_3882003822: null;
+                }
             }
             
             namespace ActionAiTool {
@@ -60679,6 +61112,7 @@ declare module "spotfire/dxp/application/visuals" {
     export import LegendTreemapHierarchyItem = Spotfire.Dxp.Application.Visuals.LegendTreemapHierarchyItem;
     export import LegendTreemapSizeItem = Spotfire.Dxp.Application.Visuals.LegendTreemapSizeItem;
     export import LegendTrellisItem = Spotfire.Dxp.Application.Visuals.LegendTrellisItem;
+    export import LegendVectorItem = Spotfire.Dxp.Application.Visuals.LegendVectorItem;
     export import LineChart = Spotfire.Dxp.Application.Visuals.LineChart;
     export import LineChartDetails = Spotfire.Dxp.Application.Visuals.LineChartDetails;
     export import LineChartOrientation = Spotfire.Dxp.Application.Visuals.LineChartOrientation;
@@ -60760,6 +61194,8 @@ declare module "spotfire/dxp/application/visuals" {
     export import TrellisMode = Spotfire.Dxp.Application.Visuals.TrellisMode;
     export import TrellisVisualization = Spotfire.Dxp.Application.Visuals.TrellisVisualization;
     export import Tuple3D = Spotfire.Dxp.Application.Visuals.Tuple3D;
+    export import VectorMarker = Spotfire.Dxp.Application.Visuals.VectorMarker;
+    export import VectorMarkerAxis = Spotfire.Dxp.Application.Visuals.VectorMarkerAxis;
     export import ViolinBandwidthColumn = Spotfire.Dxp.Application.Visuals.ViolinBandwidthColumn;
     export import VisualContent = Spotfire.Dxp.Application.Visuals.VisualContent;
     export import Visualization = Spotfire.Dxp.Application.Visuals.Visualization;
@@ -61241,6 +61677,13 @@ declare module "spotfire/dxp/framework/ai" {
     export import CompletionSettings = Spotfire.Dxp.Framework.Ai.CompletionSettings;
 }
 
+declare module "spotfire/dxp/framework/ai/a2a" {
+    export import A2aEndpoint = Spotfire.Dxp.Framework.Ai.A2A.A2aEndpoint;
+    export import A2aService = Spotfire.Dxp.Framework.Ai.A2A.A2aService;
+    export import A2aToolRetrievalResult = Spotfire.Dxp.Framework.Ai.A2A.A2aToolRetrievalResult;
+    export import A2aToolRetrievalStatus = Spotfire.Dxp.Framework.Ai.A2A.A2aToolRetrievalStatus;
+}
+
 declare module "spotfire/dxp/framework/ai/mcp" {
     export import McpEndpoint = Spotfire.Dxp.Framework.Ai.Mcp.McpEndpoint;
     export import McpService = Spotfire.Dxp.Framework.Ai.Mcp.McpService;
@@ -61577,6 +62020,20 @@ type EntryPointSynchronousFunction<T> = T extends ((...args: unknown[]) => Promi
  * @param f The entry point function (has to be synchronous, i.e. cannot return a Promise).
  */
 declare function RegisterEntryPoint<F>(f: EntryPointSynchronousFunction<F>): void;
+
+/**
+ * Registers the entry point in the global scope so it can be reached by Spotfire, with the types of the arguments
+ * it is called with and of the result it returns. A script's result is passed to the AI that ran it. Whatever its
+ * result type, an entry point can also return `{ error: string }` to tell the AI what to do differently.
+ * @param f The entry point function (has to be synchronous, i.e. cannot return a Promise).
+ * @typeParam TArguments The arguments the entry point is called with.
+ * @typeParam TResult What the entry point returns.
+ */
+declare function RegisterEntryPoint<
+    TArguments,
+    TResult,
+    F extends (args: TArguments) => TResult | { error: string } = (args: TArguments) => TResult | { error: string },
+>(f: EntryPointSynchronousFunction<F>): void;
 
 declare const console: {
     /**
