@@ -31,7 +31,7 @@ Command.prototype.quiet = function () {
         .command("new")
         .argument(
             "<mod-type>",
-            "what you want to create: action, agent, skill, visualization, or gitignore",
+            "what you want to create: action, agent, skill, ai-plugin, visualization, or gitignore",
             (arg) => assertTemplateType(arg)
         )
         .description("Create a new Mods project based on a template")
@@ -205,13 +205,15 @@ Command.prototype.quiet = function () {
             return ModType.Agent;
         } else if (arg === "skill") {
             return ModType.Skill;
+        } else if (arg === "ai-plugin") {
+            return ModType.AiPlugin;
         } else if (arg === "visualization") {
             return ModType.Visualization;
         } else if (arg === "gitignore") {
             return "gitignore";
         } else {
             program.error(
-                `Invalid template type '${arg}'. Possible values are: action, agent, skill, visualization, or gitignore.`
+                `Invalid template type '${arg}'. Possible values are: action, agent, skill, ai-plugin, visualization, or gitignore.`
             );
         }
     }

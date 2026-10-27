@@ -28,7 +28,7 @@ npx @spotfire/mods-sdk <command> --help
 #### new
 
 ```sh
-npx @spotfire/mods-sdk new [action|agent|skill|visualization]
+npx @spotfire/mods-sdk new [action|agent|skill|ai-plugin|visualization]
 ```
 
 Creates a new mod of the specified type in the current folder using the starter template.

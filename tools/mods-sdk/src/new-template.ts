@@ -42,6 +42,9 @@ async function getTemplateFolder(type: TemplateType) {
         case ModType.Skill:
             typeFolder = "skills";
             break;
+        case ModType.AiPlugin:
+            typeFolder = "ai-plugins";
+            break;
         case "gitignore":
             typeFolder = "gitignore";
             break;
@@ -60,6 +63,8 @@ function getDefaultApiVersion(modType: ModType) {
             return ApiVersion.forFeature("Agents").toManifest();
         case ModType.Skill:
             return ApiVersion.forFeature("Skills").toManifest();
+        case ModType.AiPlugin:
+            return ApiVersion.forFeature("ReadOnlyScripts").toManifest();
     }
 }
 
@@ -172,6 +177,17 @@ async function createModTemplate({
             throw new Error(
                 `Skills require apiVersion ${formatVersion(
                     features.Skills
+                )} or later, was '${apiVersion.result.toManifest()}'.`
+            );
+        }
+
+        if (
+            modType === ModType.AiPlugin &&
+            !apiVersion.result.supportsFeature("ReadOnlyScripts")
+        ) {
+            throw new Error(
+                `AI plugins require apiVersion ${formatVersion(
+                    features.ReadOnlyScripts
                 )} or later, was '${apiVersion.result.toManifest()}'.`
             );
         }

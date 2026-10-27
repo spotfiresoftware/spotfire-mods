@@ -28,6 +28,53 @@ describe("new-template", () => {
         expect(existsSync(path.join(projectFolder, ".gitignore"))).toBeTruthy();
     });
 
+    test("AI plugin starter can be created", async () => {
+        const projectFolder = "tests/testprojects/new-ai-plugin";
+        await setupProject(projectFolder, ModType.AiPlugin);
+
+        const manifest = path.join(projectFolder, "mod-manifest.json");
+        const manifestJson = JSON.parse(readFileSync(manifest, "utf-8"));
+        expect(manifestJson["apiVersion"]).toEqual("2.8");
+        expect(manifestJson["id"]).toEqual("new-ai-plugin");
+
+        // One skill, one read-only script and one script that changes the analysis.
+        const [skill] = manifestJson["skills"];
+        const scripts = manifestJson["scripts"];
+        expect(scripts.map((s: { readOnly?: boolean }) => !!s.readOnly)).toEqual([
+            true,
+            false,
+        ]);
+        expect(manifestJson["files"]).toEqual([
+            `skills/${skill.id}/SKILL.md`,
+        ]);
+        expect(
+            existsSync(path.join(projectFolder, "skills", skill.id, "SKILL.md"))
+        ).toBeTruthy();
+        for (const script of scripts) {
+            const source = path.basename(script.file, ".js") + ".ts";
+            expect(
+                existsSync(path.join(projectFolder, "src", "scripts", source))
+            ).toBeTruthy();
+        }
+
+        const packageJson = JSON.parse(
+            readFileSync(path.join(projectFolder, "package.json"), "utf-8")
+        );
+        expect(packageJson["devDependencies"]["@spotfire/mods-api"]).toEqual(
+            "~2.8.0"
+        );
+    });
+
+    test("AI plugin cannot target an api version without read-only scripts", async () => {
+        await expect(
+            createTemplate(ModType.AiPlugin, {
+                outDir: "tests/testprojects/ai-plugin-2.7",
+                apiVersion: "2.7",
+                quiet: true,
+            })
+        ).rejects.toThrow(/2\.8/);
+    });
+
     test("agent mod starter can be created", async () => {
         const projectFolder = "tests/testprojects/new-agent-mod";
         await setupProject(projectFolder, ModType.Agent);

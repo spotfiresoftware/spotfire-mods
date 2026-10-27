@@ -25,6 +25,7 @@ export enum ModType {
     Action = "Action",
     Agent = "Agent",
     Skill = "Skill",
+    AiPlugin = "AiPlugin",
 }
 
 export function isModType(str: string): str is ModType {
@@ -35,6 +36,8 @@ export function isModType(str: string): str is ModType {
     } else if (str === ModType.Agent) {
         return true;
     } else if (str === ModType.Skill) {
+        return true;
+    } else if (str === ModType.AiPlugin) {
         return true;
     }
 

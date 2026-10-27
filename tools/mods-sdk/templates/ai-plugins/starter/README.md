@@ -1,0 +1,71 @@
+# My AI Plugin Mod
+
+This is an action mod that makes an *AI plugin*: a skill that tells the AI what to do, together with the scripts it uses to do it. As an example it adds calculated columns that the user asks for. Replace it with your own skill and scripts.
+
+Part|Kind|Purpose
+---|---|---
+calculated-columns|Skill|Tells the AI how to add a calculated column: describe the table first, then add the column.
+describe-table|Read-only script|Lists the columns of a data table. It only reads the analysis and returns its result to the AI.
+add-calculated-column|Script|Adds a calculated column to a data table. It changes the analysis, so the user can undo it.
+
+## How an AI plugin works
+
+- **The skill holds the instructions.** It is declared in the `skills` array of `mod-manifest.json`, and its instructions live in `skills/<id>/SKILL.md`. The skill's `description` is what the AI sees when it decides whether the skill applies.
+- **A read-only script lets the AI look at the analysis.** A script declared `"readOnly": true` runs on a snapshot of the analysis: it can read the document but not change it, and it gets no `application`. Whatever it returns is passed to the AI, so the AI can run it whenever it needs to know something.
+- **Any other script changes the analysis.** The AI runs it when the user asks for it or the skill says to. Its result is passed to the AI as well.
+- **The scripts are internal.** With `"visibility": "internal"` the scripts are not offered as actions in the user interface. The AI can use them once it has read a skill of this mod.
+- **A script can always return `{ error: string }`** to tell the AI what to do differently, for example to fix an expression and try again.
+
+Each script states the type of its result with `RegisterEntryPoint<Parameters, Result>(...)`. The parameters type is generated from the manifest by `npm run build`, while the result type is declared in the script itself.
+
+Read-only scripts and returning a result to the AI require apiVersion 2.8 or later.
+
+## Adding more scripts and skills
+
+```sh
+npx mods-sdk add-script my-question --name "My question" --read-only # Adds a read-only script.
+npx mods-sdk add-script my-change --name "My change"                 # Adds a script that changes the analysis.
+npx mods-sdk add-skill my-skill --name "My skill"                    # Adds a skill.
+```
+
+Add a `description` to each new script and its parameters in the manifest, since that is how the AI knows what they do. Run `npm run build` afterwards to bundle the new entry points and regenerate the manifest types.
+
+## Getting started
+
+To develop you need to have [Node.js](https://nodejs.org/en) installed.
+The recommended IDE for developing Spotfire mods is [Visual Studio Code](https://code.visualstudio.com/).
+
+Before you can start developing run the following commands in this folder:
+
+```sh
+npm install # Install dependencies.
+npm run build # Builds the mod and generates types from the manifest.
+```
+
+Open this folder in Visual Studio Code and run the default build task, either by pressing "Ctrl + Shift + B" or by running the "Start watchers" task.
+This will launch three watchers:
+- the [TypeScript](https://www.typescriptlang.org/) typechecker, which makes sure you are using the API in a type-safe manner.
+- a build watcher, which automatically transforms the TypeScript files found in the `src/scripts` folder into JavaScript files which are output in the `build` folder.
+- the mods development server, which serves the mod files and mod manifest to Spotfire during development.
+Your mod will be rebuilt when any TypeScript file is changed or when the mod manifest changes.
+
+To build outside of Visual Studio Code run:
+
+```sh
+npm run build # Builds a minimized version of the mod.
+npm run build:dev # Starts a file watcher and builds an unminimized version of the mod, including source maps.
+```
+
+In this template you will find the following files and directories:
+
+File/Directory Name | Explanation
+---|---
+skills/calculated-columns/SKILL.md|The instructions the AI follows when it uses the skill.
+src/scripts/|Contains the entry points for each of the scripts defined in your manifest, also in subfolders. To share code between them define a function in a folder such as src/utils/ and import it.
+src/scripts/describe-table.ts|The read-only script.
+src/scripts/add-calculated-column.ts|The script that changes the analysis.
+build/|Contains a bundled result (and possibly source maps) for each entry point found in src/scripts/.
+.vscode/|Contains files which make the development experience in Visual Studio Code seamless. This includes development tasks, debugging configuration, and IntelliSense support for the mods JSON schema.
+mod-manifest.json|Declares the mod's `skills`, its `scripts` and the `files` they consist of. For more information on the manifest file see the documentation website.
+package.json|Defines the npm dependencies of your project as well as a set of scripts used during development.
+tsconfig.json|Contains the TypeScript configuration for this project.
