@@ -80,6 +80,11 @@ Command.prototype.quiet = function () {
         .description("add a script to the action mod")
         .option("--name <name>", "the name of the script")
         .option(
+            "--read-only",
+            "if the script only reads the analysis and returns a result to the AI",
+            false
+        )
+        .option(
             "--scripts <path>",
             "path to the folder containing all scripts",
             "src/scripts"

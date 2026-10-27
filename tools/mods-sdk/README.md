@@ -66,9 +66,10 @@ npx @spotfire/mods-sdk add-script <script-id> --name "Name of the script"
 Adds a script to the current action mod project with the specified id and name (if provided).
 The script will be added to the manifest.json and a source file will be created.
 
-| Option | Description             |
-| ------ | ----------------------- |
-| --name | The name of the script. |
+| Option      | Description                                                                                                                                                        |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| --name      | The name of the script.                                                                                                                                            |
+| --read-only | Declares the script `readOnly`: it runs on a snapshot of the analysis, cannot change it, and returns a result to the AI that runs it. Requires apiVersion 2.8 or later. |
 
 #### add-skill
 

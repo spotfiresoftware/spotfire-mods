@@ -85,4 +85,38 @@ describe("add-script.test.ts", () => {
             message: "Mods of type visualization do not support scripts.",
         });
     });
+
+    test("read-only script is declared readOnly", async () => {
+        await setupProject(projectFolder, ModType.Action, "2.8");
+
+        await addScript("new-script", {
+            manifestPath: manifest,
+            scripts: scriptsFolder,
+            readOnly: true,
+            quiet: true,
+        });
+
+        const json = JSON.parse(await readFile(manifest, "utf-8"));
+        expect(json["scripts"][1]["readOnly"]).toBe(true);
+        const src = await readFile(
+            path.join(scriptsFolder, "new-script.ts"),
+            "utf-8"
+        );
+        expect(src).toContain("({ document, resources }: NewScriptParameters)");
+        expect(src).toContain(
+            "RegisterEntryPoint<NewScriptParameters, NewScriptResult>(newScript)"
+        );
+    });
+    test("read-only script requires apiVersion 2.8", async () => {
+        await setupProject(projectFolder, ModType.Action, "2.7");
+
+        await expect(
+            addScript("new-script", {
+                manifestPath: manifest,
+                scripts: scriptsFolder,
+                readOnly: true,
+                quiet: true,
+            })
+        ).rejects.toThrow(/2\.8/);
+    });
 });

@@ -4,6 +4,8 @@ import path from "path";
 import {
     Manifest,
     QuietOtions,
+    features,
+    formatVersion,
     mkStdout,
     readApiVersion,
     readManifest,
@@ -16,26 +18,47 @@ interface AddScriptOptions {
     manifestPath: string;
     scripts: string;
     name?: string;
+    readOnly?: boolean;
 }
 
 export function createScriptSkeleton({
     manifest,
     scriptId,
     entryPoint,
+    readOnly,
 }: {
     manifest: Manifest;
     scriptId: string;
     entryPoint: string;
+    readOnly?: boolean;
 }) {
     const params = toTypeName(scriptId) + "Parameters";
 
-    const paramObjectFields = ["document", "application"];
+    // A read-only script runs on a snapshot of the analysis, without the application.
+    const paramObjectFields = readOnly ? ["document"] : ["document", "application"];
     const apiVersion = readApiVersion(manifest);
     if (
         apiVersion.status === "success" &&
         apiVersion.result.supportsFeature("Resources")
     ) {
         paramObjectFields.push("resources");
+    }
+
+    if (readOnly) {
+        const result = toTypeName(scriptId) + "Result";
+        return `
+/** What the script returns to the AI that runs it. */
+interface ${result} {
+    tableCount: number;
+}
+
+export function ${entryPoint}({ ${paramObjectFields.join(", ")} }: ${params}) {
+    // Start writing here! Return { error: "..." } to tell the AI what to do differently.
+    return { tableCount: document.Data.Tables.Count };
+}
+
+RegisterEntryPoint<${params}, ${result}>(${entryPoint});
+`;
     }
 
     return `
@@ -53,6 +76,7 @@ export async function addScript(
         manifestPath: _manifestPath,
         scripts: _scripts,
         name,
+        readOnly,
         ...quiet
     }: AddScriptOptions & QuietOtions
 ) {
@@ -100,6 +124,20 @@ export async function addScript(
     }
 
     const apiVersion = readApiVersion(manifest);
+    if (
+        readOnly &&
+        !(
+            apiVersion.status === "success" &&
+            apiVersion.result.supportsFeature("ReadOnlyScripts")
+        )
+    ) {
+        throw new Error(
+            `Read-only scripts require apiVersion ${formatVersion(
+                features.ReadOnlyScripts
+            )} or later.`
+        );
+    }
+
     const isEsm =
         apiVersion.status === "success" &&
         apiVersion.result.supportsFeature("Esm");
@@ -114,6 +152,9 @@ export async function addScript(
     if (!isEsm) {
         newScript.entryPoint = entryPoint;
     }
+    if (readOnly) {
+        newScript.readOnly = true;
+    }
 
     manifest.scripts = [...(manifest.scripts ?? []), newScript];
 
@@ -123,6 +164,7 @@ export async function addScript(
         manifest,
         scriptId: id,
         entryPoint,
+        readOnly,
     });
     await writeFile(filePath, scriptSrc.trimStart(), { encoding: "utf8" });
     stdout(`A script file has been created at: ${filePath}`);
