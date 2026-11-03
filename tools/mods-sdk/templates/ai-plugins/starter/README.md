@@ -61,6 +61,7 @@ In this template you will find the following files and directories:
 File/Directory Name | Explanation
 ---|---
 AGENTS.md, CLAUDE.md|Instructions for an AI coding agent, such as GitHub Copilot or Claude Code, that helps you develop the mod.
+docs/spotfire-api/|An overview of the Spotfire API for the coding agent, and how to find the parts of the API it needs.
 skills/calculated-columns/SKILL.md|The instructions the AI follows when it uses the skill.
 src/scripts/|Contains the entry points for each of the scripts defined in your manifest, also in subfolders. To share code between them define a function in a folder such as src/utils/ and import it.
 src/scripts/tools/describe-table.ts|The read-only script.

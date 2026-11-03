@@ -50,6 +50,13 @@ An insight agent in this project is made of three kinds of parts:
   bugs.
 - Code is synchronous: no `async`/`await`, no Promises, no `setTimeout`.
 
+## The Spotfire API
+
+Read `docs/spotfire-api/README.md` before writing script code. It explains how to find the
+types and members you need. The full declarations in
+`node_modules/@spotfire/mods-api/action-mods/api.d.ts` are about 62,000 lines: never read the
+file in full, and never guess a member name.
+
 ## Verification: required for every change
 
 Verify each script and skill you write or change, level by level. Do not continue to the next
