@@ -77,7 +77,8 @@ level until the current one passes.
 If the `spotfire` MCP server or its tools are **not available, or the connection fails**, do not
 stop and do not ask. Tell the user exactly this, then continue:
 
-> ⚠️ Level 2–3 verification skipped: could not connect to the Spotfire MCP server.
+> ⚠️ Level 2–3 verification skipped: could not connect to the Spotfire MCP server
+> (`spotfire` in `.vscode/mcp.json`, http://127.0.0.1:9333/mcp).
 > Only Level 1 (TypeScript check and build) was run.
 > The script has not been executed in Spotfire.
 

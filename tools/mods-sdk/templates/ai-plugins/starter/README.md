@@ -30,6 +30,34 @@ npx mods-sdk add-skill my-skill --name "My skill"                    # Adds a sk
 
 Add a `description` to each new script and its parameters in the manifest, since that is how the AI knows what they do. Run `npm run build` afterwards to bundle the new entry points and regenerate the manifest types.
 
+## Developing with an AI coding agent
+
+The project is set up for an AI coding agent, such as GitHub Copilot in agent mode or Claude Code. `AGENTS.md` tells the agent what to build and how to verify it, and `docs/spotfire-api/` helps it find its way in the API. `npm install` generates the API index in `docs/spotfire-api/index/`.
+
+The agent always verifies its code with `tsc` and `npm run build` (Level 1). To also run the code in Spotfire (Level 2–3), it uses the Spotfire MCP server:
+
+1. In Spotfire Analyst, enable the MCP server and create a developer token.
+2. In Visual Studio Code, start the `spotfire` server from `.vscode/mcp.json` and enter the token when asked. Visual Studio Code keeps it in its secret storage.
+3. Start the watchers (see below), so that Spotfire loads the mod from the development server.
+
+The server listens on `http://127.0.0.1:9333/mcp`. If you change the port in Spotfire, change it in `.vscode/mcp.json` too.
+
+Other agents are registered in their own way. For Claude Code, add a `.mcp.json` file to the project, and set the token in the `SPOTFIRE_MCP_TOKEN` environment variable before starting it:
+
+```json
+{
+    "mcpServers": {
+        "spotfire": {
+            "type": "http",
+            "url": "http://127.0.0.1:9333/mcp",
+            "headers": { "Authorization": "Bearer ${SPOTFIRE_MCP_TOKEN}" }
+        }
+    }
+}
+```
+
+Without the MCP server the agent runs Level 1 only, and tells you that Level 2–3 was skipped.
+
 ## Getting started
 
 To develop you need to have [Node.js](https://nodejs.org/en) installed.
@@ -62,6 +90,7 @@ File/Directory Name | Explanation
 ---|---
 AGENTS.md, CLAUDE.md|Instructions for an AI coding agent, such as GitHub Copilot or Claude Code, that helps you develop the mod.
 docs/spotfire-api/|An overview of the Spotfire API for the coding agent, and how to find the parts of the API it needs.
+.vscode/mcp.json|Registers the Spotfire MCP server for the AI coding agent in Visual Studio Code.
 skills/calculated-columns/SKILL.md|The instructions the AI follows when it uses the skill.
 src/scripts/|Contains the entry points for each of the scripts defined in your manifest, also in subfolders. To share code between them define a function in a folder such as src/utils/ and import it.
 src/scripts/tools/describe-table.ts|The read-only script.
