@@ -7,5 +7,6 @@
         "noEmit": true,
         "moduleResolution": "Bundler",
         "moduleDetection": "force"
-    }
+    },
+    "exclude": ["node_modules", "build", "docs"]
 }

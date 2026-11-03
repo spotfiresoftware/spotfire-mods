@@ -52,10 +52,11 @@ An insight agent in this project is made of three kinds of parts:
 
 ## The Spotfire API
 
-Read `docs/spotfire-api/README.md` before writing script code. It explains how to find the
-types and members you need. The full declarations in
-`node_modules/@spotfire/mods-api/action-mods/api.d.ts` are about 62,000 lines: never read the
-file in full, and never guess a member name.
+Read `docs/spotfire-api/README.md` and `docs/spotfire-api/pitfalls.md` before writing script
+code. They explain how to find the types and members you need, and the mistakes to avoid.
+`docs/spotfire-api/snippets/` has working examples of read-only scripts and action scripts.
+The full declarations in `node_modules/@spotfire/mods-api/action-mods/api.d.ts` are about
+62,000 lines: never read the file in full, and never guess a member name.
 
 ## Verification: required for every change
 
