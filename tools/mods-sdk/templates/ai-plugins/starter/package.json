@@ -6,7 +6,9 @@
         "build": "mods-sdk build",
         "build:dev": "mods-sdk build --watch --debug",
         "tsc:dev": "tsc --watch",
-        "server": "mods-dev-server --allow-project-root true"
+        "server": "mods-dev-server --allow-project-root true",
+        "api-index": "node docs/spotfire-api/generate-index.mjs",
+        "postinstall": "npm run api-index"
     },
     "devDependencies": {
         "@spotfire/mods-api": "~MODS-API-VERSION",
