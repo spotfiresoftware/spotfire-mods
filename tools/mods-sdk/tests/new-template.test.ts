@@ -50,8 +50,11 @@ describe("new-template", () => {
         expect(
             existsSync(path.join(projectFolder, "skills", skill.id, "SKILL.md"))
         ).toBeTruthy();
+        // The build keeps the subfolders of src/scripts, e.g. build/tools/x.js.
         for (const script of scripts) {
-            const source = path.basename(script.file, ".js") + ".ts";
+            const source = path
+                .relative("build", script.file)
+                .replace(/\.js$/, ".ts");
             expect(
                 existsSync(path.join(projectFolder, "src", "scripts", source))
             ).toBeTruthy();
