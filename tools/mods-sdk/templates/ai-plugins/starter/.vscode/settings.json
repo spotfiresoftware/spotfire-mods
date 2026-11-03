@@ -1,4 +1,5 @@
 {
+    "chat.useAgentsMdFile": true,
     "json.schemas": [
         {
             "fileMatch": ["/mod-manifest.json"],

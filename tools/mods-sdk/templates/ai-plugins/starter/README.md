@@ -60,10 +60,11 @@ In this template you will find the following files and directories:
 
 File/Directory Name | Explanation
 ---|---
+AGENTS.md, CLAUDE.md|Instructions for an AI coding agent, such as GitHub Copilot or Claude Code, that helps you develop the mod.
 skills/calculated-columns/SKILL.md|The instructions the AI follows when it uses the skill.
 src/scripts/|Contains the entry points for each of the scripts defined in your manifest, also in subfolders. To share code between them define a function in a folder such as src/utils/ and import it.
-src/scripts/describe-table.ts|The read-only script.
-src/scripts/add-calculated-column.ts|The script that changes the analysis.
+src/scripts/tools/describe-table.ts|The read-only script.
+src/scripts/actions/add-calculated-column.ts|The script that changes the analysis.
 build/|Contains a bundled result (and possibly source maps) for each entry point found in src/scripts/.
 .vscode/|Contains files which make the development experience in Visual Studio Code seamless. This includes development tasks, debugging configuration, and IntelliSense support for the mods JSON schema.
 mod-manifest.json|Declares the mod's `skills`, its `scripts` and the `files` they consist of. For more information on the manifest file see the documentation website.
