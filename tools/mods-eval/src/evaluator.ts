@@ -1,0 +1,290 @@
+/*
+ * Copyright © 2026. Cloud Software Group, Inc.
+ * This file is subject to the license terms contained
+ * in the license file that is distributed with this file.
+ */
+
+import { writeFile } from "node:fs/promises";
+import path from "node:path";
+import { isDeepStrictEqual } from "node:util";
+import { tail } from "./fsUtil.js";
+import { McpClient } from "./mcpClient.js";
+import { runShell } from "./proc.js";
+import type {
+    AgentRunResult,
+    CheckResult,
+    EvalTask,
+    Outcome,
+    RunMetrics,
+    TrajectoryEntry,
+    TrajectoryLog,
+    ValueMatcher
+} from "./types.js";
+import { isKnowledgePath } from "./workspace.js";
+
+export interface EvaluationInput {
+    task: EvalTask;
+    trajectory: TrajectoryLog;
+    agent: AgentRunResult;
+    workspaceDir: string;
+    runDir: string;
+    env: NodeJS.ProcessEnv;
+    upstream: { url: string; token?: string };
+}
+
+const BUILD_COMMAND = /\b(tsc|npm\s+run\s+build|mods-sdk\s+build)\b/;
+
+export async function evaluate(input: EvaluationInput): Promise<{ checks: CheckResult[]; metrics: RunMetrics }> {
+    const checks = [...evaluateTrajectory(input.task, input.trajectory, input.agent)];
+    checks.push(...(await runVerificationCommands(input)));
+    checks.push(...(await runMcpChecks(input)));
+    return { checks, metrics: computeMetrics(input.trajectory, input.agent) };
+}
+
+export function evaluateTrajectory(task: EvalTask, trajectory: TrajectoryLog, agent: AgentRunResult): CheckResult[] {
+    const checks: CheckResult[] = [];
+    const exp = task.expectedTrajectory;
+    const listed = trajectory.listedTools;
+    const finished = agent.exitCode === 0 && !agent.timedOut;
+    checks.push({
+        tier: 1,
+        id: "tier1.agent.exit",
+        status: finished ? "pass" : "fail",
+        message: agent.timedOut ? "the agent timed out" : `the agent exited with ${agent.exitCode}`
+    });
+    const unknownTool = (name: string, id: string): CheckResult | null =>
+        listed !== null && !listed.includes(name)
+            ? {
+                  tier: 1,
+                  id,
+                  status: "error",
+                  errorKind: "config",
+                  message: `the task names tool "${name}", which the server does not offer (tools/list: ${listed.join(", ")})`
+              }
+            : null;
+
+    for (const req of exp.requiredTools) {
+        const id = `tier1.required.${req.name}`;
+        const configError = unknownTool(req.name, id);
+        if (configError) {
+            checks.push(configError);
+            continue;
+        }
+        const min = req.minCalls ?? 1;
+        const calls = trajectory.calls.filter((c) => c.tool === req.name);
+        const matching = calls.filter((c) => (req.argsMatch ?? []).every((m) => matchValue(c.arguments, m).ok));
+        checks.push({
+            tier: 1,
+            id,
+            status: matching.length >= min ? "pass" : "fail",
+            message:
+                `${matching.length} matching call(s) of ${req.name}, ${min} required` +
+                (calls.length !== matching.length ? ` (${calls.length} call(s) in total)` : "")
+        });
+    }
+
+    for (const name of exp.forbiddenTools) {
+        const n = trajectory.calls.filter((c) => c.tool === name).length;
+        checks.push({
+            tier: 1,
+            id: `tier1.forbidden.${name}`,
+            status: n === 0 ? "pass" : "fail",
+            message: n === 0 ? `${name} was not called` : `${name} was called ${n} time(s)`
+        });
+    }
+
+    for (const rule of exp.ordering) {
+        const id = `tier1.order.${rule.before}<${rule.after}`;
+        const configError = unknownTool(rule.before, id) ?? unknownTool(rule.after, id);
+        if (configError) {
+            checks.push(configError);
+            continue;
+        }
+        const first = (tool: string): TrajectoryEntry | undefined => trajectory.calls.find((c) => c.tool === tool);
+        const before = first(rule.before);
+        const after = first(rule.after);
+        const ok = !after || (before !== undefined && before.seq < after.seq);
+        checks.push({
+            tier: 1,
+            id,
+            status: ok ? "pass" : "fail",
+            message: !after
+                ? `${rule.after} was not called`
+                : ok
+                  ? `first ${rule.before} (#${before!.seq}) before first ${rule.after} (#${after.seq})`
+                  : `${rule.after} (#${after.seq}) was called ${before ? `before ${rule.before} (#${before.seq})` : `without ${rule.before}`}`
+        });
+    }
+
+    for (const file of exp.mustReadFiles) {
+        const id = `tier1.read.${file}`;
+        if (agent.fileReads === null) {
+            checks.push({ tier: 1, id, status: "skipped", message: `the ${agent.adapter} adapter cannot report file reads` });
+            continue;
+        }
+        const read = agent.fileReads.some((r) => samePath(r, file));
+        checks.push({ tier: 1, id, status: read ? "pass" : "fail", message: read ? `${file} was read` : `${file} was not read` });
+    }
+    return checks;
+}
+
+async function runVerificationCommands(input: EvaluationInput): Promise<CheckResult[]> {
+    const checks: CheckResult[] = [];
+    for (const [i, cmd] of input.task.verification.commands.entries()) {
+        const logFile = path.join(input.runDir, `verify-${i + 1}-${cmd.name.replace(/[^A-Za-z0-9._-]+/g, "_")}.log`);
+        const run = expandCommand(cmd.run, input.task);
+        const result = await runShell(run, {
+            cwd: path.resolve(input.workspaceDir, cmd.cwd ?? "."),
+            env: input.env,
+            timeoutMs: cmd.timeoutMs ?? 5 * 60_000
+        });
+        await writeFile(logFile, `$ ${run}\n${result.stdout}\n${result.stderr}`);
+        const expected = cmd.expectExitCode ?? 0;
+        const ok = !result.timedOut && result.exitCode === expected;
+        checks.push({
+            tier: 2,
+            id: `tier2.command.${cmd.name}`,
+            status: ok ? "pass" : "fail",
+            message: ok
+                ? `exit ${result.exitCode}`
+                : `${result.timedOut ? "timed out" : `exit ${result.exitCode}, expected ${expected}`}: ${tail(
+                      (result.stdout + "\n" + result.stderr).trim(),
+                      1500
+                  )}`
+        });
+    }
+    return checks;
+}
+
+async function runMcpChecks(input: EvaluationInput): Promise<CheckResult[]> {
+    const specs = input.task.verification.mcpChecks;
+    if (specs.length === 0) {
+        return [];
+    }
+    const checks: CheckResult[] = [];
+    const client = new McpClient(input.upstream.url, { token: input.upstream.token, clientName: "mods-eval-verifier" });
+    try {
+        await client.initialize();
+    } catch (e) {
+        return specs.map((s) => ({
+            tier: 2,
+            id: `tier2.mcp.${s.name}`,
+            status: "error",
+            errorKind: "infra",
+            message: `cannot connect to Spotfire at ${input.upstream.url}: ${(e as Error).message}`
+        }));
+    }
+    try {
+        for (const spec of specs) {
+            const id = `tier2.mcp.${spec.name}`;
+            let result: unknown;
+            try {
+                result = await client.callTool(spec.tool, spec.arguments);
+            } catch (e) {
+                checks.push({ tier: 2, id, status: "fail", message: `${spec.tool} failed: ${(e as Error).message}` });
+                continue;
+            }
+            await writeFile(path.join(input.runDir, `mcp-check-${spec.name}.json`), JSON.stringify(result, null, 2));
+            const failures = spec.expect.map((m) => matchValue(result, m)).filter((r) => !r.ok);
+            checks.push({
+                tier: 2,
+                id,
+                status: failures.length === 0 ? "pass" : "fail",
+                message: failures.length === 0 ? `${spec.tool} matched` : failures.map((f) => f.message).join("; ")
+            });
+        }
+    } finally {
+        await client.close();
+    }
+    return checks;
+}
+
+/** Replaces `{taskDir}` with the folder of the task file, so tasks can run check scripts stored next to them. */
+export function expandCommand(run: string, task: EvalTask): string {
+    return run.replaceAll("{taskDir}", path.dirname(task.sourcePath));
+}
+
+export function computeMetrics(trajectory: TrajectoryLog, agent: AgentRunResult): RunMetrics {
+    const toolCalls: RunMetrics["toolCalls"] = {};
+    let failed = 0;
+    for (const c of trajectory.calls) {
+        const t = (toolCalls[c.tool] ??= { calls: 0, failed: 0 });
+        t.calls++;
+        if (c.isError || c.rpcError || c.responseAt === null) {
+            t.failed++;
+            failed++;
+        }
+    }
+    const u = agent.usage;
+    const total = u && (u.inputTokens !== null || u.outputTokens !== null)
+        ? (u.inputTokens ?? 0) + (u.outputTokens ?? 0) + (u.cacheReadTokens ?? 0) + (u.cacheCreationTokens ?? 0)
+        : null;
+    return {
+        durationMs: agent.durationMs,
+        inputTokens: u?.inputTokens ?? null,
+        outputTokens: u?.outputTokens ?? null,
+        totalTokens: total,
+        costUsd: u?.costUsd ?? null,
+        aiUnits: u?.aiUnits ?? null,
+        turns: u?.turns ?? null,
+        mcpCalls: trajectory.calls.length,
+        failedMcpCalls: failed,
+        toolCalls,
+        buildAttempts: agent.shellCommands ? agent.shellCommands.filter((c) => BUILD_COMMAND.test(c)).length : null,
+        knowledgeFilesRead: agent.fileReads ? agent.fileReads.filter(isKnowledgePath) : null
+    };
+}
+
+export function outcomeOf(checks: CheckResult[], infraErrors: string[]): Outcome {
+    if (infraErrors.length > 0 || checks.some((c) => c.status === "error" && c.errorKind === "infra")) {
+        return "infra-error";
+    }
+    if (checks.some((c) => c.status === "error")) {
+        return "config-error";
+    }
+    if (checks.some((c) => c.status === "fail")) {
+        return "fail";
+    }
+    return checks.some((c) => c.status === "skipped") ? "incomplete" : "pass";
+}
+
+export function matchValue(root: unknown, m: ValueMatcher): { ok: boolean; message: string } {
+    const { found, value } = getPath(root, m.path);
+    if (!found) {
+        return { ok: false, message: `${m.path}: not present` };
+    }
+    const text = typeof value === "string" ? value : JSON.stringify(value);
+    if (m.equals !== undefined && !isDeepStrictEqual(value, m.equals)) {
+        return { ok: false, message: `${m.path}: expected ${JSON.stringify(m.equals)}, got ${tail(text, 200)}` };
+    }
+    if (m.contains !== undefined && !text.includes(m.contains)) {
+        return { ok: false, message: `${m.path}: does not contain ${JSON.stringify(m.contains)}` };
+    }
+    if (m.matches !== undefined && !new RegExp(m.matches).test(text)) {
+        return { ok: false, message: `${m.path}: does not match /${m.matches}/` };
+    }
+    return { ok: true, message: `${m.path}: ok` };
+}
+
+/** Resolves a dot path; numeric segments index arrays. An empty path is the root. */
+export function getPath(root: unknown, p: string): { found: boolean; value: unknown } {
+    let value = root;
+    for (const segment of p === "" ? [] : p.split(".")) {
+        if (Array.isArray(value) && /^\d+$/.test(segment) && Number(segment) < value.length) {
+            value = value[Number(segment)];
+        } else if (typeof value === "object" && value !== null && segment in value) {
+            value = (value as Record<string, unknown>)[segment];
+        } else {
+            return { found: false, value: undefined };
+        }
+    }
+    return { found: true, value };
+}
+
+function samePath(a: string, b: string): boolean {
+    const norm = (p: string) => {
+        const n = p.replace(/\\/g, "/").replace(/^\.\//, "");
+        return process.platform === "win32" ? n.toLowerCase() : n;
+    };
+    return norm(a) === norm(b);
+}

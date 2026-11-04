@@ -1,0 +1,21 @@
+# Targets the indexer pitfall: Columns.Item.get returns null for a missing name.
+id: pitfall-indexers
+kind: targeted
+targets:
+  - docs/spotfire-api/pitfalls.md#indexers-are-itemget-and-itemset
+prompt: >-
+  Add an action script with the id rename-column, named "Rename column", with the parameters
+  dataTable, oldName and newName. It renames the column. If the table has no column called oldName,
+  it must tell the AI so instead of failing.
+startingRepoSnapshot: ../../snapshots/starter
+expectedTrajectory:
+  mustReadFiles:
+    - docs/spotfire-api/pitfalls.md
+  requiredTools:
+    - name: run_verification
+verification:
+  commands:
+    - { name: build, run: npm run build }
+    - { name: tsc, run: npx --no-install tsc }
+    - name: manifest
+      run: 'node "{taskDir}/../checks/manifest.mjs" script rename-column --action --parameter dataTable --parameter oldName --parameter newName'

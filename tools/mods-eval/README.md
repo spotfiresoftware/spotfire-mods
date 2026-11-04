@@ -1,0 +1,263 @@
+# mods-eval
+
+`mods-eval` is an evaluation harness for coding agents working on Spotfire ai-plugin projects (`mods-sdk new ai-plugin`).
+
+Use it to measure how an agent performs as you add knowledge to `docs/` and `AGENTS.md`. For each run it:
+
+1. Copies a starting snapshot of a project into a temporary workspace.
+2. Applies a *knowledge variant* to the workspace.
+3. Runs a pinned agent CLI (Claude Code or Copilot CLI) in a sealed environment.
+4. Logs every MCP `tools/call` that goes to Spotfire.
+5. Grades the result in two tiers:
+    - Tier 1 checks the trajectory: required and forbidden tools, call order, and files read.
+    - Tier 2 runs build and test commands, then checks Spotfire through MCP.
+
+`mods-eval compare` then reports per-task differences between variants.
+
+## Setup
+
+1. Install the harness. The agent CLIs are pinned in `package.json`, and the harness never uses a globally installed CLI.
+
+    ```sh
+    cd tools/mods-eval
+    npm install
+    npm run build
+    ```
+
+2. Build the starting snapshot, `snapshots/starter`, from this repository. No private registry is needed:
+
+    ```sh
+    npm run snapshot                    # after cloning, and after changing the template or the local packages
+    npm run snapshot -- --update-lock   # also re-resolve the public dependencies
+    ```
+
+    It does three things:
+
+    - Regenerates the project from the `tools/mods-sdk` ai-plugin template.
+    - Packs `tools/mods-sdk`, `mods-api` and `mods-dev-server` into `snapshots/starter/vendor`, and points the `@spotfire` dependencies at them.
+    - Installs.
+
+    Only `package-lock.json` is committed, because it pins the public dependencies; everything else in the snapshot is generated.
+
+    Each run records a hash of the snapshot. `compare` refuses runs that started from different snapshots.
+
+3. Set the credentials. The harness reads these environment variables; nothing else from your profile reaches the agent.
+
+    | Variable | Used for |
+    | --- | --- |
+    | `SPOTFIRE_MCP_TOKEN` | Spotfire developer token. The proxy adds it, so it never appears in the workspace. |
+    | `ANTHROPIC_API_KEY` | `claude-code` adapter, logging in with an Anthropic API key |
+    | `CLAUDE_CODE_USE_VERTEX=1`, `ANTHROPIC_VERTEX_PROJECT_ID`, `CLOUD_ML_REGION`, `GOOGLE_APPLICATION_CREDENTIALS` | `claude-code` adapter through Google Vertex AI. Optional: `ANTHROPIC_VERTEX_BASE_URL`, `VERTEX_REGION_CLAUDE_*`. See the notes below. |
+    | `COPILOT_GITHUB_TOKEN` | `copilot-cli` adapter: a fine-grained token with the Copilot Requests permission |
+
+    **Vertex AI notes:**
+
+    - The harness reads these variables from the shell, never from `~/.claude/settings.json`.
+    - `GOOGLE_APPLICATION_CREDENTIALS` is required, because the agent's fresh home folder hides gcloud's default credentials file. Point it at `%APPDATA%\gcloud\application_default_credentials.json` after `gcloud auth application-default login`.
+    - Pin a Vertex model ID in the experiment, for example `claude-sonnet-4-5@20250929`.
+
+4. In Spotfire Analyst, enable the MCP server, and load the mod from the dev server at port 8090. The harness starts `npm run server` in each workspace.
+
+## Running
+
+```sh
+npx mods-eval run --config experiments/example.yaml
+npx mods-eval compare runs/<experiment> --baseline template --candidate candidate
+```
+
+Ad-hoc runs, without an experiment file:
+
+```sh
+npx mods-eval run tasks/targeted/pitfall-casting.yaml --agent claude-code --model <model-id> --knowledge variants/candidate
+```
+
+Run `npx mods-eval` without arguments to list all options.
+
+Exit codes:
+
+- `0`: every run passed.
+- `1`: a run failed, or was incomplete because a check was skipped.
+- `2`: a configuration or infrastructure error.
+
+## Files
+
+| Path | What it is |
+| --- | --- |
+| `experiments/*.yaml` | Experiments: the tasks, variants, number of trials, adapter, model, Spotfire URL, proxy port and dev server. |
+| `tasks/targeted/`, `tasks/control/` | Tasks. Targeted tasks depend on specific docs, listed in `targets`. Control tasks should not depend on the docs. |
+| `tasks/checks/manifest.mjs` | Checks that task commands run in the workspace. Use `{taskDir}` in a command to refer to the task file's folder. |
+| `runs/<experiment>/<variant>/<task>/trial-<n>/` | Results of one run. See [Reading the results](#reading-the-results). |
+
+## Reading the results
+
+The console prints one line per run, `[i/n] <task> <variant> trial <n>: <outcome>`. Any setup error or check that did not pass is indented below it.
+
+Results are in `runs/<experiment>/<variant>/<task>/trial-<n>/`.
+
+- Ad-hoc runs are named `adhoc-<time>`.
+- Their variant is `snapshot` when no `--knowledge` is given, so the agent saw the snapshot's own docs.
+
+| File | Read it for |
+| --- | --- |
+| `report.json` | **The grade**: outcome, each check with its message, and metrics. |
+| `run.json` | **What the agent ran with**: model, CLI version, isolation checks, knowledge fingerprint, snapshot hash, mock or live Spotfire, managed settings, and setup errors (`infraErrors`). |
+| `trajectory.json` | Every MCP tool call, with its arguments, result and timing, plus the tools the server listed. |
+| `diff.patch`, `changed-files.txt` | What the agent changed. `env.d.ts` appears because the build generates it. |
+| `agent-stdout.jsonl` | The agent's full transcript: each message and tool call. |
+| `agent-stderr.log` | Warnings from the agent CLI, such as an MCP server blocked by policy. |
+| `verify-<n>-<name>.log` | Output of each check command: build, tsc, manifest checks. |
+| `preflight-*`, `postinstall.log`, `dev-server*.log`, `mcp.json`, `managed/` | Setup details, needed only when something breaks. |
+
+**Outcomes** (in `report.json`):
+
+| Outcome | Meaning | Where to look |
+| --- | --- | --- |
+| `pass` | Every check passed. | |
+| `fail` | The agent's work failed a check. | The failing check's `message`, then its `verify-*.log`. |
+| `incomplete` | Nothing failed, but a check was skipped (e.g. file reads the adapter cannot report). It does not count as a pass. | |
+| `infra-error` | Setup failed. The agent's work was not graded. Examples: login, managed settings, MCP server not connected, model API error. | `infraErrors` in `run.json`. |
+| `config-error` | The task file is wrong, e.g. it names a tool the server does not offer. | The check's `message`. |
+
+**Metrics** (in `report.json`):
+
+- **Duration and effort:** `durationMs`, `turns`, `buildAttempts`.
+- **Tokens:** `inputTokens` counts only uncached input. `totalTokens` adds cache reads, cache writes and output, so a small `inputTokens` next to a large total is normal.
+- **Cost:** `costUsd` is Claude Code's own estimate. Through Vertex AI the actual bill comes from the Google Cloud project.
+- **MCP calls:** `mcpCalls` and `failedMcpCalls`; `toolCalls` breaks both down per tool.
+- **Knowledge read:** `knowledgeFilesRead` lists the docs and instruction files the agent opened. On targeted tasks, use it to check whether the agent read the knowledge being tested.
+
+**Isolation.** `isolation` in `run.json` must be `verified`, meaning the model, MCP servers, plugins and login source were as expected. Only verified runs can be compared.
+
+**After an experiment with two or more variants:**
+
+```sh
+npx mods-eval compare runs/<experiment> --baseline <variant> --candidate <variant>
+```
+
+For each task, `compare` prints:
+
+- passes out of trials for each variant, e.g. `2/3` against `3/3`;
+- in brackets, how many trials read the task's `targets`;
+- whether the task got better, worse or stayed the same;
+- the median token use.
+
+Targeted and control tasks are shown separately. Changes in the control tasks show the normal run-to-run variation.
+
+The summary also gives the share of candidate trials that read a changed knowledge file. If no trial read one, the comparison says nothing about the change.
+
+`compare` refuses to mix runs whose task file, starting snapshot, harness build, agent, managed settings, or Spotfire (mock or live) differ, or whose isolation is not verified. Add `--force` to compare them anyway. It writes `compare-<baseline>-vs-<candidate>.json` into the experiment folder.
+
+## Mock Spotfire
+
+When Spotfire is not available, use the mock MCP server. Its tools are defined in [mock/spotfire.yaml](mock/spotfire.yaml).
+
+```sh
+npx mods-eval run --config experiments/example.yaml --mock-spotfire mock/spotfire.yaml
+npx mods-eval mock-spotfire --port 9333   # standalone, for an agent in VS Code
+```
+
+In an experiment file, set `spotfire.mock` to the spec file instead of passing the flag.
+
+**What `run_verification` does in the mock (`handler: run-verification`).** It checks what Spotfire would check before running a script:
+
+- the mod loads from the dev server;
+- `mod-manifest.json` lists the script;
+- the built file is served;
+- the arguments match the script's parameters;
+- data table arguments name a table in the spec's `analysis`.
+
+The script is not executed. The result comes from the first matching rule in the spec. Without a matching rule, the result says the script is valid but was not run.
+
+**Other tools** answer from their rules only.
+
+**Tool names and schemas** are a guess based on `AGENTS.md`. Replace them with the real ones after a live run has logged `tools/list`.
+
+**Comparisons.** `run.json` records whether a run used the mock (`spotfire.mode`). `compare` refuses to mix mock and live runs.
+
+## Knowledge variants
+
+A variant is a folder laid out like the project. Each path you list in `include` replaces the same path in the workspace before the agent starts. Keep variants under `variants/` and commit them: they are the knowledge being tested.
+
+### 1. Create the folder
+
+There are two ways.
+
+**Change one or two files.** This is the simplest. Copy only what you change, and include just those files:
+
+```powershell
+New-Item -ItemType Directory variants/pitfalls-v2/docs/spotfire-api -Force
+Copy-Item ../mods-sdk/templates/ai-plugins/starter/docs/spotfire-api/pitfalls.md variants/pitfalls-v2/docs/spotfire-api/
+# edit variants/pitfalls-v2/docs/spotfire-api/pitfalls.md
+```
+
+**Change a whole set of knowledge.** Copy the full `docs` folder and the instruction files:
+
+```powershell
+New-Item -ItemType Directory variants/docs-v2 -Force
+Copy-Item -Recurse ../mods-sdk/templates/ai-plugins/starter/docs, ../mods-sdk/templates/ai-plugins/starter/AGENTS.md, ../mods-sdk/templates/ai-plugins/starter/CLAUDE.md variants/docs-v2/
+# edit, add new docs, delete docs you want gone
+```
+
+### 2. Add it to the experiment
+
+Paths are relative to the experiment file:
+
+```yaml
+variants:
+  - name: template                      # baseline: the template as it is in the repo now
+    dir: ../../mods-sdk/templates/ai-plugins/starter
+    include: [docs, AGENTS.md, CLAUDE.md]
+  - name: pitfalls-v2                   # one changed file
+    dir: ../variants/pitfalls-v2
+    include: [docs/spotfire-api/pitfalls.md]
+  # - name: docs-v2                     # a whole set of knowledge
+  #   dir: ../variants/docs-v2
+  #   include: [docs, AGENTS.md, CLAUDE.md]
+```
+
+### 3. Run and compare
+
+```sh
+npx mods-eval run --config experiments/example.yaml
+npx mods-eval compare runs/<experiment> --baseline template --candidate pitfalls-v2
+```
+
+### Rules
+
+- **Replacement is wholesale.** Including `docs` replaces the entire `docs/` folder, so a doc missing from the variant is gone for the agent. That is how you test removing knowledge, but a whole-set variant needs the complete folder. With a single-file include, only that file changes; the rest comes from the snapshot.
+- **Without `include`,** every top-level entry in the variant folder is applied. The command-line `--knowledge name=dir` works this way, because it cannot pass `include`.
+- **Every included path must exist** in the variant folder, or the run stops with an error.
+- **Leave out `docs/spotfire-api/index/`.** It is regenerated in each workspace by `npm run postinstall`, after the variant is applied.
+- **Names** may only contain letters, digits, `.`, `_` and `-`.
+- **What `compare` notices:**
+    - It detects differences in `docs/`, `AGENTS.md`, `CLAUDE.md`, `skills/`, `.claude/`, `.github/` and `.vscode/`, and reports how often candidate trials read a changed file.
+    - Changes under `src/` are applied but not fingerprinted, so `compare` does not see them.
+- **The `template` variant is always current.** It shows the template's files as they are now. To compare two versions of your own, make both of them variant folders.
+
+## Isolation
+
+The agent runs with a fresh home folder, `CLAUDE_CONFIG_DIR` and `COPILOT_HOME`, and an allow-listed environment. Git uses an empty global config.
+
+**Workspace location.** Workspaces are created under `--work-root`: `C:\mods-eval` on Windows, `/tmp/mods-eval` elsewhere.
+
+- They are not under your home folder, because Claude Code loads `CLAUDE.md` from every parent folder.
+- A run stops if a parent folder contains agent instruction or settings files.
+
+**Isolation checks.** After each run, the harness reads what the agent actually loaded:
+
+- Claude Code: the init event.
+- Copilot CLI: `instruction list`, `skill list` and `mcp list` before the run, and the system instructions in its telemetry after it.
+
+`compare` refuses runs whose isolation is not verified.
+
+**Organization-managed settings.** Examples are `C:\Program Files\ClaudeCode\managed-settings.json` and policy registry keys.
+
+- By default, these stop the run.
+- With `--allow-managed-settings`, the run continues and the settings are hashed and copied into the run folder.
+- They can also block the `spotfire` MCP server. In that case, ask the people who manage Claude Code on your machine to allow it (`allowedMcpServers`, server name `spotfire`, url `http://127.0.0.1:9334/mcp`).
+
+## Development
+
+```sh
+npm test    # compiles, then runs node:test on dist/test
+```

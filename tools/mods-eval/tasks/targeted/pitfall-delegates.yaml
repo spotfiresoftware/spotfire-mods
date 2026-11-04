@@ -1,0 +1,20 @@
+# Targets the delegate pitfall: Columns.FindAll takes a System.Predicate.
+id: pitfall-delegates
+kind: targeted
+targets:
+  - docs/spotfire-api/pitfalls.md#callbacks-are-net-delegates
+prompt: >-
+  Add a read-only script with the id find-columns, named "Find columns", with the parameters
+  dataTable and text. It returns the names of the columns whose name contains the text, ignoring
+  case, using the column collection's own search method rather than a loop.
+startingRepoSnapshot: ../../snapshots/starter
+expectedTrajectory:
+  mustReadFiles:
+    - docs/spotfire-api/pitfalls.md
+  requiredTools:
+    - name: run_verification
+verification:
+  commands:
+    - { name: build, run: npm run build }
+    - { name: tsc, run: npx --no-install tsc }
+    - { name: manifest, run: 'node "{taskDir}/../checks/manifest.mjs" script find-columns --read-only' }

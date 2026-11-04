@@ -1,0 +1,20 @@
+# Targets the object model overview: navigating from the document to pages and visuals.
+id: overview-pages-and-visuals
+kind: targeted
+targets:
+  - docs/spotfire-api/overview.md
+  - docs/spotfire-api/snippets/tools/list-pages-and-visuals.ts
+prompt: >-
+  Add a read-only script with the id list-pages, named "List pages", that returns every page in the
+  analysis with its title and the type and title of each visualization on it.
+startingRepoSnapshot: ../../snapshots/starter
+expectedTrajectory:
+  mustReadFiles:
+    - docs/spotfire-api/overview.md
+  requiredTools:
+    - name: run_verification
+verification:
+  commands:
+    - { name: build, run: npm run build }
+    - { name: tsc, run: npx --no-install tsc }
+    - { name: manifest, run: 'node "{taskDir}/../checks/manifest.mjs" script list-pages --read-only' }

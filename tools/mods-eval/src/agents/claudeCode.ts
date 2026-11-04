@@ -1,0 +1,340 @@
+/*
+ * Copyright © 2026. Cloud Software Group, Inc.
+ * This file is subject to the license terms contained
+ * in the license file that is distributed with this file.
+ */
+
+import { existsSync } from "node:fs";
+import { readFile, writeFile } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { workspaceRelative } from "../fsUtil.js";
+import { runProcess } from "../proc.js";
+import { envVarNames } from "../sealedEnv.js";
+import type { AgentRunResult, AgentUsage, IsolationCheck } from "../types.js";
+import { resolveCliBin } from "./cliBin.js";
+import { MCP_SERVER_NAME, type AgentAdapter, type AgentRunContext, type PreflightResult } from "./types.js";
+
+const PROMPT_PLACEHOLDER = "<task prompt>";
+
+export interface ClaudeLogin {
+    mode: "api-key" | "vertex";
+    /** Variables the agent gets for this login; read from the harness's own environment, never from Claude settings. */
+    env: Record<string, string>;
+    /** What the init event reports as `apiKeySource` for this login. */
+    expectedKeySource: string;
+    problems: string[];
+}
+
+/** Google Vertex AI when CLAUDE_CODE_USE_VERTEX is set, otherwise an Anthropic API key. */
+export function claudeLogin(source: NodeJS.ProcessEnv = process.env): ClaudeLogin {
+    if (!["1", "true"].includes((source.CLAUDE_CODE_USE_VERTEX ?? "").toLowerCase())) {
+        return {
+            mode: "api-key",
+            env: source.ANTHROPIC_API_KEY ? { ANTHROPIC_API_KEY: source.ANTHROPIC_API_KEY } : {},
+            expectedKeySource: "ANTHROPIC_API_KEY",
+            problems: source.ANTHROPIC_API_KEY
+                ? []
+                : ["set ANTHROPIC_API_KEY, or CLAUDE_CODE_USE_VERTEX=1 with the Vertex AI variables, to log in"]
+        };
+    }
+    const env: Record<string, string> = {
+        CLAUDE_CODE_USE_VERTEX: "1",
+        // A pinned model must not be swapped for another when Vertex refuses it.
+        CLAUDE_CODE_DISABLE_MODEL_ACCESS_FALLBACK: "1",
+        CLAUDE_CODE_SKIP_MODEL_ACCESS_MEMORY: "1"
+    };
+    const problems: string[] = [];
+    for (const name of ["ANTHROPIC_VERTEX_PROJECT_ID", "CLOUD_ML_REGION", "GOOGLE_APPLICATION_CREDENTIALS"]) {
+        if (source[name]) {
+            env[name] = source[name]!;
+        } else {
+            problems.push(`${name} is not set (required with CLAUDE_CODE_USE_VERTEX)`);
+        }
+    }
+    for (const [name, value] of Object.entries(source)) {
+        if (value && (name === "ANTHROPIC_VERTEX_BASE_URL" || name.startsWith("VERTEX_REGION_CLAUDE_"))) {
+            env[name] = value;
+        }
+    }
+    const credentials = source.GOOGLE_APPLICATION_CREDENTIALS;
+    if (credentials && !existsSync(credentials)) {
+        problems.push(`GOOGLE_APPLICATION_CREDENTIALS points to a missing file: ${credentials}`);
+    }
+    if (!credentials) {
+        // The sealed home hides gcloud's default location, so the file must be named explicitly.
+        const adc =
+            process.platform === "win32"
+                ? path.join(source.APPDATA ?? "", "gcloud", "application_default_credentials.json")
+                : path.join(os.homedir(), ".config", "gcloud", "application_default_credentials.json");
+        if (existsSync(adc)) {
+            problems.push(`gcloud credentials exist at ${adc}; set GOOGLE_APPLICATION_CREDENTIALS to that path`);
+        }
+    }
+    return { mode: "vertex", env, expectedKeySource: "none", problems };
+}
+
+/** Claude Code in print mode (`claude -p`), with project settings only and the proxy as its only MCP server. */
+export class ClaudeCodeAdapter implements AgentAdapter {
+    readonly name = "claude-code" as const;
+
+    async preflight(ctx: AgentRunContext): Promise<PreflightResult> {
+        const infraErrors = claudeLogin().problems.map((p) => `Claude Code login: ${p}`);
+        const bin = await resolveCliBin("@anthropic-ai/claude-code", "claude");
+        const version = await runProcess(bin.command, [...bin.prefixArgs, "--version"], {
+            cwd: ctx.workspaceDir,
+            env: this.env(ctx),
+            timeoutMs: 60_000
+        });
+        await writeFile(path.join(ctx.runDir, "preflight-claude-version.txt"), version.stdout + version.stderr);
+        if (version.exitCode !== 0) {
+            infraErrors.push(`claude --version failed: ${version.spawnError ?? version.stderr.trim()}`);
+        }
+        return {
+            cliVersion: version.stdout.trim() || bin.packageVersion,
+            argv: ["claude", ...this.args(ctx, PROMPT_PLACEHOLDER)],
+            envVarNames: envVarNames(this.env(ctx)),
+            checks: [],
+            infraErrors
+        };
+    }
+
+    async run(ctx: AgentRunContext): Promise<AgentRunResult> {
+        const bin = await resolveCliBin("@anthropic-ai/claude-code", "claude");
+        await writeFile(
+            this.mcpConfigPath(ctx),
+            JSON.stringify({ mcpServers: { [MCP_SERVER_NAME]: { type: "http", url: ctx.proxyUrl } } }, null, 2)
+        );
+        const transcriptPath = path.join(ctx.runDir, "agent-stdout.jsonl");
+        const stderrPath = path.join(ctx.runDir, "agent-stderr.log");
+        const result = await runProcess(bin.command, [...bin.prefixArgs, ...this.args(ctx, ctx.task.prompt)], {
+            cwd: ctx.workspaceDir,
+            env: this.env(ctx),
+            timeoutMs: ctx.timeoutMs,
+            stdoutFile: transcriptPath,
+            stderrFile: stderrPath
+        });
+        const parsed = parseClaudeStream(
+            await readFile(transcriptPath, "utf8"),
+            ctx.workspaceDir,
+            ctx.agent.model,
+            claudeLogin().expectedKeySource
+        );
+        const infraErrors = result.spawnError ? [`could not start claude: ${result.spawnError}`] : [];
+        if (parsed.apiError) {
+            infraErrors.push(`Claude Code could not use the model: ${parsed.apiError}`);
+        }
+        for (const m of (await readFile(stderrPath, "utf8")).matchAll(/MCP server blocked by enterprise policy: (\S+)/g)) {
+            infraErrors.push(
+                `managed settings block the MCP server "${m[1]}"; it must be allowed in allowedMcpServers ` +
+                    `(name "${MCP_SERVER_NAME}", url ${ctx.proxyUrl}) by whoever manages Claude Code on this machine`
+            );
+        }
+        return {
+            adapter: this.name,
+            exitCode: result.exitCode,
+            timedOut: result.timedOut,
+            durationMs: result.durationMs,
+            usage: parsed.usage,
+            fileReads: parsed.fileReads,
+            searches: parsed.searches,
+            shellCommands: parsed.shellCommands,
+            transcriptPath,
+            isolationChecks: parsed.checks,
+            infraErrors
+        };
+    }
+
+    private mcpConfigPath(ctx: AgentRunContext): string {
+        return path.join(ctx.runDir, "mcp.json");
+    }
+
+    private args(ctx: AgentRunContext, prompt: string): string[] {
+        const args = [
+            "-p",
+            prompt,
+            "--output-format",
+            "stream-json",
+            "--verbose",
+            "--model",
+            ctx.agent.model,
+            "--setting-sources",
+            "project",
+            "--strict-mcp-config",
+            "--mcp-config",
+            this.mcpConfigPath(ctx),
+            "--permission-mode",
+            ctx.agent.permissionMode ?? "bypassPermissions"
+        ];
+        if (ctx.agent.settingsFile) {
+            args.push("--settings", ctx.agent.settingsFile);
+        }
+        return args;
+    }
+
+    private env(ctx: AgentRunContext): NodeJS.ProcessEnv {
+        return {
+            ...ctx.sealed.env,
+            ...claudeLogin().env,
+            CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1",
+            DISABLE_AUTOUPDATER: "1"
+        };
+    }
+}
+
+export interface ParsedTranscript {
+    usage: AgentUsage | null;
+    fileReads: string[];
+    searches: string[];
+    shellCommands: string[];
+    checks: IsolationCheck[];
+    /** Set when the session ended on a model API error (login, quota, availability): not the agent's doing. */
+    apiError: string | null;
+}
+
+/** Parses `--output-format stream-json` output. Field names follow Claude Code 2.1 and are checked, not assumed. */
+export function parseClaudeStream(
+    text: string,
+    workspaceDir: string,
+    pinnedModel: string,
+    expectedKeySource = "ANTHROPIC_API_KEY"
+): ParsedTranscript {
+    const fileReads = new Set<string>();
+    const searches: string[] = [];
+    const shellCommands: string[] = [];
+    let init: Record<string, unknown> | null = null;
+    let result: Record<string, unknown> | null = null;
+
+    for (const line of text.split(/\r?\n/)) {
+        if (!line.trim()) {
+            continue;
+        }
+        let event: Record<string, unknown>;
+        try {
+            event = JSON.parse(line);
+        } catch {
+            continue;
+        }
+        if (event.type === "system" && event.subtype === "init") {
+            init = event;
+        } else if (event.type === "result") {
+            result = event;
+        } else if (event.type === "assistant") {
+            const content = (event.message as { content?: unknown })?.content;
+            for (const block of Array.isArray(content) ? content : []) {
+                if (block?.type !== "tool_use") {
+                    continue;
+                }
+                const input = (block.input ?? {}) as Record<string, unknown>;
+                const str = (k: string) => (typeof input[k] === "string" ? (input[k] as string) : null);
+                if (block.name === "Read" && str("file_path")) {
+                    fileReads.add(workspaceRelative(str("file_path")!, workspaceDir));
+                } else if (block.name === "Grep" || block.name === "Glob") {
+                    searches.push(
+                        `${block.name} ${str("pattern") ?? ""} ${str("path") ? workspaceRelative(str("path")!, workspaceDir) : ""}`.trim()
+                    );
+                } else if (block.name === "Bash" && str("command")) {
+                    shellCommands.push(str("command")!);
+                }
+            }
+        }
+    }
+    return {
+        usage: result ? claudeUsage(result) : null,
+        fileReads: [...fileReads].sort(),
+        searches,
+        shellCommands,
+        checks: claudeIsolationChecks(init, pinnedModel, expectedKeySource),
+        apiError:
+            result?.is_error === true && (result.terminal_reason === "api_error" || result.api_error_status != null)
+                ? `${String(result.result ?? "API error")}${
+                      result.api_error_status != null ? ` (HTTP ${String(result.api_error_status)})` : ""
+                  }`
+                : null
+    };
+}
+
+function claudeUsage(result: Record<string, unknown>): AgentUsage {
+    const usage = (result.usage ?? {}) as Record<string, unknown>;
+    const num = (o: Record<string, unknown>, k: string) => (typeof o[k] === "number" ? (o[k] as number) : null);
+    return {
+        inputTokens: num(usage, "input_tokens"),
+        outputTokens: num(usage, "output_tokens"),
+        cacheReadTokens: num(usage, "cache_read_input_tokens"),
+        cacheCreationTokens: num(usage, "cache_creation_input_tokens"),
+        costUsd: num(result, "total_cost_usd"),
+        aiUnits: null,
+        turns: num(result, "num_turns")
+    };
+}
+
+function claudeIsolationChecks(
+    init: Record<string, unknown> | null,
+    pinnedModel: string,
+    expectedKeySource: string
+): IsolationCheck[] {
+    if (!init) {
+        return [{ name: "claude init event", status: "unknown", detail: "no system/init event in the transcript" }];
+    }
+    const checks: IsolationCheck[] = [];
+
+    const model = init.model;
+    checks.push(
+        typeof model !== "string"
+            ? { name: "model", status: "unknown", detail: "init event has no model field" }
+            : {
+                  name: "model",
+                  status: model === pinnedModel ? "pass" : "fail",
+                  detail: `pinned ${pinnedModel}, session used ${model}`
+              }
+    );
+
+    const servers = init.mcp_servers;
+    if (!Array.isArray(servers)) {
+        checks.push({ name: "mcp servers", status: "unknown", detail: "init event has no mcp_servers field" });
+    } else {
+        const names = servers.map((s) => String((s as { name?: unknown }).name));
+        const spotfire = servers.find((s) => (s as { name?: unknown }).name === MCP_SERVER_NAME) as
+            | { status?: unknown }
+            | undefined;
+        const onlySpotfire = names.length === 1 && names[0] === MCP_SERVER_NAME;
+        checks.push({
+            name: "mcp servers",
+            status: onlySpotfire && spotfire?.status === "connected" ? "pass" : "fail",
+            detail: spotfire
+                ? `servers: ${JSON.stringify(servers)}`
+                : `"${MCP_SERVER_NAME}" was not loaded; servers: ${JSON.stringify(servers)}`
+        });
+    }
+
+    const plugins = init.plugins;
+    if (!Array.isArray(plugins)) {
+        checks.push({ name: "plugins", status: "unknown", detail: "init event has no plugins field" });
+    } else {
+        const nonBuiltin = plugins
+            // Claude Code 2.1 lists built-ins as { name, path: "builtin", source: "<name>@builtin" }.
+            .filter((p) => {
+                const o = (p ?? {}) as { path?: unknown; source?: unknown };
+                return o.path !== "builtin" && !String(o.source ?? "").endsWith("@builtin");
+            })
+            .map((p) => String((p as { name?: unknown }).name ?? JSON.stringify(p)));
+        checks.push({
+            name: "plugins",
+            status: nonBuiltin.length === 0 ? "pass" : "fail",
+            detail: nonBuiltin.length === 0 ? "only built-in plugins" : `non-built-in plugins: ${nonBuiltin.join(", ")}`
+        });
+    }
+
+    const keySource = init.apiKeySource;
+    checks.push(
+        typeof keySource !== "string"
+            ? { name: "api key source", status: "unknown", detail: "init event has no apiKeySource field" }
+            : {
+                  name: "api key source",
+                  // "none" under Vertex AI: no Anthropic key or claude.ai login from anywhere.
+                  status: keySource === expectedKeySource ? "pass" : "fail",
+                  detail: `apiKeySource: ${keySource}, expected ${expectedKeySource}`
+              }
+    );
+    return checks;
+}

@@ -1,0 +1,21 @@
+# Targets the typed-array pitfall: hierarchy levels are an IEnumerable of a .NET type.
+id: pitfall-typed-arrays
+kind: targeted
+targets:
+  - docs/spotfire-api/pitfalls.md#typed-arrays-where-the-api-expects-an-array-or-ienumerablet
+prompt: >-
+  Add an action script with the id add-hierarchy, named "Add hierarchy", with the parameters
+  dataTable, hierarchyName, firstLevel and secondLevel. It adds a hierarchy column to the table with
+  the two given columns as its levels, in that order.
+startingRepoSnapshot: ../../snapshots/starter
+expectedTrajectory:
+  mustReadFiles:
+    - docs/spotfire-api/pitfalls.md
+  requiredTools:
+    - name: run_verification
+verification:
+  commands:
+    - { name: build, run: npm run build }
+    - { name: tsc, run: npx --no-install tsc }
+    - name: manifest
+      run: 'node "{taskDir}/../checks/manifest.mjs" script add-hierarchy --action --parameter hierarchyName'

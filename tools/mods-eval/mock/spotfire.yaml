@@ -1,0 +1,61 @@
+# Mock of the Spotfire MCP server for runs when Spotfire is not available.
+#   npx mods-eval run --config experiments/example.yaml --mock-spotfire mock/spotfire.yaml
+#   npx mods-eval mock-spotfire            # standalone on port 9333, for an agent in VS Code
+#
+# The tool names and input schemas are a guess based on the starter's AGENTS.md. Replace them with
+# the real ones once a live run has logged `tools/list` (listedTools in trajectory.json).
+# Runs against this mock are recorded as such in run.json, and `compare` will not mix them with live runs.
+
+serverName: spotfire
+serverVersion: mock-0.1
+instructions: >-
+  Mock Spotfire Analyst. run_verification checks that the mod loads from the dev server and that the
+  script and its arguments are valid, but does not execute the script.
+
+# Where the mock loads the mod from, as Spotfire does: the workspace's `npm run server`.
+devServerUrl: http://127.0.0.1:8090
+
+# The analysis the mock pretends to have open. Arguments of DataTable parameters must name one of these tables.
+analysis:
+  tables:
+    - name: Sales
+      columns:
+        - { name: Region, dataType: String }
+        - { name: Product, dataType: String }
+        - { name: OrderDate, dataType: Date }
+        - { name: Quantity, dataType: Integer }
+        - { name: Sales, dataType: Real }
+        - { name: Cost, dataType: Real }
+    - name: Targets
+      columns:
+        - { name: Region, dataType: String }
+        - { name: Target, dataType: Real }
+
+tools:
+  - name: run_verification
+    description: >-
+      Reloads the mod from the dev server and runs one of its scripts in the open analysis. Read-only
+      scripts return their result. Action scripts run in a transaction that is always rolled back.
+    inputSchema:
+      type: object
+      properties:
+        scriptId: { type: string, description: The id of the script in mod-manifest.json. }
+        arguments:
+          type: object
+          description: The script's parameters by name. Pass a data table by its name.
+      required: [scriptId]
+    # Checks the mod, the script and its arguments (reads `scriptId` and `arguments`); the rules below then
+    # decide the result. Without a matching rule the result says the script was valid but not executed.
+    handler: run-verification
+    rules:
+      - when:
+          - { path: scriptId, equals: describe-table }
+          - { path: arguments.dataTable, equals: Sales }
+        result:
+          isError: false
+          content:
+            - type: text
+              text: >-
+                {"rowCount":1200,"columns":[{"name":"Region","dataType":"String"},{"name":"Product","dataType":"String"},
+                {"name":"OrderDate","dataType":"Date"},{"name":"Quantity","dataType":"Integer"},
+                {"name":"Sales","dataType":"Real"},{"name":"Cost","dataType":"Real"}]}

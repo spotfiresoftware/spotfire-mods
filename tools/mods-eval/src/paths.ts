@@ -1,0 +1,23 @@
+/*
+ * Copyright © 2026. Cloud Software Group, Inc.
+ * This file is subject to the license terms contained
+ * in the license file that is distributed with this file.
+ */
+
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+// Compiled to dist/src/paths.js, so the package root is two levels up.
+export const harnessRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
+
+export const defaultRunsDir = path.join(harnessRoot, "runs");
+export const defaultCacheRoot = path.join(harnessRoot, ".cache", "node_modules");
+export const defaultMockSpec = path.join(harnessRoot, "mock", "spotfire.yaml");
+
+/**
+ * Workspaces must not be under the user's home: Claude Code loads CLAUDE.md from every ancestor
+ * directory, and the home directory usually has a `.claude` folder.
+ */
+export const defaultWorkRoot =
+    process.platform === "win32" ? path.join(path.parse(os.tmpdir()).root, "mods-eval") : "/tmp/mods-eval";

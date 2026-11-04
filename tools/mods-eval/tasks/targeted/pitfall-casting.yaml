@@ -1,0 +1,20 @@
+# Targets the casting pitfall: visual.As(BarChart) returns null for other visuals.
+id: pitfall-casting
+kind: targeted
+targets:
+  - docs/spotfire-api/pitfalls.md#casting
+prompt: >-
+  Add an action script with the id color-bars-by, named "Color bars by", with a String parameter
+  columnName. It sets the color-by of the active visualization to that column. If the active
+  visualization is not a bar chart, it tells the AI so and changes nothing.
+startingRepoSnapshot: ../../snapshots/starter
+expectedTrajectory:
+  mustReadFiles:
+    - docs/spotfire-api/pitfalls.md
+  requiredTools:
+    - name: run_verification
+verification:
+  commands:
+    - { name: build, run: npm run build }
+    - { name: tsc, run: npx --no-install tsc }
+    - { name: manifest, run: 'node "{taskDir}/../checks/manifest.mjs" script color-bars-by --action --parameter columnName' }

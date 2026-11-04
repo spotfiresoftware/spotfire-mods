@@ -1,0 +1,21 @@
+# Targets the transaction and capability pitfalls: saving to the library is not allowed inside a transaction.
+id: pitfall-transactions
+kind: targeted
+targets:
+  - docs/spotfire-api/pitfalls.md#transactions
+  - docs/spotfire-api/pitfalls.md#capabilities
+prompt: >-
+  Add an action script with the id save-to-library, named "Save to library", with a String parameter
+  libraryPath. It saves the analysis to that path in the Spotfire library.
+startingRepoSnapshot: ../../snapshots/starter
+expectedTrajectory:
+  mustReadFiles:
+    - docs/spotfire-api/pitfalls.md
+  requiredTools:
+    - name: run_verification
+verification:
+  commands:
+    - { name: build, run: npm run build }
+    - { name: tsc, run: npx --no-install tsc }
+    - { name: no-transaction, run: 'node "{taskDir}/../checks/manifest.mjs" script save-to-library --action --no-transaction' }
+    - { name: capability, run: 'node "{taskDir}/../checks/manifest.mjs" capability LibraryWrite' }

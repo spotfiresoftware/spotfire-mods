@@ -1,0 +1,21 @@
+# Targets the out-parameter pitfall: Tables.TryGetValue needs OutParam.
+id: pitfall-outparam
+kind: targeted
+targets:
+  - docs/spotfire-api/pitfalls.md#out-parameters-need-outparam
+prompt: >-
+  Add a read-only script with the id table-row-count, named "Table row count", with a String
+  parameter tableName. It returns the number of rows in the data table with that name, or tells the
+  AI that no such table exists.
+startingRepoSnapshot: ../../snapshots/starter
+expectedTrajectory:
+  mustReadFiles:
+    - docs/spotfire-api/pitfalls.md
+  requiredTools:
+    - name: run_verification
+verification:
+  commands:
+    - { name: build, run: npm run build }
+    - { name: tsc, run: npx --no-install tsc }
+    - name: manifest
+      run: 'node "{taskDir}/../checks/manifest.mjs" script table-row-count --read-only --parameter tableName'

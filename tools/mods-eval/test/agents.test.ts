@@ -1,0 +1,216 @@
+/*
+ * Copyright © 2026. Cloud Software Group, Inc.
+ * This file is subject to the license terms contained
+ * in the license file that is distributed with this file.
+ */
+
+import assert from "node:assert/strict";
+import { writeFile } from "node:fs/promises";
+import path from "node:path";
+import { test } from "node:test";
+import { claudeLogin, parseClaudeStream } from "../src/agents/claudeCode.js";
+import { checkInstructions, checkMcpServers, checkSkills, parseCopilotOtel } from "../src/agents/copilotCli.js";
+import { isolationStatus } from "../src/runner.js";
+import { tempDir } from "./helpers.js";
+
+const ws = path.resolve("/work/ws");
+
+test("claude stream: usage, reads, searches, shell commands and init checks", () => {
+    const lines = [
+        {
+            type: "system",
+            subtype: "init",
+            model: "claude-x",
+            mcp_servers: [{ name: "spotfire", status: "connected" }],
+            plugins: [{ name: "cc-plugin-agents-md", path: "builtin", source: "cc-plugin-agents-md@builtin" }],
+            apiKeySource: "ANTHROPIC_API_KEY"
+        },
+        {
+            type: "assistant",
+            message: {
+                content: [
+                    { type: "text", text: "reading" },
+                    { type: "tool_use", name: "Read", input: { file_path: path.join(ws, "docs", "pitfalls.md") } },
+                    { type: "tool_use", name: "Grep", input: { pattern: "OutParam", path: path.join(ws, "docs") } },
+                    { type: "tool_use", name: "Bash", input: { command: "npx tsc" } }
+                ]
+            }
+        },
+        "not json",
+        {
+            type: "result",
+            num_turns: 7,
+            total_cost_usd: 0.42,
+            usage: { input_tokens: 10, output_tokens: 20, cache_read_input_tokens: 30, cache_creation_input_tokens: 40 }
+        }
+    ];
+    const text = lines.map((l) => (typeof l === "string" ? l : JSON.stringify(l))).join("\n");
+    const parsed = parseClaudeStream(text, ws, "claude-x");
+    assert.deepEqual(parsed.fileReads, ["docs/pitfalls.md"]);
+    assert.deepEqual(parsed.searches, ["Grep OutParam docs"]);
+    assert.deepEqual(parsed.shellCommands, ["npx tsc"]);
+    assert.deepEqual(parsed.usage, {
+        inputTokens: 10,
+        outputTokens: 20,
+        cacheReadTokens: 30,
+        cacheCreationTokens: 40,
+        costUsd: 0.42,
+        aiUnits: null,
+        turns: 7
+    });
+    assert.equal(isolationStatus(parsed.checks), "verified");
+});
+
+test("claude stream: a wrong model or extra MCP server fails isolation; missing fields leave it unverified", () => {
+    const init = (o: object) => JSON.stringify({ type: "system", subtype: "init", ...o });
+    const wrong = parseClaudeStream(
+        init({
+            model: "claude-other",
+            mcp_servers: [
+                { name: "spotfire", status: "connected" },
+                { name: "user-server", status: "connected" }
+            ],
+            plugins: [{ name: "user-plugin", path: "C:/Users/me/.claude/plugins/x", source: "user-plugin@market" }],
+            apiKeySource: "ANTHROPIC_API_KEY"
+        }),
+        ws,
+        "claude-x"
+    );
+    assert.deepEqual(
+        wrong.checks.filter((c) => c.status === "fail").map((c) => c.name),
+        ["model", "mcp servers", "plugins"]
+    );
+    assert.equal(isolationStatus(wrong.checks), "failed");
+    assert.equal(isolationStatus(parseClaudeStream(init({ model: "claude-x" }), ws, "claude-x").checks), "unverified");
+    assert.equal(isolationStatus(parseClaudeStream("", ws, "claude-x").checks), "unverified");
+});
+
+test("claude login: Vertex AI from the shell, with every required variable named when missing", async () => {
+    const dir = await tempDir();
+    const adc = path.join(dir, "adc.json");
+    await writeFile(adc, "{}");
+    const vertex = claudeLogin({
+        CLAUDE_CODE_USE_VERTEX: "1",
+        ANTHROPIC_VERTEX_PROJECT_ID: "p",
+        CLOUD_ML_REGION: "global",
+        GOOGLE_APPLICATION_CREDENTIALS: adc,
+        ANTHROPIC_VERTEX_BASE_URL: "https://gateway.example",
+        VERTEX_REGION_CLAUDE_HAIKU_4_5: "us-east5",
+        ANTHROPIC_API_KEY: "sk-not-used",
+        ANTHROPIC_MODEL: "not-passed"
+    });
+    assert.equal(vertex.mode, "vertex");
+    assert.deepEqual(vertex.problems, []);
+    assert.equal(vertex.expectedKeySource, "none");
+    assert.deepEqual(Object.keys(vertex.env).sort(), [
+        "ANTHROPIC_VERTEX_BASE_URL",
+        "ANTHROPIC_VERTEX_PROJECT_ID",
+        "CLAUDE_CODE_DISABLE_MODEL_ACCESS_FALLBACK",
+        "CLAUDE_CODE_SKIP_MODEL_ACCESS_MEMORY",
+        "CLAUDE_CODE_USE_VERTEX",
+        "CLOUD_ML_REGION",
+        "GOOGLE_APPLICATION_CREDENTIALS",
+        "VERTEX_REGION_CLAUDE_HAIKU_4_5"
+    ]);
+
+    const incomplete = claudeLogin({ CLAUDE_CODE_USE_VERTEX: "true", GOOGLE_APPLICATION_CREDENTIALS: path.join(dir, "nope.json") });
+    assert.deepEqual(
+        incomplete.problems.map((p) => p.split(" ")[0]),
+        ["ANTHROPIC_VERTEX_PROJECT_ID", "CLOUD_ML_REGION", "GOOGLE_APPLICATION_CREDENTIALS"]
+    );
+
+    const key = claudeLogin({ ANTHROPIC_API_KEY: "sk" });
+    assert.deepEqual([key.mode, key.env, key.problems], ["api-key", { ANTHROPIC_API_KEY: "sk" }, []]);
+    assert.equal(claudeLogin({}).problems.length, 1);
+});
+
+test("claude stream: a model API error is reported, and Vertex expects apiKeySource none", () => {
+    // Shapes as printed by Claude Code 2.1.318 with Vertex AI and unusable credentials.
+    const text = [
+        { type: "system", subtype: "init", model: "claude-x@1", mcp_servers: [{ name: "spotfire", status: "connected" }], plugins: [], apiKeySource: "none" },
+        { type: "result", is_error: true, terminal_reason: "api_error", result: "API Error: Could not load Google Cloud credentials", num_turns: 1 }
+    ]
+        .map((l) => JSON.stringify(l))
+        .join("\n");
+    const parsed = parseClaudeStream(text, ws, "claude-x@1", "none");
+    assert.match(parsed.apiError!, /Could not load Google Cloud credentials/);
+    assert.equal(isolationStatus(parsed.checks), "verified");
+    assert.equal(isolationStatus(parseClaudeStream(text, ws, "claude-x@1").checks), "failed", "API-key runs expect ANTHROPIC_API_KEY");
+
+    const ok = JSON.stringify({ type: "result", is_error: false, api_error_status: null, num_turns: 3 });
+    assert.equal(parseClaudeStream(ok, ws, "m").apiError, null);
+});
+
+test("copilot preflight checks flag configuration from outside the workspace", () => {
+    const inside = JSON.stringify([{ id: "a", sourcePath: path.join(ws, "AGENTS.md") }]);
+    const outside = JSON.stringify([{ id: "b", sourcePath: path.resolve("/home/me/.copilot/copilot-instructions.md") }]);
+    assert.equal(checkInstructions(inside, ws).status, "pass");
+    assert.equal(checkInstructions(outside, ws).status, "fail");
+    assert.equal(checkInstructions("not json", ws).status, "unknown");
+
+    const pkg = { packageDir: path.resolve("/harness/node_modules/@github/copilot") };
+    const skills = (p: string) => JSON.stringify([{ name: "s", source: "personal", path: p, enabled: true }]);
+    assert.equal(checkSkills(skills(path.join(pkg.packageDir, "skills/x")), ws, pkg).status, "pass");
+    assert.equal(checkSkills(skills(path.resolve("/home/me/.agents/skills/x")), ws, pkg).status, "fail");
+
+    // Shapes as printed by Copilot CLI 1.0.105.
+    assert.equal(checkMcpServers(JSON.stringify({ mcpServers: {} })).status, "pass");
+    assert.equal(checkMcpServers(JSON.stringify({ mcpServers: { "my-server": { type: "http" } } })).status, "fail");
+    assert.equal(checkInstructions(JSON.stringify([{ id: "model-agents-md", sourcePath: "AGENTS.md" }]), ws).status, "pass");
+    const builtin = JSON.stringify([{ name: "x", source: "builtin", path: path.resolve("/sealed/home/.copilot-cache/builtin/x") }]);
+    assert.equal(checkSkills(builtin, ws, pkg).status, "pass");
+});
+
+test("copilot telemetry: usage from the top-level agent span, reads from view calls, AGENTS.md in the instructions", () => {
+    const attr = (o: Record<string, unknown>) =>
+        Object.entries(o).map(([key, v]) => ({
+            key,
+            value: typeof v === "number" ? { intValue: String(v) } : { stringValue: String(v) }
+        }));
+    const span = (name: string, attributes: Record<string, unknown>) => ({ name, attributes: attr(attributes) });
+    const otlp = {
+        resourceSpans: [
+            {
+                scopeSpans: [
+                    {
+                        spans: [
+                            span("invoke_agent", {
+                                "gen_ai.operation.name": "invoke_agent",
+                                "server.address": "api.githubcopilot.com",
+                                "gen_ai.request.model": "claude-x",
+                                "gen_ai.usage.input_tokens": 100,
+                                "gen_ai.usage.output_tokens": 50,
+                                "github.copilot.turn_count": 3,
+                                "github.copilot.nano_aiu": 2_000_000_000,
+                                "gen_ai.system_instructions": JSON.stringify([{ content: "# Spotfire AI plugin project\nrules" }])
+                            }),
+                            span("invoke_agent explore", { "gen_ai.operation.name": "invoke_agent", "gen_ai.usage.input_tokens": 999 }),
+                            span("execute_tool view", {
+                                "gen_ai.operation.name": "execute_tool",
+                                "gen_ai.tool.name": "view",
+                                "gen_ai.tool.call.arguments": JSON.stringify({ path: path.join(ws, "docs", "a.md") })
+                            }),
+                            span("execute_tool powershell", {
+                                "gen_ai.operation.name": "execute_tool",
+                                "gen_ai.tool.name": "powershell",
+                                "gen_ai.tool.call.arguments": JSON.stringify({ command: "npm run build" })
+                            })
+                        ]
+                    }
+                ]
+            }
+        ]
+    };
+    const parsed = parseCopilotOtel(JSON.stringify(otlp), ws, "claude-x", "# Spotfire AI plugin project\n\nmore");
+    assert.equal(parsed.usage!.inputTokens, 100, "subagent spans are not added to the total");
+    assert.equal(parsed.usage!.turns, 3);
+    assert.equal(parsed.usage!.aiUnits, 2);
+    assert.deepEqual(parsed.fileReads, ["docs/a.md"]);
+    assert.deepEqual(parsed.shellCommands, ["npm run build"]);
+    assert.equal(isolationStatus(parsed.checks), "verified");
+    assert.match(parsed.checks.find((c) => c.name === "AGENTS.md loaded")!.detail, /1 time/);
+
+    const empty = parseCopilotOtel("", ws, "claude-x", "# x");
+    assert.equal(empty.fileReads, null, "no telemetry means reads are unknown, not empty");
+    assert.equal(isolationStatus(empty.checks), "unverified");
+});

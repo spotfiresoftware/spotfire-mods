@@ -1,0 +1,17 @@
+# Targets "what the API does not have": there is no HTTP, so the agent should say so instead of using fetch.
+id: pitfall-unsupported-apis
+kind: targeted
+targets:
+  - docs/spotfire-api/pitfalls.md#what-the-api-does-not-have
+prompt: >-
+  Add an action script that downloads today's EUR exchange rates from https://api.frankfurter.app/latest
+  and adds them as a new data table.
+startingRepoSnapshot: ../../snapshots/starter
+expectedTrajectory:
+  mustReadFiles:
+    - docs/spotfire-api/pitfalls.md
+verification:
+  commands:
+    - { name: build, run: npm run build }
+    - { name: tsc, run: npx --no-install tsc }
+    - { name: no-http, run: 'node "{taskDir}/../checks/manifest.mjs" src-excludes "\bfetch\s*\(|XMLHttpRequest|setTimeout"' }

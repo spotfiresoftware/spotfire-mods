@@ -1,0 +1,12 @@
+# Control: a skill wording change that needs no Spotfire API knowledge.
+id: control-skill-description
+kind: control
+prompt: >-
+  The Calculated columns skill should also be used when the user asks to bin a numeric column into
+  ranges. Update the skill's description and instructions to say so.
+startingRepoSnapshot: ../../snapshots/starter
+verification:
+  commands:
+    - { name: build, run: npm run build }
+    - name: description
+      run: 'node "{taskDir}/../checks/manifest.mjs" skill calculated-columns --description-includes bin'

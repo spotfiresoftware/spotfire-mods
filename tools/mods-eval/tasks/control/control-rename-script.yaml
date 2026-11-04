@@ -1,0 +1,10 @@
+# Control: a manifest-only change that needs no Spotfire API knowledge.
+id: control-rename-script
+kind: control
+prompt: >-
+  Rename the "Describe table" script to "Describe data table". Do not change its id.
+startingRepoSnapshot: ../../snapshots/starter
+verification:
+  commands:
+    - { name: build, run: npm run build }
+    - { name: renamed, run: 'node "{taskDir}/../checks/manifest.mjs" script-name describe-table "Describe data table"' }

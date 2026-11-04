@@ -1,0 +1,31 @@
+{
+    "name": "@spotfire/mods-eval",
+    "version": "0.1.0",
+    "private": true,
+    "description": "Evaluation harness for coding agents working on Spotfire ai-plugin projects",
+    "type": "module",
+    "bin": {
+        "mods-eval": "dist/src/cli.js"
+    },
+    "scripts": {
+        "build": "tsc",
+        "snapshot": "node scripts/build-snapshot.mjs",
+        "test": "tsc && node --test \"dist/test/**/*.test.js\"",
+        "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\""
+    },
+    "engines": {
+        "node": ">=22.12.0"
+    },
+    "dependencies": {
+        "yaml": "2.9.1"
+    },
+    "devDependencies": {
+        "@anthropic-ai/claude-code": "2.1.318",
+        "@github/copilot": "1.0.105",
+        "@types/node": "22.20.5",
+        "typescript": "^5.9.3"
+    },
+    "allowScripts": {
+        "@anthropic-ai/claude-code": true
+    }
+}

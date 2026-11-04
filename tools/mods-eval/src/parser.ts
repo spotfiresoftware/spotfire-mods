@@ -1,0 +1,457 @@
+/*
+ * Copyright © 2026. Cloud Software Group, Inc.
+ * This file is subject to the license terms contained
+ * in the license file that is distributed with this file.
+ */
+
+import { readdir, readFile, stat } from "node:fs/promises";
+import path from "node:path";
+import YAML from "yaml";
+import { sha256 } from "./fsUtil.js";
+import type {
+    AdapterName,
+    AgentConfig,
+    CommandSpec,
+    DevServerConfig,
+    EvalTask,
+    ExperimentConfig,
+    KnowledgeVariant,
+    McpCheck,
+    MockStep,
+    OrderingRule,
+    ToolExpectation,
+    ValueMatcher
+} from "./types.js";
+
+export class ValidationError extends Error {
+    constructor(
+        readonly file: string,
+        readonly errors: string[]
+    ) {
+        super(`${file}:\n  ${errors.join("\n  ")}`);
+    }
+}
+
+const ADAPTERS: AdapterName[] = ["claude-code", "copilot-cli", "mock"];
+const ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+
+export async function loadTask(file: string): Promise<EvalTask> {
+    const abs = path.resolve(file);
+    const { data, text } = await readStructured(abs);
+    const v = new Validator(abs);
+    const task = parseTask(v, data, path.dirname(abs));
+    if (task) {
+        const snapshot = task.startingRepoSnapshot;
+        if (!(await isDirectory(snapshot))) {
+            v.error("startingRepoSnapshot", `folder not found: ${snapshot} (generated snapshots: run npm run snapshot)`);
+        }
+    }
+    v.throwIfErrors();
+    return { ...task!, sourcePath: abs, sourceSha256: sha256(text) };
+}
+
+export async function loadExperiment(file: string): Promise<ExperimentConfig> {
+    const abs = path.resolve(file);
+    const { data, text } = await readStructured(abs);
+    return parseExperiment(data, {
+        file: abs,
+        base: path.dirname(abs),
+        source: { path: abs, sha256: sha256(text) },
+        requireVariants: true
+    });
+}
+
+/** Validates an experiment given as data; relative paths resolve against `base`. */
+export async function parseExperiment(
+    data: unknown,
+    ctx: { file: string; base: string; source: { path: string; sha256: string } | null; requireVariants: boolean }
+): Promise<ExperimentConfig> {
+    const v = new Validator(ctx.file);
+    const base = ctx.base;
+    const o = v.object("", data);
+    const spotfire = v.object("spotfire", o?.spotfire, true);
+    const mock = v.string("spotfire.mock", spotfire?.mock, true);
+    const config: ExperimentConfig = {
+        name: v.id("name", o?.name) ?? "experiment",
+        tasks: [],
+        variants: [],
+        trials: v.int("trials", o?.trials, { min: 1, optional: true }) ?? 3,
+        agent: parseAgent(v, "agent", o?.agent, base),
+        spotfireUrl: v.url("spotfire.url", spotfire?.url, true) ?? "http://127.0.0.1:9333/mcp",
+        spotfireMock: mock ? path.resolve(base, mock) : null,
+        proxyPort: v.int("proxyPort", o?.proxyPort, { min: 1, max: 65535, optional: true }) ?? 9334,
+        devServer: parseDevServer(v, o?.devServer),
+        passThroughEnv: v.stringArray("passThroughEnv", o?.passThroughEnv, true) ?? [],
+        sourcePath: ctx.source?.path ?? null,
+        sourceSha256: ctx.source?.sha256 ?? null
+    };
+    for (const [i, entry] of (v.stringArray("tasks", o?.tasks) ?? []).entries()) {
+        const p = path.resolve(base, entry);
+        const files = await expandTaskPath(p);
+        if (files.length === 0) {
+            v.error(`tasks[${i}]`, `no task files found at ${p}`);
+        }
+        config.tasks.push(...files);
+    }
+    const variants = v.array("variants", o?.variants, !ctx.requireVariants) ?? [];
+    for (const [i, raw] of variants.entries()) {
+        const variant = parseVariant(v, `variants[${i}]`, raw, base);
+        if (variant) {
+            if (!(await isDirectory(variant.dir))) {
+                v.error(`variants[${i}].dir`, `folder not found: ${variant.dir}`);
+            }
+            config.variants.push(variant);
+        }
+    }
+    const names = config.variants.map((x) => x.name);
+    if (new Set(names).size !== names.length) {
+        v.error("variants", "variant names must be unique");
+    }
+    if (config.variants.length === 0 && ctx.requireVariants) {
+        v.error("variants", "at least one variant is required");
+    }
+    v.throwIfErrors();
+    return config;
+}
+
+/** A variant from the command line: `dir` or `name=dir`. */
+export function parseVariantArg(arg: string): KnowledgeVariant {
+    const eq = arg.indexOf("=");
+    const dir = path.resolve(eq > 0 ? arg.slice(eq + 1) : arg);
+    return { name: eq > 0 ? arg.slice(0, eq) : path.basename(dir), dir };
+}
+
+export function parseAgent(v: Validator, at: string, raw: unknown, base: string): AgentConfig {
+    const o = v.object(at, raw);
+    const adapter = v.oneOf(`${at}.adapter`, o?.adapter, ADAPTERS) ?? "mock";
+    const model = v.string(`${at}.model`, o?.model, adapter === "mock") ?? "mock";
+    if (model === "auto") {
+        v.error(`${at}.model`, "pin a model; `auto` lets the service pick a different model per run");
+    }
+    const settingsFile = v.string(`${at}.settingsFile`, o?.settingsFile, true);
+    return {
+        adapter,
+        model,
+        reasoningEffort: v.string(`${at}.reasoningEffort`, o?.reasoningEffort, true),
+        permissionMode: v.string(`${at}.permissionMode`, o?.permissionMode, true),
+        settingsFile: settingsFile ? path.resolve(base, settingsFile) : undefined,
+        mockSteps: o?.mockSteps === undefined ? undefined : parseMockSteps(v, `${at}.mockSteps`, o.mockSteps)
+    };
+}
+
+function parseTask(v: Validator, data: unknown, base: string): Omit<EvalTask, "sourcePath" | "sourceSha256"> | null {
+    const o = v.object("", data);
+    if (!o) {
+        return null;
+    }
+    const traj = v.object("expectedTrajectory", o.expectedTrajectory, true);
+    const ver = v.object("verification", o.verification, true);
+    const snapshot = v.string("startingRepoSnapshot", o.startingRepoSnapshot) ?? "";
+    return {
+        id: v.id("id", o.id) ?? "",
+        kind: v.oneOf("kind", o.kind, ["targeted", "control"] as const) ?? "targeted",
+        targets: v.stringArray("targets", o.targets, true) ?? [],
+        prompt: v.string("prompt", o.prompt) ?? "",
+        startingRepoSnapshot: path.resolve(base, snapshot),
+        setup: parseCommands(v, "setup", o.setup),
+        agentTimeoutMs: v.int("agentTimeoutMs", o.agentTimeoutMs, { min: 1000, optional: true }),
+        expectedTrajectory: {
+            mustReadFiles: v.stringArray("expectedTrajectory.mustReadFiles", traj?.mustReadFiles, true) ?? [],
+            requiredTools: (v.array("expectedTrajectory.requiredTools", traj?.requiredTools, true) ?? []).map(
+                (t, i) => parseToolExpectation(v, `expectedTrajectory.requiredTools[${i}]`, t)
+            ),
+            forbiddenTools: v.stringArray("expectedTrajectory.forbiddenTools", traj?.forbiddenTools, true) ?? [],
+            ordering: (v.array("expectedTrajectory.ordering", traj?.ordering, true) ?? []).map((r, i) =>
+                parseOrdering(v, `expectedTrajectory.ordering[${i}]`, r)
+            )
+        },
+        verification: {
+            commands: parseCommands(v, "verification.commands", ver?.commands),
+            mcpChecks: (v.array("verification.mcpChecks", ver?.mcpChecks, true) ?? []).map((c, i) =>
+                parseMcpCheck(v, `verification.mcpChecks[${i}]`, c)
+            )
+        }
+    };
+}
+
+function parseCommands(v: Validator, at: string, raw: unknown): CommandSpec[] {
+    return (v.array(at, raw, true) ?? []).map((c, i) => {
+        const o = v.object(`${at}[${i}]`, c);
+        return {
+            name: v.string(`${at}[${i}].name`, o?.name) ?? "",
+            run: v.string(`${at}[${i}].run`, o?.run) ?? "",
+            cwd: v.string(`${at}[${i}].cwd`, o?.cwd, true),
+            timeoutMs: v.int(`${at}[${i}].timeoutMs`, o?.timeoutMs, { min: 1, optional: true }),
+            expectExitCode: v.int(`${at}[${i}].expectExitCode`, o?.expectExitCode, { optional: true })
+        };
+    });
+}
+
+function parseToolExpectation(v: Validator, at: string, raw: unknown): ToolExpectation {
+    const o = v.object(at, raw);
+    return {
+        name: v.string(`${at}.name`, o?.name) ?? "",
+        minCalls: v.int(`${at}.minCalls`, o?.minCalls, { min: 1, optional: true }),
+        argsMatch: parseMatchers(v, `${at}.argsMatch`, o?.argsMatch)
+    };
+}
+
+function parseOrdering(v: Validator, at: string, raw: unknown): OrderingRule {
+    const o = v.object(at, raw);
+    return { before: v.string(`${at}.before`, o?.before) ?? "", after: v.string(`${at}.after`, o?.after) ?? "" };
+}
+
+function parseMcpCheck(v: Validator, at: string, raw: unknown): McpCheck {
+    const o = v.object(at, raw);
+    return {
+        name: v.string(`${at}.name`, o?.name) ?? "",
+        tool: v.string(`${at}.tool`, o?.tool) ?? "",
+        arguments: v.object(`${at}.arguments`, o?.arguments, true) ?? {},
+        expect: parseMatchers(v, `${at}.expect`, o?.expect)
+    };
+}
+
+export function parseMatchers(v: Validator, at: string, raw: unknown): ValueMatcher[] {
+    return (v.array(at, raw, true) ?? []).map((m, i) => {
+        const o = v.object(`${at}[${i}]`, m);
+        const matcher: ValueMatcher = {
+            path: v.string(`${at}[${i}].path`, o?.path) ?? "",
+            contains: v.string(`${at}[${i}].contains`, o?.contains, true),
+            matches: v.string(`${at}[${i}].matches`, o?.matches, true)
+        };
+        if (o && "equals" in o) {
+            matcher.equals = o.equals;
+        }
+        if (matcher.equals === undefined && matcher.contains === undefined && matcher.matches === undefined) {
+            v.error(`${at}[${i}]`, "needs one of equals, contains or matches");
+        }
+        if (matcher.matches !== undefined) {
+            try {
+                new RegExp(matcher.matches);
+            } catch (e) {
+                v.error(`${at}[${i}].matches`, `invalid regular expression: ${(e as Error).message}`);
+            }
+        }
+        return matcher;
+    });
+}
+
+function parseMockSteps(v: Validator, at: string, raw: unknown): MockStep[] {
+    const steps: MockStep[] = [];
+    for (const [i, s] of (v.array(at, raw) ?? []).entries()) {
+        const o = v.object(`${at}[${i}]`, s);
+        if (!o) {
+            continue;
+        }
+        if (o.mcp !== undefined) {
+            const m = v.object(`${at}[${i}].mcp`, o.mcp);
+            steps.push({
+                mcp: {
+                    tool: v.string(`${at}[${i}].mcp.tool`, m?.tool) ?? "",
+                    arguments: v.object(`${at}[${i}].mcp.arguments`, m?.arguments, true)
+                }
+            });
+        } else if (o.write !== undefined) {
+            const w = v.object(`${at}[${i}].write`, o.write);
+            steps.push({
+                write: {
+                    path: v.string(`${at}[${i}].write.path`, w?.path) ?? "",
+                    content: v.string(`${at}[${i}].write.content`, w?.content) ?? ""
+                }
+            });
+        } else if (o.read !== undefined) {
+            steps.push({ read: v.string(`${at}[${i}].read`, o.read) ?? "" });
+        } else if (o.run !== undefined) {
+            steps.push({ run: v.string(`${at}[${i}].run`, o.run) ?? "" });
+        } else if (o.exitCode !== undefined) {
+            steps.push({ exitCode: v.int(`${at}[${i}].exitCode`, o.exitCode) ?? 0 });
+        } else {
+            v.error(`${at}[${i}]`, "needs one of mcp, write, read, run or exitCode");
+        }
+    }
+    return steps;
+}
+
+function parseVariant(v: Validator, at: string, raw: unknown, base: string): KnowledgeVariant | null {
+    const o = v.object(at, raw);
+    if (!o) {
+        return null;
+    }
+    const include = v.stringArray(`${at}.include`, o.include, true);
+    for (const [i, p] of (include ?? []).entries()) {
+        if (path.isAbsolute(p) || p.split(/[\\/]/).includes("..")) {
+            v.error(`${at}.include[${i}]`, "must be a relative path inside the variant folder");
+        }
+    }
+    return {
+        name: v.id(`${at}.name`, o.name) ?? "",
+        dir: path.resolve(base, v.string(`${at}.dir`, o.dir) ?? ""),
+        include
+    };
+}
+
+function parseDevServer(v: Validator, raw: unknown): DevServerConfig | null {
+    if (raw === null || raw === false) {
+        return null;
+    }
+    const o = v.object("devServer", raw, true);
+    return {
+        // mods-dev-server opens a browser by default.
+        command: v.string("devServer.command", o?.command, true) ?? "npm run server -- --no-open",
+        port: v.int("devServer.port", o?.port, { min: 1, max: 65535, optional: true }) ?? 8090,
+        readyTimeoutMs: v.int("devServer.readyTimeoutMs", o?.readyTimeoutMs, { min: 0, optional: true }) ?? 60_000
+    };
+}
+
+export async function readStructured(file: string): Promise<{ data: unknown; text: string }> {
+    const text = await readFile(file, "utf8");
+    const ext = path.extname(file).toLowerCase();
+    try {
+        if (ext === ".json") {
+            return { data: JSON.parse(text), text };
+        }
+        if (ext === ".yaml" || ext === ".yml") {
+            return { data: YAML.parse(text), text };
+        }
+    } catch (e) {
+        throw new ValidationError(file, [`cannot parse: ${(e as Error).message}`]);
+    }
+    throw new ValidationError(file, [`unsupported extension ${ext}; use .yaml, .yml or .json`]);
+}
+
+async function expandTaskPath(p: string): Promise<string[]> {
+    if (!(await isDirectory(p))) {
+        return [p];
+    }
+    const out: string[] = [];
+    for (const entry of await readdir(p, { withFileTypes: true, recursive: true })) {
+        if (entry.isFile() && /\.(ya?ml|json)$/i.test(entry.name)) {
+            out.push(path.join(entry.parentPath, entry.name));
+        }
+    }
+    return out.sort();
+}
+
+async function isDirectory(p: string): Promise<boolean> {
+    try {
+        return (await stat(p)).isDirectory();
+    } catch {
+        return false;
+    }
+}
+
+type Obj = Record<string, unknown>;
+
+/** Collects every validation error with its field path. */
+export class Validator {
+    readonly errors: string[] = [];
+
+    constructor(readonly file: string) {}
+
+    error(at: string, message: string): void {
+        this.errors.push(at ? `${at}: ${message}` : message);
+    }
+
+    throwIfErrors(): void {
+        if (this.errors.length > 0) {
+            throw new ValidationError(this.file, this.errors);
+        }
+    }
+
+    object(at: string, raw: unknown, optional = false): Obj | undefined {
+        if (raw === undefined || raw === null) {
+            if (!optional) {
+                this.error(at, "is required");
+            }
+            return undefined;
+        }
+        if (typeof raw !== "object" || Array.isArray(raw)) {
+            this.error(at, "must be an object");
+            return undefined;
+        }
+        return raw as Obj;
+    }
+
+    array(at: string, raw: unknown, optional = false): unknown[] | undefined {
+        if (raw === undefined || raw === null) {
+            if (!optional) {
+                this.error(at, "is required");
+            }
+            return undefined;
+        }
+        if (!Array.isArray(raw)) {
+            this.error(at, "must be a list");
+            return undefined;
+        }
+        return raw;
+    }
+
+    string(at: string, raw: unknown, optional = false): string | undefined {
+        if (raw === undefined || raw === null) {
+            if (!optional) {
+                this.error(at, "is required");
+            }
+            return undefined;
+        }
+        if (typeof raw !== "string" || raw.trim() === "") {
+            this.error(at, "must be a non-empty string");
+            return undefined;
+        }
+        return raw;
+    }
+
+    stringArray(at: string, raw: unknown, optional = false): string[] | undefined {
+        const arr = this.array(at, raw, optional);
+        return arr?.map((x, i) => this.string(`${at}[${i}]`, x) ?? "");
+    }
+
+    id(at: string, raw: unknown): string | undefined {
+        const s = this.string(at, raw);
+        if (s !== undefined && !ID_PATTERN.test(s)) {
+            this.error(at, "may only contain letters, digits, '.', '_' and '-'");
+        }
+        return s;
+    }
+
+    int(at: string, raw: unknown, o: { min?: number; max?: number; optional?: boolean } = {}): number | undefined {
+        if (raw === undefined || raw === null) {
+            if (!o.optional) {
+                this.error(at, "is required");
+            }
+            return undefined;
+        }
+        if (typeof raw !== "number" || !Number.isInteger(raw)) {
+            this.error(at, "must be an integer");
+            return undefined;
+        }
+        if ((o.min !== undefined && raw < o.min) || (o.max !== undefined && raw > o.max)) {
+            this.error(at, `must be between ${o.min ?? "-∞"} and ${o.max ?? "∞"}`);
+            return undefined;
+        }
+        return raw;
+    }
+
+    oneOf<T extends string>(at: string, raw: unknown, allowed: readonly T[]): T | undefined {
+        const s = this.string(at, raw);
+        if (s !== undefined && !allowed.includes(s as T)) {
+            this.error(at, `must be one of ${allowed.join(", ")}`);
+            return undefined;
+        }
+        return s as T | undefined;
+    }
+
+    url(at: string, raw: unknown, optional = false): string | undefined {
+        const s = this.string(at, raw, optional);
+        if (s !== undefined) {
+            try {
+                const u = new URL(s);
+                if (u.protocol !== "http:" && u.protocol !== "https:") {
+                    this.error(at, "must be an http or https URL");
+                }
+            } catch {
+                this.error(at, "must be a URL");
+            }
+        }
+        return s;
+    }
+}

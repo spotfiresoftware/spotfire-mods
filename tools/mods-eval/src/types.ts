@@ -1,0 +1,266 @@
+/*
+ * Copyright © 2026. Cloud Software Group, Inc.
+ * This file is subject to the license terms contained
+ * in the license file that is distributed with this file.
+ */
+
+export type TaskKind = "targeted" | "control";
+
+export interface CommandSpec {
+    name: string;
+    run: string;
+    /** Relative to the workspace. */
+    cwd?: string;
+    timeoutMs?: number;
+    expectExitCode?: number;
+}
+
+/** Matches a value at a dot path (e.g. `content.0.text`) in an object. */
+export interface ValueMatcher {
+    path: string;
+    equals?: unknown;
+    contains?: string;
+    matches?: string;
+}
+
+export interface ToolExpectation {
+    name: string;
+    minCalls?: number;
+    argsMatch?: ValueMatcher[];
+}
+
+export interface OrderingRule {
+    before: string;
+    after: string;
+}
+
+export interface ExpectedTrajectory {
+    mustReadFiles: string[];
+    requiredTools: ToolExpectation[];
+    forbiddenTools: string[];
+    ordering: OrderingRule[];
+}
+
+export interface McpCheck {
+    name: string;
+    tool: string;
+    arguments: Record<string, unknown>;
+    expect: ValueMatcher[];
+}
+
+export interface Verification {
+    commands: CommandSpec[];
+    mcpChecks: McpCheck[];
+}
+
+export interface EvalTask {
+    id: string;
+    kind: TaskKind;
+    /** Knowledge the task depends on, e.g. `docs/spotfire-api/pitfalls.md#casting`. */
+    targets: string[];
+    prompt: string;
+    /** Absolute path. */
+    startingRepoSnapshot: string;
+    setup: CommandSpec[];
+    agentTimeoutMs?: number;
+    expectedTrajectory: ExpectedTrajectory;
+    verification: Verification;
+    sourcePath: string;
+    sourceSha256: string;
+}
+
+export interface KnowledgeVariant {
+    name: string;
+    /** Absolute path to a folder laid out like the project. */
+    dir: string;
+    /** Paths under `dir` to apply. Defaults to every top-level entry. */
+    include?: string[];
+}
+
+export type AdapterName = "claude-code" | "copilot-cli" | "mock";
+
+export type MockStep =
+    | { mcp: { tool: string; arguments?: Record<string, unknown> } }
+    | { write: { path: string; content: string } }
+    | { read: string }
+    | { run: string }
+    | { exitCode: number };
+
+export interface AgentConfig {
+    adapter: AdapterName;
+    model: string;
+    reasoningEffort?: string;
+    /** Claude Code `--permission-mode`. */
+    permissionMode?: string;
+    /** Absolute path to a settings file passed to Claude Code with `--settings`. */
+    settingsFile?: string;
+    mockSteps?: MockStep[];
+}
+
+export interface DevServerConfig {
+    command: string;
+    port: number;
+    readyTimeoutMs: number;
+}
+
+export interface ExperimentConfig {
+    name: string;
+    /** Absolute paths of task files. */
+    tasks: string[];
+    variants: KnowledgeVariant[];
+    trials: number;
+    agent: AgentConfig;
+    spotfireUrl: string;
+    /** Absolute path of a mock Spotfire spec; when set, runs use the mock instead of `spotfireUrl`. */
+    spotfireMock: string | null;
+    proxyPort: number;
+    devServer: DevServerConfig | null;
+    /** Extra environment variable names passed to the agent, e.g. a registry setting. */
+    passThroughEnv: string[];
+    sourcePath: string | null;
+    sourceSha256: string | null;
+}
+
+export interface TrajectoryEntry {
+    seq: number;
+    sessionId: string | null;
+    requestId: string | number;
+    tool: string;
+    arguments: unknown;
+    requestAt: string;
+    responseAt: string | null;
+    durationMs: number | null;
+    result: unknown;
+    isError: boolean | null;
+    rpcError: { code: number; message: string; data?: unknown } | null;
+}
+
+export interface TrajectoryLog {
+    upstreamUrl: string;
+    startedAt: string;
+    stoppedAt: string | null;
+    initializeSeen: boolean;
+    /** Tool names from `tools/list`, or null if the agent never listed tools. */
+    listedTools: string[] | null;
+    calls: TrajectoryEntry[];
+    methodCounts: Record<string, number>;
+    httpErrors: string[];
+}
+
+export interface AgentUsage {
+    inputTokens: number | null;
+    outputTokens: number | null;
+    cacheReadTokens: number | null;
+    cacheCreationTokens: number | null;
+    costUsd: number | null;
+    aiUnits: number | null;
+    turns: number | null;
+}
+
+export type IsolationStatus = "verified" | "unverified" | "failed";
+
+export interface IsolationCheck {
+    name: string;
+    status: "pass" | "fail" | "unknown";
+    detail: string;
+}
+
+export interface AgentRunResult {
+    adapter: AdapterName;
+    exitCode: number | null;
+    timedOut: boolean;
+    durationMs: number;
+    usage: AgentUsage | null;
+    /** Workspace-relative POSIX paths, or absolute paths outside the workspace. Null if unknown. */
+    fileReads: string[] | null;
+    searches: string[] | null;
+    shellCommands: string[] | null;
+    transcriptPath: string | null;
+    isolationChecks: IsolationCheck[];
+    infraErrors: string[];
+}
+
+export interface Fingerprint {
+    files: Record<string, string>;
+    aggregate: string;
+}
+
+export interface ManagedSettingsInfo {
+    allowed: boolean;
+    checked: string[];
+    found: { location: string; sha256: string; copiedTo: string | null }[];
+    aggregate: string | null;
+    note: string;
+}
+
+export interface HarnessInfo {
+    version: string;
+    gitCommit: string | null;
+    sourceHash: string;
+}
+
+export interface RunMetadata {
+    experiment: string;
+    taskId: string;
+    taskFile: string;
+    taskSha256: string;
+    /** Hash of the starting snapshot's files; the lockfile's checksums cover the vendored packages. */
+    snapshotSha256: string;
+    variant: KnowledgeVariant;
+    trial: number;
+    harness: HarnessInfo;
+    agent: { adapter: AdapterName; model: string; cliVersion: string | null; settingsSha256: string | null };
+    /** Which Spotfire the run talked to. Runs against a mock are not comparable with live runs. */
+    spotfire: { mode: "live"; url: string } | { mode: "mock"; specFile: string; specSha256: string };
+    fingerprint: Fingerprint | null;
+    managed: ManagedSettingsInfo | null;
+    nodeModulesCacheKey: string | null;
+    envVarNames: string[];
+    argv: string[];
+    isolation: IsolationStatus;
+    isolationChecks: IsolationCheck[];
+    startedAt: string;
+    finishedAt: string | null;
+    workspaceDir: string;
+    infraErrors: string[];
+}
+
+export type CheckStatus = "pass" | "fail" | "skipped" | "error";
+
+export interface CheckResult {
+    tier: 1 | 2;
+    id: string;
+    status: CheckStatus;
+    message: string;
+    /** For `error`: a mistake in the task file, or a failure of the harness or Spotfire. */
+    errorKind?: "config" | "infra";
+}
+
+export interface RunMetrics {
+    durationMs: number | null;
+    inputTokens: number | null;
+    outputTokens: number | null;
+    totalTokens: number | null;
+    costUsd: number | null;
+    aiUnits: number | null;
+    turns: number | null;
+    mcpCalls: number;
+    failedMcpCalls: number;
+    toolCalls: Record<string, { calls: number; failed: number }>;
+    buildAttempts: number | null;
+    knowledgeFilesRead: string[] | null;
+}
+
+/** `incomplete`: nothing failed, but at least one check was skipped. */
+export type Outcome = "pass" | "fail" | "incomplete" | "config-error" | "infra-error";
+
+export interface EvalReport {
+    taskId: string;
+    kind: TaskKind;
+    targets: string[];
+    variant: string;
+    trial: number;
+    outcome: Outcome;
+    checks: CheckResult[];
+    metrics: RunMetrics;
+}

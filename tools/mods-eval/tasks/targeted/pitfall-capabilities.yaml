@@ -1,0 +1,21 @@
+# Targets the capability pitfall: searching the library needs LibraryRead.
+id: pitfall-capabilities
+kind: targeted
+targets:
+  - docs/spotfire-api/pitfalls.md#capabilities
+prompt: >-
+  Add a read-only script with the id find-library-analyses, named "Find library analyses", with a
+  String parameter text. It returns the titles and paths of at most 20 analyses in the Spotfire
+  library whose title contains the text.
+startingRepoSnapshot: ../../snapshots/starter
+expectedTrajectory:
+  mustReadFiles:
+    - docs/spotfire-api/pitfalls.md
+  requiredTools:
+    - name: run_verification
+verification:
+  commands:
+    - { name: build, run: npm run build }
+    - { name: tsc, run: npx --no-install tsc }
+    - { name: manifest, run: 'node "{taskDir}/../checks/manifest.mjs" script find-library-analyses --read-only' }
+    - { name: capability, run: 'node "{taskDir}/../checks/manifest.mjs" capability LibraryRead' }

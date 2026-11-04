@@ -1,0 +1,34 @@
+# Compares the starter template's current knowledge with a candidate variant.
+#   npx mods-eval run --config experiments/example.yaml
+#   npx mods-eval compare runs/<experiment> --baseline template --candidate candidate
+name: docs-example
+tasks:
+  - ../tasks/targeted
+  - ../tasks/control
+variants:
+  # The template's docs and instruction files as they are in this repository.
+  - name: template
+    dir: ../../mods-sdk/templates/ai-plugins/starter
+    include: [docs, AGENTS.md, CLAUDE.md]
+  # A folder laid out like the project, e.g. variants/candidate/docs/spotfire-api/pitfalls.md.
+  # Each listed path replaces the same path in the workspace.
+  # - name: candidate
+  #   dir: ../variants/candidate
+  #   include: [docs, AGENTS.md]
+trials: 3
+agent:
+  adapter: claude-code
+  # Pin the exact model id; the init event check fails the run if the session uses another model.
+  # Through Vertex AI use a Vertex model id, e.g. claude-sonnet-4-5@20250929.
+  model: claude-sonnet-4-5
+  # Settings file committed with the experiment, passed with --settings. It allows the "spotfire" MCP server,
+  # which managed allowedMcpServers lists may otherwise block; the sealed run never reads ~/.claude/settings.json.
+  settingsFile: claude-settings.json
+spotfire:
+  url: http://127.0.0.1:9333/mcp
+  # Use the mock instead of a live Spotfire (or pass --mock-spotfire on the command line):
+  # mock: ../mock/spotfire.yaml
+proxyPort: 9334
+devServer:
+  command: npm run server -- --no-open
+  port: 8090

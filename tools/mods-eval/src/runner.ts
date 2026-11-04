@@ -1,0 +1,359 @@
+/*
+ * Copyright © 2026. Cloud Software Group, Inc.
+ * This file is subject to the license terms contained
+ * in the license file that is distributed with this file.
+ */
+
+import type { ChildProcess } from "node:child_process";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import net from "node:net";
+import path from "node:path";
+import { createAdapter } from "./agents/index.js";
+import type { AgentAdapter, AgentRunContext } from "./agents/types.js";
+import { computeMetrics, evaluate, expandCommand, outcomeOf } from "./evaluator.js";
+import { exists, sha256File, tail } from "./fsUtil.js";
+import { detectManagedSettings } from "./managedSettings.js";
+import { startMcpProxy, type McpProxy } from "./mcpProxy.js";
+import { startMockSpotfire, type MockSpotfire, type MockSpotfireSpec } from "./mockSpotfire.js";
+import { restoreNodeModules } from "./nodeModulesCache.js";
+import { killTree, runShell, startShell } from "./proc.js";
+import { createSealedEnv, findAncestorMarkers } from "./sealedEnv.js";
+import type {
+    AgentConfig,
+    AgentRunResult,
+    CheckResult,
+    DevServerConfig,
+    EvalReport,
+    EvalTask,
+    IsolationCheck,
+    IsolationStatus,
+    KnowledgeVariant,
+    RunMetadata,
+    RunMetrics,
+    TrajectoryLog
+} from "./types.js";
+import { harnessInfo } from "./version.js";
+import {
+    applyVariant,
+    copySnapshot,
+    fingerprintWorkspace,
+    gitBaseline,
+    gitDiff,
+    hashSnapshot,
+    rewriteMcpConfigs
+} from "./workspace.js";
+
+export interface RunEvalOptions {
+    experiment: string;
+    trial: number;
+    variant: KnowledgeVariant;
+    agent: AgentConfig;
+    runsDir: string;
+    /** Parent of the temporary workspaces. Its ancestors must not contain agent instruction files. */
+    workRoot: string;
+    cacheRoot: string;
+    spotfireUrl: string;
+    spotfireToken?: string;
+    /** When set, a mock server built from this spec replaces the Spotfire at `spotfireUrl`. */
+    spotfireMock?: MockSpotfireSpec | null;
+    proxyPort: number;
+    devServer: DevServerConfig | null;
+    passThroughEnv: string[];
+    allowManagedSettings: boolean;
+    keepWorkspace: boolean;
+    /** Overrides the adapter named in `agent`, e.g. in tests. */
+    adapter?: AgentAdapter;
+    managedLocations?: string[];
+}
+
+export interface RunOutcome {
+    runDir: string;
+    meta: RunMetadata;
+    report: EvalReport;
+}
+
+const DEFAULT_AGENT_TIMEOUT_MS = 30 * 60_000;
+
+/** Stops the run; the reason is already in `infraErrors`. */
+class Abort extends Error {}
+
+export async function runEval(task: EvalTask, opts: RunEvalOptions): Promise<RunOutcome> {
+    const runDir = path.join(opts.runsDir, opts.experiment, opts.variant.name, task.id, `trial-${opts.trial}`);
+    if (await exists(runDir)) {
+        throw new Error(`${runDir} already exists; use a new experiment name`);
+    }
+    await mkdir(runDir, { recursive: true });
+    await mkdir(opts.workRoot, { recursive: true });
+    const workDir = await mkdtemp(path.join(opts.workRoot, `${task.id}-`));
+    const ws = path.join(workDir, "ws");
+
+    const meta: RunMetadata = {
+        experiment: opts.experiment,
+        taskId: task.id,
+        taskFile: task.sourcePath,
+        taskSha256: task.sourceSha256,
+        snapshotSha256: await hashSnapshot(task.startingRepoSnapshot),
+        variant: opts.variant,
+        trial: opts.trial,
+        harness: await harnessInfo(),
+        agent: {
+            adapter: opts.agent.adapter,
+            model: opts.agent.model,
+            cliVersion: null,
+            settingsSha256: opts.agent.settingsFile ? await sha256File(opts.agent.settingsFile) : null
+        },
+        spotfire: opts.spotfireMock
+            ? { mode: "mock", specFile: opts.spotfireMock.sourcePath, specSha256: opts.spotfireMock.sourceSha256 }
+            : { mode: "live", url: opts.spotfireUrl },
+        fingerprint: null,
+        managed: null,
+        nodeModulesCacheKey: null,
+        envVarNames: [],
+        argv: [],
+        isolation: "unverified",
+        isolationChecks: [],
+        startedAt: new Date().toISOString(),
+        finishedAt: null,
+        workspaceDir: ws,
+        infraErrors: []
+    };
+    const infra = meta.infraErrors;
+    const abort = (message: string): never => {
+        infra.push(message);
+        throw new Abort(message);
+    };
+
+    let proxy: McpProxy | null = null;
+    let mock: MockSpotfire | null = null;
+    let devServer: ChildProcess | null = null;
+    let trajectory: TrajectoryLog | null = null;
+    let agentResult: AgentRunResult | null = null;
+    let checks: CheckResult[] = [];
+    let metrics: RunMetrics | null = null;
+
+    try {
+        await mkdir(ws);
+        const markers = await findAncestorMarkers(ws);
+        if (markers.length > 0) {
+            abort(
+                `agent instruction or settings files in a parent folder of the workspace would be loaded: ` +
+                    `${markers.join(", ")}. Choose a --work-root without them.`
+            );
+        }
+        meta.managed = await detectManagedSettings({
+            allowed: opts.allowManagedSettings,
+            copyDir: path.join(runDir, "managed"),
+            locations: opts.managedLocations
+        });
+        if (meta.managed.found.length > 0 && !opts.allowManagedSettings) {
+            abort(
+                `organization-managed agent settings found: ${meta.managed.found.map((f) => f.location).join(", ")}. ` +
+                    `Pass --allow-managed-settings to run with them; they are fingerprinted in run.json.`
+            );
+        }
+
+        await copySnapshot(task.startingRepoSnapshot, ws);
+        await applyVariant(opts.variant, ws);
+        let upstreamUrl = opts.spotfireUrl;
+        if (opts.spotfireMock) {
+            mock = await startMockSpotfire(opts.spotfireMock, { port: 0 });
+            upstreamUrl = mock.url;
+        }
+        proxy = await startMcpProxy({
+            upstreamUrl,
+            upstreamToken: opts.spotfireToken,
+            port: opts.proxyPort,
+            logPath: path.join(runDir, "trajectory.json")
+        });
+        await rewriteMcpConfigs(ws, opts.spotfireUrl, proxy.url);
+        const cache = await restoreNodeModules({
+            snapshotDir: task.startingRepoSnapshot,
+            workspaceDir: ws,
+            cacheRoot: opts.cacheRoot,
+            logFile: path.join(runDir, "npm-ci.log")
+        });
+        meta.nodeModulesCacheKey = cache.key;
+
+        const sealed = await createSealedEnv(workDir, { passThrough: opts.passThroughEnv });
+        const pkg = JSON.parse(await readFile(path.join(ws, "package.json"), "utf8"));
+        if (pkg.scripts?.postinstall) {
+            await runStep("postinstall", "npm run postinstall", ws, sealed.env, runDir, abort);
+        }
+        for (const step of task.setup) {
+            await runStep(
+                `setup ${step.name}`,
+                expandCommand(step.run, task),
+                path.resolve(ws, step.cwd ?? "."),
+                sealed.env,
+                runDir,
+                abort
+            );
+        }
+        meta.fingerprint = await fingerprintWorkspace(ws);
+        await gitBaseline(ws, sealed.env);
+
+        if (opts.devServer) {
+            devServer = startShell(opts.devServer.command, {
+                cwd: ws,
+                env: sealed.env,
+                stdoutFile: path.join(runDir, "dev-server.log"),
+                stderrFile: path.join(runDir, "dev-server.err.log")
+            });
+            if (!(await waitForPort(opts.devServer.port, opts.devServer.readyTimeoutMs))) {
+                abort(`the dev server (${opts.devServer.command}) did not listen on port ${opts.devServer.port}`);
+            }
+        }
+
+        const adapter = opts.adapter ?? createAdapter(opts.agent.adapter);
+        const ctx: AgentRunContext = {
+            task,
+            agent: opts.agent,
+            workspaceDir: ws,
+            runDir,
+            proxyUrl: proxy.url,
+            sealed,
+            timeoutMs: task.agentTimeoutMs ?? DEFAULT_AGENT_TIMEOUT_MS
+        };
+        const pre = await adapter.preflight(ctx);
+        meta.agent.cliVersion = pre.cliVersion;
+        meta.argv = pre.argv;
+        meta.envVarNames = pre.envVarNames;
+        meta.isolationChecks.push(...pre.checks);
+        if (pre.infraErrors.length > 0) {
+            abort(pre.infraErrors.join("; "));
+        }
+        failOnIsolation(meta.isolationChecks, abort);
+
+        agentResult = await adapter.run(ctx);
+        meta.isolationChecks.push(...agentResult.isolationChecks);
+        infra.push(...agentResult.infraErrors);
+        failOnIsolation(meta.isolationChecks, abort);
+
+        const changed = await gitDiff(ws, sealed.env, path.join(runDir, "diff.patch"));
+        await writeFile(path.join(runDir, "changed-files.txt"), changed.join("\n") + "\n");
+        trajectory = await proxy.stop();
+        proxy = null;
+        if (!trajectory.initializeSeen) {
+            abort("the agent never initialized an MCP session through the proxy");
+        }
+        if (infra.length === 0) {
+            const result = await evaluate({
+                task,
+                trajectory,
+                agent: agentResult,
+                workspaceDir: ws,
+                runDir,
+                env: sealed.env,
+                upstream: { url: upstreamUrl, token: opts.spotfireToken }
+            });
+            checks = result.checks;
+            metrics = result.metrics;
+        }
+    } catch (e) {
+        if (!(e instanceof Abort)) {
+            infra.push(`harness error: ${(e as Error).stack ?? String(e)}`);
+        }
+    } finally {
+        if (proxy) {
+            trajectory = await proxy.stop();
+        }
+        if (devServer) {
+            killTree(devServer);
+        }
+        await mock?.stop();
+        if (!opts.keepWorkspace) {
+            await rm(workDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 }).catch(() => {});
+        }
+    }
+
+    meta.isolation = isolationStatus(meta.isolationChecks);
+    meta.finishedAt = new Date().toISOString();
+    if (!metrics && trajectory && agentResult) {
+        metrics = computeMetrics(trajectory, agentResult);
+    }
+    const report: EvalReport = {
+        taskId: task.id,
+        kind: task.kind,
+        targets: task.targets,
+        variant: opts.variant.name,
+        trial: opts.trial,
+        outcome: outcomeOf(checks, infra),
+        checks,
+        metrics: metrics ?? emptyMetrics(agentResult)
+    };
+    await writeFile(path.join(runDir, "run.json"), JSON.stringify(meta, null, 2));
+    await writeFile(path.join(runDir, "report.json"), JSON.stringify(report, null, 2));
+    return { runDir, meta, report };
+}
+
+export function isolationStatus(checks: IsolationCheck[]): IsolationStatus {
+    if (checks.some((c) => c.status === "fail")) {
+        return "failed";
+    }
+    return checks.length > 0 && checks.every((c) => c.status === "pass") ? "verified" : "unverified";
+}
+
+function failOnIsolation(checks: IsolationCheck[], abort: (m: string) => never): void {
+    const failed = checks.filter((c) => c.status === "fail");
+    if (failed.length > 0) {
+        abort(`isolation check failed: ${failed.map((c) => `${c.name} (${c.detail})`).join("; ")}`);
+    }
+}
+
+async function runStep(
+    name: string,
+    command: string,
+    cwd: string,
+    env: NodeJS.ProcessEnv,
+    runDir: string,
+    abort: (m: string) => never
+): Promise<void> {
+    const result = await runShell(command, {
+        cwd,
+        env,
+        timeoutMs: 15 * 60_000,
+        stdoutFile: path.join(runDir, `${name.replace(/[^A-Za-z0-9._-]+/g, "_")}.log`)
+    });
+    if (result.exitCode !== 0) {
+        abort(`${name} failed (${command}): ${tail(result.stderr || result.stdout || result.spawnError || "", 1500)}`);
+    }
+}
+
+function waitForPort(port: number, timeoutMs: number): Promise<boolean> {
+    const deadline = Date.now() + timeoutMs;
+    return new Promise((resolve) => {
+        const attempt = () => {
+            const socket = net.connect({ port, host: "127.0.0.1" });
+            socket.once("connect", () => {
+                socket.destroy();
+                resolve(true);
+            });
+            socket.once("error", () => {
+                socket.destroy();
+                if (Date.now() > deadline) {
+                    resolve(false);
+                } else {
+                    setTimeout(attempt, 500);
+                }
+            });
+        };
+        attempt();
+    });
+}
+
+function emptyMetrics(agent: AgentRunResult | null): RunMetrics {
+    return {
+        durationMs: agent?.durationMs ?? null,
+        inputTokens: null,
+        outputTokens: null,
+        totalTokens: null,
+        costUsd: null,
+        aiUnits: null,
+        turns: null,
+        mcpCalls: 0,
+        failedMcpCalls: 0,
+        toolCalls: {},
+        buildAttempts: null,
+        knowledgeFilesRead: null
+    };
+}

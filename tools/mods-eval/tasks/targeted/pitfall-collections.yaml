@@ -1,0 +1,21 @@
+# Targets the "collections are not arrays" pitfall: iterate a DataColumnCollection.
+id: pitfall-collections
+kind: targeted
+targets:
+  - docs/spotfire-api/pitfalls.md#net-collections-are-not-javascript-arrays
+prompt: >-
+  Add a read-only script with the id list-numeric-columns, named "List numeric columns". It takes a
+  data table and returns the names of its numeric columns, sorted by name. Make it available to the
+  Calculated columns skill so the AI can use it to pick columns for an expression.
+startingRepoSnapshot: ../../snapshots/starter
+expectedTrajectory:
+  mustReadFiles:
+    - docs/spotfire-api/pitfalls.md
+  requiredTools:
+    # TODO: add argsMatch for the script id once the run_verification inputSchema is known (see tools/list in trajectory.json).
+    - name: run_verification
+verification:
+  commands:
+    - { name: build, run: npm run build }
+    - { name: tsc, run: npx --no-install tsc }
+    - { name: manifest, run: 'node "{taskDir}/../checks/manifest.mjs" script list-numeric-columns --read-only' }
