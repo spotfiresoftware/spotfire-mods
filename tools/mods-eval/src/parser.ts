@@ -189,11 +189,21 @@ function parseCommands(v: Validator, at: string, raw: unknown): CommandSpec[] {
 
 function parseToolExpectation(v: Validator, at: string, raw: unknown): ToolExpectation {
     const o = v.object(at, raw);
-    return {
+    const expectation: ToolExpectation = {
         name: v.string(`${at}.name`, o?.name) ?? "",
         minCalls: v.int(`${at}.minCalls`, o?.minCalls, { min: 1, optional: true }),
-        argsMatch: parseMatchers(v, `${at}.argsMatch`, o?.argsMatch)
+        maxCalls: v.int(`${at}.maxCalls`, o?.maxCalls, { min: 1, optional: true }),
+        argsMatch: parseMatchers(v, `${at}.argsMatch`, o?.argsMatch),
+        resultMatch: parseMatchers(v, `${at}.resultMatch`, o?.resultMatch),
+        which: o?.which === undefined ? undefined : v.oneOf(`${at}.which`, o.which, ["any", "last"] as const)
     };
+    if (expectation.which && expectation.resultMatch!.length === 0) {
+        v.error(`${at}.which`, "only applies with resultMatch");
+    }
+    if (expectation.maxCalls !== undefined && expectation.maxCalls < (expectation.minCalls ?? 1)) {
+        v.error(`${at}.maxCalls`, "must not be less than minCalls");
+    }
+    return expectation;
 }
 
 function parseOrdering(v: Validator, at: string, raw: unknown): OrderingRule {

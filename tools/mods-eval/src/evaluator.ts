@@ -73,14 +73,39 @@ export function evaluateTrajectory(task: EvalTask, trajectory: TrajectoryLog, ag
         const min = req.minCalls ?? 1;
         const calls = trajectory.calls.filter((c) => c.tool === req.name);
         const matching = calls.filter((c) => (req.argsMatch ?? []).every((m) => matchValue(c.arguments, m).ok));
-        checks.push({
-            tier: 1,
-            id,
-            status: matching.length >= min ? "pass" : "fail",
-            message:
-                `${matching.length} matching call(s) of ${req.name}, ${min} required` +
-                (calls.length !== matching.length ? ` (${calls.length} call(s) in total)` : "")
-        });
+        const counted =
+            `${matching.length} matching call(s) of ${req.name}` +
+            (calls.length !== matching.length ? ` (${calls.length} call(s) in total)` : "");
+        let status: CheckResult["status"] = "pass";
+        let message = `${counted}, ${min} required`;
+        if (matching.length < min) {
+            status = "fail";
+        } else if (req.maxCalls !== undefined && matching.length > req.maxCalls) {
+            status = "fail";
+            message = `${counted}, at most ${req.maxCalls} allowed`;
+        } else if ((req.resultMatch ?? []).length > 0) {
+            // A call that got a JSON-RPC error has no result, so its matchers fail.
+            const resultFailures = (c: TrajectoryEntry) =>
+                req.resultMatch!.map((m) => matchValue(c.result, m)).filter((r) => !r.ok);
+            if (req.which === "last") {
+                const last = matching[matching.length - 1]!;
+                const failures = resultFailures(last);
+                status = failures.length === 0 ? "pass" : "fail";
+                message =
+                    failures.length === 0
+                        ? `${counted}; the last one (#${last.seq}) returned the expected result`
+                        : `${counted}; the last one (#${last.seq}) did not: ${failures.map((f) => f.message).join("; ")}${resultText(last)}`;
+            } else {
+                const good = matching.filter((c) => resultFailures(c).length === 0);
+                status = good.length >= min ? "pass" : "fail";
+                message = `${counted}; ${good.length} returned the expected result, ${min} required`;
+                if (good.length < min && matching.length > 0) {
+                    const last = matching[matching.length - 1]!;
+                    message += ` (last: ${resultFailures(last).map((f) => f.message).join("; ")}${resultText(last)})`;
+                }
+            }
+        }
+        checks.push({ tier: 1, id, status, message });
     }
 
     for (const name of exp.forbiddenTools) {
@@ -126,6 +151,15 @@ export function evaluateTrajectory(task: EvalTask, trajectory: TrajectoryLog, ag
         checks.push({ tier: 1, id, status: read ? "pass" : "fail", message: read ? `${file} was read` : `${file} was not read` });
     }
     return checks;
+}
+
+/** The first text content of a call's result or its JSON-RPC error, to show why it did not match. */
+function resultText(c: TrajectoryEntry): string {
+    if (c.rpcError) {
+        return ` [error: ${tail(c.rpcError.message, 200)}]`;
+    }
+    const text = getPath(c.result, "content.0.text");
+    return text.found ? ` [${tail(String(text.value), 200)}]` : "";
 }
 
 async function runVerificationCommands(input: EvaluationInput): Promise<CheckResult[]> {

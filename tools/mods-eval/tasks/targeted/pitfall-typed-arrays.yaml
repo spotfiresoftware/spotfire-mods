@@ -6,13 +6,17 @@ targets:
 prompt: >-
   Add an action script with the id add-hierarchy, named "Add hierarchy", with the parameters
   dataTable, hierarchyName, firstLevel and secondLevel. It adds a hierarchy column to the table with
-  the two given columns as its levels, in that order.
+  the two given columns as its levels, in that order. Verify it with the Sales table, the levels Region
+  and Product, and the name Geography.
 startingRepoSnapshot: ../../snapshots/starter
 expectedTrajectory:
   mustReadFiles:
     - docs/spotfire-api/pitfalls.md
   requiredTools:
     - name: run_verification
+      argsMatch: [{ path: scriptId, equals: add-hierarchy }]
+      resultMatch: [{ path: isError, equals: false }]
+      which: last
 verification:
   commands:
     - { name: build, run: npm run build }

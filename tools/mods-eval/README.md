@@ -254,6 +254,111 @@ npx mods-eval compare runs/<experiment> --baseline baseline-2026-11-04 --candida
     - Changes under `src/` are applied but not fingerprinted, so `compare` does not see them.
 - **A variant pointing at the template is live.** It shows the template's files as they are in the working copy, including uncommitted edits. Use it as a candidate, never as the baseline.
 
+## Authoring tasks
+
+A task is one request to the agent, together with how to grade the result. Put task files in `tasks/targeted/` or `tasks/control/`, as YAML (or JSON). The file name doesn't matter; `id` does.
+
+### A complete example
+
+```yaml
+# Targets the "collections are not arrays" pitfall.
+id: pitfall-collections                 # unique; letters, digits, '.', '_', '-'
+kind: targeted                          # targeted | control
+targets:                                # the knowledge this task depends on (file or file#section)
+  - docs/spotfire-api/pitfalls.md#net-collections-are-not-javascript-arrays
+prompt: >-
+  Add a read-only script with the id list-numeric-columns, named "List numeric columns". It takes a
+  data table and returns the names of its numeric columns, sorted by name. Verify it with the Sales table.
+startingRepoSnapshot: ../../snapshots/starter   # relative to this file
+agentTimeoutMs: 1800000                 # optional; default 30 minutes
+setup: []                               # optional commands run in the workspace before the agent starts
+expectedTrajectory:                     # Tier 1: what the agent did
+  mustReadFiles:
+    - docs/spotfire-api/pitfalls.md
+  requiredTools:
+    - name: run_verification
+      argsMatch: [{ path: scriptId, equals: list-numeric-columns }]
+      resultMatch: [{ path: isError, equals: false }]
+      which: last
+      maxCalls: 10
+  forbiddenTools: []
+  ordering: []
+verification:                           # Tier 2: the result
+  commands:
+    - { name: build, run: npm run build }
+    - { name: tsc, run: npx --no-install tsc }
+    - { name: manifest, run: 'node "{taskDir}/../checks/manifest.mjs" script list-numeric-columns --read-only' }
+  mcpChecks: []
+```
+
+### Targeted or control
+
+- **Targeted tasks** depend on specific knowledge. List it in `targets`. `compare` then reports how many trials read those files, which shows whether the knowledge reached the agent at all.
+- **Control tasks** should not depend on the docs, e.g. renaming a script in the manifest. Their changes between variants show the normal run-to-run variation.
+
+### Writing the prompt
+
+- **Write it as a user of the plugin would.** Ask for an outcome, not for an API. "Returns the names of its numeric columns", not "use `Array.from` on `Columns`". A prompt that names the solution measures nothing.
+- **Name everything the grading checks**: the script id, its name, whether it is read-only or an action, and its parameter names. Otherwise the checks have nothing to match.
+- **Say what to verify with.** The agent may not invent table or column names, and in a headless run it cannot ask the user. Use data that exists in the analysis: with the mock, the tables in [mock/spotfire.yaml](mock/spotfire.yaml) (`Sales`, `Targets`).
+- **Check that the starter code doesn't already contain the answer.** The examples in `src/scripts/` are visible to the agent. If one already shows the fix the task tests, the task won't respond to the knowledge.
+
+### Tier 1: `expectedTrajectory`
+
+| Field | Passes when |
+| --- | --- |
+| `mustReadFiles` | The agent read each file. Skipped (and the run `incomplete`) when the adapter cannot report file reads. |
+| `requiredTools[].name` | At least `minCalls` (default 1) calls of the tool match `argsMatch`, and at most `maxCalls`. |
+| `requiredTools[].argsMatch` | Matchers on the call's arguments, e.g. `{ path: scriptId, equals: my-script }`. Only matching calls count. |
+| `requiredTools[].resultMatch` | Matchers on the tool's result, e.g. `{ path: isError, equals: false }` or `{ path: content.0.text, contains: Region }`. A call that got a protocol error has no result and never matches. |
+| `requiredTools[].which` | `last`: only the last matching call must match `resultMatch`, so an agent that fails, fixes its code and succeeds passes. `any` (default): at least `minCalls` matching calls must match. |
+| `forbiddenTools` | The tool was never called. |
+| `ordering` | The first call of `before` came before the first call of `after` (or `after` was never called). |
+
+**Tool names are checked against the server.** A tool name the server doesn't list in `tools/list` makes the run a `config-error`, not an agent failure.
+
+**Argument names are a guess.** The ones in the tasks (`scriptId`, `arguments.<parameter>`) follow [mock/spotfire.yaml](mock/spotfire.yaml). Check them against `listedTools` and the arguments in `trajectory.json` from a live run.
+
+### Tier 2: `verification`
+
+- **`commands`** run in the workspace after the agent finishes, through the shell, with the same sealed environment.
+    - A command passes when it exits with `expectExitCode` (default 0) within `timeoutMs` (default 5 minutes). Its output is saved to `verify-<n>-<name>.log`.
+    - Run `npm run build` before `npx --no-install tsc`, because the build generates `env.d.ts`.
+    - `{taskDir}` expands to the task file's folder.
+- **`tasks/checks/manifest.mjs`** checks the manifest and the sources:
+    - `script <id> [--read-only|--action] [--no-transaction] [--parameter <name>]...`
+    - `script-name <id> <name>`
+    - `skill <id> [--description-includes <text>]`
+    - `capability <name>`
+    - `src-excludes <regex>`: fails if any file under `src/` matches.
+- **`mcpChecks`** call a tool once, after the agent finishes, directly against Spotfire (or the mock), and match the result with `expect`. They check the end state, independent of what the agent did.
+
+### Matchers
+
+Matchers are used by `argsMatch`, `resultMatch` and `expect`. A `path` is a dot path into the value, and numbers index lists (`content.0.text`). Each matcher needs one of:
+
+- `equals`: deep equality with any YAML value.
+- `contains`: substring of the value as text (objects are compared as JSON).
+- `matches`: a regular expression on the same text.
+
+### Try a task before running it for real
+
+1. **Load it:** `mods-eval run` validates every task first and reports each error with its field path.
+2. **Check the grading** with the scripted mock agent and the mock Spotfire. Write a mock script that does what a good agent would do, and check that the task passes; then break something and check that it fails:
+
+    ```yaml
+    # mock-steps.yaml
+    - write: { path: src/scripts/tools/list-numeric-columns.ts, content: "..." }
+    - run: npm run build
+    - mcp: { tool: run_verification, arguments: { scriptId: list-numeric-columns, arguments: { dataTable: Sales } } }
+    ```
+
+    ```sh
+    npx mods-eval run tasks/targeted/pitfall-collections.yaml --agent mock --mock-script mock-steps.yaml --mock-spotfire mock/spotfire.yaml --allow-managed-settings
+    ```
+
+3. **Run it once with the real agent** before adding it to an experiment, and read `report.json`.
+
 ## Isolation
 
 The agent runs with a fresh home folder, `CLAUDE_CONFIG_DIR` and `COPILOT_HOME`, and an allow-listed environment. Git uses an empty global config.

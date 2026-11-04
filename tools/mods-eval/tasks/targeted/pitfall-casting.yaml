@@ -6,13 +6,17 @@ targets:
 prompt: >-
   Add an action script with the id color-bars-by, named "Color bars by", with a String parameter
   columnName. It sets the color-by of the active visualization to that column. If the active
-  visualization is not a bar chart, it tells the AI so and changes nothing.
+  visualization is not a bar chart, it tells the AI so and changes nothing. Verify it with the column
+  Region.
 startingRepoSnapshot: ../../snapshots/starter
 expectedTrajectory:
   mustReadFiles:
     - docs/spotfire-api/pitfalls.md
   requiredTools:
     - name: run_verification
+      argsMatch: [{ path: scriptId, equals: color-bars-by }]
+      resultMatch: [{ path: isError, equals: false }]
+      which: last
 verification:
   commands:
     - { name: build, run: npm run build }

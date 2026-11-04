@@ -6,14 +6,18 @@ targets:
 prompt: >-
   Add a read-only script with the id list-numeric-columns, named "List numeric columns". It takes a
   data table and returns the names of its numeric columns, sorted by name. Make it available to the
-  Calculated columns skill so the AI can use it to pick columns for an expression.
+  Calculated columns skill so the AI can use it to pick columns for an expression. Verify it with the
+  Sales table.
 startingRepoSnapshot: ../../snapshots/starter
 expectedTrajectory:
   mustReadFiles:
     - docs/spotfire-api/pitfalls.md
   requiredTools:
-    # TODO: add argsMatch for the script id once the run_verification inputSchema is known (see tools/list in trajectory.json).
+    # Argument names follow mock/spotfire.yaml; check them against tools/list from a live run.
     - name: run_verification
+      argsMatch: [{ path: scriptId, equals: list-numeric-columns }]
+      resultMatch: [{ path: isError, equals: false }]
+      which: last
 verification:
   commands:
     - { name: build, run: npm run build }

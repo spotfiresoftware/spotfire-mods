@@ -109,6 +109,35 @@ agent: { adapter: claude-code, model: claude-x }
     assert.equal(config.devServer?.port, 8090);
 });
 
+test("rejects which without resultMatch and maxCalls below minCalls", async () => {
+    const dir = await tempDir();
+    await mkdir(path.join(dir, "snapshot"));
+    await writeFile(
+        path.join(dir, "t.yaml"),
+        `
+id: t
+kind: targeted
+prompt: p
+startingRepoSnapshot: snapshot
+expectedTrajectory:
+  requiredTools:
+    - { name: run_verification, which: last }
+    - { name: run_verification, minCalls: 3, maxCalls: 2, resultMatch: [{ path: isError, equals: false }], which: first }
+`
+    );
+    await assert.rejects(loadTask(path.join(dir, "t.yaml")), (e: unknown) => {
+        const text = (e as ValidationError).errors.join("\n");
+        for (const fragment of [
+            "requiredTools[0].which: only applies with resultMatch",
+            "requiredTools[1].maxCalls: must not be less than minCalls",
+            "requiredTools[1].which: must be one of any, last"
+        ]) {
+            assert.ok(text.includes(fragment), `missing "${fragment}" in:\n${text}`);
+        }
+        return true;
+    });
+});
+
 test("rejects an unpinned model and a variant path outside its folder", async () => {
     const dir = await tempDir();
     await writeFile(

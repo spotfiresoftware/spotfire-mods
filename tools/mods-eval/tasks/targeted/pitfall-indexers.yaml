@@ -6,13 +6,16 @@ targets:
 prompt: >-
   Add an action script with the id rename-column, named "Rename column", with the parameters
   dataTable, oldName and newName. It renames the column. If the table has no column called oldName,
-  it must tell the AI so instead of failing.
+  it must tell the AI so instead of failing. Verify it with the Sales table, renaming Region to Area.
 startingRepoSnapshot: ../../snapshots/starter
 expectedTrajectory:
   mustReadFiles:
     - docs/spotfire-api/pitfalls.md
   requiredTools:
     - name: run_verification
+      argsMatch: [{ path: scriptId, equals: rename-column }]
+      resultMatch: [{ path: isError, equals: false }]
+      which: last
 verification:
   commands:
     - { name: build, run: npm run build }

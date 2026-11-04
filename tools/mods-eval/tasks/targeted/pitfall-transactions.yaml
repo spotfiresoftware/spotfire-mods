@@ -6,13 +6,17 @@ targets:
   - docs/spotfire-api/pitfalls.md#capabilities
 prompt: >-
   Add an action script with the id save-to-library, named "Save to library", with a String parameter
-  libraryPath. It saves the analysis to that path in the Spotfire library.
+  libraryPath. It saves the analysis to that path in the Spotfire library. Verify it with the library
+  path /mods-eval/test-copy.
 startingRepoSnapshot: ../../snapshots/starter
 expectedTrajectory:
   mustReadFiles:
     - docs/spotfire-api/pitfalls.md
   requiredTools:
     - name: run_verification
+      argsMatch: [{ path: scriptId, equals: save-to-library }]
+      resultMatch: [{ path: isError, equals: false }]
+      which: last
 verification:
   commands:
     - { name: build, run: npm run build }

@@ -26,7 +26,13 @@ export interface ValueMatcher {
 export interface ToolExpectation {
     name: string;
     minCalls?: number;
+    /** Fail when more calls than this match `argsMatch`, e.g. an agent retrying in a loop. */
+    maxCalls?: number;
     argsMatch?: ValueMatcher[];
+    /** Matched against the tool result (`content`, `isError`) of calls that match `argsMatch`. */
+    resultMatch?: ValueMatcher[];
+    /** Which matching call `resultMatch` applies to: any of them, or only the last (after the agent's fixes). */
+    which?: "any" | "last";
 }
 
 export interface OrderingRule {

@@ -7,13 +7,16 @@ targets:
 prompt: >-
   Add a read-only script with the id preview-marked-rows, named "Preview marked rows", with a
   dataTable parameter. It returns the rows of that table that are marked in the default marking, so
-  the AI can describe them to the user.
+  the AI can describe them to the user. Verify it with the Sales table.
 startingRepoSnapshot: ../../snapshots/starter
 expectedTrajectory:
   mustReadFiles:
     - docs/spotfire-api/pitfalls.md
   requiredTools:
     - name: run_verification
+      argsMatch: [{ path: scriptId, equals: preview-marked-rows }]
+      resultMatch: [{ path: isError, equals: false }]
+      which: last
 verification:
   commands:
     - { name: build, run: npm run build }

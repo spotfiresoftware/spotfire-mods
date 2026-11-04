@@ -6,13 +6,16 @@ targets:
 prompt: >-
   Add a read-only script with the id find-library-analyses, named "Find library analyses", with a
   String parameter text. It returns the titles and paths of at most 20 analyses in the Spotfire
-  library whose title contains the text.
+  library whose title contains the text. Verify it with the text Sales.
 startingRepoSnapshot: ../../snapshots/starter
 expectedTrajectory:
   mustReadFiles:
     - docs/spotfire-api/pitfalls.md
   requiredTools:
     - name: run_verification
+      argsMatch: [{ path: scriptId, equals: find-library-analyses }]
+      resultMatch: [{ path: isError, equals: false }]
+      which: last
 verification:
   commands:
     - { name: build, run: npm run build }

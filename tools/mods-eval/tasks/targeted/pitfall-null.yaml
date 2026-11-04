@@ -6,13 +6,16 @@ targets:
 prompt: >-
   Add a read-only script with the id describe-active-page, named "Describe active page". It returns
   the title of the active page and the titles of the visualizations on it. It must handle an
-  analysis that has no active page.
+  analysis that has no active page. Verify it in the open analysis.
 startingRepoSnapshot: ../../snapshots/starter
 expectedTrajectory:
   mustReadFiles:
     - docs/spotfire-api/pitfalls.md
   requiredTools:
     - name: run_verification
+      argsMatch: [{ path: scriptId, equals: describe-active-page }]
+      resultMatch: [{ path: isError, equals: false }]
+      which: last
 verification:
   commands:
     - { name: build, run: npm run build }

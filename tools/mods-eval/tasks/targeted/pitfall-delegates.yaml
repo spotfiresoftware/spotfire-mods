@@ -6,13 +6,17 @@ targets:
 prompt: >-
   Add a read-only script with the id find-columns, named "Find columns", with the parameters
   dataTable and text. It returns the names of the columns whose name contains the text, ignoring
-  case, using the column collection's own search method rather than a loop.
+  case, using the column collection's own search method rather than a loop. Verify it with the Sales
+  table and the text cost.
 startingRepoSnapshot: ../../snapshots/starter
 expectedTrajectory:
   mustReadFiles:
     - docs/spotfire-api/pitfalls.md
   requiredTools:
     - name: run_verification
+      argsMatch: [{ path: scriptId, equals: find-columns }]
+      resultMatch: [{ path: isError, equals: false }]
+      which: last
 verification:
   commands:
     - { name: build, run: npm run build }

@@ -6,13 +6,16 @@ targets:
 prompt: >-
   Add a read-only script with the id table-row-count, named "Table row count", with a String
   parameter tableName. It returns the number of rows in the data table with that name, or tells the
-  AI that no such table exists.
+  AI that no such table exists. Verify it with the table name Sales.
 startingRepoSnapshot: ../../snapshots/starter
 expectedTrajectory:
   mustReadFiles:
     - docs/spotfire-api/pitfalls.md
   requiredTools:
     - name: run_verification
+      argsMatch: [{ path: scriptId, equals: table-row-count }]
+      resultMatch: [{ path: isError, equals: false }]
+      which: last
 verification:
   commands:
     - { name: build, run: npm run build }

@@ -144,6 +144,52 @@ test("{taskDir} in a command becomes the task file's folder", () => {
     );
 });
 
+test("tier 1: resultMatch on the last matching call lets the agent fix and retry", () => {
+    const ok = { content: [{ type: "text", text: "rows: 3" }], isError: false };
+    const bad = { content: [{ type: "text", text: "Missing argument(s): dataTable" }], isError: true };
+    const withResult = (seq: number, args: unknown, result: unknown): TrajectoryEntry => ({
+        ...call(seq, "run_verification", args, (result as { isError: boolean }).isError),
+        result
+    });
+    const expectation = (which: "any" | "last") =>
+        task({
+            requiredTools: [
+                {
+                    name: "run_verification",
+                    argsMatch: [{ path: "scriptId", equals: "s1" }],
+                    resultMatch: [{ path: "isError", equals: false }],
+                    which
+                }
+            ]
+        });
+    const failThenFix = trajectory([
+        withResult(1, { scriptId: "s1" }, bad),
+        withResult(2, { scriptId: "other" }, bad),
+        withResult(3, { scriptId: "s1" }, ok)
+    ]);
+    const fixThenBreak = trajectory([withResult(1, { scriptId: "s1" }, ok), withResult(2, { scriptId: "s1" }, bad)]);
+    const status = (t: EvalTask, tr: TrajectoryLog) =>
+        evaluateTrajectory(t, tr, agent()).find((c) => c.id === "tier1.required.run_verification")!;
+
+    assert.equal(status(expectation("last"), failThenFix).status, "pass");
+    assert.equal(status(expectation("any"), failThenFix).status, "pass");
+    const broken = status(expectation("last"), fixThenBreak);
+    assert.equal(broken.status, "fail");
+    assert.match(broken.message, /last one \(#2\) did not: isError: expected false.*Missing argument/);
+    assert.equal(status(expectation("any"), fixThenBreak).status, "pass");
+
+    const rpcError = trajectory([{ ...call(1, "run_verification", { scriptId: "s1" }), result: null, rpcError: { code: -32602, message: "bad params" } }]);
+    assert.match(status(expectation("last"), rpcError).message, /isError: not present.*error: bad params/);
+});
+
+test("tier 1: maxCalls flags an agent that keeps retrying", () => {
+    const t = task({ requiredTools: [{ name: "run_verification", maxCalls: 2 }] });
+    const three = trajectory([1, 2, 3].map((n) => call(n, "run_verification")));
+    const check = evaluateTrajectory(t, three, agent()).find((c) => c.id === "tier1.required.run_verification")!;
+    assert.equal(check.status, "fail");
+    assert.match(check.message, /3 matching call\(s\).*at most 2 allowed/);
+});
+
 test("value matching on dot paths", () => {
     const result = { content: [{ type: "text", text: "rows: 12" }], isError: false };
     assert.deepEqual(getPath(result, "content.0.type"), { found: true, value: "text" });
