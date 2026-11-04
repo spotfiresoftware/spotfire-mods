@@ -62,7 +62,7 @@ Use it to measure how an agent performs as you add knowledge to `docs/` and `AGE
 
 ```sh
 npx mods-eval run --config experiments/example.yaml
-npx mods-eval compare runs/<experiment> --baseline template --candidate candidate
+npx mods-eval compare runs/<experiment> --baseline baseline-2026-11-04 --candidate current
 ```
 
 Ad-hoc runs, without an experiment file:
@@ -178,11 +178,27 @@ The script is not executed. The result comes from the first matching rule in the
 
 A variant is a folder laid out like the project. Each path you list in `include` replaces the same path in the workspace before the agent starts. Keep variants under `variants/` and commit them: they are the knowledge being tested.
 
-### 1. Create the folder
+### The baseline: a frozen copy
 
-There are two ways.
+Compare every candidate against a **frozen** baseline: a committed copy of the knowledge as it was at one point. `variants/baseline-2026-11-04` is the template's `docs/`, `AGENTS.md` and `CLAUDE.md` as of that date.
 
-**Change one or two files.** This is the simplest. Copy only what you change, and include just those files:
+Don't use the template itself as the baseline. If you develop new docs by editing the template, a variant that points at the template moves with your edits, and you lose the state you started from. In [experiments/example.yaml](experiments/example.yaml), the template is the candidate `current` for that reason.
+
+Never edit a frozen baseline. When a candidate has proven better and is merged into the template, freeze a new one:
+
+```powershell
+$b = "variants/baseline-$(Get-Date -Format yyyy-MM-dd)"
+New-Item -ItemType Directory $b -Force
+Copy-Item -Recurse ../mods-sdk/templates/ai-plugins/starter/docs, ../mods-sdk/templates/ai-plugins/starter/AGENTS.md, ../mods-sdk/templates/ai-plugins/starter/CLAUDE.md $b
+```
+
+### 1. Create the candidate
+
+There are three ways.
+
+**Edit the template directly.** Then use the `current` variant from the example experiment as the candidate. Nothing else to set up.
+
+**Change one or two files in a separate folder.** Copy only what you change, and include just those files:
 
 ```powershell
 New-Item -ItemType Directory variants/pitfalls-v2/docs/spotfire-api -Force
@@ -190,7 +206,7 @@ Copy-Item ../mods-sdk/templates/ai-plugins/starter/docs/spotfire-api/pitfalls.md
 # edit variants/pitfalls-v2/docs/spotfire-api/pitfalls.md
 ```
 
-**Change a whole set of knowledge.** Copy the full `docs` folder and the instruction files:
+**Change a whole set of knowledge in a separate folder.** Copy the full `docs` folder and the instruction files:
 
 ```powershell
 New-Item -ItemType Directory variants/docs-v2 -Force
@@ -204,12 +220,15 @@ Paths are relative to the experiment file:
 
 ```yaml
 variants:
-  - name: template                      # baseline: the template as it is in the repo now
+  - name: baseline-2026-11-04           # frozen baseline
+    dir: ../variants/baseline-2026-11-04
+    include: [docs, AGENTS.md, CLAUDE.md]
+  - name: current                       # the template as it is in the working copy
     dir: ../../mods-sdk/templates/ai-plugins/starter
     include: [docs, AGENTS.md, CLAUDE.md]
-  - name: pitfalls-v2                   # one changed file
-    dir: ../variants/pitfalls-v2
-    include: [docs/spotfire-api/pitfalls.md]
+  # - name: pitfalls-v2                 # one changed file
+  #   dir: ../variants/pitfalls-v2
+  #   include: [docs/spotfire-api/pitfalls.md]
   # - name: docs-v2                     # a whole set of knowledge
   #   dir: ../variants/docs-v2
   #   include: [docs, AGENTS.md, CLAUDE.md]
@@ -219,12 +238,13 @@ variants:
 
 ```sh
 npx mods-eval run --config experiments/example.yaml
-npx mods-eval compare runs/<experiment> --baseline template --candidate pitfalls-v2
+npx mods-eval compare runs/<experiment> --baseline baseline-2026-11-04 --candidate current
 ```
 
 ### Rules
 
-- **Replacement is wholesale.** Including `docs` replaces the entire `docs/` folder, so a doc missing from the variant is gone for the agent. That is how you test removing knowledge, but a whole-set variant needs the complete folder. With a single-file include, only that file changes; the rest comes from the snapshot.
+- **Replacement is wholesale.** Including `docs` replaces the entire `docs/` folder, so a doc missing from the variant is gone for the agent. That is how you test removing knowledge, but a whole-set variant needs the complete folder.
+- **With a single-file include, the rest comes from the snapshot**, which is built from the template, not from the baseline. Once the template has moved on from the baseline, such a candidate differs from it in more than one file. Check `changed knowledge files` in the `compare` output; to change exactly one thing, copy the baseline folder and edit that copy.
 - **Without `include`,** every top-level entry in the variant folder is applied. The command-line `--knowledge name=dir` works this way, because it cannot pass `include`.
 - **Every included path must exist** in the variant folder, or the run stops with an error.
 - **Leave out `docs/spotfire-api/index/`.** It is regenerated in each workspace by `npm run postinstall`, after the variant is applied.
@@ -232,7 +252,7 @@ npx mods-eval compare runs/<experiment> --baseline template --candidate pitfalls
 - **What `compare` notices:**
     - It detects differences in `docs/`, `AGENTS.md`, `CLAUDE.md`, `skills/`, `.claude/`, `.github/` and `.vscode/`, and reports how often candidate trials read a changed file.
     - Changes under `src/` are applied but not fingerprinted, so `compare` does not see them.
-- **The `template` variant is always current.** It shows the template's files as they are now. To compare two versions of your own, make both of them variant folders.
+- **A variant pointing at the template is live.** It shows the template's files as they are in the working copy, including uncommitted edits. Use it as a candidate, never as the baseline.
 
 ## Isolation
 

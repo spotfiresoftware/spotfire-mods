@@ -1,20 +1,19 @@
-# Compares the starter template's current knowledge with a candidate variant.
+# Compares a frozen baseline of the starter's knowledge with the template's knowledge as it is now.
 #   npx mods-eval run --config experiments/example.yaml
-#   npx mods-eval compare runs/<experiment> --baseline template --candidate candidate
+#   npx mods-eval compare runs/<experiment> --baseline baseline-2026-11-04 --candidate current
 name: docs-example
 tasks:
   - ../tasks/targeted
   - ../tasks/control
 variants:
-  # The template's docs and instruction files as they are in this repository.
-  - name: template
+  # Frozen copy of the template's docs, AGENTS.md and CLAUDE.md on 2026-11-04. Never edit it; freeze a new one instead.
+  - name: baseline-2026-11-04
+    dir: ../variants/baseline-2026-11-04
+    include: [docs, AGENTS.md, CLAUDE.md]
+  # The template as it is in the working copy, including uncommitted edits to its docs.
+  - name: current
     dir: ../../mods-sdk/templates/ai-plugins/starter
     include: [docs, AGENTS.md, CLAUDE.md]
-  # A folder laid out like the project, e.g. variants/candidate/docs/spotfire-api/pitfalls.md.
-  # Each listed path replaces the same path in the workspace.
-  # - name: candidate
-  #   dir: ../variants/candidate
-  #   include: [docs, AGENTS.md]
 trials: 3
 agent:
   adapter: claude-code
