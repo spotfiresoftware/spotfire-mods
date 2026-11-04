@@ -47,16 +47,83 @@ Use it to measure how an agent performs as you add knowledge to `docs/` and `AGE
     | --- | --- |
     | `SPOTFIRE_MCP_TOKEN` | Spotfire developer token. The proxy adds it, so it never appears in the workspace. |
     | `ANTHROPIC_API_KEY` | `claude-code` adapter, logging in with an Anthropic API key |
-    | `CLAUDE_CODE_USE_VERTEX=1`, `ANTHROPIC_VERTEX_PROJECT_ID`, `CLOUD_ML_REGION`, `GOOGLE_APPLICATION_CREDENTIALS` | `claude-code` adapter through Google Vertex AI. Optional: `ANTHROPIC_VERTEX_BASE_URL`, `VERTEX_REGION_CLAUDE_*`. See the notes below. |
+    | `CLAUDE_CODE_USE_VERTEX=1`, `ANTHROPIC_VERTEX_PROJECT_ID`, `CLOUD_ML_REGION`, `GOOGLE_APPLICATION_CREDENTIALS` | `claude-code` adapter through Google Vertex AI. See [Claude Code through Google Vertex AI](#claude-code-through-google-vertex-ai). |
     | `COPILOT_GITHUB_TOKEN` | `copilot-cli` adapter: a fine-grained token with the Copilot Requests permission |
 
-    **Vertex AI notes:**
-
-    - The harness reads these variables from the shell, never from `~/.claude/settings.json`.
-    - `GOOGLE_APPLICATION_CREDENTIALS` is required, because the agent's fresh home folder hides gcloud's default credentials file. Point it at `%APPDATA%\gcloud\application_default_credentials.json` after `gcloud auth application-default login`.
-    - Pin a Vertex model ID in the experiment, for example `claude-sonnet-4-5@20250929`.
-
 4. In Spotfire Analyst, enable the MCP server, and load the mod from the dev server at port 8090. The harness starts `npm run server` in each workspace.
+
+## Claude Code through Google Vertex AI
+
+The `claude-code` adapter logs in one of two ways:
+
+- **Anthropic API key:** set `ANTHROPIC_API_KEY`.
+- **Google Vertex AI:** set `CLAUDE_CODE_USE_VERTEX=1` and the variables below; the requests are billed to your Google Cloud project.
+
+**Why the harness needs extra setup.** Your everyday Claude Code may already use Vertex through the `env` block in `~/.claude/settings.json`, or through the `/setup-vertex` wizard. The harness does not use either: the agent gets a fresh home folder and only the variables listed here, so your profile cannot influence a run. Set the variables in the shell you run `mods-eval` from.
+
+### 1. Log in to Google Cloud
+
+```sh
+gcloud auth application-default login
+```
+
+This writes the credentials file `%APPDATA%\gcloud\application_default_credentials.json` (`~/.config/gcloud/…` on macOS and Linux). A service account key file also works.
+
+### 2. Set the variables
+
+| Variable | Required | Value |
+| --- | --- | --- |
+| `CLAUDE_CODE_USE_VERTEX` | yes | `1` |
+| `ANTHROPIC_VERTEX_PROJECT_ID` | yes | The Google Cloud project with Claude enabled. |
+| `CLOUD_ML_REGION` | yes | `global`, a multi-region such as `us` or `eu`, or a region such as `us-east5`. |
+| `GOOGLE_APPLICATION_CREDENTIALS` | yes | The credentials file from step 1. Required because the agent's fresh home folder hides gcloud's default location. |
+| `ANTHROPIC_VERTEX_BASE_URL` | no | A custom endpoint or company gateway. |
+| `VERTEX_REGION_CLAUDE_*` | no | Per-model regions, for models not served in `CLOUD_ML_REGION`. |
+
+If your Claude Code already uses Vertex through `~/.claude/settings.json`, copy its values into the current PowerShell session:
+
+```powershell
+$s = (Get-Content "$env:USERPROFILE\.claude\settings.json" -Raw | ConvertFrom-Json).env
+foreach ($n in 'CLAUDE_CODE_USE_VERTEX','ANTHROPIC_VERTEX_PROJECT_ID','CLOUD_ML_REGION','ANTHROPIC_VERTEX_BASE_URL') {
+    if ($s.$n) { Set-Item "env:$n" $s.$n }
+}
+$env:GOOGLE_APPLICATION_CREDENTIALS = "$env:APPDATA\gcloud\application_default_credentials.json"
+$s.ANTHROPIC_MODEL   # the model id you normally use; pin it in the experiment (step 3)
+```
+
+No other variable reaches the agent. In particular, `ANTHROPIC_MODEL` and any telemetry endpoint (`OTEL_*`) from your settings are left out.
+
+### 3. Pin the model
+
+- **Use a model ID your project serves,** e.g. `claude-opus-5-5` or `claude-sonnet-4-5@20250929`. Older models need the `@<date>` suffix. Set it in the experiment's `agent.model`, or with `--model` for ad-hoc runs.
+- **No fallback model.** The harness turns off Claude Code's fallback to another model when Vertex refuses the pinned one, so a refused model fails the run instead of silently changing what is measured.
+- **Exact comparison.** The isolation check compares the model the session used with the pinned ID exactly.
+
+### 4. Run
+
+```powershell
+npx mods-eval run tasks/control/control-rename-script.yaml --agent claude-code --model claude-opus-5-5 `
+    --settings-file experiments/claude-settings.json --mock-spotfire mock/spotfire.yaml --allow-managed-settings
+```
+
+Check `run.json`. It should show:
+
+- `isolation`: `verified`.
+- The `api key source` check: `apiKeySource: none, expected none`. Under Vertex, Claude Code reports `none`, and anything else means a key or claude.ai login came from somewhere.
+- `envVarNames`: the Vertex variables. Only names are recorded, never values.
+
+### Troubleshooting
+
+| Symptom | Cause |
+| --- | --- |
+| `infra-error`: `Claude Code login: … is not set` | A required variable is missing in this shell. The message names it, and the path of your gcloud credentials file if it exists. |
+| `infra-error`: `Claude Code could not use the model: … Could not load Google Cloud credentials` | The credentials file is missing, expired or for another account. Repeat step 1. |
+| `infra-error`: `… model not found` or `HTTP 404` | The model is not enabled in the project's Model Garden, or not served in `CLOUD_ML_REGION`. Use another region, or set the model's `VERTEX_REGION_CLAUDE_*`. |
+| `infra-error`: `HTTP 429` | Quota. Try `CLOUD_ML_REGION=global`, or ask for more quota. |
+| `isolation check failed: model` | The session used a different model than the pinned one. Pin the exact ID your project serves. |
+| `managed settings block the MCP server "spotfire"` | Pass the experiment's `claude-settings.json` (`settingsFile`, or `--settings-file` for ad-hoc runs). |
+
+Model API errors (login, quota, availability) are reported as `infra-error`, not as the agent failing, so they never count against a variant.
 
 ## Running
 
