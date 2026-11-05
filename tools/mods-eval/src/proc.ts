@@ -32,6 +32,8 @@ export interface ProcResult {
 
 const MEMORY_LIMIT = 1024 * 1024;
 
+const started = new Set<ChildProcess>();
+
 export function runProcess(command: string, args: string[], opts: ProcOptions): Promise<ProcResult> {
     return run(spawnChild(command, args, false, opts), opts);
 }
@@ -59,19 +61,85 @@ export function killTree(child: ChildProcess): void {
     if (child.pid === undefined || child.exitCode !== null || child.signalCode !== null) {
         return;
     }
+    killPid(child.pid);
+}
+
+/** Kills every process started through this module that is still running, e.g. on Ctrl+C. */
+export function killAllStarted(): void {
+    for (const child of started) {
+        killTree(child);
+    }
+}
+
+/**
+ * Kills the processes whose command line contains `dir`, e.g. a dev server the agent started in the background,
+ * which outlives the agent. Returns their command lines.
+ */
+export function killProcessesUsing(dir: string): string[] {
+    const found = processesUsing(dir);
+    for (const p of found) {
+        killPid(p.pid);
+    }
+    return found.map((p) => p.commandLine);
+}
+
+function processesUsing(dir: string): { pid: number; commandLine: string }[] {
+    const forms = [dir, dir.replaceAll("\\", "/")];
+    const drive = /^([A-Za-z]):[\\/](.*)$/.exec(dir);
+    if (drive) {
+        // Git Bash spells C:\x as /c/x.
+        forms.push(`/${drive[1]!.toLowerCase()}/${drive[2]!.replaceAll("\\", "/")}`);
+    }
+    let lines: string[];
     if (process.platform === "win32") {
-        spawnSync("taskkill", ["/PID", String(child.pid), "/T", "/F"], { stdio: "ignore" });
+        const script =
+            "Get-CimInstance Win32_Process | ForEach-Object { if ($_.CommandLine) { " +
+            '"$($_.ProcessId)`t$($_.CommandLine -replace "[`r`n]", " ")" } }';
+        const encoded = Buffer.from(script, "utf16le").toString("base64");
+        const r = spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-EncodedCommand", encoded], {
+            encoding: "utf8",
+            windowsHide: true,
+            timeout: 60_000,
+            maxBuffer: 64 * 1024 * 1024
+        });
+        lines = (r.stdout ?? "").split(/\r?\n/);
+    } else {
+        const r = spawnSync("ps", ["-eo", "pid=,args="], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+        lines = (r.stdout ?? "").split("\n").map((l) => l.trim().replace(/\s+/, "\t"));
+    }
+    const ignoreCase = process.platform === "win32";
+    const needles = forms.map((f) => (ignoreCase ? f.toLowerCase() : f));
+    const result: { pid: number; commandLine: string }[] = [];
+    for (const line of lines) {
+        const tab = line.indexOf("\t");
+        const pid = Number(line.slice(0, tab));
+        const commandLine = line.slice(tab + 1);
+        const haystack = ignoreCase ? commandLine.toLowerCase() : commandLine;
+        if (tab > 0 && Number.isInteger(pid) && pid !== process.pid && needles.some((n) => haystack.includes(n))) {
+            result.push({ pid, commandLine });
+        }
+    }
+    return result;
+}
+
+function killPid(pid: number): void {
+    if (process.platform === "win32") {
+        spawnSync("taskkill", ["/PID", String(pid), "/T", "/F"], { stdio: "ignore" });
     } else {
         try {
-            process.kill(-child.pid, "SIGKILL");
+            process.kill(-pid, "SIGKILL");
         } catch {
-            child.kill("SIGKILL");
+            try {
+                process.kill(pid, "SIGKILL");
+            } catch {
+                // Already gone.
+            }
         }
     }
 }
 
 function spawnChild(command: string, args: string[], shell: boolean, opts: ProcOptions): ChildProcess {
-    return spawn(command, args, {
+    const child = spawn(command, args, {
         cwd: opts.cwd,
         env: opts.env ?? process.env,
         shell,
@@ -80,6 +148,14 @@ function spawnChild(command: string, args: string[], shell: boolean, opts: ProcO
         detached: process.platform !== "win32",
         stdio: ["pipe", "pipe", "pipe"]
     });
+    started.add(child);
+    child.once("exit", () => started.delete(child));
+    child.once("error", () => {
+        if (child.pid === undefined) {
+            started.delete(child);
+        }
+    });
+    return child;
 }
 
 function run(child: ChildProcess, opts: ProcOptions): Promise<ProcResult> {

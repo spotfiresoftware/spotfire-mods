@@ -6,6 +6,7 @@
 
 import assert from "node:assert/strict";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import net from "node:net";
 import path from "node:path";
 import { after, before, test } from "node:test";
 import { exists, sha256 } from "../src/fsUtil.js";
@@ -168,6 +169,40 @@ test("progress messages cover setup, MCP calls, grading and cleanup", async () =
     ]) {
         assert.ok(messages.some((m) => expected.test(m)), `${expected} in\n${messages.join("\n")}`);
     }
+});
+
+test("a dev-server port that is already in use stops the run", async () => {
+    const busy = net.createServer();
+    await new Promise<void>((resolve) => busy.listen(0, "127.0.0.1", resolve));
+    try {
+        const port = (busy.address() as net.AddressInfo).port;
+        const { report, meta } = await runEval(
+            makeTask(),
+            await options(await tempDir(), { devServer: { command: "node -e \"\"", port, readyTimeoutMs: 1000 } })
+        );
+        assert.equal(report.outcome, "infra-error");
+        assert.match(meta.infraErrors[0]!, new RegExp(`port ${port} is already in use`));
+    } finally {
+        busy.close();
+    }
+});
+
+test("processes the agent leaves running in the workspace are killed and recorded", async () => {
+    const helper = path.join(root, "start-background.cjs");
+    await writeFile(
+        helper,
+        "require('child_process').spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)', process.cwd()], " +
+            "{ detached: true, stdio: 'ignore' }).unref();\n"
+    );
+    const steps: MockStep[] = [...GOOD_STEPS, { run: `"${process.execPath}" "${helper}"` }];
+    const { report, meta } = await runEval(
+        makeTask(),
+        await options(await tempDir(), { agent: { adapter: "mock", model: "mock", mockSteps: steps } })
+    );
+    assert.equal(report.outcome, "pass", JSON.stringify(report.checks, null, 2));
+    assert.equal(meta.leftoverProcesses.length, 1, meta.leftoverProcesses.join("\n"));
+    assert.match(meta.leftoverProcesses[0]!, /setInterval/);
+    assert.equal(await exists(meta.workspaceDir), false, "the workspace is removed once nothing holds it");
 });
 
 test("a failing agent is graded as fail, not as an infrastructure error", async () => {

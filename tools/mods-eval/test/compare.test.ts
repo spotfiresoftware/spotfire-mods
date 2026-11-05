@@ -46,6 +46,7 @@ function run(s: Spec): LoadedRun {
             startedAt: "",
             finishedAt: "",
             workspaceDir: "",
+            leftoverProcesses: [],
             infraErrors: []
         },
         report: {

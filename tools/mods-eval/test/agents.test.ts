@@ -10,10 +10,42 @@ import path from "node:path";
 import { test } from "node:test";
 import { claudeLogin, describeClaudeEvent, parseClaudeStream } from "../src/agents/claudeCode.js";
 import { checkInstructions, checkMcpServers, checkSkills, parseCopilotOtel } from "../src/agents/copilotCli.js";
+import { filesReadByShell } from "../src/agents/shellReads.js";
 import { isolationStatus } from "../src/runner.js";
 import { tempDir } from "./helpers.js";
 
 const ws = path.resolve("/work/ws");
+
+test("shell reads: cat, head, tail and Get-Content arguments, input redirects and cd", () => {
+    const reads = (command: string) => filesReadByShell(command, ws).map((f) => path.relative(ws, f).split(path.sep).join("/"));
+    assert.deepEqual(
+        reads("cat mod-manifest.json && ls -R src && cat docs/a.md docs/b.md && cat src/x.ts"),
+        ["mod-manifest.json", "docs/a.md", "docs/b.md", "src/x.ts"]
+    );
+    assert.deepEqual(reads("head -n 50 docs/a.md 2>/dev/null | grep x; tail -20 'docs/with space.md'"), [
+        "docs/a.md",
+        "docs/with space.md"
+    ]);
+    assert.deepEqual(reads("Get-Content -Path docs/a.md -TotalCount 5"), ["docs/a.md"]);
+    assert.deepEqual(reads("wc -l < docs/a.md"), ["docs/a.md"]);
+    assert.deepEqual(reads("cd docs && cat a.md; cd .. && cat b.md"), ["docs/a.md", "b.md"]);
+    assert.deepEqual(reads("cd $HOME && cat a.md"), [], "after an unknown cd, relative paths are unknown");
+    assert.deepEqual(reads("cat docs/*.md $F"), [], "globs and variables are not expanded");
+    assert.deepEqual(reads("grep -n cat docs/a.md; npm run build 2>&1 | tail -15"), []);
+    assert.deepEqual(
+        reads("cat > src/x.ts <<'EOF'\ncat docs/inside-heredoc.md\nEOF\ncat docs/after.md"),
+        ["docs/after.md"],
+        "writes and here-document bodies are not reads"
+    );
+});
+
+test("claude stream: files read with cat in Bash count as reads", () => {
+    const text = JSON.stringify({
+        type: "assistant",
+        message: { content: [{ type: "tool_use", name: "Bash", input: { command: "cat docs/spotfire-api/overview.md" } }] }
+    });
+    assert.deepEqual(parseClaudeStream(text, ws, "m").fileReads, ["docs/spotfire-api/overview.md"]);
+});
 
 test("claude stream progress lines: session start, tool calls and result", () => {
     const describe = (event: unknown) => describeClaudeEvent(JSON.stringify(event), ws);

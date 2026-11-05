@@ -149,6 +149,38 @@ Exit codes:
 - `1`: a run failed, or was incomplete because a check was skipped.
 - `2`: a configuration or infrastructure error.
 
+## Workspaces
+
+Each run gets its own copy of the project, the *workspace*, so runs cannot affect each other or your working copy. The agent works only there.
+
+**Location.** Workspaces are created under the work root: `C:\mods-eval` on Windows, `/tmp/mods-eval` elsewhere. Change it with `--work-root <dir>`.
+
+- **Outside your home folder,** because Claude Code loads `CLAUDE.md` from every parent folder. A run stops if a parent folder of the workspace contains agent instruction or settings files.
+- **One folder per run,** `<work root>/<task id>-<random>/`, containing:
+    - `ws/`: the project. Its path is `workspaceDir` in `run.json`.
+    - `home/`: the agent's fresh home folder, including its `CLAUDE_CONFIG_DIR` and `COPILOT_HOME`.
+
+**Before the agent starts,** the harness prepares `ws/`:
+
+1. Copies the task's `startingRepoSnapshot`.
+2. Applies the knowledge variant.
+3. Points the MCP configuration (`.vscode/mcp.json`, `.mcp.json`) at the logging proxy.
+4. Copies `node_modules` from the cache. The cache is in `.cache/node_modules` (change it with `--cache-root`), with one entry per `package-lock.json`, filled by `npm ci` the first time. Each workspace gets a copy, so nothing the agent installs reaches the cache.
+5. Runs `npm run postinstall` and the task's `setup` commands.
+6. Fingerprints the knowledge files and commits everything to a new git repository, so that `diff.patch` contains only the agent's changes.
+7. Starts the dev server (`npm run server`). Its port must be free; see [Isolation](#isolation).
+
+**After the agent finishes,** the harness:
+
+1. Saves the agent's changes to the run folder (`diff.patch`, `changed-files.txt`).
+2. Runs the Tier 2 commands in the workspace.
+3. Stops the dev server, and kills any process the agent left running there.
+4. Deletes the workspace folder.
+
+**Keeping a workspace.** Pass `--keep-workspace` to inspect what the agent left, e.g. to run its build again. Delete the folder yourself afterwards: each workspace holds a full `node_modules`.
+
+**Leftover folders.** A folder can remain if it could not be deleted, e.g. because a process still had a file open. When no run is in progress, everything under the work root can be deleted.
+
 ## Files
 
 | Path | What it is |
@@ -194,7 +226,7 @@ Results are in `runs/<experiment>/<variant>/<task>/trial-<n>/`.
 - **Tokens:** `inputTokens` counts only uncached input. `totalTokens` adds cache reads, cache writes and output, so a small `inputTokens` next to a large total is normal.
 - **Cost:** `costUsd` is Claude Code's own estimate. Through Vertex AI the actual bill comes from the Google Cloud project.
 - **MCP calls:** `mcpCalls` and `failedMcpCalls`; `toolCalls` breaks both down per tool.
-- **Knowledge read:** `knowledgeFilesRead` lists the docs and instruction files the agent opened. On targeted tasks, use it to check whether the agent read the knowledge being tested.
+- **Knowledge read:** `knowledgeFilesRead` lists the docs and instruction files the agent opened, with its file-read tool or a shell command (see [`mustReadFiles`](#tier-1-expectedtrajectory)). On targeted tasks, use it to check whether the agent read the knowledge being tested.
 
 **Isolation.** `isolation` in `run.json` must be `verified`, meaning the model, MCP servers, plugins and login source were as expected. Only verified runs can be compared.
 
@@ -377,7 +409,7 @@ verification:                           # Tier 2: the result
 
 | Field | Passes when |
 | --- | --- |
-| `mustReadFiles` | The agent read each file. Skipped (and the run `incomplete`) when the adapter cannot report file reads. |
+| `mustReadFiles` | The agent read each file: with its file-read tool, or with `cat`, `head`, `tail`, `less`, `more`, `nl`, `Get-Content` or `< file` in a shell command (following `cd`; globs and variables are not expanded). Skipped (and the run `incomplete`) when the adapter cannot report file reads. |
 | `requiredTools[].name` | At least `minCalls` (default 1) calls of the tool match `argsMatch`, and at most `maxCalls`. |
 | `requiredTools[].argsMatch` | Matchers on the call's arguments, e.g. `{ path: scriptId, equals: my-script }`. Only matching calls count. |
 | `requiredTools[].resultMatch` | Matchers on the tool's result, e.g. `{ path: isError, equals: false }` or `{ path: content.0.text, contains: Region }`. A call that got a protocol error has no result and never matches. |
@@ -433,10 +465,7 @@ Matchers are used by `argsMatch`, `resultMatch` and `expect`. A `path` is a dot 
 
 The agent runs with a fresh home folder, `CLAUDE_CONFIG_DIR` and `COPILOT_HOME`, and an allow-listed environment. Git uses an empty global config.
 
-**Workspace location.** Workspaces are created under `--work-root`: `C:\mods-eval` on Windows, `/tmp/mods-eval` elsewhere.
-
-- They are not under your home folder, because Claude Code loads `CLAUDE.md` from every parent folder.
-- A run stops if a parent folder contains agent instruction or settings files.
+**Workspace location.** Workspaces are outside your home folder, and a run stops if a parent folder contains agent instruction or settings files. See [Workspaces](#workspaces).
 
 **Isolation checks.** After each run, the harness reads what the agent actually loaded:
 
@@ -444,6 +473,12 @@ The agent runs with a fresh home folder, `CLAUDE_CONFIG_DIR` and `COPILOT_HOME`,
 - Copilot CLI: `instruction list`, `skill list` and `mcp list` before the run, and the system instructions in its telemetry after it.
 
 `compare` refuses runs whose isolation is not verified.
+
+**Processes.**
+
+- **The dev server port must be free.** If something already listens on it (8090 by default), the run stops with an `infra-error`. Otherwise the new dev server would move to another port and Spotfire, or the mock, would load the other server's mod.
+- **Leftovers are killed.** After each run, the harness kills every process whose command line contains the workspace folder, e.g. a dev server the agent started in the background. Their command lines are recorded in `leftoverProcesses` in `run.json`.
+- **Ctrl+C** stops the agent, the dev server and any leftovers, and removes the workspace (unless `--keep-workspace`). The interrupted run has no `run.json`.
 
 **Organization-managed settings.** Examples are `C:\Program Files\ClaudeCode\managed-settings.json` and policy registry keys.
 

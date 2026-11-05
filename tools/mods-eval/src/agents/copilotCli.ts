@@ -11,6 +11,7 @@ import { runProcess } from "../proc.js";
 import { envVarNames } from "../sealedEnv.js";
 import type { AgentRunResult, AgentUsage, IsolationCheck } from "../types.js";
 import { resolveCliBin, type CliBin } from "./cliBin.js";
+import { filesReadByShell } from "./shellReads.js";
 import { MCP_SERVER_NAME, type AgentAdapter, type AgentRunContext, type PreflightResult } from "./types.js";
 
 const PROMPT_PLACEHOLDER = "<task prompt>";
@@ -307,6 +308,9 @@ export function parseCopilotOtel(text: string, workspaceDir: string, pinnedModel
             searches.push(`${tool} ${str("pattern") ?? ""} ${str("path") ?? ""}`.trim());
         } else if ((tool === "bash" || tool === "powershell") && str("command")) {
             shellCommands.push(str("command")!);
+            for (const file of filesReadByShell(str("command")!, workspaceDir)) {
+                fileReads.add(workspaceRelative(file, workspaceDir));
+            }
         }
     }
 

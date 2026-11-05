@@ -14,6 +14,7 @@ import { runExperiment } from "./experiment.js";
 import { loadMockSpec, startMockSpotfire } from "./mockSpotfire.js";
 import { loadExperiment, parseExperiment, parseVariantArg, ValidationError } from "./parser.js";
 import { defaultCacheRoot, defaultMockSpec, defaultRunsDir, defaultWorkRoot } from "./paths.js";
+import { stopInterruptedRuns } from "./runner.js";
 import type { ExperimentConfig } from "./types.js";
 
 const USAGE = `Usage:
@@ -118,6 +119,13 @@ async function run(args: string[]): Promise<number> {
 
     const experimentName = values.experiment ?? `${config.name}-${timestamp()}`;
     const runsDir = path.resolve(values["runs-dir"] ?? defaultRunsDir);
+    for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) {
+        process.once(signal, () => {
+            console.error(`\n${signal}: stopping the agent and dev server, and removing the workspace`);
+            stopInterruptedRuns();
+            process.exit(130);
+        });
+    }
     const summary = await runExperiment(config, {
         experimentName,
         runsDir,

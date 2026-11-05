@@ -228,6 +228,8 @@ export interface RunMetadata {
     startedAt: string;
     finishedAt: string | null;
     workspaceDir: string;
+    /** Command lines of processes still running in the workspace after the run, which the harness killed. */
+    leftoverProcesses: string[];
     infraErrors: string[];
 }
 

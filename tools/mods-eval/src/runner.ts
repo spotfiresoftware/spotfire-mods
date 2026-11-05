@@ -5,6 +5,7 @@
  */
 
 import type { ChildProcess } from "node:child_process";
+import { rmSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import net from "node:net";
 import path from "node:path";
@@ -16,7 +17,7 @@ import { detectManagedSettings } from "./managedSettings.js";
 import { startMcpProxy, type McpProxy } from "./mcpProxy.js";
 import { startMockSpotfire, type MockSpotfire, type MockSpotfireSpec } from "./mockSpotfire.js";
 import { restoreNodeModules } from "./nodeModulesCache.js";
-import { killTree, runShell, startShell } from "./proc.js";
+import { killAllStarted, killProcessesUsing, killTree, runShell, startShell } from "./proc.js";
 import { createSealedEnv, findAncestorMarkers } from "./sealedEnv.js";
 import type {
     AgentConfig,
@@ -79,6 +80,19 @@ const DEFAULT_AGENT_TIMEOUT_MS = 30 * 60_000;
 /** Stops the run; the reason is already in `infraErrors`. */
 class Abort extends Error {}
 
+const activeRuns = new Set<{ workDir: string; keep: boolean }>();
+
+/** For Ctrl+C: kills the agent, the dev server and anything else running in the workspaces, then removes them. */
+export function stopInterruptedRuns(): void {
+    killAllStarted();
+    for (const run of activeRuns) {
+        killProcessesUsing(run.workDir);
+        if (!run.keep) {
+            rmSync(run.workDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 });
+        }
+    }
+}
+
 export async function runEval(task: EvalTask, opts: RunEvalOptions): Promise<RunOutcome> {
     const runDir = path.join(opts.runsDir, opts.experiment, opts.variant.name, task.id, `trial-${opts.trial}`);
     if (await exists(runDir)) {
@@ -87,6 +101,8 @@ export async function runEval(task: EvalTask, opts: RunEvalOptions): Promise<Run
     await mkdir(runDir, { recursive: true });
     await mkdir(opts.workRoot, { recursive: true });
     const workDir = await mkdtemp(path.join(opts.workRoot, `${task.id}-`));
+    const active = { workDir, keep: opts.keepWorkspace };
+    activeRuns.add(active);
     const ws = path.join(workDir, "ws");
     const progress = opts.onProgress ?? (() => {});
     progress(`${task.id} ${opts.variant.name} trial ${opts.trial}: preparing the workspace ${ws}`);
@@ -119,6 +135,7 @@ export async function runEval(task: EvalTask, opts: RunEvalOptions): Promise<Run
         startedAt: new Date().toISOString(),
         finishedAt: null,
         workspaceDir: ws,
+        leftoverProcesses: [],
         infraErrors: []
     };
     const infra = meta.infraErrors;
@@ -153,6 +170,12 @@ export async function runEval(task: EvalTask, opts: RunEvalOptions): Promise<Run
             abort(
                 `organization-managed agent settings found: ${meta.managed.found.map((f) => f.location).join(", ")}. ` +
                     `Pass --allow-managed-settings to run with them; they are fingerprinted in run.json.`
+            );
+        }
+        if (opts.devServer && (await portInUse(opts.devServer.port))) {
+            abort(
+                `port ${opts.devServer.port} is already in use, so Spotfire would load another server's mod instead of ` +
+                    `this run's. Stop the process listening on it (Get-NetTCPConnection -LocalPort ${opts.devServer.port}).`
             );
         }
 
@@ -285,10 +308,15 @@ export async function runEval(task: EvalTask, opts: RunEvalOptions): Promise<Run
             killTree(devServer);
         }
         await mock?.stop();
+        meta.leftoverProcesses = killProcessesUsing(workDir);
+        if (meta.leftoverProcesses.length > 0) {
+            progress(`stopped ${meta.leftoverProcesses.length} process(es) left running in the workspace`);
+        }
         if (!opts.keepWorkspace) {
             progress("removing the workspace");
             await rm(workDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 }).catch(() => {});
         }
+        activeRuns.delete(active);
     }
 
     meta.isolation = isolationStatus(meta.isolationChecks);
@@ -342,6 +370,20 @@ async function runStep(
     if (result.exitCode !== 0) {
         abort(`${name} failed (${command}): ${tail(result.stderr || result.stdout || result.spawnError || "", 1500)}`);
     }
+}
+
+function portInUse(port: number): Promise<boolean> {
+    return new Promise((resolve) => {
+        const socket = net.connect({ port, host: "127.0.0.1" });
+        socket.once("connect", () => {
+            socket.destroy();
+            resolve(true);
+        });
+        socket.once("error", () => {
+            socket.destroy();
+            resolve(false);
+        });
+    });
 }
 
 function waitForPort(port: number, timeoutMs: number): Promise<boolean> {
