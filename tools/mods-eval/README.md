@@ -119,6 +119,7 @@ Check `run.json`. It should show:
 | `infra-error`: `Claude Code login: … is not set` | A required variable is missing in this shell. The message names it, and the path of your gcloud credentials file if it exists. |
 | `infra-error`: `Claude Code could not use the model: … Could not load Google Cloud credentials` | The credentials file is missing, expired or for another account. Repeat step 1. |
 | `infra-error`: `… model not found` or `HTTP 404` | The model is not enabled in the project's Model Garden, or not served in `CLOUD_ML_REGION`. Use another region, or set the model's `VERTEX_REGION_CLAUDE_*`. |
+| `infra-error`: `Google Cloud authentication failed … 403 Model not permitted` | Despite the wording, sign-in worked: Claude Code adds the authentication hint to every 403. Check the model ID for typos (`claude-opus5-5` instead of `claude-opus-5-5`), then that the model is enabled for the project. |
 | `infra-error`: `HTTP 429` | Quota. Try `CLOUD_ML_REGION=global`, or ask for more quota. |
 | `isolation check failed: model` | The session used a different model than the pinned one. Pin the exact ID your project serves. |
 | `managed settings block the MCP server "spotfire"` | Pass the experiment's `claude-settings.json` (`settingsFile`, or `--settings-file` for ad-hoc runs). |
