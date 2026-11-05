@@ -10,8 +10,9 @@ prompt: >-
   analysis.
 startingRepoSnapshot: ../../snapshots/starter
 expectedTrajectory:
+  # The snippet answers the task directly; agents reach it from docs/spotfire-api/README.md without overview.md.
   mustReadFiles:
-    - docs/spotfire-api/overview.md
+    - docs/spotfire-api/snippets/tools/list-pages-and-visuals.ts
   requiredTools:
     - name: run_verification
       argsMatch: [{ path: scriptId, equals: list-pages }]
