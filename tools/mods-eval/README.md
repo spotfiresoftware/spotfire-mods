@@ -141,6 +141,8 @@ npx mods-eval run tasks/targeted/pitfall-casting.yaml --agent claude-code --mode
 
 Run `npx mods-eval` without arguments to list all options.
 
+By default, `run` prints one line when each run finishes. Add `--verbose` (`-v`) to follow each run as it happens: workspace setup, `node_modules` restore, dev server, the agent's tool calls (Claude Code only), each MCP call through the proxy (every agent), and the grading steps, each with the time of day.
+
 Exit codes:
 
 - `0`: every run passed.

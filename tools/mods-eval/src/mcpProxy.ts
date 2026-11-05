@@ -17,6 +17,8 @@ export interface McpProxyOptions {
     port: number;
     host?: string;
     logPath?: string;
+    /** Called when a tool call gets its response. */
+    onCall?: (entry: TrajectoryEntry) => void;
 }
 
 export interface McpProxy {
@@ -130,6 +132,7 @@ export async function startMcpProxy(opts: McpProxyOptions): Promise<McpProxy> {
                 req.entry.result = msg.result ?? null;
                 req.entry.isError = isObject(msg.result) && msg.result.isError === true;
             }
+            opts.onCall?.(req.entry);
         }
     }
 

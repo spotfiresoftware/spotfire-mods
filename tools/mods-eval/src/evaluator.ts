@@ -30,6 +30,7 @@ export interface EvaluationInput {
     runDir: string;
     env: NodeJS.ProcessEnv;
     upstream: { url: string; token?: string };
+    progress?: (message: string) => void;
 }
 
 const BUILD_COMMAND = /\b(tsc|npm\s+run\s+build|mods-sdk\s+build)\b/;
@@ -167,6 +168,7 @@ async function runVerificationCommands(input: EvaluationInput): Promise<CheckRes
     for (const [i, cmd] of input.task.verification.commands.entries()) {
         const logFile = path.join(input.runDir, `verify-${i + 1}-${cmd.name.replace(/[^A-Za-z0-9._-]+/g, "_")}.log`);
         const run = expandCommand(cmd.run, input.task);
+        input.progress?.(`Tier 2 command ${cmd.name}: ${run}`);
         const result = await runShell(run, {
             cwd: path.resolve(input.workspaceDir, cmd.cwd ?? "."),
             env: input.env,
@@ -212,6 +214,7 @@ async function runMcpChecks(input: EvaluationInput): Promise<CheckResult[]> {
         for (const spec of specs) {
             const id = `tier2.mcp.${spec.name}`;
             let result: unknown;
+            input.progress?.(`Tier 2 MCP check ${spec.name}: ${spec.tool}`);
             try {
                 result = await client.callTool(spec.tool, spec.arguments);
             } catch (e) {

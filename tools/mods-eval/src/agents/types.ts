@@ -18,6 +18,8 @@ export interface AgentRunContext {
     proxyUrl: string;
     sealed: SealedEnv;
     timeoutMs: number;
+    /** Receives progress messages for --verbose. */
+    progress?: (message: string) => void;
 }
 
 export interface PreflightResult {

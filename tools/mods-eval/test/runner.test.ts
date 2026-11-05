@@ -147,6 +147,29 @@ test("end to end: a passing run records the trajectory, diff, fingerprint and re
     assert.ok(upstream.authHeaders.includes("Bearer tok"));
 });
 
+test("progress messages cover setup, MCP calls, grading and cleanup", async () => {
+    const messages: string[] = [];
+    const { report } = await runEval(
+        makeTask(),
+        await options(await tempDir(), { onProgress: (m) => messages.push(m) })
+    );
+    assert.equal(report.outcome, "pass");
+    for (const expected of [
+        /^e2e cand trial 1: preparing the workspace/,
+        /^node_modules restored/,
+        /^agent running \(model mock/,
+        /^MCP describe_analysis: ok/,
+        /^MCP run_verification: ok/,
+        /^agent exited with 0/,
+        /^grading$/,
+        /^Tier 2 command file-exists:/,
+        /^Tier 2 MCP check verify: run_verification$/,
+        /^removing the workspace$/
+    ]) {
+        assert.ok(messages.some((m) => expected.test(m)), `${expected} in\n${messages.join("\n")}`);
+    }
+});
+
 test("a failing agent is graded as fail, not as an infrastructure error", async () => {
     const steps: MockStep[] = [{ mcp: { tool: "describe_analysis" } }];
     const { report, meta } = await runEval(

@@ -37,6 +37,7 @@ Run options:
   --cache-root <dir>         node_modules cache (default: tools/mods-eval/.cache/node_modules)
   --keep-workspace           Keep the workspace after the run
   --allow-managed-settings   Run even if organization-managed agent settings are present
+  -v, --verbose              Show the steps of each run as they happen: setup, the agent's tool calls, MCP calls, grading
 
 Environment:
   SPOTFIRE_MCP_TOKEN    Developer token for the Spotfire MCP server (added by the proxy)
@@ -84,7 +85,8 @@ async function run(args: string[]): Promise<number> {
             "work-root": { type: "string" },
             "cache-root": { type: "string" },
             "keep-workspace": { type: "boolean", default: false },
-            "allow-managed-settings": { type: "boolean", default: false }
+            "allow-managed-settings": { type: "boolean", default: false },
+            verbose: { type: "boolean", short: "v", default: false }
         }
     });
 
@@ -124,6 +126,9 @@ async function run(args: string[]): Promise<number> {
         spotfireToken: process.env.SPOTFIRE_MCP_TOKEN,
         allowManagedSettings: values["allow-managed-settings"],
         keepWorkspace: values["keep-workspace"],
+        onProgress: values.verbose
+            ? (message) => console.log(`  ${new Date().toTimeString().slice(0, 8)} ${message}`)
+            : undefined,
         onRunFinished: (r, i, total) => {
             console.log(
                 `[${i + 1}/${total}] ${r.meta.taskId} ${r.meta.variant.name} trial ${r.meta.trial}: ${r.report.outcome}`

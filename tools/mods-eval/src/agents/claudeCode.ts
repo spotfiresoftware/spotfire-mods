@@ -112,7 +112,10 @@ export class ClaudeCodeAdapter implements AgentAdapter {
             env: this.env(ctx),
             timeoutMs: ctx.timeoutMs,
             stdoutFile: transcriptPath,
-            stderrFile: stderrPath
+            stderrFile: stderrPath,
+            onStdoutLine: ctx.progress
+                ? (line) => describeClaudeEvent(line, ctx.workspaceDir).forEach((m) => ctx.progress!(m))
+                : undefined
         });
         const parsed = parseClaudeStream(
             await readFile(transcriptPath, "utf8"),
@@ -190,6 +193,43 @@ export interface ParsedTranscript {
     checks: IsolationCheck[];
     /** Set when the session ended on a model API error (login, quota, availability): not the agent's doing. */
     apiError: string | null;
+}
+
+/** Progress lines for one stream-json event: the session start, each tool call, and the result. */
+export function describeClaudeEvent(line: string, workspaceDir: string): string[] {
+    let event: Record<string, unknown>;
+    try {
+        event = JSON.parse(line);
+    } catch {
+        return [];
+    }
+    const short = (s: string) => {
+        const one = s.replace(/\s+/g, " ").trim();
+        return one.length > 120 ? `${one.slice(0, 117)}...` : one;
+    };
+    if (event.type === "system" && event.subtype === "init") {
+        return [`agent session started, model ${String(event.model)}`];
+    }
+    if (event.type === "result") {
+        const cost = typeof event.total_cost_usd === "number" ? `, $${event.total_cost_usd.toFixed(2)}` : "";
+        const error = event.is_error === true ? `error: ${short(String(event.result ?? ""))}` : "done";
+        return [`agent ${error} (${String(event.num_turns ?? "?")} turns${cost})`];
+    }
+    if (event.type !== "assistant") {
+        return [];
+    }
+    const content = (event.message as { content?: unknown })?.content;
+    return (Array.isArray(content) ? content : [])
+        .filter((block) => block?.type === "tool_use")
+        .map((block) => {
+            const input = (block.input ?? {}) as Record<string, unknown>;
+            const key = ["file_path", "path", "command", "pattern", "url"].find((k) => typeof input[k] === "string");
+            let detail = key ? (input[key] as string) : "";
+            if (key === "file_path" || key === "path") {
+                detail = workspaceRelative(detail, workspaceDir);
+            }
+            return `agent ${String(block.name)}${detail ? ` ${short(detail)}` : ""}`;
+        });
 }
 
 /** Parses `--output-format stream-json` output. Field names follow Claude Code 2.1 and are checked, not assumed. */

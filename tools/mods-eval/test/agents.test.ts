@@ -8,12 +8,39 @@ import assert from "node:assert/strict";
 import { writeFile } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
-import { claudeLogin, parseClaudeStream } from "../src/agents/claudeCode.js";
+import { claudeLogin, describeClaudeEvent, parseClaudeStream } from "../src/agents/claudeCode.js";
 import { checkInstructions, checkMcpServers, checkSkills, parseCopilotOtel } from "../src/agents/copilotCli.js";
 import { isolationStatus } from "../src/runner.js";
 import { tempDir } from "./helpers.js";
 
 const ws = path.resolve("/work/ws");
+
+test("claude stream progress lines: session start, tool calls and result", () => {
+    const describe = (event: unknown) => describeClaudeEvent(JSON.stringify(event), ws);
+    assert.deepEqual(describe({ type: "system", subtype: "init", model: "claude-x" }), [
+        "agent session started, model claude-x"
+    ]);
+    assert.deepEqual(
+        describe({
+            type: "assistant",
+            message: {
+                content: [
+                    { type: "text", text: "thinking" },
+                    { type: "tool_use", name: "Read", input: { file_path: path.join(ws, "docs", "a.md") } },
+                    { type: "tool_use", name: "Bash", input: { command: "npm   run\nbuild" } },
+                    { type: "tool_use", name: "mcp__spotfire__run_verification", input: { scriptId: "s1" } }
+                ]
+            }
+        }),
+        ["agent Read docs/a.md", "agent Bash npm run build", "agent mcp__spotfire__run_verification"]
+    );
+    assert.deepEqual(describe({ type: "result", num_turns: 3, total_cost_usd: 0.5 }), ["agent done (3 turns, $0.50)"]);
+    assert.deepEqual(describe({ type: "result", is_error: true, result: "API Error: 403", num_turns: 1 }), [
+        "agent error: API Error: 403 (1 turns)"
+    ]);
+    assert.deepEqual(describeClaudeEvent("not json", ws), []);
+    assert.deepEqual(describe({ type: "user" }), []);
+});
 
 test("claude stream: usage, reads, searches, shell commands and init checks", () => {
     const lines = [

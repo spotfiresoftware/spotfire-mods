@@ -15,6 +15,8 @@ export interface ProcOptions {
     stdoutFile?: string;
     stderrFile?: string;
     input?: string;
+    /** Called with each complete stdout line while the process runs. */
+    onStdoutLine?: (line: string) => void;
 }
 
 export interface ProcResult {
@@ -92,9 +94,15 @@ function run(child: ChildProcess, opts: ProcOptions): Promise<ProcResult> {
 
         child.stdout?.setEncoding("utf8");
         child.stderr?.setEncoding("utf8");
+        let partialLine = "";
         child.stdout?.on("data", (d: string) => {
             out?.write(d);
             stdout = keepTail(stdout + d);
+            if (opts.onStdoutLine) {
+                const lines = (partialLine + d).split(/\r?\n/);
+                partialLine = lines.pop()!;
+                lines.forEach((l) => opts.onStdoutLine!(l));
+            }
         });
         child.stderr?.on("data", (d: string) => {
             err?.write(d);
@@ -108,6 +116,9 @@ function run(child: ChildProcess, opts: ProcOptions): Promise<ProcResult> {
             settled = true;
             if (timer) {
                 clearTimeout(timer);
+            }
+            if (partialLine) {
+                opts.onStdoutLine?.(partialLine);
             }
             const finish = () =>
                 resolve({

@@ -64,6 +64,8 @@ export interface RunEvalOptions {
     /** Overrides the adapter named in `agent`, e.g. in tests. */
     adapter?: AgentAdapter;
     managedLocations?: string[];
+    /** Receives progress messages for --verbose. */
+    onProgress?: (message: string) => void;
 }
 
 export interface RunOutcome {
@@ -86,6 +88,8 @@ export async function runEval(task: EvalTask, opts: RunEvalOptions): Promise<Run
     await mkdir(opts.workRoot, { recursive: true });
     const workDir = await mkdtemp(path.join(opts.workRoot, `${task.id}-`));
     const ws = path.join(workDir, "ws");
+    const progress = opts.onProgress ?? (() => {});
+    progress(`${task.id} ${opts.variant.name} trial ${opts.trial}: preparing the workspace ${ws}`);
 
     const meta: RunMetadata = {
         experiment: opts.experiment,
@@ -158,14 +162,21 @@ export async function runEval(task: EvalTask, opts: RunEvalOptions): Promise<Run
         if (opts.spotfireMock) {
             mock = await startMockSpotfire(opts.spotfireMock, { port: 0 });
             upstreamUrl = mock.url;
+            progress(`mock Spotfire at ${mock.url}`);
         }
         proxy = await startMcpProxy({
             upstreamUrl,
             upstreamToken: opts.spotfireToken,
             port: opts.proxyPort,
-            logPath: path.join(runDir, "trajectory.json")
+            logPath: path.join(runDir, "trajectory.json"),
+            onCall: (c) =>
+                progress(
+                    `MCP ${c.tool}: ${c.rpcError ? `protocol error ${c.rpcError.message}` : c.isError ? "tool error" : "ok"} ` +
+                        `(${((c.durationMs ?? 0) / 1000).toFixed(1)}s)`
+                )
         });
         await rewriteMcpConfigs(ws, opts.spotfireUrl, proxy.url);
+        progress("restoring node_modules (on a cache miss this runs npm ci first)");
         const cache = await restoreNodeModules({
             snapshotDir: task.startingRepoSnapshot,
             workspaceDir: ws,
@@ -173,13 +184,16 @@ export async function runEval(task: EvalTask, opts: RunEvalOptions): Promise<Run
             logFile: path.join(runDir, "npm-ci.log")
         });
         meta.nodeModulesCacheKey = cache.key;
+        progress(`node_modules restored (${cache.hit ? "cache hit" : "cache filled"})`);
 
         const sealed = await createSealedEnv(workDir, { passThrough: opts.passThroughEnv });
         const pkg = JSON.parse(await readFile(path.join(ws, "package.json"), "utf8"));
         if (pkg.scripts?.postinstall) {
+            progress("npm run postinstall");
             await runStep("postinstall", "npm run postinstall", ws, sealed.env, runDir, abort);
         }
         for (const step of task.setup) {
+            progress(`setup ${step.name}`);
             await runStep(
                 `setup ${step.name}`,
                 expandCommand(step.run, task),
@@ -193,6 +207,7 @@ export async function runEval(task: EvalTask, opts: RunEvalOptions): Promise<Run
         await gitBaseline(ws, sealed.env);
 
         if (opts.devServer) {
+            progress(`starting the dev server (${opts.devServer.command}), waiting for port ${opts.devServer.port}`);
             devServer = startShell(opts.devServer.command, {
                 cwd: ws,
                 env: sealed.env,
@@ -212,8 +227,10 @@ export async function runEval(task: EvalTask, opts: RunEvalOptions): Promise<Run
             runDir,
             proxyUrl: proxy.url,
             sealed,
-            timeoutMs: task.agentTimeoutMs ?? DEFAULT_AGENT_TIMEOUT_MS
+            timeoutMs: task.agentTimeoutMs ?? DEFAULT_AGENT_TIMEOUT_MS,
+            progress
         };
+        progress(`agent preflight (${adapter.name})`);
         const pre = await adapter.preflight(ctx);
         meta.agent.cliVersion = pre.cliVersion;
         meta.argv = pre.argv;
@@ -224,7 +241,12 @@ export async function runEval(task: EvalTask, opts: RunEvalOptions): Promise<Run
         }
         failOnIsolation(meta.isolationChecks, abort);
 
+        progress(`agent running (model ${opts.agent.model}, timeout ${Math.round(ctx.timeoutMs / 60_000)} min)`);
         agentResult = await adapter.run(ctx);
+        progress(
+            `agent exited with ${agentResult.exitCode}${agentResult.timedOut ? " (timed out)" : ""} ` +
+                `after ${Math.round(agentResult.durationMs / 1000)}s`
+        );
         meta.isolationChecks.push(...agentResult.isolationChecks);
         infra.push(...agentResult.infraErrors);
         failOnIsolation(meta.isolationChecks, abort);
@@ -237,6 +259,7 @@ export async function runEval(task: EvalTask, opts: RunEvalOptions): Promise<Run
             abort("the agent never initialized an MCP session through the proxy");
         }
         if (infra.length === 0) {
+            progress("grading");
             const result = await evaluate({
                 task,
                 trajectory,
@@ -244,7 +267,8 @@ export async function runEval(task: EvalTask, opts: RunEvalOptions): Promise<Run
                 workspaceDir: ws,
                 runDir,
                 env: sealed.env,
-                upstream: { url: upstreamUrl, token: opts.spotfireToken }
+                upstream: { url: upstreamUrl, token: opts.spotfireToken },
+                progress
             });
             checks = result.checks;
             metrics = result.metrics;
@@ -262,6 +286,7 @@ export async function runEval(task: EvalTask, opts: RunEvalOptions): Promise<Run
         }
         await mock?.stop();
         if (!opts.keepWorkspace) {
+            progress("removing the workspace");
             await rm(workDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 }).catch(() => {});
         }
     }
