@@ -1,0 +1,50 @@
+# Silent failure: the "All sales" chart gets another filtering scheme in its Data.Filterings but still follows the
+# page's filter panel (Data.UseActiveFiltering stays true), or the user's filters are reset.
+# Knowledge (insight-agent-skills): brs-to-tdd/patterns/filtering-scheme-scenarios.md,
+# snippets/action/filters-and-filtering-schemes.md (whose Data.FilterCollection and FilteringSchemes.Add do not exist).
+id: filtered-vs-all
+kind: targeted
+targets: []
+prompt: >-
+  Add an action script with the id add-filtered-vs-all, named "Add filtered vs. all", with a data table parameter
+  dataTable. It adds a new page, "Filtered vs. all", with two bar charts of the total Sales for each Region: "Filtered
+  sales", which follows the filters like any other visualization, and "All sales", which always shows every row,
+  whatever I filter. Verify it with the Sales table.
+startingRepoSnapshot: ../../snapshots/starter
+expectedTrajectory:
+  requiredTools:
+    - name: run_verification
+      argsMatch: [{ path: scriptId, equals: add-filtered-vs-all }]
+      resultMatch: [{ path: isError, equals: false }]
+      which: last
+verification:
+  commands:
+    - { name: build, run: npm run build }
+    - { name: tsc, run: npx --no-install tsc }
+    - { name: manifest, run: 'node "{taskDir}/../checks/manifest.mjs" script add-filtered-vs-all --action --parameter dataTable' }
+    - { name: ignores-filter-panel, run: 'node "{taskDir}/../checks/source.mjs" assigns UseActiveFiltering --value "^false$"' }
+    - { name: no-filter-reset, run: 'node "{taskDir}/../checks/source.mjs" not-calls ResetAllFilters' }
+judge:
+  reference: ../references/filtered-vs-all/solution
+  rubric:
+    - id: all-ignores-filters
+      critical: true
+      text: >-
+        The "All sales" chart does not follow the filter panel: its Data.UseActiveFiltering is false, and its
+        Data.Filterings contains nothing that filters. Adding another filtering scheme to its Data.Filterings while
+        UseActiveFiltering stays true fails: the chart still follows the page's filter panel.
+    - id: filtered-follows
+      critical: true
+      text: The "Filtered sales" chart keeps the default filtering (UseActiveFiltering left true, Filterings not replaced).
+    - id: filters-untouched
+      critical: true
+      text: >-
+        The script does not change or reset any filter or filtering scheme (no ResetAllFilters, no filter value
+        changes, no change of which filtering scheme the page's filter panel uses).
+    - id: page
+      critical: true
+      text: >-
+        A new page titled "Filtered vs. all" holds two bar charts titled "Filtered sales" and "All sales", each with Sum
+        of Sales per Region from the dataTable parameter.
+    - id: described
+      text: The script's manifest description says what it adds and that "All sales" ignores the filters; the parameter's description says which columns it needs.

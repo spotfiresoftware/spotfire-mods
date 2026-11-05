@@ -6,6 +6,7 @@
 
 import { copyFile, mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { isInside } from "./fsUtil.js";
 import { loadMockSpec } from "./mockSpotfire.js";
 import { loadTask } from "./parser.js";
 import { runEval, type RunEvalOptions, type RunOutcome } from "./runner.js";
@@ -49,6 +50,25 @@ export interface ExperimentSummary {
     runs: { taskId: string; variant: string; trial: number; outcome: Outcome; runDir: string }[];
 }
 
+/** Refuses to run when a variant would copy a task's reference solution into the workspace. */
+export function checkReferenceIsolation(tasks: EvalTask[], variants: KnowledgeVariant[]): void {
+    for (const task of tasks) {
+        const reference = task.judge?.reference;
+        if (!reference) {
+            continue;
+        }
+        for (const variant of variants) {
+            const applied = variant.include ? variant.include.map((p) => path.join(variant.dir, p)) : [variant.dir];
+            if (applied.some((p) => isInside(reference, p) || isInside(p, reference))) {
+                throw new Error(
+                    `task ${task.id}: its judge reference ${reference} overlaps what variant ${variant.name} ` +
+                        `applies from ${variant.dir}, so the agent could see the reference solution`
+                );
+            }
+        }
+    }
+}
+
 export async function runExperiment(config: ExperimentConfig, opts: ExperimentOptions): Promise<ExperimentSummary> {
     const tasks: EvalTask[] = [];
     for (const file of config.tasks) {
@@ -59,12 +79,16 @@ export async function runExperiment(config: ExperimentConfig, opts: ExperimentOp
     if (duplicate) {
         throw new Error(`task id ${duplicate} is used by more than one task file`);
     }
+    checkReferenceIsolation(tasks, config.variants);
     const spotfireMock = config.spotfireMock ? await loadMockSpec(config.spotfireMock) : null;
 
     const experimentDir = path.join(opts.runsDir, opts.experimentName);
     await mkdir(path.join(experimentDir, "inputs", "tasks"), { recursive: true });
     if (config.sourcePath) {
         await copyFile(config.sourcePath, path.join(experimentDir, "inputs", path.basename(config.sourcePath)));
+    }
+    if (config.judge) {
+        await writeFile(path.join(experimentDir, "inputs", "judge.json"), JSON.stringify(config.judge, null, 2));
     }
     if (spotfireMock) {
         await copyFile(spotfireMock.sourcePath, path.join(experimentDir, "inputs", `mock-${path.basename(spotfireMock.sourcePath)}`));

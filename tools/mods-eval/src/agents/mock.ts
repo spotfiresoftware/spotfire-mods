@@ -4,7 +4,7 @@
  * in the license file that is distributed with this file.
  */
 
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { cp, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { isInside, workspaceRelative } from "../fsUtil.js";
 import { McpClient } from "../mcpClient.js";
@@ -61,6 +61,10 @@ export class MockAdapter implements AgentAdapter {
                     await mkdir(path.dirname(full), { recursive: true });
                     await writeFile(full, step.write.content);
                     log.push(`write ${step.write.path}`);
+                } else if ("copy" in step) {
+                    const full = inWorkspace(step.copy.to);
+                    await cp(step.copy.from, full, { recursive: true, force: true });
+                    log.push(`copy ${step.copy.from} -> ${step.copy.to}`);
                 } else if ("read" in step) {
                     await readFile(inWorkspace(step.read));
                     fileReads.add(workspaceRelative(step.read, ctx.workspaceDir));

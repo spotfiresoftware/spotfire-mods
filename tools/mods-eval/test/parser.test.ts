@@ -138,6 +138,73 @@ expectedTrajectory:
     });
 });
 
+test("parses a judge rubric and resolves its reference; rejects a reference inside the snapshot", async () => {
+    const dir = await tempDir();
+    await mkdir(path.join(dir, "snapshot", "ref"), { recursive: true });
+    await mkdir(path.join(dir, "references", "t"), { recursive: true });
+    const task = (reference: string, rubric = "[{ id: sorted, text: Bars are sorted., critical: true }, { id: described, text: Described. }]") => `
+id: t
+kind: targeted
+prompt: p
+startingRepoSnapshot: snapshot
+judge:
+  reference: ${reference}
+  rubric: ${rubric}
+`;
+    await writeFile(path.join(dir, "t.yaml"), task("references/t"));
+    const loaded = await loadTask(path.join(dir, "t.yaml"));
+    assert.equal(loaded.judge?.reference, path.join(dir, "references", "t"));
+    assert.deepEqual(
+        loaded.judge?.rubric.map((c) => [c.id, c.critical]),
+        [
+            ["sorted", true],
+            ["described", false]
+        ]
+    );
+
+    await writeFile(path.join(dir, "inside.yaml"), task("snapshot/ref"));
+    await assert.rejects(loadTask(path.join(dir, "inside.yaml")), /judge.reference: must not be inside the starting snapshot/);
+    await writeFile(path.join(dir, "missing.yaml"), task("references/none"));
+    await assert.rejects(loadTask(path.join(dir, "missing.yaml")), /judge.reference: folder not found/);
+    await writeFile(path.join(dir, "dup.yaml"), task("references/t", "[{ id: a, text: x, critical: yes }, { id: a, text: y }]"));
+    await assert.rejects(loadTask(path.join(dir, "dup.yaml")), (e: unknown) => {
+        const text = (e as ValidationError).errors.join("\n");
+        assert.ok(text.includes("judge.rubric[0].critical: must be true or false"), text);
+        assert.ok(text.includes("judge.rubric: criterion ids must be unique"), text);
+        return true;
+    });
+});
+
+test("parses the experiment's judge settings and resolves mock copy steps against the experiment folder", async () => {
+    const dir = await tempDir();
+    await writeFile(
+        path.join(dir, "exp.yaml"),
+        `
+name: exp
+tasks: []
+variants: [{ name: v, dir: . }]
+agent:
+  adapter: mock
+  mockSteps: [{ copy: { from: refs/solution } }]
+judge: { model: claude-judge, votes: 3 }
+`
+    );
+    const config = await loadExperiment(path.join(dir, "exp.yaml")).catch((e: ValidationError) => {
+        // An empty task list is fine for this test; only the parsed parts matter.
+        throw e;
+    });
+    assert.deepEqual(config.judge, { model: "claude-judge", votes: 3 });
+    assert.deepEqual(config.agent.mockSteps, [{ copy: { from: path.join(dir, "refs", "solution"), to: "." } }]);
+
+    await writeFile(path.join(dir, "bad.yaml"), `name: e\ntasks: []\nvariants: [{ name: v, dir: . }]\nagent: { adapter: mock }\njudge: { model: auto, votes: 0 }\n`);
+    await assert.rejects(loadExperiment(path.join(dir, "bad.yaml")), (e: unknown) => {
+        const text = (e as ValidationError).errors.join("\n");
+        assert.ok(text.includes("judge.model: pin a model"), text);
+        assert.ok(text.includes("judge.votes: must be between"), text);
+        return true;
+    });
+});
+
 test("rejects an unpinned model and a variant path outside its folder", async () => {
     const dir = await tempDir();
     await writeFile(

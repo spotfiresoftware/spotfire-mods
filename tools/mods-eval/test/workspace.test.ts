@@ -9,7 +9,8 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
 import { exists } from "../src/fsUtil.js";
-import { applyVariant, copySnapshot, fingerprintWorkspace, hashSnapshot, rewriteMcpConfigs } from "../src/workspace.js";
+import { listFiles } from "../src/fsUtil.js";
+import { applyVariant, copySnapshot, fingerprintWorkspace, hashSnapshot, rewriteMcpConfigs, saveFinalFiles } from "../src/workspace.js";
 import { tempDir } from "./helpers.js";
 
 async function write(root: string, files: Record<string, string>): Promise<void> {
@@ -18,6 +19,28 @@ async function write(root: string, files: Record<string, string>): Promise<void>
         await writeFile(path.join(root, rel), content);
     }
 }
+
+test("saveFinalFiles keeps added and changed sources and the manifest, not generated, deleted or binary files", async () => {
+    const dir = await tempDir();
+    const ws = path.join(dir, "ws");
+    await write(ws, {
+        "mod-manifest.json": "{}",
+        "src/new.ts": "new",
+        "src/renamed.ts": "renamed",
+        "env.d.ts": "generated",
+        "build/actions/new.js": "built",
+        "icon.bin": "a\0b"
+    });
+    const dest = path.join(dir, "final");
+    const copied = await saveFinalFiles(
+        ws,
+        ["A\tsrc/new.ts", "R087\tsrc/old.ts\tsrc/renamed.ts", "D\tsrc/gone.ts", "M\tenv.d.ts", "A\tbuild/actions/new.js", "A\ticon.bin"],
+        dest
+    );
+    assert.deepEqual(copied, ["mod-manifest.json", "src/new.ts", "src/renamed.ts"]);
+    assert.deepEqual(await listFiles(dest), ["mod-manifest.json", "src/new.ts", "src/renamed.ts"]);
+    assert.equal(await readFile(path.join(dest, "src", "renamed.ts"), "utf8"), "renamed");
+});
 
 test("a variant replaces each included path wholesale, so removed docs are gone", async () => {
     const dir = await tempDir();

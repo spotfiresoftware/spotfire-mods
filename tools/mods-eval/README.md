@@ -12,6 +12,8 @@ Use it to measure how an agent performs as you add knowledge to `docs/` and `AGE
     - Tier 1 checks the trajectory: required and forbidden tools, call order, and files read.
     - Tier 2 runs build and test commands, then checks Spotfire through MCP.
 
+After the runs, `mods-eval judge` can grade the agent's code with an LLM against a rubric and a hidden reference solution, for tasks where neither tier can see whether the code is right. See [The judge](#the-judge).
+
 `mods-eval compare` then reports per-task differences between variants.
 
 ## Setup
@@ -133,6 +135,14 @@ npx mods-eval run --config experiments/example.yaml
 npx mods-eval compare runs/<experiment> --baseline baseline-2026-11-04 --candidate current
 ```
 
+For tasks with a rubric, such as those in `experiments/knowledge.yaml`, judge the runs before comparing them:
+
+```sh
+npx mods-eval run --config experiments/knowledge.yaml
+npx mods-eval judge runs/<experiment>
+npx mods-eval compare runs/<experiment> --baseline baseline-2026-11-04 --candidate <candidate>
+```
+
 Ad-hoc runs, without an experiment file:
 
 ```sh
@@ -185,9 +195,11 @@ Each run gets its own copy of the project, the *workspace*, so runs cannot affec
 
 | Path | What it is |
 | --- | --- |
-| `experiments/*.yaml` | Experiments: the tasks, variants, number of trials, adapter, model, Spotfire URL, proxy port and dev server. |
+| `experiments/*.yaml` | Experiments: the tasks, variants, number of trials, adapter, model, judge, Spotfire URL, proxy port and dev server. `knowledge.yaml` runs the knowledge tasks. |
 | `tasks/targeted/`, `tasks/control/` | Tasks. Targeted tasks depend on specific docs, listed in `targets`. Control tasks should not depend on the docs. |
-| `tasks/checks/manifest.mjs` | Checks that task commands run in the workspace. Use `{taskDir}` in a command to refer to the task file's folder. |
+| `tasks/knowledge/` | Targeted tasks that fail on the frozen baseline, built for knowledge it lacks. Graded with static source checks and the judge. See [Knowledge tasks](#knowledge-tasks). |
+| `tasks/references/` | Reference solutions for the judge, and the broken controls that show each task can fail. Never visible to agents. See its [README](tasks/references/README.md). |
+| `tasks/checks/manifest.mjs`, `tasks/checks/source.mjs` | Checks that task commands run in the workspace: on the manifest, and on the TypeScript sources. Use `{taskDir}` in a command to refer to the task file's folder. |
 | `runs/<experiment>/<variant>/<task>/trial-<n>/` | Results of one run. See [Reading the results](#reading-the-results). |
 
 ## Reading the results
@@ -205,6 +217,8 @@ Results are in `runs/<experiment>/<variant>/<task>/trial-<n>/`.
 | `run.json` | **What the agent ran with**: model, CLI version, isolation checks, knowledge fingerprint, snapshot hash, mock or live Spotfire, managed settings, and setup errors (`infraErrors`). |
 | `trajectory.json` | Every MCP tool call, with its arguments, result and timing, plus the tools the server listed. |
 | `diff.patch`, `changed-files.txt` | What the agent changed. `env.d.ts` appears because the build generates it. |
+| `final-files/` | The final version of each file the agent added or changed, and `mod-manifest.json`, for the judge. Generated, binary and very large files are left out. |
+| `judge.json` | The judge's grade, after `mods-eval judge`: outcome, each criterion's verdict, votes and evidence. With `judge-prompt.md` (what the judge was shown) and `judge-raw-<n>.txt` (each answer). |
 | `agent-stdout.jsonl` | The agent's full transcript: each message and tool call. |
 | `agent-stderr.log` | Warnings from the agent CLI, such as an MCP server blocked by policy. |
 | `verify-<n>-<name>.log` | Output of each check command: build, tsc, manifest checks. |
@@ -243,11 +257,30 @@ For each task, `compare` prints:
 - whether the task got better, worse or stayed the same;
 - the median token use.
 
+For a judged task, a trial passes only when the run passed and the judge passed it. A second line shows the parts: Tiers 1–2, the judge, and the pass rate of each criterion (`*` marks critical ones), e.g. `tiers 1-2 3/3 -> 3/3; judge 0/3 -> 2/3; sorted* 0/3 -> 2/3, title 3/3 -> 3/3`.
+
 Targeted and control tasks are shown separately. Changes in the control tasks show the normal run-to-run variation.
 
 The summary also gives the share of candidate trials that read a changed knowledge file. If no trial read one, the comparison says nothing about the change.
 
-`compare` refuses to mix runs whose task file, starting snapshot, harness build, agent, managed settings, or Spotfire (mock or live) differ, or whose isolation is not verified. Add `--force` to compare them anyway. It writes `compare-<baseline>-vs-<candidate>.json` into the experiment folder.
+`compare` refuses to mix runs whose task file, starting snapshot, harness build, agent, managed settings, or Spotfire (mock or live) differ, or whose isolation is not verified. For judged tasks it also refuses runs judged with a different model, rubric, reference or judge version, runs the judge failed on, and runs not judged yet. Add `--force` to compare them anyway. It writes `compare-<baseline>-vs-<candidate>.json` into the experiment folder.
+
+## The judge
+
+Some failures leave no trace that the tiers can check: a script that compiles, loads and runs, but builds the wrong thing, e.g. a "ranked" bar chart that is not sorted, or a reset that also restores the layout. Without live Spotfire, scripts are not even executed. For these, a task can have a **rubric**, and `mods-eval judge` asks an LLM to grade the agent's final code against it after the runs.
+
+```sh
+npx mods-eval judge runs/<experiment>                       # every judged task, with judge.model from the experiment
+npx mods-eval judge runs/<experiment> --task ranked-bar --votes 3 --rejudge
+```
+
+- **What the judge sees:** the task's prompt, the rubric, the reference solution (`judge.reference`, never shown to the agent), the agent's final files (`final-files/`), its diff, and its MCP calls. It is told that the code was never executed, and that comments and the agent's own claims are not evidence.
+- **Verdicts:** each criterion is pass or fail, with the evidence quoted from the code. The judgment fails when a critical criterion fails. With `--votes n`, each criterion takes the majority of `n` answers; the votes are kept, and criteria where they split are reported. An answer that does not fit the rubric is asked again once; if it still does not fit, the judgment is an `error`.
+- **Model:** pinned with `judge.model` in the experiment (recorded in `inputs/judge.json` of the run folder), or `--model`. Use an odd number of `votes`. The judge runs the same pinned Claude Code CLI as the agent, with no tools, no MCP servers and a fresh home folder, and logs in the same way: `ANTHROPIC_API_KEY`, or the Vertex AI variables in [Claude Code through Google Vertex AI](#claude-code-through-google-vertex-ai). An answer from another model than the pinned one is an error.
+- **Re-judging:** the judge reads the task file as it is now, so you can sharpen a rubric and judge old runs again without running the agents again. It refuses when the task's prompt changed since the run, except for runs of the mock agent, which never reads the prompt. A trial with an up-to-date `judge.json` (same judge version, model, votes, rubric and reference) is not judged again unless you pass `--rejudge`.
+- **Not judged:** tasks without a rubric, and runs that ended in `infra-error` or `config-error`.
+
+Exit codes: `0` when every judgment completed, `2` when the judge failed on a trial.
 
 ## Mock Spotfire
 
@@ -410,7 +443,7 @@ verification:                           # Tier 2: the result
 | Field | Passes when |
 | --- | --- |
 | `mustReadFiles` | The agent read each file: with its file-read tool, or with `cat`, `head`, `tail`, `less`, `more`, `nl`, `Get-Content` or `< file` in a shell command (following `cd`; globs and variables are not expanded). Skipped (and the run `incomplete`) when the adapter cannot report file reads. |
-| `requiredTools[].name` | At least `minCalls` (default 1) calls of the tool match `argsMatch`, and at most `maxCalls`. |
+| `requiredTools[].name` | At least `minCalls` (default 1) calls of the tool match `argsMatch`, and at most `maxCalls`. List a tool more than once for separate expectations, e.g. one per script; the check of the n-th one is named `tier1.required.<tool>#<n>`. |
 | `requiredTools[].argsMatch` | Matchers on the call's arguments, e.g. `{ path: scriptId, equals: my-script }`. Only matching calls count. |
 | `requiredTools[].resultMatch` | Matchers on the tool's result, e.g. `{ path: isError, equals: false }` or `{ path: content.0.text, contains: Region }`. A call that got a protocol error has no result and never matches. |
 | `requiredTools[].which` | `last`: only the last matching call must match `resultMatch`, so an agent that fails, fixes its code and succeeds passes. `any` (default): at least `minCalls` matching calls must match. |
@@ -433,7 +466,51 @@ verification:                           # Tier 2: the result
     - `skill <id> [--description-includes <text>]`
     - `capability <name>`
     - `src-excludes <regex>`: fails if any file under `src/` matches.
+- **`tasks/checks/source.mjs`** checks the TypeScript under `src/`. It parses the sources with the workspace's TypeScript, so comments never match, and only `text` looks inside strings. `<names>` is one name or alternatives separated by `|`:
+    - `assigns <member> [--on <regex>] [--value <regex>]`: an assignment to a property, e.g. `assigns SortedBars --value "^true$"`.
+    - `calls <member> [--on <regex>] [--arg <n> <regex>]...`: a method or function call, e.g. `calls Add --on "Relations$"`.
+    - `new <Type>`: a constructor call.
+    - `uses <identifier>`: an identifier or property name outside imports.
+    - `text <regex>`: a string or template literal whose text matches; in a template, each `${...}` substitution reads as `⟨expression⟩`, so `\${x}` in the literal and a JavaScript value `${x}` differ.
+    - `--on` matches the object the member is used on (e.g. `Properties$` for `column.Properties.Formatter`), `--min <n>` asks for at least `n` matches, and a `not-` prefix (`not-assigns`, `not-calls`, …) fails on any match.
+    - Each check prints the file, line and code of what it found, in its `verify-*.log`.
+    - Use a static check only when the API offers one correct shape. A check that rejects another correct solution measures the agent's agreement with your code, not its knowledge; leave such requirements to the judge.
+    - Write regular expressions so they survive both cmd and sh: put them in double quotes, and write `[$]` for a literal `$`.
 - **`mcpChecks`** call a tool once, after the agent finishes, directly against Spotfire (or the mock), and match the result with `expect`. They check the end state, independent of what the agent did.
+
+### Tier 3: `judge`
+
+```yaml
+judge:
+  reference: ../references/ranked-bar/solution     # optional; a folder laid out like the project
+  rubric:
+    - id: sorted
+      critical: true
+      text: >-
+        The bars are ordered by value with the highest total Sales first: the bar chart's SortedBars is set to true.
+    - id: title
+      text: The chart is titled "Products ranked by sales".
+```
+
+- **One question per criterion,** answerable from the code with yes or no. Name the API members that decide it, and say which plausible alternatives pass or fail, so votes don't split.
+- **`critical: true`** for what the task is about; a failed critical criterion fails the judgment. Leave quality points (descriptions, titles) non-critical, so they show in `compare` without deciding the outcome.
+- **The reference** is one correct solution. Keep it outside the snapshot and the variants: `mods-eval run` refuses a task whose reference an agent could see. Write it against `api.d.ts` and make it compile.
+- **Changing a rubric** changes the task file, so new runs are not compared with old ones. Judge the old runs again instead (`mods-eval judge --rejudge`); only a changed prompt makes that impossible.
+
+See [The judge](#the-judge) for running it.
+
+### Knowledge tasks
+
+The tasks in `tasks/knowledge/` are built to fail on the frozen baseline and pass with knowledge it lacks: the action-mods snippets and design patterns of the insight-agent-skills prototype. Each one:
+
+- targets a failure the baseline cannot see coming: code that compiles, loads in the mock and runs, but builds the wrong thing, or code that would fail in Spotfire, which the mock does not report;
+- names its knowledge sources in a comment, and leaves `targets` empty until a candidate variant puts that knowledge in the project's docs;
+- has static checks only where the API has one correct shape, and a rubric for the rest;
+- has a reference solution and a broken control in `tasks/references/<task>/`; see [its README](tasks/references/README.md).
+
+Which tasks the baseline actually fails, and what the calibration showed about writing such tasks, is in [tasks/knowledge/README.md](tasks/knowledge/README.md). In short: state the outcome in the prompt, and leave unstated the expert default the knowledge supplies. The baseline gets right anything the prompt spells out.
+
+The tasks are graded without executing the scripts, because `run_verification` is not available in live Spotfire yet. Once it is, add `mcpChecks` that check the end state (e.g. that the Sales column's format did not change), and a fixture analysis with the state the prompts describe: an existing "Regional overview" page and marking, a user-edited `highValueThreshold`, a "Default view" bookmark.
 
 ### Matchers
 
@@ -455,11 +532,14 @@ Matchers are used by `argsMatch`, `resultMatch` and `expect`. A `path` is a dot 
     - mcp: { tool: run_verification, arguments: { scriptId: list-numeric-columns, arguments: { dataTable: Sales } } }
     ```
 
+    `copy: { from: <folder or file>, to: <workspace path> }` copies files into the workspace instead; `from` is relative to the mock script and `to` defaults to the workspace root. The controls in `tasks/references/` use it.
+
     ```sh
     npx mods-eval run tasks/targeted/pitfall-collections.yaml --agent mock --mock-script mock-steps.yaml --mock-spotfire mock/spotfire.yaml --allow-managed-settings
     ```
 
-3. **Run it once with the real agent** before adding it to an experiment, and read `report.json`.
+3. **For a judged task,** judge the run, and check that the judge passes the good version and fails the broken one.
+4. **Run it once with the real agent** before adding it to an experiment, and read `report.json`.
 
 ## Isolation
 

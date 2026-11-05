@@ -11,6 +11,7 @@ import { parseArgs } from "node:util";
 import YAML from "yaml";
 import { compareExperiment, formatComparison } from "./compare.js";
 import { runExperiment } from "./experiment.js";
+import { claudeCodeJudge, judgeExperiment, recordedJudgeConfig } from "./judge.js";
 import { loadMockSpec, startMockSpotfire } from "./mockSpotfire.js";
 import { loadExperiment, parseExperiment, parseVariantArg, ValidationError } from "./parser.js";
 import { defaultCacheRoot, defaultMockSpec, defaultRunsDir, defaultWorkRoot } from "./paths.js";
@@ -20,6 +21,7 @@ import type { ExperimentConfig } from "./types.js";
 const USAGE = `Usage:
   mods-eval run --config <experiment.yaml> [options]
   mods-eval run <task-file-or-folder>... --agent <claude-code|copilot-cli|mock> --model <id> [options]
+  mods-eval judge <experiment-dir> [--model <id>] [--votes <n>] [--variant <v>] [--task <id>] [--rejudge]
   mods-eval compare <experiment-dir> --baseline <variant> --candidate <variant> [--force]
   mods-eval mock-spotfire [--spec <file>] [--port <port>]
 
@@ -40,6 +42,12 @@ Run options:
   --allow-managed-settings   Run even if organization-managed agent settings are present
   -v, --verbose              Show the steps of each run as they happen: setup, the agent's tool calls, MCP calls, grading
 
+Judge options:
+  --model <id>               Judge model (default: judge.model recorded from the experiment file)
+  --votes <n>                Judgments per trial; each criterion takes the majority (default: judge.votes, or 1)
+  --variant <v>, --task <id> Judge only these runs
+  --rejudge                  Judge again even when an up-to-date judge.json exists
+
 Environment:
   SPOTFIRE_MCP_TOKEN    Developer token for the Spotfire MCP server (added by the proxy)
   ANTHROPIC_API_KEY     For --agent claude-code
@@ -53,6 +61,9 @@ async function main(argv: string[]): Promise<number> {
     const [command, ...rest] = argv;
     if (command === "run") {
         return run(rest);
+    }
+    if (command === "judge") {
+        return judge(rest);
     }
     if (command === "compare") {
         return compare(rest);
@@ -193,9 +204,17 @@ async function adHocConfig(
     return config;
 }
 
+/** Reads mock steps; a relative `copy.from` is relative to the script file. */
 async function readMockScript(file: string): Promise<unknown> {
     const text = await readFile(file, "utf8");
-    return file.toLowerCase().endsWith(".json") ? JSON.parse(text) : YAML.parse(text);
+    const steps: unknown = file.toLowerCase().endsWith(".json") ? JSON.parse(text) : YAML.parse(text);
+    for (const step of Array.isArray(steps) ? steps : []) {
+        const copy = (step as { copy?: { from?: unknown } } | null)?.copy;
+        if (copy && typeof copy.from === "string") {
+            copy.from = path.resolve(path.dirname(path.resolve(file)), copy.from);
+        }
+    }
+    return steps;
 }
 
 async function compare(args: string[]): Promise<number> {
@@ -222,6 +241,61 @@ async function compare(args: string[]): Promise<number> {
 }
 
 class UsageError extends Error {}
+
+async function judge(args: string[]): Promise<number> {
+    const { values, positionals } = parseArgs({
+        args,
+        allowPositionals: true,
+        options: {
+            model: { type: "string" },
+            votes: { type: "string" },
+            variant: { type: "string" },
+            task: { type: "string" },
+            rejudge: { type: "boolean", default: false },
+            "work-root": { type: "string" }
+        }
+    });
+    if (positionals.length !== 1) {
+        throw new UsageError("judge needs <experiment-dir>");
+    }
+    const experimentDir = path.resolve(positionals[0]!);
+    const recorded = await recordedJudgeConfig(experimentDir);
+    const model = values.model ?? recorded?.model;
+    if (!model) {
+        throw new UsageError(`no judge model: pass --model, or set judge.model in the experiment file before the run`);
+    }
+    if (model === "auto") {
+        throw new UsageError("pin a judge model; `auto` lets the service pick a different model per judgment");
+    }
+    const votes = values.votes ? positiveInt(values.votes, "--votes") : (recorded?.votes ?? 1);
+    let errors = 0;
+    const results = await judgeExperiment({
+        experimentDir,
+        config: { model, votes },
+        variant: values.variant,
+        task: values.task,
+        rejudge: values.rejudge,
+        backend: claudeCodeJudge,
+        workRoot: values["work-root"] ? path.resolve(values["work-root"]) : undefined,
+        onJudged: (j) => {
+            if (j.outcome === "error") {
+                errors++;
+            }
+            console.log(`${j.taskId} ${j.variant} trial ${j.trial}: ${j.outcome} (${j.message})`);
+            for (const c of j.criteria.filter((c) => c.verdict === "fail" || c.split)) {
+                console.log(`    ${c.verdict} ${c.id}${c.critical ? " (critical)" : ""}${c.split ? ` votes ${c.votes.join("/")}` : ""}: ${c.evidence[0] ?? ""}`);
+            }
+        }
+    });
+    const judged = results.filter((r) => r.outcome === "pass" || r.outcome === "fail");
+    console.log(
+        `\nJudged ${judged.length} trial(s) with ${model} (${votes} vote(s)): ` +
+            `${judged.filter((r) => r.outcome === "pass").length} passed, ` +
+            `${judged.filter((r) => r.outcome === "fail").length} failed, ${errors} error(s), ` +
+            `${results.filter((r) => r.outcome === "skipped").length} skipped.`
+    );
+    return errors > 0 ? 2 : 0;
+}
 
 /** Serves the mock until interrupted, e.g. for an agent in VS Code using the project's .vscode/mcp.json. */
 async function mockSpotfire(args: string[]): Promise<number> {

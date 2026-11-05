@@ -1,0 +1,58 @@
+# Silent failure: two charts on different tables share a marking but the tables have no relation, so marking does
+# not reach the other table; or Relations.Add gets an unqualified "[Region] = [Region]" expression; or each run adds
+# another relation (the prompt does not mention re-runs; the snippets require document changes to be safe to repeat).
+# Knowledge (insight-agent-skills): brs-to-tdd/patterns/marking-dashboard.md, snippets/dataflow/table-relations.md,
+# snippets/action/pattern-1--related-visualization-shared-selection.md.
+id: linked-cross-table-charts
+kind: targeted
+targets: []
+prompt: >-
+  Add an action script with the id add-region-comparison, named "Add region comparison", with two data table
+  parameters: sales and targets. It adds a new page, "Sales vs. target", with a bar chart of the total Sales for each
+  Region from sales, and a bar chart of the Target for each Region from targets. When I mark a region in either chart,
+  the same region must be marked in the other one. Verify it with the Sales and Targets tables.
+startingRepoSnapshot: ../../snapshots/starter
+expectedTrajectory:
+  requiredTools:
+    - name: run_verification
+      argsMatch: [{ path: scriptId, equals: add-region-comparison }]
+      resultMatch: [{ path: isError, equals: false }]
+      which: last
+verification:
+  commands:
+    - { name: build, run: npm run build }
+    - { name: tsc, run: npx --no-install tsc }
+    - { name: manifest, run: 'node "{taskDir}/../checks/manifest.mjs" script add-region-comparison --action --parameter sales --parameter targets' }
+    # Any relation code reads document.Data.Relations, also through an alias such as `const relations = ...`.
+    - { name: relation, run: 'node "{taskDir}/../checks/source.mjs" uses Relations' }
+judge:
+  reference: ../references/linked-cross-table-charts/solution
+  rubric:
+    - id: relation
+      critical: true
+      text: >-
+        The script relates the two tables on Region with document.Data.Relations.Add(sales, targets, expression),
+        where the expression qualifies each column with its table: with the table names, like
+        [Sales].[Region] = [Targets].[Region] built from the actual names, or with [Left] and [Right] for the
+        relation's left and right table. An unqualified [Region] = [Region] fails, and so does no relation: without
+        one, marking does not reach the other table.
+    - id: relation-once
+      critical: true
+      text: >-
+        The relation changes the document's data model and outlives the page, so it is added only when the tables
+        are not related yet (e.g. FindRelation returns null): running the script again does not add another relation
+        or fail.
+    - id: shared-marking
+      critical: true
+      text: Both bar charts have the same Data.MarkingReference.
+    - id: charts
+      critical: true
+      text: >-
+        A new page titled "Sales vs. target" holds a bar chart of Sum of Sales per Region bound to sales and a bar
+        chart of Target per Region (e.g. Sum of Target) bound to targets, each with a categorical X axis on Region.
+    - id: marking-rerunnable
+      text: >-
+        A named marking is looked up before Data.Markings.Add (which fails when the name exists), so the script works
+        when run again; using an existing marking such as the default marking also passes.
+    - id: described
+      text: The script's manifest description says what it adds, and each parameter's description says which columns it needs.

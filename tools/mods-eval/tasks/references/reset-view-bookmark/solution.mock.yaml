@@ -1,0 +1,6 @@
+# Replays the solution of reset-view-bookmark with the mock agent:
+#   npx mods-eval run tasks/knowledge/reset-view-bookmark.yaml --agent mock --mock-script tasks/references/reset-view-bookmark/solution.mock.yaml --mock-spotfire mock/spotfire.yaml --allow-managed-settings
+- copy: { from: solution }
+- run: npm run build
+- mcp: { tool: run_verification, arguments: { scriptId: save-default-view, arguments: {} } }
+- mcp: { tool: run_verification, arguments: { scriptId: reset-to-default-view, arguments: {} } }

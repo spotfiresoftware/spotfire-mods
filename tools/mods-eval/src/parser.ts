@@ -7,7 +7,7 @@
 import { readdir, readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import YAML from "yaml";
-import { sha256 } from "./fsUtil.js";
+import { isInside, sha256 } from "./fsUtil.js";
 import type {
     AdapterName,
     AgentConfig,
@@ -15,10 +15,13 @@ import type {
     DevServerConfig,
     EvalTask,
     ExperimentConfig,
+    JudgeConfig,
+    JudgeSpec,
     KnowledgeVariant,
     McpCheck,
     MockStep,
     OrderingRule,
+    RubricCriterion,
     ToolExpectation,
     ValueMatcher
 } from "./types.js";
@@ -44,6 +47,14 @@ export async function loadTask(file: string): Promise<EvalTask> {
         const snapshot = task.startingRepoSnapshot;
         if (!(await isDirectory(snapshot))) {
             v.error("startingRepoSnapshot", `folder not found: ${snapshot} (generated snapshots: run npm run snapshot)`);
+        }
+        const reference = task.judge?.reference;
+        if (reference) {
+            if (!(await isDirectory(reference))) {
+                v.error("judge.reference", `folder not found: ${reference}`);
+            } else if (isInside(reference, snapshot) || isInside(snapshot, reference)) {
+                v.error("judge.reference", "must not be inside the starting snapshot, where the agent would see it");
+            }
         }
     }
     v.throwIfErrors();
@@ -82,6 +93,7 @@ export async function parseExperiment(
         proxyPort: v.int("proxyPort", o?.proxyPort, { min: 1, max: 65535, optional: true }) ?? 9334,
         devServer: parseDevServer(v, o?.devServer),
         passThroughEnv: v.stringArray("passThroughEnv", o?.passThroughEnv, true) ?? [],
+        judge: parseJudgeConfig(v, "judge", o?.judge),
         sourcePath: ctx.source?.path ?? null,
         sourceSha256: ctx.source?.sha256 ?? null
     };
@@ -135,8 +147,49 @@ export function parseAgent(v: Validator, at: string, raw: unknown, base: string)
         reasoningEffort: v.string(`${at}.reasoningEffort`, o?.reasoningEffort, true),
         permissionMode: v.string(`${at}.permissionMode`, o?.permissionMode, true),
         settingsFile: settingsFile ? path.resolve(base, settingsFile) : undefined,
-        mockSteps: o?.mockSteps === undefined ? undefined : parseMockSteps(v, `${at}.mockSteps`, o.mockSteps)
+        mockSteps: o?.mockSteps === undefined ? undefined : parseMockSteps(v, `${at}.mockSteps`, o.mockSteps, base)
     };
+}
+
+export function parseJudgeConfig(v: Validator, at: string, raw: unknown): JudgeConfig | null {
+    const o = v.object(at, raw, true);
+    if (!o) {
+        return null;
+    }
+    const model = v.string(`${at}.model`, o.model) ?? "";
+    if (model === "auto") {
+        v.error(`${at}.model`, "pin a model; `auto` lets the service pick a different model per judgment");
+    }
+    return { model, votes: v.int(`${at}.votes`, o.votes, { min: 1, max: 9, optional: true }) ?? 1 };
+}
+
+function parseJudge(v: Validator, raw: unknown, base: string): JudgeSpec | null {
+    const o = v.object("judge", raw, true);
+    if (!o) {
+        return null;
+    }
+    const rubric = (v.array("judge.rubric", o.rubric) ?? []).map((c, i): RubricCriterion => {
+        const at = `judge.rubric[${i}]`;
+        const co = v.object(at, c);
+        let critical = false;
+        if (co?.critical !== undefined) {
+            if (typeof co.critical !== "boolean") {
+                v.error(`${at}.critical`, "must be true or false");
+            } else {
+                critical = co.critical;
+            }
+        }
+        return { id: v.id(`${at}.id`, co?.id) ?? "", text: v.string(`${at}.text`, co?.text) ?? "", critical };
+    });
+    if (o.rubric !== undefined && rubric.length === 0) {
+        v.error("judge.rubric", "needs at least one criterion");
+    }
+    const ids = rubric.map((c) => c.id);
+    if (new Set(ids).size !== ids.length) {
+        v.error("judge.rubric", "criterion ids must be unique");
+    }
+    const reference = v.string("judge.reference", o.reference, true);
+    return { rubric, reference: reference ? path.resolve(base, reference) : null };
 }
 
 function parseTask(v: Validator, data: unknown, base: string): Omit<EvalTask, "sourcePath" | "sourceSha256"> | null {
@@ -170,7 +223,8 @@ function parseTask(v: Validator, data: unknown, base: string): Omit<EvalTask, "s
             mcpChecks: (v.array("verification.mcpChecks", ver?.mcpChecks, true) ?? []).map((c, i) =>
                 parseMcpCheck(v, `verification.mcpChecks[${i}]`, c)
             )
-        }
+        },
+        judge: parseJudge(v, o.judge, base)
     };
 }
 
@@ -246,7 +300,8 @@ export function parseMatchers(v: Validator, at: string, raw: unknown): ValueMatc
     });
 }
 
-function parseMockSteps(v: Validator, at: string, raw: unknown): MockStep[] {
+/** Mock agent steps; a relative `copy.from` resolves against `base`. */
+export function parseMockSteps(v: Validator, at: string, raw: unknown, base: string): MockStep[] {
     const steps: MockStep[] = [];
     for (const [i, s] of (v.array(at, raw) ?? []).entries()) {
         const o = v.object(`${at}[${i}]`, s);
@@ -269,6 +324,14 @@ function parseMockSteps(v: Validator, at: string, raw: unknown): MockStep[] {
                     content: v.string(`${at}[${i}].write.content`, w?.content) ?? ""
                 }
             });
+        } else if (o.copy !== undefined) {
+            const c = v.object(`${at}[${i}].copy`, o.copy);
+            steps.push({
+                copy: {
+                    from: path.resolve(base, v.string(`${at}[${i}].copy.from`, c?.from) ?? ""),
+                    to: v.string(`${at}[${i}].copy.to`, c?.to, true) ?? "."
+                }
+            });
         } else if (o.read !== undefined) {
             steps.push({ read: v.string(`${at}[${i}].read`, o.read) ?? "" });
         } else if (o.run !== undefined) {
@@ -276,7 +339,7 @@ function parseMockSteps(v: Validator, at: string, raw: unknown): MockStep[] {
         } else if (o.exitCode !== undefined) {
             steps.push({ exitCode: v.int(`${at}[${i}].exitCode`, o.exitCode) ?? 0 });
         } else {
-            v.error(`${at}[${i}]`, "needs one of mcp, write, read, run or exitCode");
+            v.error(`${at}[${i}]`, "needs one of mcp, write, copy, read, run or exitCode");
         }
     }
     return steps;

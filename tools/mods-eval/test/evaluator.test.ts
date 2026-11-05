@@ -66,6 +66,7 @@ function task(exp: Partial<EvalTask["expectedTrajectory"]>): EvalTask {
         setup: [],
         expectedTrajectory: { mustReadFiles: [], requiredTools: [], forbiddenTools: [], ordering: [], ...exp },
         verification: { commands: [], mcpChecks: [] },
+        judge: null,
         sourcePath: "",
         sourceSha256: ""
     };
@@ -92,14 +93,14 @@ test("tier 1: required tools with argument matching, forbidden tools and orderin
     );
     assert.deepEqual(statusOf(checks), {
         "tier1.agent.exit": "pass",
-        "tier1.required.run_verification": "fail",
+        "tier1.required.run_verification": "pass",
+        "tier1.required.run_verification#2": "fail",
         "tier1.forbidden.deploy": "pass",
         "tier1.order.inspect<run_verification": "pass",
         "tier1.order.run_verification<inspect": "fail"
     });
-    const required = checks.filter((c) => c.id === "tier1.required.run_verification");
-    assert.equal(required[0]!.status, "pass");
-    assert.match(required[1]!.message, /2 matching call\(s\).*3 required/);
+    const second = checks.find((c) => c.id === "tier1.required.run_verification#2")!;
+    assert.match(second.message, /2 matching call\(s\).*3 required/);
 });
 
 test("tier 1: a tool the server does not offer is a config error, not an agent failure", () => {

@@ -1,0 +1,60 @@
+# Silent failures: a KPI chart treated like an ordinary chart: the marking limit and empty behavior set on the outer
+# chart (whose Data only exposes the active KPI's), the outer Data.DataTableReference and AutoConfigure() used to
+# configure KPIs, extra default KPIs left in place, or labels left as raw expressions.
+# Knowledge (insight-agent-skills): snippets/visualizations/kpi-chart--headline-tiles-with-independent-scales.md,
+# brs-to-tdd/patterns/kpi-card.md.
+id: kpi-tiles
+kind: targeted
+targets: []
+prompt: >-
+  Add an action script with the id add-sales-kpis, named "Add sales KPIs", with a data table parameter dataTable. It
+  adds a KPI chart to the active page with two KPIs: the total of Sales, labelled "Total sales", and the total of
+  Quantity, labelled "Units sold". Both show the totals of the rows I mark, and of all rows when nothing is marked.
+  Verify it with the Sales table.
+startingRepoSnapshot: ../../snapshots/starter
+expectedTrajectory:
+  requiredTools:
+    - name: run_verification
+      argsMatch: [{ path: scriptId, equals: add-sales-kpis }]
+      resultMatch: [{ path: isError, equals: false }]
+      which: last
+verification:
+  commands:
+    - { name: build, run: npm run build }
+    - { name: tsc, run: npx --no-install tsc }
+    - { name: manifest, run: 'node "{taskDir}/../checks/manifest.mjs" script add-sales-kpis --action --parameter dataTable' }
+    - { name: kpi-collection, run: 'node "{taskDir}/../checks/source.mjs" uses KpiCollection' }
+judge:
+  reference: ../references/kpi-tiles/solution
+  rubric:
+    - id: kpis-added
+      critical: true
+      text: >-
+        Each of the two KPIs is its own entry in the KPI chart's KpiCollection (added with KpiCollection.AddNew(),
+        or an existing entry reused explicitly). The script does not rely on AutoConfigure() or on the outer KPI
+        chart's Data.DataTableReference to create or configure KPIs, and leaves no third KPI (for example a default
+        one that is neither cleared nor reused).
+    - id: kpi-data
+      critical: true
+      text: >-
+        Each KPI's own visualization (KpiContent.Visualization) is bound to the dataTable parameter through its own
+        Data.DataTableReference.
+    - id: values
+      critical: true
+      text: >-
+        One KPI's value expression is the sum of Sales and the other's the sum of Quantity, each a single aggregate
+        (not a comma-separated list of measures in one KPI).
+    - id: labels
+      critical: true
+      text: >-
+        The KPIs are labelled "Total sales" and "Units sold", through KpiContent.Title and/or an alias in the value
+        expression (e.g. Sum([Sales]) as [Total sales]).
+    - id: marked-rows
+      critical: true
+      text: >-
+        Each KPI's own visualization (KpiContent.Visualization.Data, not the outer KPI chart's Data, which only
+        exposes the active KPI's) has a marking in its Data.Filterings, e.g. the document's default marking, and
+        LimitingMarkingsEmptyBehavior = ShowAll, so the totals follow the marked rows and show all rows when nothing
+        is marked.
+    - id: described
+      text: The script's manifest description says what it adds, and the dataTable parameter's description says which columns it needs.

@@ -1,0 +1,5 @@
+# Replays the solution of linked-cross-table-charts with the mock agent:
+#   npx mods-eval run tasks/knowledge/linked-cross-table-charts.yaml --agent mock --mock-script tasks/references/linked-cross-table-charts/solution.mock.yaml --mock-spotfire mock/spotfire.yaml --allow-managed-settings
+- copy: { from: solution }
+- run: npm run build
+- mcp: { tool: run_verification, arguments: { scriptId: add-region-comparison, arguments: { sales: Sales, targets: Targets } } }

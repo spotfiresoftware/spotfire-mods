@@ -7,6 +7,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { compareRuns, formatComparison, type LoadedRun } from "../src/compare.js";
+import type { Judgment } from "../src/judge.js";
 import type { Outcome, TaskKind } from "../src/types.js";
 
 interface Spec {
@@ -144,4 +145,66 @@ test("warns when the variants have identical knowledge files", () => {
     const c = compareRuns(base, cand, opts);
     assert.deepEqual(c.changedKnowledgeFiles, []);
     assert.ok(c.warnings.some((w) => w.includes("identical")));
+});
+
+function judged(r: LoadedRun, pass: boolean, overrides: Partial<Judgment> = {}): LoadedRun {
+    return {
+        ...r,
+        judgment: {
+            taskId: r.meta.taskId,
+            variant: r.meta.variant.name,
+            trial: r.meta.trial,
+            outcome: pass ? "pass" : "fail",
+            message: "",
+            judgeVersion: "1",
+            model: "judge",
+            votes: 1,
+            key: { rubricSha256: "r", referenceSha256: "f", systemSha256: "s" },
+            criteria: [
+                { id: "sorted", critical: true, verdict: pass ? "pass" : "fail", votes: [], split: false, evidence: [] },
+                { id: "described", critical: false, verdict: "pass", votes: [], split: false, evidence: [] }
+            ],
+            modelsUsed: ["judge"],
+            costUsd: null,
+            judgedAt: "",
+            ...overrides
+        }
+    };
+}
+
+test("a judged task passes only when Tiers 1-2 and the judge pass, and shows each part", () => {
+    const { base, cand } = fixture();
+    // Baseline: tiers pass on trial 1 only, the judge passes trials 1 and 2. Candidate: all pass, judge fails trial 3.
+    const b = base.map((r) => (r.meta.taskId === "t1" ? judged(r, r.meta.trial < 3) : r));
+    const c = cand.map((r) => (r.meta.taskId === "t1" ? judged(r, r.meta.trial < 3) : r));
+    const cmp = compareRuns(b, c, opts);
+    assert.equal(cmp.refused, false, cmp.problems.join("; "));
+    const t1 = cmp.tasks.find((t) => t.taskId === "t1")!;
+    assert.equal(t1.baseline.passes, 1);
+    assert.equal(t1.baseline.tierPasses, 1);
+    assert.equal(t1.candidate.passes, 2);
+    assert.equal(t1.candidate.tierPasses, 3);
+    assert.deepEqual(t1.candidate.judge?.criteria.sorted, { passes: 2, judged: 3, critical: true });
+    assert.equal(cmp.tasks.find((t) => t.taskId === "c1")!.candidate.judge, null);
+    assert.match(formatComparison(cmp), /tiers 1-2 1\/3 -> 3\/3; judge 2\/3 -> 2\/3; sorted\* 2\/3 -> 2\/3, described 3\/3 -> 3\/3/);
+});
+
+test("refuses judged runs with different judge keys, judge errors or missing judgments", () => {
+    const { base, cand } = fixture();
+    const judge = (runs: LoadedRun[], o: (r: LoadedRun) => Partial<Judgment> | null) =>
+        runs.map((r) => {
+            if (r.meta.taskId !== "t1") {
+                return r;
+            }
+            const overrides = o(r);
+            return overrides === null ? r : judged(r, true, overrides);
+        });
+    const otherModel = compareRuns(judge(base, () => ({})), judge(cand, () => ({ model: "other" })), opts);
+    assert.ok(otherModel.problems.some((p) => p.includes("task t1 was judged with different")));
+
+    const errored = compareRuns(judge(base, () => ({})), judge(cand, (r) => (r.meta.trial === 1 ? { outcome: "error" } : {})), opts);
+    assert.ok(errored.problems.some((p) => p.includes("the judge failed on 1 run(s)")));
+
+    const missing = compareRuns(judge(base, () => ({})), judge(cand, (r) => (r.meta.trial === 2 ? null : {})), opts);
+    assert.ok(missing.problems.some((p) => p.includes("1 run(s) not judged")));
 });

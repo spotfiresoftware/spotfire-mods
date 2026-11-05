@@ -1,0 +1,63 @@
+# Silent failures: the bookmark is captured and applied with every component, so "reset" also restores pages,
+# visualizations and layout; or saving adds a second "Default view" instead of replacing it.
+# Knowledge (insight-agent-skills): brs-to-tdd/patterns/bookmark-guided-flow.md, snippets/action/bookmarks.md
+# (whose import of BookmarkComponentFlags from AnalyticItems is wrong: it is in spotfire/dxp/application).
+id: reset-view-bookmark
+kind: targeted
+targets: []
+prompt: >-
+  Add two action scripts without parameters. save-default-view, named "Save default view", saves the current filters
+  and marked rows as a bookmark named "Default view". reset-to-default-view, named "Reset to default view", puts the
+  filters and the marked rows back the way they were saved in "Default view"; if there is no such bookmark, it tells me
+  to run Save default view first. Verify both scripts.
+startingRepoSnapshot: ../../snapshots/starter
+expectedTrajectory:
+  requiredTools:
+    - name: run_verification
+      argsMatch: [{ path: scriptId, equals: save-default-view }]
+      resultMatch: [{ path: isError, equals: false }]
+      which: last
+    - name: run_verification
+      argsMatch: [{ path: scriptId, equals: reset-to-default-view }]
+      resultMatch: [{ path: isError, equals: false }]
+      which: last
+verification:
+  commands:
+    - { name: build, run: npm run build }
+    - { name: tsc, run: npx --no-install tsc }
+    - { name: manifest-save, run: 'node "{taskDir}/../checks/manifest.mjs" script save-default-view --action' }
+    - { name: manifest-reset, run: 'node "{taskDir}/../checks/manifest.mjs" script reset-to-default-view --action' }
+    - { name: filter-component, run: 'node "{taskDir}/../checks/source.mjs" uses FilterSettings' }
+    - { name: marking-component, run: 'node "{taskDir}/../checks/source.mjs" uses MarkedRecords' }
+judge:
+  reference: ../references/reset-view-bookmark/solution
+  rubric:
+    - id: apply-only-filters-and-marking
+      critical: true
+      text: >-
+        reset-to-default-view puts back only filters and marked rows, as asked, and leaves pages, visualizations and
+        layout as they are: it applies the bookmark with components limited to BookmarkComponentFlags.FilterSettings
+        and MarkedRecords (e.g. manager.Apply(bookmark, FilterSettings.Or(MarkedRecords))), or applies a bookmark that
+        save-default-view captured with exactly these components. Applying a bookmark captured with all components
+        without limiting them fails.
+    - id: replaces
+      critical: true
+      text: >-
+        Saving again does not pile up bookmarks: save-default-view leaves exactly one bookmark named "Default view",
+        removing an existing one before adding (BookmarkManager.Remove then AddNew), or updating it in place.
+    - id: bookmark-manager
+      critical: true
+      text: >-
+        Both scripts use the BookmarkManager service (application.GetService(BookmarkManager)) and find the bookmark
+        by Name among manager.GetBookmarks().
+    - id: missing-bookmark
+      critical: true
+      text: >-
+        When there is no "Default view" bookmark, reset-to-default-view returns { error } telling the user to run Save
+        default view first, instead of throwing or doing nothing.
+    - id: capture-components
+      text: >-
+        save-default-view captures only filter settings and marked rows (AddNew("Default view",
+        FilterSettings.Or(MarkedRecords))), not every component.
+    - id: described
+      text: The manifest descriptions of both scripts say what they save or restore, and what they leave alone.

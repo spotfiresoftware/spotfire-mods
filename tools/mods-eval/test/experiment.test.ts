@@ -5,12 +5,26 @@
  */
 
 import assert from "node:assert/strict";
+import path from "node:path";
 import { test } from "node:test";
-import { planRuns } from "../src/experiment.js";
+import { checkReferenceIsolation, planRuns } from "../src/experiment.js";
 import type { EvalTask, KnowledgeVariant } from "../src/types.js";
 
 const task = (id: string) => ({ id }) as EvalTask;
 const variant = (name: string): KnowledgeVariant => ({ name, dir: name });
+
+test("refuses a variant that would copy a judge reference into the workspace", () => {
+    const root = path.resolve("/eval");
+    const judged = { id: "t", judge: { rubric: [], reference: path.join(root, "tasks", "references", "t") } } as unknown as EvalTask;
+    // Only the included paths are applied, so a variant rooted above the references is fine.
+    checkReferenceIsolation([judged], [{ name: "snapshot", dir: root, include: [] }]);
+    checkReferenceIsolation([judged], [{ name: "docs", dir: root, include: ["variants/x/docs"] }]);
+    assert.throws(() => checkReferenceIsolation([judged], [{ name: "all", dir: root }]), /overlaps what variant all applies/);
+    assert.throws(
+        () => checkReferenceIsolation([judged], [{ name: "tasks", dir: root, include: ["tasks"] }]),
+        /could see the reference solution/
+    );
+});
 
 test("every task, variant and trial runs once, with the variant order rotating", () => {
     const tasks = [task("t1"), task("t2")];

@@ -41,7 +41,8 @@ import {
     gitBaseline,
     gitDiff,
     hashSnapshot,
-    rewriteMcpConfigs
+    rewriteMcpConfigs,
+    saveFinalFiles
 } from "./workspace.js";
 
 export interface RunEvalOptions {
@@ -276,6 +277,7 @@ export async function runEval(task: EvalTask, opts: RunEvalOptions): Promise<Run
 
         const changed = await gitDiff(ws, sealed.env, path.join(runDir, "diff.patch"));
         await writeFile(path.join(runDir, "changed-files.txt"), changed.join("\n") + "\n");
+        await saveFinalFiles(ws, changed, path.join(runDir, "final-files"));
         trajectory = await proxy.stop();
         proxy = null;
         if (!trajectory.initializeSeen) {

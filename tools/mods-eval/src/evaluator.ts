@@ -64,8 +64,12 @@ export function evaluateTrajectory(task: EvalTask, trajectory: TrajectoryLog, ag
               }
             : null;
 
+    const seen = new Map<string, number>();
     for (const req of exp.requiredTools) {
-        const id = `tier1.required.${req.name}`;
+        // Several expectations on one tool, e.g. one per script, get distinct ids.
+        const n = (seen.get(req.name) ?? 0) + 1;
+        seen.set(req.name, n);
+        const id = `tier1.required.${req.name}${n > 1 ? `#${n}` : ""}`;
         const configError = unknownTool(req.name, id);
         if (configError) {
             checks.push(configError);

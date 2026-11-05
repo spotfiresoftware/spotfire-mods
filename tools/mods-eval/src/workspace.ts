@@ -131,6 +131,45 @@ export async function fingerprintWorkspace(workspaceDir: string): Promise<Finger
     return { files, aggregate: aggregateHash(files) };
 }
 
+/** Generated or bulky paths that say nothing about the agent's work. */
+const FINAL_FILES_SKIPPED = ["build/", "env.d.ts", "docs/spotfire-api/index/", "node_modules/"];
+const FINAL_FILE_MAX_BYTES = 512 * 1024;
+
+/**
+ * Copies the final version of each added or modified file (from `gitDiff`'s name-status lines), and always
+ * `mod-manifest.json`, to `destDir`, so the code can be graded after the workspace is deleted.
+ * Generated files, binary files and files over 512 KB are left out. Returns the copied POSIX paths.
+ */
+export async function saveFinalFiles(workspaceDir: string, nameStatus: string[], destDir: string): Promise<string[]> {
+    const paths = new Set<string>();
+    for (const line of nameStatus) {
+        const parts = line.split("\t");
+        if (parts.length >= 2 && !parts[0]!.startsWith("D")) {
+            paths.add(parts[parts.length - 1]!);
+        }
+    }
+    paths.add("mod-manifest.json");
+    const copied: string[] = [];
+    for (const rel of [...paths].sort()) {
+        if (FINAL_FILES_SKIPPED.some((s) => (s.endsWith("/") ? rel.startsWith(s) : rel === s))) {
+            continue;
+        }
+        const src = path.join(workspaceDir, rel);
+        if (!(await exists(src)) || !(await stat(src)).isFile() || (await stat(src)).size > FINAL_FILE_MAX_BYTES) {
+            continue;
+        }
+        const content = await readFile(src);
+        if (content.includes(0)) {
+            continue;
+        }
+        const dest = path.join(destDir, rel);
+        await mkdir(path.dirname(dest), { recursive: true });
+        await writeFile(dest, content);
+        copied.push(rel);
+    }
+    return copied;
+}
+
 const GIT_IDENTITY = ["-c", "user.name=mods-eval", "-c", "user.email=mods-eval@localhost", "-c", "commit.gpgsign=false"];
 
 export async function gitBaseline(workspaceDir: string, env: NodeJS.ProcessEnv): Promise<void> {

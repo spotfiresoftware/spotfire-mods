@@ -1,0 +1,62 @@
+# Silent failures: the detail table uses the marking it is filtered by as its own MarkingReference (then the user
+# cannot mark anything in it), only shares the marking (highlights instead of limiting), or keeps the default empty
+# state (a blank table that looks like the script found nothing). The prompt asks for the drill-down only; the
+# pattern's rules are a separate marking for the detail and a message while the master's marking is empty.
+# Knowledge (insight-agent-skills): snippets/action/pattern-2--detail-visualization-filter-by-source-marking-own-selection-for-drill-down.md,
+# snippets/action/coordinating-markings-across-visualizations.md, brs-to-tdd/patterns/marking-dashboard.md.
+id: detail-table-drilldown
+kind: targeted
+targets: []
+prompt: >-
+  Add an action script with the id add-order-details, named "Add order details", with a data table parameter
+  dataTable. It adds a new page, "Order details", with a bar chart of the total Sales for each Region and a table of
+  the individual orders with Region, Product, OrderDate, Quantity and Sales. The table is a drill-down: it shows the
+  orders of the regions I mark in the bar chart. Verify it with the Sales table.
+startingRepoSnapshot: ../../snapshots/starter
+expectedTrajectory:
+  requiredTools:
+    - name: run_verification
+      argsMatch: [{ path: scriptId, equals: add-order-details }]
+      resultMatch: [{ path: isError, equals: false }]
+      which: last
+verification:
+  commands:
+    - { name: build, run: npm run build }
+    - { name: tsc, run: npx --no-install tsc }
+    - { name: manifest, run: 'node "{taskDir}/../checks/manifest.mjs" script add-order-details --action --parameter dataTable' }
+    - { name: empty-behavior, run: 'node "{taskDir}/../checks/source.mjs" assigns LimitingMarkingsEmptyBehavior --value "ShowMessage$"' }
+    - { name: empty-message, run: 'node "{taskDir}/../checks/source.mjs" assigns LimitingMarkingsEmptyMessage' }
+    - { name: filter-by-marking, run: 'node "{taskDir}/../checks/source.mjs" calls "Add|ReplaceAll" --on "Filterings$"' }
+judge:
+  reference: ../references/detail-table-drilldown/solution
+  rubric:
+    - id: limited-by-marking
+      critical: true
+      text: >-
+        The table shows only the rows marked in the bar chart: the marking the bar chart uses (its
+        Data.MarkingReference) is added to the table's Data.Filterings. Only sharing the marking (which highlights
+        rows instead of limiting them) or a where-clause fails.
+    - id: own-marking
+      critical: true
+      text: >-
+        The table has a marking of its own, as every Spotfire visualization does, so the user can mark orders in it:
+        its Data.MarkingReference is set to a marking (e.g. by AutoConfigure() or explicitly) that is not the marking
+        in its Data.Filterings. A table whose MarkingReference is null (the API default when nothing sets it) or is
+        the marking in its Filterings fails: the API documentation says the user then cannot mark anything.
+    - id: empty-message
+      critical: true
+      text: >-
+        While nothing is marked in the bar chart, the table explains what to do instead of showing an empty table that
+        looks like missing data: Data.LimitingMarkingsEmptyBehavior is ShowMessage, and
+        Data.LimitingMarkingsEmptyMessage tells the user to mark one or more regions in the bar chart.
+    - id: content
+      critical: true
+      text: >-
+        A new page titled "Order details" holds a bar chart of Sum of Sales per Region (categorical X axis) and a
+        table plot of the dataTable parameter with the columns Region, Product, OrderDate, Quantity and Sales.
+    - id: markings-rerunnable
+      text: >-
+        Named markings are looked up before Data.Markings.Add (which fails when the name exists), so the script
+        works when run again; using existing markings such as the default marking also passes.
+    - id: described
+      text: The script's manifest description says what it adds, and the dataTable parameter's description says which columns it needs.

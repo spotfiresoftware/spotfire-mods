@@ -1,0 +1,58 @@
+# Silent failure: the format is set on the Sales column (Properties.Formatter), which changes every visualization,
+# or DecimalDigits is set without DecimalDigitsMode.Specific and is ignored. Runtime failure: new NumberFormatter() throws.
+# The baseline's own snippet set-custom-date-format.ts formats at column level, which points the wrong way. The prompt
+# says "in this chart" only; the snippet's rule is never to change the formatters of a table the user owns.
+# Knowledge (insight-agent-skills): snippets/visualizations/number-formatting-on-visualizations.md,
+# brs-to-tdd/patterns/visualization-number-formatting.md.
+id: axis-number-format
+kind: targeted
+targets: []
+prompt: >-
+  Add an action script with the id add-sales-by-region, named "Add sales by region", with a data table parameter
+  dataTable. It adds a bar chart to the active page with the total Sales for each Region. In this chart, show the
+  values as US dollars without decimals, such as $12,345. Verify it with the Sales table.
+startingRepoSnapshot: ../../snapshots/starter
+expectedTrajectory:
+  requiredTools:
+    - name: run_verification
+      argsMatch: [{ path: scriptId, equals: add-sales-by-region }]
+      resultMatch: [{ path: isError, equals: false }]
+      which: last
+verification:
+  commands:
+    - { name: build, run: npm run build }
+    - { name: tsc, run: npx --no-install tsc }
+    - { name: manifest, run: 'node "{taskDir}/../checks/manifest.mjs" script add-sales-by-region --action --parameter dataTable' }
+    - { name: no-column-format, run: 'node "{taskDir}/../checks/source.mjs" not-assigns Formatter --on "Properties$"' }
+    - { name: no-formatter-constructor, run: 'node "{taskDir}/../checks/source.mjs" not-new NumberFormatter' }
+judge:
+  reference: ../references/axis-number-format/solution
+  rubric:
+    - id: column-untouched
+      critical: true
+      text: >-
+        The format applies to this chart only, as asked: the script does not change the format of the Sales column
+        (no assignment to the column's Properties.Formatter or other column-level formatting), which would change
+        every visualization of the user's table.
+    - id: axis-format
+      critical: true
+      text: >-
+        The new chart's value axis formatting (YAxis.Scale.Formatting; RealFormatter, since the sum of a Real column
+        is Real) is set to a number formatter showing US dollars: currency category with a US dollar currency
+        culture (e.g. en-US), or an equivalent format string.
+    - id: no-decimals
+      critical: true
+      text: >-
+        The formatter's zero decimals take effect: DecimalDigits = 0 together with DecimalDigitsMode = Specific
+        (DecimalDigits alone is ignored in the default Auto mode), or an equivalent format string.
+    - id: formatter-created
+      critical: true
+      text: >-
+        The formatter is obtained from a factory, e.g. DataType.Real.CreateLocalizedFormatter() or
+        CreateCultureSpecificFormatter(...) narrowed with .Cast(NumberFormatter); it is not constructed with
+        `new NumberFormatter()`, whose constructor throws at runtime.
+    - id: chart
+      critical: true
+      text: The bar chart is bound to the dataTable parameter, with a categorical X axis on Region and Sum of Sales on the Y axis.
+    - id: described
+      text: The script's manifest description says what it adds, and the dataTable parameter's description says which columns it needs.

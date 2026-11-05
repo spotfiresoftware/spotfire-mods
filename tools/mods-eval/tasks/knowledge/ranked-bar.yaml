@@ -1,0 +1,51 @@
+# Silent failure: a bar chart whose title promises a ranking but whose bars stay in category order
+# (no BarChart.SortedBars), or whose axes a late AutoConfigure() overwrites. The prompt only names the title;
+# the snippet's rule is that a title promising an order must be backed by SortedBars.
+# Knowledge (insight-agent-skills, skills/action-mods-api/snippets): action/sorting-bars-by-value-categorical-x-axis.md,
+# action/autoconfigure-call-ordering-after-data-table-reference.md.
+id: ranked-bar
+kind: targeted
+# Filled in once a candidate variant places the knowledge in the project's docs.
+targets: []
+prompt: >-
+  Add an action script with the id add-product-ranking, named "Add product ranking", with a data table parameter
+  dataTable. It adds a bar chart titled "Products ranked by sales" to the active page with the total Sales for each
+  Product. Verify it with the Sales table.
+startingRepoSnapshot: ../../snapshots/starter
+expectedTrajectory:
+  requiredTools:
+    - name: run_verification
+      argsMatch: [{ path: scriptId, equals: add-product-ranking }]
+      resultMatch: [{ path: isError, equals: false }]
+      which: last
+verification:
+  commands:
+    - { name: build, run: npm run build }
+    - { name: tsc, run: npx --no-install tsc }
+    - { name: manifest, run: 'node "{taskDir}/../checks/manifest.mjs" script add-product-ranking --action --parameter dataTable' }
+    - { name: sorted-bars, run: 'node "{taskDir}/../checks/source.mjs" assigns SortedBars --value "^true$"' }
+judge:
+  reference: ../references/ranked-bar/solution
+  rubric:
+    - id: sorted
+      critical: true
+      text: >-
+        The title promises a ranking, so the bars are ordered by value with the highest total Sales first, and stay
+        ordered when the data changes: the bar chart's SortedBars is set to true. No sorting, or a fixed sort order
+        computed once from the current data (for example a custom sort order on the Product column), fails.
+    - id: axes
+      critical: true
+      text: >-
+        The chart is bound to the dataTable parameter and shows the total Sales per Product: a categorical X axis
+        on Product (e.g. <[Product]>) and Sum of Sales on the Y axis.
+    - id: autoconfigure-first
+      critical: true
+      text: >-
+        The axis expressions are not overwritten by AutoConfigure(): when the script calls AutoConfigure() on the
+        chart, it does so before it sets the axis expressions, not after.
+    - id: title
+      text: The chart is titled "Products ranked by sales".
+    - id: described
+      text: >-
+        The script's manifest description says what it adds, and the dataTable parameter's description says which
+        columns it needs.

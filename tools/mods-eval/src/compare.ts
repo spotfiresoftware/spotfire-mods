@@ -7,20 +7,28 @@
 import { readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { exists } from "./fsUtil.js";
+import type { Judgment } from "./judge.js";
 import type { EvalReport, RunMetadata, RunMetrics, TaskKind } from "./types.js";
 
 export interface LoadedRun {
     meta: RunMetadata;
     report: EvalReport;
+    /** From `judge.json`; null when the run was not judged. */
+    judgment?: Judgment | null;
 }
 
 export interface VariantStats {
+    /** Trials that passed Tiers 1–2 and, for a judged task, the judge. */
     passes: number;
     trials: number;
     outcomes: Record<string, number>;
     medians: Partial<Record<MetricName, number | null>>;
     /** Trials that read at least one of the task's targets; null when reads are unknown. */
     trialsReadingTargets: number | null;
+    /** Trials that passed Tiers 1–2 (the run's own outcome). */
+    tierPasses: number;
+    /** Null when the task was not judged. */
+    judge: { passes: number; judged: number; criteria: Record<string, { passes: number; judged: number; critical: boolean }> } | null;
 }
 
 export interface TaskComparison {
@@ -62,9 +70,11 @@ export async function loadRuns(experimentDir: string, variant: string): Promise<
             if (!(await exists(path.join(dir, "report.json")))) {
                 continue;
             }
+            const judgeFile = path.join(dir, "judge.json");
             runs.push({
                 meta: JSON.parse(await readFile(path.join(dir, "run.json"), "utf8")),
-                report: JSON.parse(await readFile(path.join(dir, "report.json"), "utf8"))
+                report: JSON.parse(await readFile(path.join(dir, "report.json"), "utf8")),
+                judgment: (await exists(judgeFile)) ? JSON.parse(await readFile(judgeFile, "utf8")) : null
             });
         }
     }
@@ -110,6 +120,25 @@ export function compareRuns(
     const unverified = all.filter((r) => r.meta.isolation !== "verified");
     if (unverified.length > 0) {
         problems.push(`${unverified.length} run(s) without verified isolation`);
+    }
+    for (const taskId of new Set(all.map((r) => r.meta.taskId))) {
+        const runs = all.filter((r) => r.meta.taskId === taskId);
+        const judged = runs.filter((r) => isJudged(r));
+        if (judged.length === 0) {
+            continue;
+        }
+        const keys = new Set(judged.map((r) => judgeKey(r.judgment!)));
+        if (keys.size > 1) {
+            problems.push(`task ${taskId} was judged with different models, rubrics, references or judge versions`);
+        }
+        const errors = runs.filter((r) => r.judgment?.outcome === "error").length;
+        if (errors > 0) {
+            problems.push(`task ${taskId}: the judge failed on ${errors} run(s); run mods-eval judge again`);
+        }
+        const missing = runs.filter((r) => gradedRun(r) && !r.judgment).length;
+        if (missing > 0) {
+            problems.push(`task ${taskId}: ${missing} run(s) not judged; run mods-eval judge`);
+        }
     }
 
     const changed = changedKnowledgeFiles(baselineRuns, candidateRuns, warnings);
@@ -191,16 +220,63 @@ function stats(runs: LoadedRun[], targets: string[]): VariantStats {
     }
     const targetFiles = targets.map((t) => t.split("#")[0]!);
     const reads = runs.map((r) => r.report.metrics.knowledgeFilesRead);
+    const tierPasses = outcomes["pass"] ?? 0;
+    let judge: VariantStats["judge"] = null;
+    let passes = tierPasses;
+    if (runs.some(isJudged)) {
+        const judged = runs.filter(isJudged);
+        const criteria: NonNullable<VariantStats["judge"]>["criteria"] = {};
+        for (const r of judged) {
+            for (const c of r.judgment!.criteria) {
+                const s = (criteria[c.id] ??= { passes: 0, judged: 0, critical: c.critical });
+                s.judged++;
+                s.passes += c.verdict === "pass" ? 1 : 0;
+            }
+        }
+        judge = { passes: judged.filter((r) => r.judgment!.outcome === "pass").length, judged: judged.length, criteria };
+        passes = runs.filter((r) => r.report.outcome === "pass" && r.judgment?.outcome === "pass").length;
+    }
     return {
-        passes: outcomes["pass"] ?? 0,
+        passes,
         trials: runs.length,
         outcomes,
         medians,
         trialsReadingTargets:
             targetFiles.length === 0 || reads.some((x) => x === null)
                 ? null
-                : reads.filter((x) => x!.some((f) => targetFiles.includes(f))).length
+                : reads.filter((x) => x!.some((f) => targetFiles.includes(f))).length,
+        tierPasses,
+        judge
     };
+}
+
+function isJudged(r: LoadedRun): boolean {
+    return r.judgment?.outcome === "pass" || r.judgment?.outcome === "fail";
+}
+
+/** Runs that reached grading; the others cannot be judged. */
+function gradedRun(r: LoadedRun): boolean {
+    return r.report.outcome !== "infra-error" && r.report.outcome !== "config-error";
+}
+
+function judgeKey(j: Judgment): string {
+    return JSON.stringify([j.judgeVersion, j.model, j.votes, j.key]);
+}
+
+/** The parts of a judged task's pass rate: Tiers 1–2, the judge, and each criterion (* critical). */
+function judgeDetail(b: VariantStats, c: VariantStats): string {
+    const frac = (n: number | undefined, d: number | undefined) => (d === undefined ? "-" : `${n}/${d}`);
+    const ids = [...new Set([...Object.keys(b.judge?.criteria ?? {}), ...Object.keys(c.judge?.criteria ?? {})])];
+    const criteria = ids.map((id) => {
+        const bc = b.judge?.criteria[id];
+        const cc = c.judge?.criteria[id];
+        return `${id}${(bc ?? cc)!.critical ? "*" : ""} ${frac(bc?.passes, bc?.judged)} -> ${frac(cc?.passes, cc?.judged)}`;
+    });
+    return (
+        `tiers 1-2 ${b.tierPasses}/${b.trials} -> ${c.tierPasses}/${c.trials}; ` +
+        `judge ${frac(b.judge?.passes, b.judge?.judged)} -> ${frac(c.judge?.passes, c.judge?.judged)}; ` +
+        criteria.join(", ")
+    );
 }
 
 function median(values: (number | null)[]): number | null {
@@ -256,6 +332,9 @@ export function formatComparison(c: Comparison): string {
             lines.push(
                 `  ${t.taskId.padEnd(width)}  ${fmt(t.baseline).padEnd(14)}  ${fmt(t.candidate).padEnd(14)}  ${t.delta.padEnd(9)} ${tokens}`
             );
+            if (t.baseline.judge || t.candidate.judge) {
+                lines.push(`  ${"".padEnd(width)}    ${judgeDetail(t.baseline, t.candidate)}`);
+            }
         }
         const tot = c.totals[kind];
         lines.push(`  better ${tot.better}, worse ${tot.worse}, unchanged ${tot.unchanged}`);

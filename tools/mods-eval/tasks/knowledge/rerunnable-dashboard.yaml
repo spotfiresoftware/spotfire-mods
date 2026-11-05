@@ -1,0 +1,55 @@
+# Re-run failures: Pages.AddNew adds a second page, visualizations are appended to the page from the earlier run, or
+# Data.Markings.Add fails because the marking from the earlier run already has that name.
+# Knowledge (insight-agent-skills): brs-to-tdd/patterns/marking-dashboard.md (re-click idempotency),
+# snippets/action/idempotent-recommendation-phase-helpers.md, snippets/action/idempotent-marking-helpers.md.
+id: rerunnable-dashboard
+kind: targeted
+targets: []
+prompt: >-
+  Add an action script with the id build-regional-overview, named "Build regional overview", with a data table
+  parameter dataTable. It builds the page "Regional overview": a bar chart of the total Sales for each Region, and a
+  table of the orders (Region, Product, OrderDate, Sales) that shows the rows I mark in the bar chart, using a marking
+  named "Regional overview selection". I run the script again whenever the data changes. Verify it with the Sales
+  table.
+startingRepoSnapshot: ../../snapshots/starter
+expectedTrajectory:
+  requiredTools:
+    - name: run_verification
+      argsMatch: [{ path: scriptId, equals: build-regional-overview }]
+      resultMatch: [{ path: isError, equals: false }]
+      which: last
+verification:
+  commands:
+    - { name: build, run: npm run build }
+    - { name: tsc, run: npx --no-install tsc }
+    - { name: manifest, run: 'node "{taskDir}/../checks/manifest.mjs" script build-regional-overview --action --parameter dataTable' }
+judge:
+  reference: ../references/rerunnable-dashboard/solution
+  rubric:
+    - id: one-page
+      critical: true
+      text: >-
+        An existing "Regional overview" page is found (by its title) and reused, or removed before a new one is added,
+        so a second run does not leave two such pages.
+    - id: no-duplicate-visuals
+      critical: true
+      text: >-
+        Visualizations left on a reused page by an earlier run are removed or reused before new ones are added, so the
+        page ends with exactly the bar chart and the table.
+    - id: marking-reused
+      critical: true
+      text: >-
+        The marking "Regional overview selection" is looked up (e.g. Data.Markings.TryGetValue or Contains) and reused
+        when it exists; Data.Markings.Add is called only when it does not, since Add fails for a name that exists.
+    - id: wiring
+      critical: true
+      text: >-
+        The bar chart's Data.MarkingReference is that marking, and the table is limited to the marked rows by having
+        that marking in its Data.Filterings; the table's own MarkingReference is not that same marking.
+    - id: content
+      critical: true
+      text: >-
+        The bar chart shows Sum of Sales per Region (categorical X axis) and the table plot shows Region, Product,
+        OrderDate and Sales, both bound to the dataTable parameter.
+    - id: described
+      text: The script's manifest description says what it builds and that it is safe to run again; the parameter's description says which columns it needs.

@@ -1,0 +1,62 @@
+# Silent failures: every run sets highValueThreshold to defaultThreshold, overwriting the value the user chose (the
+# baseline's own snippet set-document-property.ts always sets the value); or the threshold's number is written into
+# the column expression, often through a JavaScript ${...} substitution, so editing the property changes nothing.
+# The prompt does not mention re-runs; the pattern's rule is that the agent seeds the value once and the user owns it.
+# Knowledge (insight-agent-skills): brs-to-tdd/patterns/editable-document-property.md, snippets/action/document-properties.md.
+id: editable-threshold-property
+kind: targeted
+targets: []
+prompt: >-
+  Add an action script with the id add-high-value-flag, named "Add high-value flag", with a data table parameter
+  dataTable and a Real parameter defaultThreshold. It adds a calculated column "High value" to the table that is "Yes"
+  when Sales is above a threshold and "No" otherwise. The threshold is a document property, highValueThreshold, that I
+  can change later in Edit > Document Properties, and the column must follow my changes without running the script
+  again. Verify it with the Sales table and defaultThreshold 1000.
+startingRepoSnapshot: ../../snapshots/starter
+expectedTrajectory:
+  requiredTools:
+    - name: run_verification
+      argsMatch: [{ path: scriptId, equals: add-high-value-flag }]
+      resultMatch: [{ path: isError, equals: false }]
+      which: last
+verification:
+  commands:
+    - { name: build, run: npm run build }
+    - { name: tsc, run: npx --no-install tsc }
+    - { name: manifest, run: 'node "{taskDir}/../checks/manifest.mjs" script add-high-value-flag --action --parameter dataTable --parameter defaultThreshold' }
+    # Spotfire's property syntax as text in a string, e.g. ${highValueThreshold} or \${${NAME}} with the name in a
+    # constant. A bare JavaScript substitution (shown as ⟨...⟩, without a literal ${ around it) puts the value in and fails.
+    - { name: property-in-expression, run: 'node "{taskDir}/../checks/source.mjs" text "DocumentProperty\(|[$]\{[^}]+\}"' }
+judge:
+  reference: ../references/editable-threshold-property/solution
+  rubric:
+    - id: keeps-user-value
+      critical: true
+      text: >-
+        The user owns the threshold once it exists: the script assigns defaultThreshold to the property only when it
+        creates the property (e.g. inside the branch where TryGetProperty or ContainsProperty found none), and never
+        sets the value of a property that already exists, so running the script again keeps a threshold the user
+        changed.
+    - id: creates-property
+      critical: true
+      text: >-
+        When the property does not exist, the script creates a Real document property named highValueThreshold
+        (DataPropertyClass.Document) whose value is defaultThreshold.
+    - id: expression-follows-property
+      critical: true
+      text: >-
+        The column's expression refers to the property, with DocumentProperty("highValueThreshold") or
+        ${highValueThreshold} written into the Spotfire expression, so editing the property updates the column. A
+        number written into the expression fails, including one inserted by a JavaScript template substitution.
+    - id: column
+      critical: true
+      text: >-
+        The script adds a calculated column "High value" to the dataTable parameter that is "Yes" when Sales is above
+        the threshold and "No" otherwise.
+    - id: column-rerunnable
+      critical: true
+      text: >-
+        The script changes the user's table, so running it again must not change it again: a second run updates or
+        keeps the existing "High value" column instead of adding another one such as "High value (2)".
+    - id: described
+      text: The manifest descriptions say what the script does and that defaultThreshold is used only when the property does not exist yet.

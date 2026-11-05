@@ -85,6 +85,7 @@ function makeTask(steps: Partial<EvalTask> = {}): EvalTask {
                 }
             ]
         },
+        judge: null,
         sourcePath: path.join(root, "task.yaml"),
         sourceSha256: "task-sha",
         ...steps

@@ -1,0 +1,5 @@
+# Replays the solution of tableplot-with-target with the mock agent:
+#   npx mods-eval run tasks/knowledge/tableplot-with-target.yaml --agent mock --mock-script tasks/references/tableplot-with-target/solution.mock.yaml --mock-spotfire mock/spotfire.yaml --allow-managed-settings
+- copy: { from: solution }
+- run: npm run build
+- mcp: { tool: run_verification, arguments: { scriptId: add-target-table, arguments: { sales: Sales, targets: Targets } } }

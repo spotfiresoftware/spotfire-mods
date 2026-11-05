@@ -59,6 +59,21 @@ export interface Verification {
     mcpChecks: McpCheck[];
 }
 
+/** One yes/no question the judge answers about the agent's code. */
+export interface RubricCriterion {
+    id: string;
+    text: string;
+    /** A failed critical criterion fails the judgment. */
+    critical: boolean;
+}
+
+/** Tier 3: graded after the run by `mods-eval judge`, never seen by the agent. */
+export interface JudgeSpec {
+    rubric: RubricCriterion[];
+    /** Absolute path of a folder with a reference solution, laid out like the project. */
+    reference: string | null;
+}
+
 export interface EvalTask {
     id: string;
     kind: TaskKind;
@@ -71,6 +86,7 @@ export interface EvalTask {
     agentTimeoutMs?: number;
     expectedTrajectory: ExpectedTrajectory;
     verification: Verification;
+    judge: JudgeSpec | null;
     sourcePath: string;
     sourceSha256: string;
 }
@@ -88,6 +104,8 @@ export type AdapterName = "claude-code" | "copilot-cli" | "mock";
 export type MockStep =
     | { mcp: { tool: string; arguments?: Record<string, unknown> } }
     | { write: { path: string; content: string } }
+    /** Copies a file or folder (absolute `from`) into the workspace. */
+    | { copy: { from: string; to: string } }
     | { read: string }
     | { run: string }
     | { exitCode: number };
@@ -101,6 +119,13 @@ export interface AgentConfig {
     /** Absolute path to a settings file passed to Claude Code with `--settings`. */
     settingsFile?: string;
     mockSteps?: MockStep[];
+}
+
+export interface JudgeConfig {
+    /** Model id for the judge, pinned separately from the agent's model. */
+    model: string;
+    /** Judgments per trial; each criterion takes the majority verdict. */
+    votes: number;
 }
 
 export interface DevServerConfig {
@@ -123,6 +148,8 @@ export interface ExperimentConfig {
     devServer: DevServerConfig | null;
     /** Extra environment variable names passed to the agent, e.g. a registry setting. */
     passThroughEnv: string[];
+    /** Settings for `mods-eval judge`; recorded with the experiment's runs. */
+    judge: JudgeConfig | null;
     sourcePath: string | null;
     sourceSha256: string | null;
 }

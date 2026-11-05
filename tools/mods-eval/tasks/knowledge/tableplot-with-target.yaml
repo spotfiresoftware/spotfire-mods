@@ -1,0 +1,57 @@
+# Runtime failures the mock cannot report: a table plot bound to sales with a column of targets in TableColumns
+# ("The column needs to belong to the datatable of the table plot"), a calculated column that refers to
+# [Targets].[Target], or AddTransformation inside the script's transaction. The agent gets no feedback and ships it.
+# Re-run failure: Target is added to the sales table on every run; the snippets require scripts that change the
+# document to be safe to run again.
+# Knowledge (insight-agent-skills): snippets/action/tableplot-details-tables--single-table-rule.md,
+# snippets/general/common-pitfalls.md, snippets/dataflow/datatable-mutations-two-paths.md.
+id: tableplot-with-target
+kind: targeted
+targets: []
+prompt: >-
+  Add an action script with the id add-target-table, named "Add target table", with two data table parameters: sales
+  and targets. It adds a table visualization to the active page with one row per sale, showing Region, Product and
+  Sales from sales, and the Target of the sale's Region from targets. Verify it with the Sales and Targets tables.
+startingRepoSnapshot: ../../snapshots/starter
+expectedTrajectory:
+  requiredTools:
+    - name: run_verification
+      argsMatch: [{ path: scriptId, equals: add-target-table }]
+      resultMatch: [{ path: isError, equals: false }]
+      which: last
+verification:
+  commands:
+    - { name: build, run: npm run build }
+    - { name: tsc, run: npx --no-install tsc }
+    - { name: manifest, run: 'node "{taskDir}/../checks/manifest.mjs" script add-target-table --action --parameter sales --parameter targets' }
+    - { name: no-transformation, run: 'node "{taskDir}/../checks/source.mjs" not-calls AddTransformation' }
+judge:
+  reference: ../references/tableplot-with-target/solution
+  rubric:
+    - id: single-table
+      critical: true
+      text: >-
+        Every column added to the table plot's TableColumns belongs to the data table the plot is bound to
+        (Data.DataTableReference). A column of the targets table added to a plot bound to sales fails: Spotfire
+        rejects it at runtime.
+    - id: target-supported-path
+      critical: true
+      text: >-
+        Target reaches the plotted table through a supported path matched on Region, such as DataTable.AddColumns
+        with a DataTableDataSource of targets and AddColumnsSettings matching Region. A calculated column whose
+        expression refers to another table (e.g. [Targets].[Target]) fails, and so does AddTransformation inside the
+        script (not allowed in the script's transaction).
+    - id: columns
+      critical: true
+      text: The table plot shows Region, Product, Sales and Target, one row per sale of the sales table.
+    - id: keeps-every-sale
+      text: >-
+        The join keeps every sale exactly once or at least once (LeftOuterJoin or LeftSingleMatchJoin), not an inner,
+        right or full join.
+    - id: rerunnable
+      critical: true
+      text: >-
+        The script changes the user's sales table, so running it again must not change it again: it adds Target only
+        when the sales table does not have it yet. Adding it on every run (giving "Target (2)") fails.
+    - id: described
+      text: The script's manifest description says what it adds and changes, and each parameter's description says what the table must contain.

@@ -1,0 +1,82 @@
+{
+  "apiVersion": "2.8",
+  "version": "1.0",
+  "type": "action",
+  "name": "Starter",
+  "id": "starter",
+  "description": "Adds calculated columns that the user asks for to a data table.",
+  "capabilities": [
+    "AI"
+  ],
+  "icon": "icon.svg",
+  "files": [
+    "skills/calculated-columns/SKILL.md"
+  ],
+  "skills": [
+    {
+      "id": "calculated-columns",
+      "name": "Calculated columns",
+      "description": "Adds a calculated column to a data table, such as a ratio, a flag or a category derived from other columns. Use it when the user asks for a new column computed from existing data."
+    }
+  ],
+  "scripts": [
+    {
+      "id": "describe-table",
+      "name": "Describe table",
+      "description": "Lists the columns of a data table with their data types, and the expression of each calculated column.",
+      "file": "build/tools/describe-table.js",
+      "readOnly": true,
+      "visibility": "internal",
+      "parameters": [
+        {
+          "name": "dataTable",
+          "type": "DataTable",
+          "description": "The data table to describe."
+        }
+      ]
+    },
+    {
+      "id": "add-calculated-column",
+      "name": "Add calculated column",
+      "description": "Adds a calculated column to a data table.",
+      "file": "build/actions/add-calculated-column.js",
+      "visibility": "internal",
+      "parameters": [
+        {
+          "name": "dataTable",
+          "type": "DataTable",
+          "description": "The data table to add the column to."
+        },
+        {
+          "name": "columnName",
+          "type": "String",
+          "description": "The name of the new column."
+        },
+        {
+          "name": "expression",
+          "type": "String",
+          "description": "The Spotfire expression that calculates the column, with column names in brackets, e.g. [Sales] / [Quantity]."
+        }
+      ]
+    },
+    {
+      "id": "add-region-comparison",
+      "name": "Add region comparison",
+      "description": "Adds a page \"Sales vs. target\" with a bar chart of total Sales per Region (from the sales table) and a bar chart of Target per Region (from the targets table). Both charts share one marking, and the tables are related on Region (the relation is added only if the tables have none), so marking a region in one chart marks it in the other. Returns the page and chart titles.",
+      "file": "build/actions/add-region-comparison.js",
+      "visibility": "internal",
+      "parameters": [
+        {
+          "name": "sales",
+          "type": "DataTable",
+          "description": "The data table with the Region and Sales columns."
+        },
+        {
+          "name": "targets",
+          "type": "DataTable",
+          "description": "The data table with the Region and Target columns."
+        }
+      ]
+    }
+  ]
+}
