@@ -14,19 +14,19 @@ variants:
   - name: current
     dir: ../../mods-sdk/templates/ai-plugins/starter
     include: [docs, AGENTS.md, CLAUDE.md]
-trials: 3
+trials: 1
 agent:
   adapter: claude-code
   # Pin the exact model id; the init event check fails the run if the session uses another model.
   # Through Vertex AI use a Vertex model id, e.g. claude-sonnet-4-5@20250929.
-  model: claude-sonnet-4-5
+  model: claude-opus-5-5
   # Settings file committed with the experiment, passed with --settings. It allows the "spotfire" MCP server,
   # which managed allowedMcpServers lists may otherwise block; the sealed run never reads ~/.claude/settings.json.
   settingsFile: claude-settings.json
 spotfire:
   url: http://127.0.0.1:9333/mcp
   # Use the mock instead of a live Spotfire (or pass --mock-spotfire on the command line):
-  # mock: ../mock/spotfire.yaml
+  mock: ../mock/spotfire.yaml
 proxyPort: 9334
 devServer:
   command: npm run server -- --no-open
