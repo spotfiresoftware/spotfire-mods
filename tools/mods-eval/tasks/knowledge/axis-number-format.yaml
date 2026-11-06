@@ -6,7 +6,9 @@
 # brs-to-tdd/patterns/visualization-number-formatting.md.
 id: axis-number-format
 kind: targeted
-targets: []
+targets:
+  - docs/spotfire-api/guides/visualizations/number-formatting-on-visualizations.md
+  - docs/design-patterns/visualization-number-formatting.md
 prompt: >-
   Add an action script with the id add-sales-by-region, named "Add sales by region", with a data table parameter
   dataTable. It adds a bar chart to the active page with the total Sales for each Region. In this chart, show the

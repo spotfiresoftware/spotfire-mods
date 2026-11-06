@@ -1,0 +1,38 @@
+# A short demo of the harness: one task, the frozen baseline against the insight-skills candidate, one trial each.
+# About 5–6 minutes: two runs of about 2½ minutes, then about 40 seconds to judge. Run it with scripts/demo.ps1, or:
+#   npx mods-eval run --config experiments/demo.yaml --verbose
+#   npx mods-eval judge runs/<experiment>
+#   npx mods-eval compare runs/<experiment> --baseline baseline-2026-11-04 --candidate insight-skills-2026-11-06
+#
+# The task: flag the high-value sales with a calculated column driven by a document property the user can edit.
+# Both variants usually pass Tiers 1–2. The judge then shows the difference: without the candidate's guides, the
+# agent writes a script that adds a second "High value" column every time it runs again.
+#
+# The agent is Claude Haiku: it takes as long as Opus here, costs a tenth as much, and needs the knowledge more,
+# so the difference shows more often. The judge stays on Opus. One trial is not a measurement: the outcome can
+# differ from run to run, which is why real experiments use several trials (see tasks/knowledge/README.md).
+name: demo
+tasks:
+  - ../tasks/knowledge/editable-threshold-property.yaml
+variants:
+  - name: baseline-2026-11-04
+    dir: ../variants/baseline-2026-11-04
+    include: [docs, AGENTS.md, CLAUDE.md]
+  - name: insight-skills-2026-11-06
+    dir: ../variants/insight-skills-2026-11-06
+    include: [docs, AGENTS.md, CLAUDE.md]
+trials: 1
+agent:
+  adapter: claude-code
+  model: claude-haiku-5-5
+  settingsFile: claude-settings.json
+judge:
+  model: claude-opus-5-5
+  votes: 1
+spotfire:
+  url: http://127.0.0.1:9333/mcp
+  mock: ../mock/spotfire.yaml
+proxyPort: 9334
+devServer:
+  command: npm run server -- --no-open
+  port: 8090

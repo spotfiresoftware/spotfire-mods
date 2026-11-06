@@ -1,0 +1,228 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="960" viewBox="0 0 1600 960" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#475569"/>
+    </marker>
+    <style>
+      .title { font-size: 26px; font-weight: 700; fill: #0f172a; }
+      .subtitle { font-size: 14px; fill: #475569; }
+      .col { font-size: 18px; font-weight: 700; fill: #0f172a; }
+      .h { font-size: 15px; font-weight: 700; fill: #0f172a; }
+      .t { font-size: 12.5px; fill: #1e293b; }
+      .m { font-size: 12px; fill: #334155; font-family: Consolas, Menlo, monospace; }
+      .small { font-size: 11.5px; fill: #475569; }
+      .edge { stroke: #475569; stroke-width: 1.8; fill: none; marker-end: url(#arrow); }
+      .label { font-size: 11.5px; fill: #475569; font-style: italic; }
+    </style>
+  </defs>
+
+  <rect width="1600" height="960" fill="#ffffff"/>
+  <text x="30" y="44" class="title">mods-eval: how a coding agent is evaluated on a knowledge variant</text>
+  <text x="30" y="68" class="subtitle">Each task runs with each knowledge variant, in a fresh workspace and a sealed environment; the results are graded in three tiers and compared variant against variant.</text>
+
+  <!-- ============ Column 1: inputs ============ -->
+  <text x="30" y="102" class="col">Inputs</text>
+
+  <rect x="30" y="115" width="330" height="118" rx="10" fill="#dbeafe" stroke="#3b82f6"/>
+  <text x="46" y="140" class="h">Experiment</text>
+  <text x="46" y="160" class="m">experiments/*.yaml</text>
+  <text x="46" y="182" class="t">tasks · variants · trials</text>
+  <text x="46" y="201" class="t">agent CLI + pinned model · judge model</text>
+  <text x="46" y="220" class="t">Spotfire: live or mock · dev server port</text>
+
+  <rect x="30" y="248" width="330" height="125" rx="10" fill="#dbeafe" stroke="#3b82f6"/>
+  <text x="46" y="273" class="h">Tasks</text>
+  <text x="46" y="293" class="m">tasks/knowledge/*.yaml · control/</text>
+  <text x="46" y="315" class="t">prompt in the user's words</text>
+  <text x="46" y="334" class="t">Tier 1 expectations · Tier 2 commands</text>
+  <text x="46" y="353" class="t">judge rubric · targets (the docs it needs)</text>
+
+  <rect x="30" y="388" width="330" height="132" rx="10" fill="#dbeafe" stroke="#3b82f6"/>
+  <text x="46" y="413" class="h">Knowledge variants</text>
+  <text x="46" y="433" class="m">variants/*: docs/ · AGENTS.md · CLAUDE.md</text>
+  <text x="46" y="456" class="t"><tspan font-weight="700">baseline-2026-11-04</tspan>: frozen template docs</text>
+  <text x="46" y="476" class="t"><tspan font-weight="700">insight-skills-2026-11-06</tspan>: + guides,</text>
+  <text x="46" y="495" class="t">helpers and design patterns</text>
+  <text x="46" y="512" class="small">fingerprinted, so compare sees what changed</text>
+
+  <rect x="30" y="535" width="330" height="94" rx="10" fill="#dbeafe" stroke="#3b82f6"/>
+  <text x="46" y="560" class="h">Starting snapshot</text>
+  <text x="46" y="580" class="m">snapshots/starter</text>
+  <text x="46" y="601" class="t">ai-plugin project from the mods-sdk template,</text>
+  <text x="46" y="616" class="t">with pinned dependencies</text>
+
+  <rect x="30" y="760" width="330" height="100" rx="10" fill="#fee2e2" stroke="#ef4444"/>
+  <text x="46" y="785" class="h">Reference solutions</text>
+  <text x="46" y="805" class="m">tasks/references/&lt;task&gt;/</text>
+  <text x="46" y="826" class="t">one correct and one broken solution per task</text>
+  <text x="46" y="845" class="t">never visible to the agent; shown to the judge</text>
+
+  <!-- inputs → run -->
+  <path d="M 360 174 L 398 174" class="edge"/>
+  <path d="M 360 310 L 398 310" class="edge"/>
+  <path d="M 360 454 L 398 454" class="edge"/>
+  <path d="M 360 579 L 398 579" class="edge"/>
+
+  <!-- ============ Column 2: mods-eval run ============ -->
+  <rect x="400" y="80" width="740" height="805" rx="14" fill="#f0fdf4" stroke="#22c55e" stroke-width="1.5"/>
+  <text x="420" y="107" class="col">mods-eval run</text>
+  <text x="560" y="107" class="subtitle">for each task × variant × trial (add --verbose to follow each step)</text>
+
+  <!-- setup chain -->
+  <g>
+    <rect x="420" y="125" width="128" height="74" rx="8" fill="#ffffff" stroke="#22c55e"/>
+    <text x="432" y="147" class="h" font-size="13">1 Copy</text>
+    <text x="432" y="166" class="t">the snapshot to a</text>
+    <text x="432" y="184" class="t">new workspace</text>
+
+    <rect x="562" y="125" width="128" height="74" rx="8" fill="#ffffff" stroke="#22c55e"/>
+    <text x="574" y="147" class="h" font-size="13">2 Apply</text>
+    <text x="574" y="166" class="t">the knowledge</text>
+    <text x="574" y="184" class="t">variant</text>
+
+    <rect x="704" y="125" width="128" height="74" rx="8" fill="#ffffff" stroke="#22c55e"/>
+    <text x="716" y="147" class="h" font-size="13">3 Install</text>
+    <text x="716" y="166" class="t">node_modules</text>
+    <text x="716" y="184" class="t">from the cache</text>
+
+    <rect x="846" y="125" width="128" height="74" rx="8" fill="#ffffff" stroke="#22c55e"/>
+    <text x="858" y="147" class="h" font-size="13">4 Baseline</text>
+    <text x="858" y="166" class="t">postinstall, git</text>
+    <text x="858" y="184" class="t">commit, fingerprint</text>
+
+    <rect x="988" y="125" width="132" height="74" rx="8" fill="#ffffff" stroke="#22c55e"/>
+    <text x="1000" y="147" class="h" font-size="13">5 Start</text>
+    <text x="1000" y="166" class="t">the dev server</text>
+    <text x="1000" y="184" class="t">and MCP proxy</text>
+
+    <path d="M 548 162 L 560 162" class="edge"/>
+    <path d="M 690 162 L 702 162" class="edge"/>
+    <path d="M 832 162 L 844 162" class="edge"/>
+    <path d="M 974 162 L 986 162" class="edge"/>
+  </g>
+
+  <!-- sealed environment -->
+  <rect x="420" y="225" width="425" height="345" rx="12" fill="#ffffff" stroke="#16a34a" stroke-dasharray="7 5" stroke-width="1.5"/>
+  <text x="438" y="250" class="h">Sealed environment</text>
+  <text x="438" y="269" class="small">fresh home folder · allow-listed variables · isolation checks:</text>
+  <text x="438" y="285" class="small">model, MCP servers, plugins and login source as expected</text>
+
+  <rect x="440" y="300" width="385" height="100" rx="10" fill="#dcfce7" stroke="#16a34a"/>
+  <text x="456" y="325" class="h">Agent CLI (pinned version)</text>
+  <text x="456" y="346" class="t">Claude Code · Copilot CLI · scripted mock agent</text>
+  <text x="456" y="366" class="t">gets the task's prompt; reads docs, writes scripts,</text>
+  <text x="456" y="385" class="t">builds, and verifies them in Spotfire through MCP</text>
+
+  <rect x="440" y="425" width="385" height="128" rx="10" fill="#dcfce7" stroke="#16a34a"/>
+  <text x="456" y="450" class="h">Workspace</text>
+  <text x="456" y="470" class="m">C:\mods-eval\&lt;task&gt;-…\ws</text>
+  <text x="456" y="492" class="t">starter project + knowledge variant:</text>
+  <text x="456" y="511" class="t">src/ · mod-manifest.json · docs/ · AGENTS.md</text>
+  <text x="456" y="530" class="t">a git baseline makes the agent's changes a diff</text>
+  <path d="M 632 400 L 632 423" class="edge" marker-start="url(#arrow)"/>
+  <text x="640" y="416" class="label">reads, edits, builds</text>
+
+  <!-- Spotfire side -->
+  <rect x="870" y="225" width="250" height="92" rx="10" fill="#ffedd5" stroke="#f97316"/>
+  <text x="886" y="250" class="h">MCP logging proxy</text>
+  <text x="886" y="270" class="m">127.0.0.1:9334</text>
+  <text x="886" y="291" class="t">logs every tools/call with its</text>
+  <text x="886" y="309" class="t">arguments and result</text>
+
+  <rect x="870" y="345" width="250" height="118" rx="10" fill="#ffedd5" stroke="#f97316"/>
+  <text x="886" y="370" class="h">Spotfire MCP server</text>
+  <text x="886" y="391" class="t">live Spotfire Analyst (:9333)</text>
+  <text x="886" y="411" class="t">or the mock (mock/spotfire.yaml):</text>
+  <text x="886" y="430" class="t">checks that the mod loads and the</text>
+  <text x="886" y="449" class="t">arguments fit; does not run scripts</text>
+
+  <rect x="870" y="490" width="250" height="80" rx="10" fill="#ffedd5" stroke="#f97316"/>
+  <text x="886" y="515" class="h">Dev server</text>
+  <text x="886" y="535" class="m">npm run server · :8090</text>
+  <text x="886" y="556" class="t">serves the mod as built</text>
+
+  <path d="M 825 335 L 868 280" class="edge"/>
+  <text x="810" y="298" class="label" text-anchor="end">run_verification</text>
+  <path d="M 995 317 L 995 343" class="edge"/>
+  <path d="M 995 463 L 995 488" class="edge"/>
+  <text x="1003" y="481" class="label">loads the mod</text>
+  <path d="M 825 512 L 868 528" class="edge"/>
+  <text x="831" y="503" class="label">build/</text>
+
+  <!-- grading -->
+  <rect x="420" y="600" width="700" height="210" rx="12" fill="#ede9fe" stroke="#8b5cf6"/>
+  <text x="438" y="627" class="h">Grading, after the agent exits</text>
+  <text x="700" y="627" class="small">the workspace is then deleted; leftover processes are stopped</text>
+
+  <rect x="438" y="642" width="325" height="150" rx="10" fill="#ffffff" stroke="#8b5cf6"/>
+  <text x="454" y="667" class="h">Tier 1 · trajectory</text>
+  <text x="454" y="690" class="t">required and forbidden MCP tools,</text>
+  <text x="454" y="709" class="t">with argument and result matchers</text>
+  <text x="454" y="728" class="t">call order</text>
+  <text x="454" y="747" class="t">knowledge files the agent read</text>
+  <text x="454" y="772" class="small">from the proxy log and the agent's transcript</text>
+
+  <rect x="777" y="642" width="325" height="150" rx="10" fill="#ffffff" stroke="#8b5cf6"/>
+  <text x="793" y="667" class="h">Tier 2 · verification</text>
+  <text x="793" y="690" class="t">npm run build · tsc</text>
+  <text x="793" y="709" class="t">manifest.mjs: scripts, parameters, skills</text>
+  <text x="793" y="728" class="t">source.mjs: static checks on the code's AST</text>
+  <text x="793" y="747" class="t">MCP checks on Spotfire's end state</text>
+  <text x="793" y="772" class="small">commands run in the workspace</text>
+
+  <path d="M 632 570 L 632 598" class="edge"/>
+  <text x="420" y="840" class="t"><tspan font-weight="700">Outcome:</tspan> pass · fail · incomplete · infra-error (login, quota, setup) · config-error (task file)</text>
+  <text x="420" y="862" class="small">Model and setup failures are infra-errors, never held against a variant.</text>
+
+  <!-- run → results -->
+  <path d="M 1140 214 L 1178 214" class="edge"/>
+
+  <!-- ============ Column 3: results ============ -->
+  <text x="1180" y="102" class="col">Results and analysis</text>
+
+  <rect x="1180" y="115" width="390" height="205" rx="10" fill="#f1f5f9" stroke="#64748b"/>
+  <text x="1196" y="140" class="h">Run folder</text>
+  <text x="1196" y="160" class="m">runs/&lt;exp&gt;/&lt;variant&gt;/&lt;task&gt;/trial-n/</text>
+  <text x="1196" y="184" class="t"><tspan font-weight="700">report.json</tspan>: outcome, every check, metrics</text>
+  <text x="1196" y="204" class="t"><tspan font-weight="700">run.json</tspan>: model, isolation, knowledge fingerprint</text>
+  <text x="1196" y="224" class="t"><tspan font-weight="700">trajectory.json</tspan>: every MCP call</text>
+  <text x="1196" y="244" class="t"><tspan font-weight="700">diff.patch</tspan>, <tspan font-weight="700">final-files/</tspan>: the agent's code</text>
+  <text x="1196" y="264" class="t"><tspan font-weight="700">agent-stdout.jsonl</tspan>: the full transcript</text>
+  <text x="1196" y="290" class="small">metrics: duration, turns, tokens, cost, MCP calls,</text>
+  <text x="1196" y="306" class="small">build attempts, knowledge files read</text>
+
+  <rect x="1180" y="350" width="390" height="180" rx="10" fill="#fce7f3" stroke="#db2777"/>
+  <text x="1196" y="375" class="h">mods-eval judge · Tier 3</text>
+  <text x="1196" y="398" class="t">an LLM with its own pinned model, no tools</text>
+  <text x="1196" y="418" class="t">reads the rubric, the hidden reference and the</text>
+  <text x="1196" y="437" class="t">agent's final code; told the code never ran</text>
+  <text x="1196" y="460" class="t"><tspan font-weight="700">judge.json</tspan>: pass or fail per criterion, with</text>
+  <text x="1196" y="479" class="t">quoted evidence; majority of n votes</text>
+  <text x="1196" y="504" class="small">re-judges old runs after a rubric change,</text>
+  <text x="1196" y="520" class="small">without running the agents again</text>
+
+  <rect x="1180" y="560" width="390" height="200" rx="10" fill="#e0f2fe" stroke="#0284c7"/>
+  <text x="1196" y="585" class="h">mods-eval compare</text>
+  <text x="1196" y="606" class="t">baseline against candidate, per task:</text>
+  <text x="1196" y="627" class="t">· passes: Tiers 1–2 and the judge</text>
+  <text x="1196" y="647" class="t">· pass rate of each rubric criterion</text>
+  <text x="1196" y="667" class="t">· trials that read the task's target docs</text>
+  <text x="1196" y="687" class="t">· tokens; targeted and control tasks apart</text>
+  <text x="1196" y="712" class="small">refuses runs whose task, snapshot, harness, agent,</text>
+  <text x="1196" y="728" class="small">Spotfire or judge differ, or whose isolation</text>
+  <text x="1196" y="744" class="small">was not verified</text>
+
+  <path d="M 1375 320 L 1375 348" class="edge"/>
+  <path d="M 1375 530 L 1375 558" class="edge"/>
+
+  <rect x="1180" y="785" width="390" height="100" rx="10" fill="#0f172a"/>
+  <text xml:space="preserve" x="1194" y="808" class="m" style="fill:#e2e8f0">task                         baseline  candidate</text>
+  <text xml:space="preserve" x="1194" y="828" class="m" style="fill:#e2e8f0">editable-threshold-property  0/1       1/1   better</text>
+  <text xml:space="preserve" x="1194" y="850" class="m" style="fill:#94a3b8">  tiers 1-2 1/1 -&gt; 1/1; judge 0/1 -&gt; 1/1;</text>
+  <text xml:space="preserve" x="1194" y="868" class="m" style="fill:#94a3b8">  column-rerunnable* 0/1 -&gt; 1/1, column* 1/1 -&gt; 1/1</text>
+  <path d="M 1375 760 L 1375 783" class="edge"/>
+
+  <!-- references → judge -->
+  <path d="M 360 845 L 380 845 L 380 915 L 1160 915 L 1160 440 L 1178 440" class="edge"/>
+  <text x="560" y="932" class="label">the reference goes to the judge only; mods-eval run refuses a variant that would copy it into a workspace</text>
+</svg>

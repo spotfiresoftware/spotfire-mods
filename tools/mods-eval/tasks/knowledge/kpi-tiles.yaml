@@ -5,7 +5,9 @@
 # brs-to-tdd/patterns/kpi-card.md.
 id: kpi-tiles
 kind: targeted
-targets: []
+targets:
+  - docs/spotfire-api/guides/visualizations/kpi-chart--headline-tiles-with-independent-scales.md
+  - docs/design-patterns/kpi-card.md
 prompt: >-
   Add an action script with the id add-sales-kpis, named "Add sales KPIs", with a data table parameter dataTable. It
   adds a KPI chart to the active page with two KPIs: the total of Sales, labelled "Total sales", and the total of

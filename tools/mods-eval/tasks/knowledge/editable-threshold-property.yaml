@@ -5,7 +5,9 @@
 # Knowledge (insight-agent-skills): brs-to-tdd/patterns/editable-document-property.md, snippets/action/document-properties.md.
 id: editable-threshold-property
 kind: targeted
-targets: []
+targets:
+  - docs/design-patterns/editable-document-property.md
+  - docs/spotfire-api/guides/action/document-properties.md
 prompt: >-
   Add an action script with the id add-high-value-flag, named "Add high-value flag", with a data table parameter
   dataTable and a Real parameter defaultThreshold. It adds a calculated column "High value" to the table that is "Yes"
@@ -41,7 +43,13 @@ judge:
       critical: true
       text: >-
         When the property does not exist, the script creates a Real document property named highValueThreshold
-        (DataPropertyClass.Document) whose value is defaultThreshold.
+        (AddProperty with DataPropertyClass.Document) and gives it the value defaultThreshold. Any API path that
+        does this passes: the 5-argument CreateCustomPrototype(name, description, defaultValue, dataType,
+        attributes) overload, a prototype followed by document.Properties.Set or a Value assignment, or the idiom
+        that passes OutParam wrappers on purpose (`p.value = CreateCustomPrototype(name, DataType.Real, attributes);
+        AddProperty(DataPropertyClass.Document, p); p.Value = typed`, which the runtime unwraps). Whether Spotfire
+        accepts a whole-number default through each path is not known without running it, so do not fail a path for
+        that. Creating the property without ever giving it the default value fails.
     - id: expression-follows-property
       critical: true
       text: >-

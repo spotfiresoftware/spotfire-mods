@@ -7,7 +7,11 @@
 # snippets/general/common-pitfalls.md, snippets/dataflow/datatable-mutations-two-paths.md.
 id: tableplot-with-target
 kind: targeted
-targets: []
+targets:
+  - docs/spotfire-api/guides/action/tableplot-details-tables--single-table-rule.md
+  - docs/spotfire-api/guides/general/common-pitfalls.md
+  - docs/spotfire-api/guides/dataflow/datatable-mutations-two-paths.md
+  - docs/spotfire-api/guides/action/idempotency-checklist.md
 prompt: >-
   Add an action script with the id add-target-table, named "Add target table", with two data table parameters: sales
   and targets. It adds a table visualization to the active page with one row per sale, showing Region, Product and

@@ -1,0 +1,583 @@
+{
+    "scripts": [
+        {
+            "id": "summarize-numeric-column",
+            "name": "Summarize numeric column",
+            "description": "Returns the count, the number of empty values, and the minimum, maximum and mean of a numeric column.",
+            "readOnly": true,
+            "visibility": "internal",
+            "parameters": [
+                {
+                    "name": "column",
+                    "type": "DataColumn",
+                    "description": "The numeric column to summarize."
+                }
+            ],
+            "file": "build/tools/summarize-numeric-column.js"
+        },
+        {
+            "id": "get-marked-rows",
+            "name": "Get marked rows",
+            "description": "Returns the number of marked rows in a data table, and the formatted values of up to 50 of them.",
+            "readOnly": true,
+            "visibility": "internal",
+            "parameters": [
+                {
+                    "name": "dataTable",
+                    "type": "DataTable",
+                    "description": "The data table to read the marked rows from."
+                }
+            ],
+            "file": "build/tools/get-marked-rows.js"
+        },
+        {
+            "id": "list-pages-and-visuals",
+            "name": "List pages and visualizations",
+            "description": "Lists the pages of the analysis, which one is active, and the title and type of each visualization on them.",
+            "readOnly": true,
+            "visibility": "internal",
+            "parameters": [],
+            "file": "build/tools/list-pages-and-visuals.js"
+        },
+        {
+            "id": "find-data-table",
+            "name": "Find data table",
+            "description": "Looks up a data table by name and returns its row and column counts, or the names of the available tables.",
+            "readOnly": true,
+            "visibility": "internal",
+            "parameters": [
+                {
+                    "name": "tableName",
+                    "type": "String",
+                    "description": "The name of the data table."
+                }
+            ],
+            "file": "build/tools/find-data-table.js"
+        },
+        {
+            "id": "add-hierarchy-column",
+            "name": "Add a hierarchy column",
+            "description": "Adds a hierarchy column created from the column names.",
+            "parameters": [
+                {
+                    "name": "table",
+                    "type": "DataTable",
+                    "description": "Table which contains the columns and to which the hierarchy column should be added."
+                },
+                {
+                    "name": "hierarchyColumnName",
+                    "type": "String",
+                    "description": "The name of the hierarchy column."
+                },
+                {
+                    "name": "columnNames",
+                    "type": "String",
+                    "description": "A comma separated list of column names from which to create a hierarchy column, e.g: 'column1,column2,column3'."
+                }
+            ],
+            "file": "build/actions/add-hierarchy-column.js"
+        },
+        {
+            "id": "embed-data-tables",
+            "name": "Embed all data tables in the analysis",
+            "description": "Updates the save settings of all tables in the analysis to be embedded in the analysis.",
+            "file": "build/actions/embed-data-tables.js"
+        },
+        {
+            "id": "switch-cross-table-axis",
+            "name": "Switch cross table axis",
+            "description": "Switches the axis expressions of a cross table visualization.",
+            "parameters": [
+                {
+                    "name": "visual",
+                    "type": "Visualization",
+                    "description": "The cross table visualization."
+                }
+            ],
+            "file": "build/actions/switch-cross-table-axis.js"
+        },
+        {
+            "id": "replace-table-with-library-data",
+            "name": "Replace a data table with an SBDF file from the library",
+            "description": "Replaces a table in the analysis with data from an SBDF file saved in the library.",
+            "parameters": [
+                {
+                    "name": "libraryGuid",
+                    "type": "String",
+                    "description": "The library ID of the SBDF."
+                },
+                {
+                    "name": "table",
+                    "type": "DataTable",
+                    "description": "The data table which should be replaced."
+                }
+            ],
+            "file": "build/actions/replace-table-with-library-data.js"
+        },
+        {
+            "id": "remove-all-bookmarks",
+            "name": "Remove all bookmarks from the document",
+            "description": "Removes all bookmarks from the document.",
+            "file": "build/actions/remove-all-bookmarks.js"
+        },
+        {
+            "id": "set-custom-date-format",
+            "name": "Set a custom date format for a column",
+            "description": "Sets a custom date format for a specific column.",
+            "parameters": [
+                {
+                    "name": "format",
+                    "type": "String",
+                    "description": "The date format, e.g. 'dd-MM-yyyy' for day/month-year."
+                },
+                {
+                    "name": "columnName",
+                    "type": "String",
+                    "description": "The name of the column whose date format should be set."
+                },
+                {
+                    "name": "table",
+                    "type": "DataTable",
+                    "description": "The data table in which the column can be found."
+                }
+            ],
+            "file": "build/actions/set-custom-date-format.js"
+        },
+        {
+            "id": "set-document-property",
+            "name": "Set a document property",
+            "description": "Sets a document property to a specific value, creating the property if it does not already exist.",
+            "parameters": [
+                {
+                    "name": "propertyName",
+                    "type": "String",
+                    "description": "The name of the property."
+                },
+                {
+                    "name": "type",
+                    "type": "String",
+                    "description": "The type of the property."
+                },
+                {
+                    "name": "value",
+                    "type": "String",
+                    "description": "The value to set the document property to."
+                }
+            ],
+            "file": "build/actions/set-document-property.js"
+        },
+        {
+            "id": "layout-and-rotate",
+            "name": "Set up a page layout and rotate the visualizations on consecutive runs",
+            "description": "Creates a layout where one visualization is enlarged and all others are stacked to its the right. On consecutive runs the enlarged visualization is rotated with one of the smaller ones.",
+            "file": "build/actions/layout-and-rotate.js"
+        },
+        {
+            "id": "remove-unreferenced-markings",
+            "name": "Remove unreferenced markings",
+            "description": "Removes all markings which are not referenced by a visualization.",
+            "file": "build/actions/remove-unreferenced-markings.js"
+        },
+        {
+            "id": "remove-unreferenced-filtering-schemes",
+            "name": "Remove unreferenced filtering schemes",
+            "description": "Removes all filtering schemes which are not referenced by a visualization.",
+            "file": "build/actions/remove-unreferenced-filtering-schemes.js"
+        },
+        {
+            "id": "add-shapefile-to-active-map-chart",
+            "name": "Add a shapefile to the active map chart",
+            "description": "Adds a feature layer to the active map chart visualization using a shapefile from the library. Useful when configured as an action trigger on a map chart visualization.",
+            "parameters": [
+                {
+                    "name": "shapeFileLibraryName",
+                    "type": "String",
+                    "description": "The name of the shapefile in the library."
+                }
+            ],
+            "file": "build/actions/add-shapefile-to-active-map-chart.js"
+        },
+        {
+            "id": "add-horizontal-bar-chart",
+            "name": "Add a horizontal bar chart",
+            "description": "Adds a bar chart visualization and configures its orientation to be horizontal.",
+            "file": "build/actions/add-horizontal-bar-chart.js"
+        },
+        {
+            "id": "save-analysis-to-library",
+            "name": "Save the analysis to the library",
+            "description": "Saves the current analysis to the library.",
+            "wrapInTransaction": false,
+            "parameters": [
+                {
+                    "name": "libraryFolder",
+                    "type": "String",
+                    "description": "The path to the folder in the library where the analysis should be saved."
+                },
+                {
+                    "name": "title",
+                    "type": "String",
+                    "description": "The title of the analysis."
+                }
+            ],
+            "file": "build/actions/save-analysis-to-library.js"
+        },
+        {
+            "id": "read-column-values",
+            "name": "Read the values of a column",
+            "description": "Shows how to read the values of a data column.",
+            "parameters": [
+                {
+                    "name": "column",
+                    "type": "DataColumn",
+                    "description": "The column to read from."
+                }
+            ],
+            "file": "build/actions/read-column-values.js"
+        },
+        {
+            "id": "find-columns-with-predicate",
+            "name": "Find all columns that match a predicate",
+            "description": "This snippet shows how to use a predicate callback to find all time columns of a table and prints them to the debug output.",
+            "parameters": [
+                {
+                    "name": "table",
+                    "type": "DataTable",
+                    "description": "The data table in which to search for columns."
+                }
+            ],
+            "file": "build/actions/find-columns-with-predicate.js"
+        },
+        {
+            "id": "bar-chart-coloring",
+            "name": "Set the colors of a bar chart",
+            "description": "Updates the categorical coloring of a bar chart visualization.",
+            "parameters": [
+                {
+                    "name": "visual",
+                    "type": "Visualization",
+                    "description": "The bar chart visualization."
+                },
+                {
+                    "name": "colorMap",
+                    "type": "String",
+                    "description": "A comma separated list of key=color combinators, e.g. \"Apple=red,Banana=yellow\"."
+                }
+            ],
+            "file": "build/actions/bar-chart-coloring.js"
+        },
+        {
+            "id": "insert-columns-with-column-match",
+            "name": "Insert columns to an existing data table with custom column match",
+            "description": "Inserts columns from one table to another using a custom column match.",
+            "parameters": [
+                {
+                    "name": "srcTable",
+                    "type": "DataTable",
+                    "description": "The table which holds the rows to be added."
+                },
+                {
+                    "name": "destTable",
+                    "type": "DataTable",
+                    "description": "The table to which the rows should be added."
+                },
+                {
+                    "name": "srcColumn",
+                    "type": "String",
+                    "description": "The name of the column in 'srcTable' which matches 'destColumn' in 'destTable'."
+                },
+                {
+                    "name": "destColumn",
+                    "type": "String",
+                    "description": "The name of the column 'destTable' which matches 'srcColumn' in 'srcTable'."
+                },
+                {
+                    "name": "ignoreColumns",
+                    "type": "String",
+                    "description": "Comma separated list of columns in 'srcTable' to ignore, e.g. col1,col2,col3."
+                }
+            ],
+            "file": "build/actions/insert-columns-with-column-match.js"
+        },
+        {
+            "id": "replace-empty-values",
+            "name": "Replace empty values of a column",
+            "description": "Replaces all the empty values of a column with another value.",
+            "parameters": [
+                {
+                    "name": "table",
+                    "type": "DataTable",
+                    "description": "The table in which the column can be found."
+                },
+                {
+                    "name": "columnName",
+                    "type": "String",
+                    "description": "The name of the column."
+                },
+                {
+                    "name": "value",
+                    "type": "String",
+                    "description": "The value which should replace the (Empty) values."
+                }
+            ],
+            "file": "build/actions/replace-empty-values.js"
+        },
+        {
+            "id": "set-projection-for-mapchart-layer",
+            "name": "Set a projection for all layers in a mapchart",
+            "description": "Sets a projection for all layers in a mapchart.",
+            "parameters": [
+                {
+                    "name": "visual",
+                    "type": "Visualization",
+                    "description": "The map chart visualization."
+                },
+                {
+                    "name": "useCustomProjection",
+                    "type": "Boolean",
+                    "description": "If a custom projection should be used instead of an EPSG one."
+                }
+            ],
+            "file": "build/actions/set-projection-for-mapchart-layer.js"
+        },
+        {
+            "id": "create-table-using-stdf",
+            "name": "Create a table using the STDF APIs",
+            "description": "Creates a table using the STDF APIs.",
+            "parameters": [
+                {
+                    "name": "tableName",
+                    "type": "String",
+                    "description": "The table name to be created."
+                },
+                {
+                    "name": "createTableVisualization",
+                    "type": "Boolean",
+                    "description": "If a table visualization should be created."
+                }
+            ],
+            "file": "build/actions/create-table-using-stdf.js"
+        },
+        {
+            "id": "modify-all-visualized-expressions",
+            "name": "Modify all expressions in every visualization",
+            "description": "Modify all expressions in every visualization on every page.",
+            "parameters": [
+                {
+                    "name": "match",
+                    "type": "String",
+                    "description": "The string to be replaced in all expressions."
+                },
+                {
+                    "name": "replaceWith",
+                    "type": "String",
+                    "description": "The string that \"match\" should be replaced with."
+                }
+            ],
+            "file": "build/actions/modify-all-visualized-expressions.js"
+        },
+        {
+            "id": "pop-notification",
+            "name": "Pop a notification with information",
+            "description": "Notify the user via a notification.",
+            "file": "build/actions/pop-notification.js"
+        },
+        {
+            "id": "add-latest-mod-visualization",
+            "description": "Searches the library for mod visualizations with the ID specified by the user. Selects the latest version of all such available in the library and adds a new page with one such visualization.",
+            "name": "Add latest mod visualization",
+            "parameters": [
+                {
+                    "name": "modId",
+                    "description": "The id of the visualization mod to add.",
+                    "type": "String"
+                }
+            ],
+            "file": "build/actions/add-latest-mod-visualization.js"
+        },
+        {
+            "id": "data-function-with-data-view-definition",
+            "name": "Add a data function using a data view definition",
+            "description": "Adds a data function to the document and sets its input to the 'integerColumns' parameter.",
+            "parameters": [
+                {
+                    "name": "integerColumns",
+                    "description": "Integer columns to be passed to the data function.",
+                    "type": "DataViewDefinition",
+                    "allowedDataTypes": [
+                        "Integer"
+                    ]
+                }
+            ],
+            "file": "build/actions/data-function-with-data-view-definition.js"
+        },
+        {
+            "id": "add-calculated-column",
+            "name": "Add a calculated column",
+            "description": "Adds a calculated column based on an input column.",
+            "parameters": [
+                {
+                    "name": "column",
+                    "type": "DataColumn",
+                    "description": "The column on which the expression should be based.",
+                    "allowedDataTypes": [
+                        "AllNumeric"
+                    ]
+                }
+            ],
+            "file": "build/actions/add-calculated-column.js"
+        },
+        {
+            "id": "add-trend-lines-reference-layer",
+            "name": "Add a reference layer showing trend lines",
+            "description": "Adds a reference layer to the visualization that displays trend lines.",
+            "file": "build/actions/add-trend-lines-reference-layer.js"
+        },
+        {
+            "id": "enable-adaptive-time-labels",
+            "name": "Enable adaptive time labels on a date axis",
+            "description": "Enables adaptive date/time labels on a line chart's category axis.",
+            "parameters": [
+                {
+                    "name": "lineChart",
+                    "type": "Visualization",
+                    "description": "The line chart to configure."
+                }
+            ],
+            "file": "build/actions/enable-adaptive-time-labels.js"
+        },
+        {
+            "id": "reference-layer-from-table",
+            "name": "Drive a reference layer from a separate table",
+            "description": "Adds a reference layer to a bar chart that is driven by a separate data table and filter.",
+            "parameters": [
+                {
+                    "name": "visual",
+                    "type": "Visualization",
+                    "description": "The bar chart to add the reference layer to."
+                },
+                {
+                    "name": "referenceTable",
+                    "type": "DataTable",
+                    "description": "The data table that drives the reference layer."
+                }
+            ],
+            "file": "build/actions/reference-layer-from-table.js"
+        },
+        {
+            "id": "reference-layer-color-scale",
+            "name": "Give a reference layer an independent color scale",
+            "description": "Adds a reference layer to a bar chart and colors it independently of the parent chart.",
+            "parameters": [
+                {
+                    "name": "visual",
+                    "type": "Visualization",
+                    "description": "The bar chart to add the reference layer to."
+                }
+            ],
+            "file": "build/actions/reference-layer-color-scale.js"
+        },
+        {
+            "id": "create-probit-plot",
+            "name": "Create and configure a probit plot",
+            "description": "Creates a probit plot on the active page and configures its axes.",
+            "parameters": [
+                {
+                    "name": "table",
+                    "type": "DataTable",
+                    "description": "The data table to visualize."
+                }
+            ],
+            "file": "build/actions/create-probit-plot.js"
+        },
+        {
+            "id": "notification-with-actions",
+            "name": "Show a notification with actions",
+            "description": "Adds a notification with buttons which run other scripts in the mod when clicked.",
+            "parameters": [
+                {
+                    "name": "table",
+                    "type": "DataTable",
+                    "description": "The data table which the actions operate on."
+                }
+            ],
+            "file": "build/actions/notification-with-actions.js"
+        },
+        {
+            "id": "configure-action-triggers",
+            "name": "Configure action triggers on a visualization",
+            "description": "Adds a context menu item and a floating button to a visualization, each running another script in the mod when clicked.",
+            "parameters": [
+                {
+                    "name": "visualization",
+                    "type": "Visualization",
+                    "description": "The visualization to add the triggers to."
+                }
+            ],
+            "file": "build/actions/configure-action-triggers.js"
+        },
+        {
+            "id": "create-wafer-map",
+            "name": "Create a wafer map",
+            "description": "Creates a wafer map and optionally adds layers for bin sort data and defects.",
+            "parameters": [
+                {
+                    "name": "configurationTable",
+                    "displayName": "Wafer configuration table",
+                    "description": "The data table containing wafe configurations",
+                    "type": "DataTable"
+                },
+                {
+                    "name": "configurationName",
+                    "displayName": "Name of the configuration to use",
+                    "description": "Name of the configuration to use",
+                    "type": "String"
+                },
+                {
+                    "name": "binDataTable",
+                    "displayName": "Data table with bin sort data",
+                    "optional": true,
+                    "description": "Data table with bin sort data",
+                    "type": "DataTable"
+                },
+                {
+                    "name": "defectsDataTable",
+                    "displayName": "Data table with defects data",
+                    "optional": true,
+                    "description": "Data table containing defects data",
+                    "type": "DataTable"
+                }
+            ],
+            "file": "build/actions/create-wafer-map.js"
+        },
+        {
+            "id": "configure-curve-fit-parameters",
+            "name": "Constrain the parameters of a curve fit",
+            "description": "Adds a Gaussian curve to the active scatter plot and fixes or bounds its fit parameters.",
+            "file": "build/actions/configure-curve-fit-parameters.js"
+        }
+    ],
+    "agents": [
+        {
+            "id": "dataflow-insight-agent",
+            "name": "Run a data flow during the insight phase",
+            "description": "Computes a derived column with a data flow on the background thread, then reports a summary.",
+            "type": "visual",
+            "file": "build/agents/dataflow-insight-agent.js"
+        },
+        {
+            "id": "data-function-insight-agent",
+            "name": "Run a data function during the insight phase",
+            "description": "Runs a registered data function with DataFunctionExecutorService during the insight phase.",
+            "type": "visual",
+            "file": "build/agents/data-function-insight-agent.js"
+        },
+        {
+            "id": "mcp-insight-agent",
+            "name": "Call MCP tools during the insight phase",
+            "description": "Collects the tools of the session's MCP servers and lets the AI model call them.",
+            "type": "visual",
+            "file": "build/agents/mcp-insight-agent.js"
+        }
+    ]
+}

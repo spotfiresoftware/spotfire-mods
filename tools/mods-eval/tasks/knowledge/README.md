@@ -23,6 +23,22 @@ Run `knowledge-calibration-2`: `claude-opus-5-5` through Vertex AI, 3 trials per
 
 Saturated tasks stay in the set: they show whether a candidate makes the agent worse, at about $0.35–0.55 per run. Replace them once there are better candidates (see below).
 
+## The candidate: `insight-skills-2026-11-06`
+
+[`variants/insight-skills-2026-11-06`](../../variants/insight-skills-2026-11-06) is the baseline plus the insight-agent-skills knowledge (commit `6ebb94b`), adapted to this project:
+
+| Path in the variant | From insight-agent-skills | Adaptation |
+| --- | --- | --- |
+| `docs/spotfire-api/guides/<topic>/` | 133 files of `skills/action-mods-api/snippets/`: topics action, visualizations, dataflow, datafunctions, dynamic-resolution, general, general-patterns and library | Left out: the insights, ai and text-bundle topics, and files about the insight phase or LLM calls. Links rewritten, notes about text bundles removed, helper imports pointed at `../../utils/`. The defects in [SNIPPET-ISSUES.md](../references/SNIPPET-ISSUES.md) fixed: the filtering guide rewritten against `api.d.ts`, the bookmark flags' namespace, the KPI titles rule. |
+| `docs/spotfire-api/guides/utils/` | 10 of `skills/action-mods-api/utils/*.ts`: dataflow, datafunction, documentProperties, markings, notifications, page, relations, services, tables, visualization | Unchanged; they compile in this project. Left out: the helpers for LLMs, zod schemas, resource files and `PromptUser`. |
+| `docs/design-patterns/` | 23 of the 38 patterns in `skills/brs-to-tdd/patterns/`: visualizations, dashboards, drill-down, editable properties, bookmarks, filtering, pages, formatting | Left out: the patterns about insight agents, LLM text, runbooks and agent design. |
+| `docs/spotfire-api/guides/README.md`, `docs/design-patterns/README.md` | New | Indexes, and how to read terms such as recommendation phase, TDD, `T("key")` and lint rules in this project. |
+| `AGENTS.md`, `docs/spotfire-api/README.md` | Baseline | A pointer to the guides and patterns before writing code for those topics. |
+
+The knowledge tasks' `targets` name the guides and patterns each task depends on, so `compare` reports whether candidate trials read them.
+
+**First signal** (one trial each, judged with one vote, runs `variant-smoke-agent` and `variant-smoke-agent-2`): the candidate passed all four discriminating tasks (axis-number-format, detail-table-drilldown, editable-threshold-property, tableplot-with-target), and every trial read the targeted guides. Run the full experiment before drawing conclusions.
+
 ### What the calibration showed
 
 - **The baseline is strong on anything the prompt states.** In the first calibration, the prompts spelled out each requirement ("other visualizations must keep their format", "tell me to mark a region"), and the baseline passed every task, all criteria included: the generated API index and the `api.d.ts` doc comments lead it to the right member (`SortedBars`, `UseActiveFiltering`, `LimitingMarkingsEmptyBehavior`, `KpiCollection`). The prompts were then rewritten to ask only for the outcome and leave unstated the expert defaults the knowledge supplies.

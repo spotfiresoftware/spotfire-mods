@@ -16,6 +16,10 @@ After the runs, `mods-eval judge` can grade the agent's code with an LLM against
 
 `mods-eval compare` then reports per-task differences between variants.
 
+![How mods-eval evaluates a coding agent on a knowledge variant](docs/architecture.png)
+
+The diagram's source is [docs/architecture.svg](docs/architecture.svg). For a five-minute demo, see [Demo](#demo).
+
 ## Setup
 
 1. Install the harness. The agent CLIs are pinned in `package.json`, and the harness never uses a globally installed CLI.
@@ -282,6 +286,26 @@ npx mods-eval judge runs/<experiment> --task ranked-bar --votes 3 --rejudge
 
 Exit codes: `0` when every judgment completed, `2` when the judge failed on a trial.
 
+## Demo
+
+[experiments/demo.yaml](experiments/demo.yaml) is a five-minute demo for an audience: one task, the frozen baseline against the [insight-skills candidate](tasks/knowledge/README.md#the-candidate-insight-skills-2026-11-06), one trial each, with Claude Haiku as the agent and Claude Opus as the judge. [scripts/demo.ps1](scripts/demo.ps1) runs the three steps with a heading for each:
+
+```powershell
+./scripts/demo.ps1 -UseClaudeSettings    # Vertex AI variables from ~/.claude/settings.json; or set them yourself
+```
+
+| Step | Time | What to point out |
+| --- | --- | --- |
+| 1. `mods-eval run --verbose` | ~2½ min per variant | The workspace setup (snapshot, variant, cached `node_modules`, dev server), every tool call of the agent, its `run_verification` call through the logging proxy to the mock Spotfire, and the Tier 2 checks. With the candidate, the agent reads `docs/design-patterns/` and `docs/spotfire-api/guides/`. Both runs usually pass Tiers 1–2. |
+| 2. `mods-eval judge` | ~40 s | The judge reads each run's code against the rubric. The baseline's script usually fails `column-rerunnable`: running it again adds a second "High value" column. The candidate's passes. |
+| 3. `mods-eval compare` | seconds | `0/1 -> 1/1 better`, the criterion that made the difference, and that the candidate trial read the targeted docs. |
+
+**Before the demo:**
+
+- Run it once to rehearse. The first run on a machine fills the `node_modules` cache with `npm ci`, which takes a few minutes; later runs copy the cache.
+- Make sure nothing listens on ports 8090 and 9334, e.g. a dev server left running.
+- Keep a rehearsal's run folder at hand. One trial is not a measurement: the baseline sometimes gets it right, and then `compare` says `unchanged`. That is the point to make: real experiments run several trials per task.
+
 ## Mock Spotfire
 
 When Spotfire is not available, use the mock MCP server. Its tools are defined in [mock/spotfire.yaml](mock/spotfire.yaml).
@@ -326,6 +350,8 @@ $b = "variants/baseline-$(Get-Date -Format yyyy-MM-dd)"
 New-Item -ItemType Directory $b -Force
 Copy-Item -Recurse ../mods-sdk/templates/ai-plugins/starter/docs, ../mods-sdk/templates/ai-plugins/starter/AGENTS.md, ../mods-sdk/templates/ai-plugins/starter/CLAUDE.md $b
 ```
+
+`variants/insight-skills-2026-11-06` is a candidate: the baseline plus the action-mods snippets, helpers and design patterns of the insight-agent-skills prototype. [tasks/knowledge/README.md](tasks/knowledge/README.md#the-candidate-insight-skills-2026-11-06) describes what it contains, and `experiments/knowledge.yaml` compares it with the baseline.
 
 ### 1. Create the candidate
 

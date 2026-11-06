@@ -22,15 +22,17 @@ function addHighValueFlag({ document, dataTable, defaultThreshold }: AddHighValu
     const existing = OutParam.create(DataProperty);
     const propertyCreated = !registry.TryGetProperty(DataPropertyClass.Document, PROPERTY_NAME, existing.out);
     if (propertyCreated) {
-        const property = DataProperty.CreateCustomPrototype(
-            PROPERTY_NAME,
-            "Sales above this value are flagged as high value.",
-            defaultThreshold,
-            DataType.Real,
-            DataProperty.DefaultAttributes
-        );
+        // Box the default as a Real through the formatter. The prototype says the 5-argument CreateCustomPrototype
+        // overload passes a whole number such as 1000 as an Int32, which Spotfire rejects as an invalid default.
+        const typedValue = OutParam.create(System.Object);
+        if (!DataType.Real.Formatter.TryParse(String(defaultThreshold), typedValue.out)) {
+            return { error: `${defaultThreshold} is not a valid threshold.` };
+        }
+        const property = OutParam.create(DataProperty);
+        property.value = DataProperty.CreateCustomPrototype(PROPERTY_NAME, DataType.Real, DataProperty.DefaultAttributes);
+        // The runtime unwraps the OutParam wrappers to the DataProperty and the boxed value.
         registry.AddProperty(DataPropertyClass.Document, property);
-        document.Properties.Set(PROPERTY_NAME, defaultThreshold);
+        property.Value = typedValue;
     }
 
     // The expression refers to the property, so the column is recalculated when the user edits it.

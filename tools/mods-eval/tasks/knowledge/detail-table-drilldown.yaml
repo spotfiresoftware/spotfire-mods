@@ -6,7 +6,10 @@
 # snippets/action/coordinating-markings-across-visualizations.md, brs-to-tdd/patterns/marking-dashboard.md.
 id: detail-table-drilldown
 kind: targeted
-targets: []
+targets:
+  - docs/spotfire-api/guides/action/pattern-2--detail-visualization-filter-by-source-marking-own-selection-for-drill-down.md
+  - docs/spotfire-api/guides/action/coordinating-markings-across-visualizations.md
+  - docs/design-patterns/marking-dashboard.md
 prompt: >-
   Add an action script with the id add-order-details, named "Add order details", with a data table parameter
   dataTable. It adds a new page, "Order details", with a bar chart of the total Sales for each Region and a table of

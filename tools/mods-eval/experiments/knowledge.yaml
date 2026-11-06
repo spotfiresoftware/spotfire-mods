@@ -1,8 +1,7 @@
 # The knowledge tasks: built to fail on the frozen baseline and pass with knowledge it lacks (see tasks/knowledge/).
-# Run the baseline alone to calibrate the tasks, then add a candidate variant:
 #   npx mods-eval run --config experiments/knowledge.yaml
 #   npx mods-eval judge runs/<experiment>
-#   npx mods-eval compare runs/<experiment> --baseline baseline-2026-11-04 --candidate <candidate>
+#   npx mods-eval compare runs/<experiment> --baseline baseline-2026-11-04 --candidate insight-skills-2026-11-06
 name: knowledge
 tasks:
   - ../tasks/knowledge
@@ -12,10 +11,11 @@ variants:
   - name: baseline-2026-11-04
     dir: ../variants/baseline-2026-11-04
     include: [docs, AGENTS.md, CLAUDE.md]
-  # The candidate: a copy of the baseline with the knowledge added, e.g.
-  # - name: snippets-v1
-  #   dir: ../variants/snippets-v1
-  #   include: [docs, AGENTS.md, CLAUDE.md]
+  # The candidate: the baseline plus the insight-agent-skills action-mods snippets (docs/spotfire-api/guides/,
+  # with their helpers) and design patterns (docs/design-patterns/), adapted to this project.
+  - name: insight-skills-2026-11-06
+    dir: ../variants/insight-skills-2026-11-06
+    include: [docs, AGENTS.md, CLAUDE.md]
 trials: 3
 agent:
   adapter: claude-code

@@ -4,7 +4,9 @@
 # snippets/action/filters-and-filtering-schemes.md (whose Data.FilterCollection and FilteringSchemes.Add do not exist).
 id: filtered-vs-all
 kind: targeted
-targets: []
+targets:
+  - docs/design-patterns/filtering-scheme-scenarios.md
+  - docs/spotfire-api/guides/action/filters-and-filtering-schemes.md
 prompt: >-
   Add an action script with the id add-filtered-vs-all, named "Add filtered vs. all", with a data table parameter
   dataTable. It adds a new page, "Filtered vs. all", with two bar charts of the total Sales for each Region: "Filtered

@@ -5,7 +5,10 @@
 # snippets/action/pattern-1--related-visualization-shared-selection.md.
 id: linked-cross-table-charts
 kind: targeted
-targets: []
+targets:
+  - docs/design-patterns/marking-dashboard.md
+  - docs/spotfire-api/guides/dataflow/table-relations.md
+  - docs/spotfire-api/guides/action/pattern-1--related-visualization-shared-selection.md
 prompt: >-
   Add an action script with the id add-region-comparison, named "Add region comparison", with two data table
   parameters: sales and targets. It adds a new page, "Sales vs. target", with a bar chart of the total Sales for each

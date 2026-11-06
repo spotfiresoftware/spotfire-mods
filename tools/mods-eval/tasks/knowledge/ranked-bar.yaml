@@ -5,8 +5,9 @@
 # action/autoconfigure-call-ordering-after-data-table-reference.md.
 id: ranked-bar
 kind: targeted
-# Filled in once a candidate variant places the knowledge in the project's docs.
-targets: []
+targets:
+  - docs/spotfire-api/guides/action/sorting-bars-by-value-categorical-x-axis.md
+  - docs/spotfire-api/guides/action/autoconfigure-call-ordering-after-data-table-reference.md
 prompt: >-
   Add an action script with the id add-product-ranking, named "Add product ranking", with a data table parameter
   dataTable. It adds a bar chart titled "Products ranked by sales" to the active page with the total Sales for each

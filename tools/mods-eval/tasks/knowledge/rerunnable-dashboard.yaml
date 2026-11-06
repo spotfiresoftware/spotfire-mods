@@ -4,7 +4,10 @@
 # snippets/action/idempotent-recommendation-phase-helpers.md, snippets/action/idempotent-marking-helpers.md.
 id: rerunnable-dashboard
 kind: targeted
-targets: []
+targets:
+  - docs/design-patterns/marking-dashboard.md
+  - docs/spotfire-api/guides/action/idempotent-recommendation-phase-helpers.md
+  - docs/spotfire-api/guides/action/idempotent-marking-helpers.md
 prompt: >-
   Add an action script with the id build-regional-overview, named "Build regional overview", with a data table
   parameter dataTable. It builds the page "Regional overview": a bar chart of the total Sales for each Region, and a
