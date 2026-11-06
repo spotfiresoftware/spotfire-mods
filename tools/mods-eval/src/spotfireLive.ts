@@ -40,6 +40,7 @@ const REQUIRED_TOOLS = ["connect_mod", "run_verification", "search_document_enti
 
 const FIXTURE_MOD_ID = "mods-eval-fixture";
 const FIXTURE_SCRIPT_TITLE = "Create mods-eval fixture tables";
+const ACTION_REGISTRATION_TIMEOUT_MS = 15_000;
 
 interface ExpectedTable {
     columns: number;
@@ -289,12 +290,24 @@ async function createFixture(client: McpClient, fixtureDir: string): Promise<voi
                 `Spotfire did not load the fixture mod: ${connected.Detail ?? JSON.stringify(connected)}`
             );
         }
-        const found = toolJson(await client.callTool("find_actions", { Query: "mods-eval fixture" })) as {
-            Actions?: { Name: string; Title: string; Mod: string }[];
-        };
-        const action = (found.Actions ?? []).find((a) => a.Title === FIXTURE_SCRIPT_TITLE);
+        // Spotfire registers a newly connected mod's actions shortly after connect_mod returns, so poll for them.
+        type Found = { Actions?: { Name: string; Title: string; Mod: string }[] };
+        let found: Found = {};
+        let action: { Name: string; Title: string } | undefined;
+        const deadline = Date.now() + ACTION_REGISTRATION_TIMEOUT_MS;
+        for (;;) {
+            found = toolJson(await client.callTool("find_actions", { Query: "mods-eval fixture" })) as Found;
+            action = (found.Actions ?? []).find((a) => a.Title === FIXTURE_SCRIPT_TITLE);
+            if (action || Date.now() > deadline) {
+                break;
+            }
+            await new Promise((resolve) => setTimeout(resolve, 1000));
+        }
         if (!action) {
-            throw new SpotfireNotReady("Spotfire lists no action for the fixture mod's script");
+            throw new SpotfireNotReady(
+                `Spotfire lists no action for the fixture mod's script ${ACTION_REGISTRATION_TIMEOUT_MS / 1000} s after ` +
+                    `connect_mod; find_actions returned ${JSON.stringify(found).slice(0, 300)}`
+            );
         }
         const loaded = toolJson(await client.callTool("load_actions", { Names: [action.Name] })) as {
             Loaded?: unknown[];
