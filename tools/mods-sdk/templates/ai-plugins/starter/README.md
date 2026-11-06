@@ -38,9 +38,9 @@ The agent always verifies its code with `tsc` and `npm run build` (Level 1). To 
 
 1. In Spotfire Analyst, enable the MCP server and create a developer token.
 2. In Visual Studio Code, start the `spotfire` server from `.vscode/mcp.json` and enter the token when asked. Visual Studio Code keeps it in its secret storage.
-3. Start the watchers (see below), so that Spotfire loads the mod from the development server.
+3. Start the watchers (see below). The agent loads the mod into the open analysis from the development server with the `connect_mod` tool, and runs its scripts with `run_verification`, which undoes their changes.
 
-The server listens on `http://127.0.0.1:9333/mcp`. If you change the port in Spotfire, change it in `.vscode/mcp.json` too.
+The server listens on `http://127.0.0.1:47811/mcp`. If you change the port in Spotfire, change it in `.vscode/mcp.json` too.
 
 Other agents are registered in their own way. For Claude Code, add a `.mcp.json` file to the project, and set the token in the `SPOTFIRE_MCP_TOKEN` environment variable before starting it:
 
@@ -49,7 +49,7 @@ Other agents are registered in their own way. For Claude Code, add a `.mcp.json`
     "mcpServers": {
         "spotfire": {
             "type": "http",
-            "url": "http://127.0.0.1:9333/mcp",
+            "url": "http://127.0.0.1:47811/mcp",
             "headers": { "Authorization": "Bearer ${SPOTFIRE_MCP_TOKEN}" }
         }
     }

@@ -10,7 +10,7 @@
     "servers": {
         "spotfire": {
             "type": "http",
-            "url": "http://127.0.0.1:9333/mcp",
+            "url": "http://127.0.0.1:47811/mcp",
             "headers": {
                 "Authorization": "Bearer ${input:spotfire-developer-token}"
             }
