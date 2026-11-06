@@ -17,6 +17,8 @@ export interface McpProxyOptions {
     port: number;
     host?: string;
     logPath?: string;
+    /** Only these tools are listed to the agent and forwarded; calls to others get a tool error. All when unset. */
+    allowedTools?: string[] | null;
     /** Called when a tool call gets its response. */
     onCall?: (entry: TrajectoryEntry) => void;
 }
@@ -138,18 +140,66 @@ export async function startMcpProxy(opts: McpProxyOptions): Promise<McpProxy> {
 
     const forEachMessage = (body: unknown, fn: (m: unknown) => void) =>
         Array.isArray(body) ? body.forEach(fn) : fn(body);
+    const allowed = opts.allowedTools ? new Set(opts.allowedTools) : null;
+
+    /** Removes the tools the agent may not use from a `tools/list` response. */
+    const filterToolList = (msg: unknown): unknown => {
+        if (!allowed || !isObject(msg) || !isObject(msg.result) || !Array.isArray(msg.result.tools)) {
+            return msg;
+        }
+        const tools = msg.result.tools.filter((t) => isObject(t) && typeof t.name === "string" && allowed.has(t.name));
+        return { ...msg, result: { ...msg.result, tools } };
+    };
+
+    /** Answers a call of a tool the agent may not use, as Spotfire answers a tool error, without forwarding it. */
+    function refuseCall(msg: Record<string, unknown>, session: string | null, res: ServerResponse): void {
+        const name = isObject(msg.params) ? String(msg.params.name) : "";
+        const reply = {
+            jsonrpc: "2.0",
+            id: msg.id,
+            result: {
+                content: [
+                    {
+                        type: "text",
+                        text: `The tool ${name} is not available in this evaluation: it would change the shared analysis.`
+                    }
+                ],
+                isError: true
+            }
+        };
+        onResponseMessage(reply, session);
+        const headers: http.OutgoingHttpHeaders = { "content-type": "application/json" };
+        if (session) {
+            headers["mcp-session-id"] = session;
+        }
+        res.writeHead(200, headers);
+        res.end(JSON.stringify(reply));
+    }
 
     async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
         const body = await readBody(req);
         // Requests and their responses share the request's session id; initialize has none on either side.
         const session = headerValue(req.headers, "mcp-session-id");
+        let parsed: unknown = undefined;
         if (req.method === "POST" && body.length > 0) {
             try {
-                forEachMessage(JSON.parse(body.toString("utf8")), (m) => onRequestMessage(m, session));
+                parsed = JSON.parse(body.toString("utf8"));
+                forEachMessage(parsed, (m) => onRequestMessage(m, session));
             } catch {
                 // Not JSON: forward unchanged and let the server reject it.
             }
         }
+        if (
+            allowed &&
+            isObject(parsed) &&
+            parsed.method === "tools/call" &&
+            isObject(parsed.params) &&
+            !allowed.has(String(parsed.params.name))
+        ) {
+            refuseCall(parsed, session, res);
+            return;
+        }
+        const listsTools = allowed !== null && isObject(parsed) && parsed.method === "tools/list";
 
         const target = new URL(req.url ?? "/", upstream);
         const headers: http.OutgoingHttpHeaders = {};
@@ -177,7 +227,26 @@ export async function startMcpProxy(opts: McpProxyOptions): Promise<McpProxy> {
             res.writeHead(upRes.statusCode ?? 502, upRes.statusMessage, outHeaders);
             res.flushHeaders();
 
-            if (contentType.includes("text/event-stream")) {
+            if (listsTools && contentType.includes("text/event-stream")) {
+                // Buffered, so the list can be filtered before the agent sees it.
+                const events: string[] = [];
+                const parser = new SseParser((e) => {
+                    try {
+                        const message: unknown = JSON.parse(e.data);
+                        const filtered = Array.isArray(message) ? message.map(filterToolList) : filterToolList(message);
+                        forEachMessage(filtered, (m) => onResponseMessage(m, session));
+                        events.push(`event: message\ndata: ${JSON.stringify(filtered)}\n\n`);
+                    } catch {
+                        events.push(`event: message\ndata: ${e.data}\n\n`);
+                    }
+                });
+                upRes.setEncoding("utf8");
+                upRes.on("data", (chunk: string) => parser.push(chunk));
+                upRes.on("end", () => {
+                    parser.end();
+                    res.end(events.join(""));
+                });
+            } else if (contentType.includes("text/event-stream")) {
                 const parser = new SseParser((e) => {
                     try {
                         forEachMessage(JSON.parse(e.data), (m) => onResponseMessage(m, session));
@@ -198,10 +267,15 @@ export async function startMcpProxy(opts: McpProxyOptions): Promise<McpProxy> {
                 const chunks: Buffer[] = [];
                 upRes.on("data", (chunk: Buffer) => chunks.push(chunk));
                 upRes.on("end", () => {
-                    const data = Buffer.concat(chunks);
+                    let data = Buffer.concat(chunks);
                     if (contentType.includes("json") && data.length > 0) {
                         try {
-                            forEachMessage(JSON.parse(data.toString("utf8")), (m) => onResponseMessage(m, session));
+                            let message = JSON.parse(data.toString("utf8"));
+                            if (listsTools) {
+                                message = Array.isArray(message) ? message.map(filterToolList) : filterToolList(message);
+                                data = Buffer.from(JSON.stringify(message));
+                            }
+                            forEachMessage(message, (m) => onResponseMessage(m, session));
                         } catch {
                             // Forwarded unchanged.
                         }

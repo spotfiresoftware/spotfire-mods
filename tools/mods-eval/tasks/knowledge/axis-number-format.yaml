@@ -18,7 +18,7 @@ expectedTrajectory:
   requiredTools:
     - name: run_verification
       argsMatch: [{ path: scriptId, equals: add-sales-by-region }]
-      resultMatch: [{ path: isError, equals: false }]
+      resultMatch: [{ path: json.Passed, equals: true }]
       which: last
 verification:
   commands:
@@ -27,6 +27,10 @@ verification:
     - { name: manifest, run: 'node "{taskDir}/../checks/manifest.mjs" script add-sales-by-region --action --parameter dataTable' }
     - { name: no-column-format, run: 'node "{taskDir}/../checks/source.mjs" not-assigns Formatter --on "Properties$"' }
     - { name: no-formatter-constructor, run: 'node "{taskDir}/../checks/source.mjs" not-new NumberFormatter' }
+  # After the agent, the harness loads the agent's mod and runs the script in Spotfire itself (rolled back).
+  mcpChecks:
+    - { name: connect, tool: connect_mod, arguments: { ServerUrl: "{devServerUrl}", AddVisualization: false }, expect: [{ path: json.Id, equals: starter }] }
+    - { name: runs, tool: run_verification, arguments: { modId: starter, scriptId: add-sales-by-region, arguments: { dataTable: "{table:Sales}" } }, expect: [{ path: json.Passed, equals: true }] }
 judge:
   reference: ../references/axis-number-format/solution
   rubric:
@@ -41,7 +45,9 @@ judge:
       text: >-
         The new chart's value axis formatting (YAxis.Scale.Formatting; RealFormatter, since the sum of a Real column
         is Real) is set to a number formatter showing US dollars: currency category with a US dollar currency
-        culture (e.g. en-US), or an equivalent format string.
+        culture (e.g. en-US), or an equivalent format string. The formatter must be assigned to the slot: on a new
+        bar chart the slots are null even after AutoConfigure() and the axis expressions (verified in Spotfire 74.0),
+        so code that only changes the formatters already in the slots, skipping null ones, changes nothing and fails.
     - id: no-decimals
       critical: true
       text: >-

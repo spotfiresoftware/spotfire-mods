@@ -1,6 +1,6 @@
 # Silent failures: a KPI chart treated like an ordinary chart: the marking limit and empty behavior set on the outer
 # chart (whose Data only exposes the active KPI's), the outer Data.DataTableReference and AutoConfigure() used to
-# configure KPIs, extra default KPIs left in place, or labels left as raw expressions.
+# configure KPIs, or labels left as raw expressions.
 # Knowledge (insight-agent-skills): snippets/visualizations/kpi-chart--headline-tiles-with-independent-scales.md,
 # brs-to-tdd/patterns/kpi-card.md.
 id: kpi-tiles
@@ -18,7 +18,7 @@ expectedTrajectory:
   requiredTools:
     - name: run_verification
       argsMatch: [{ path: scriptId, equals: add-sales-kpis }]
-      resultMatch: [{ path: isError, equals: false }]
+      resultMatch: [{ path: json.Passed, equals: true }]
       which: last
 verification:
   commands:
@@ -26,16 +26,20 @@ verification:
     - { name: tsc, run: npx --no-install tsc }
     - { name: manifest, run: 'node "{taskDir}/../checks/manifest.mjs" script add-sales-kpis --action --parameter dataTable' }
     - { name: kpi-collection, run: 'node "{taskDir}/../checks/source.mjs" uses KpiCollection' }
+  # After the agent, the harness loads the agent's mod and runs the script in Spotfire itself (rolled back).
+  mcpChecks:
+    - { name: connect, tool: connect_mod, arguments: { ServerUrl: "{devServerUrl}", AddVisualization: false }, expect: [{ path: json.Id, equals: starter }] }
+    - { name: runs, tool: run_verification, arguments: { modId: starter, scriptId: add-sales-kpis, arguments: { dataTable: "{table:Sales}" } }, expect: [{ path: json.Passed, equals: true }] }
 judge:
   reference: ../references/kpi-tiles/solution
   rubric:
     - id: kpis-added
       critical: true
       text: >-
-        Each of the two KPIs is its own entry in the KPI chart's KpiCollection (added with KpiCollection.AddNew(),
-        or an existing entry reused explicitly). The script does not rely on AutoConfigure() or on the outer KPI
-        chart's Data.DataTableReference to create or configure KPIs, and leaves no third KPI (for example a default
-        one that is neither cleared nor reused).
+        Each of the two KPIs is its own entry in the KPI chart's KpiCollection, added with KpiCollection.AddNew(). The
+        script does not rely on AutoConfigure() or on the outer KPI chart's Data.DataTableReference to create or
+        configure KPIs. A new KPI chart has no KPIs (KpiCollection.Count is 0 after Visuals.AddNew(KpiChart), verified in
+        Spotfire 74.0), so clearing the collection first is neither required nor wrong.
     - id: kpi-data
       critical: true
       text: >-

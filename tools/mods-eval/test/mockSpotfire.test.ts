@@ -5,17 +5,22 @@
  */
 
 import assert from "node:assert/strict";
-import { readFile, writeFile } from "node:fs/promises";
+import { writeFile } from "node:fs/promises";
 import http from "node:http";
 import path from "node:path";
 import { after, before, test } from "node:test";
+import { getPath } from "../src/evaluator.js";
 import { McpClient, McpError } from "../src/mcpClient.js";
 import { loadMockSpec, startMockSpotfire, type MockSpotfire } from "../src/mockSpotfire.js";
 import { defaultMockSpec } from "../src/paths.js";
 import { ValidationError } from "../src/parser.js";
+import { DEFAULT_AGENT_TOOLS, mockTableRef } from "../src/spotfireLive.js";
 import { tempDir } from "./helpers.js";
 
 const MANIFEST = {
+    id: "starter",
+    name: "Starter",
+    type: "action",
     scripts: [
         {
             id: "describe-table",
@@ -23,27 +28,30 @@ const MANIFEST = {
             readOnly: true,
             parameters: [{ name: "dataTable", type: "DataTable" }]
         },
-        { id: "not-built", file: "build/tools/not-built.js", parameters: [] },
         {
             id: "add-column",
+            name: "Add column",
             file: "build/actions/add-column.js",
             parameters: [
                 { name: "dataTable", type: "DataTable" },
                 { name: "expression", type: "String" },
                 { name: "label", type: "String", optional: true }
             ]
-        }
+        },
+        { id: "unsafe", file: "build/actions/add-column.js", wrapInTransaction: false, parameters: [] }
     ]
 };
 
+let files: Record<string, string>;
 let devServer: http.Server;
 let devServerUrl: string;
 let mock: MockSpotfire;
 let client: McpClient;
+const SALES = mockTableRef("Sales");
 
 /** Stands in for `npm run server`: serves the manifest and the built files. */
 before(async () => {
-    const files: Record<string, string> = {
+    files = {
         "/mod-manifest.json": JSON.stringify(MANIFEST),
         "/build/tools/describe-table.js": "// built",
         "/build/actions/add-column.js": "// built"
@@ -53,37 +61,8 @@ before(async () => {
         res.writeHead(body === undefined ? 404 : 200).end(body);
     });
     await new Promise<void>((resolve) => devServer.listen(0, "127.0.0.1", resolve));
-    devServerUrl = `http://127.0.0.1:${(devServer.address() as { port: number }).port}`;
-
-    const dir = await tempDir();
-    const specFile = path.join(dir, "spec.json");
-    await writeFile(
-        specFile,
-        JSON.stringify({
-            devServerUrl,
-            analysis: { tables: [{ name: "Sales", columns: [{ name: "Amount", dataType: "Real" }] }] },
-            tools: [
-                {
-                    name: "run_verification",
-                    description: "Runs a script",
-                    inputSchema: { type: "object", required: ["scriptId"] },
-                    handler: "run-verification",
-                    rules: [
-                        {
-                            when: [{ path: "scriptId", equals: "describe-table" }],
-                            result: { content: [{ type: "text", text: '{"rowCount":3}' }], isError: false }
-                        }
-                    ]
-                },
-                {
-                    name: "list_tables",
-                    description: "Lists tables",
-                    rules: [{ result: { content: [{ type: "text", text: "Sales" }] } }]
-                }
-            ]
-        })
-    );
-    mock = await startMockSpotfire(await loadMockSpec(specFile), { port: 0 });
+    devServerUrl = `http://127.0.0.1:${(devServer.address() as { port: number }).port}/`;
+    mock = await startMockSpotfire(await loadMockSpec(defaultMockSpec), { port: 0 });
     client = new McpClient(mock.url);
     await client.initialize();
 });
@@ -94,77 +73,183 @@ after(async () => {
     await new Promise((resolve) => devServer.close(resolve));
 });
 
-const text = (result: unknown) => (result as { content: { text: string }[] }).content[0]!.text;
-const isError = (result: unknown) => (result as { isError?: boolean }).isError === true;
+const json = (result: unknown) => getPath(result, "json").value as Record<string, unknown>;
 
-test("lists the tools from the spec", async () => {
+test("the shipped spec offers live Spotfire's tools that agents may use", async () => {
+    const names = (await client.listTools()).map((t) => t.name);
+    assert.deepEqual(names, [
+        "get_current_context",
+        "search_document_entities",
+        "describe_document_entity",
+        "connect_mod",
+        "run_verification",
+        "get_mod_status"
+    ]);
+    assert.ok(names.every((n) => DEFAULT_AGENT_TOOLS.includes(n)));
+});
+
+test("tables have addresses like Spotfire's, found by search and described with their columns", async () => {
+    const search = json(await client.callTool("search_document_entities", { Type: "DataTable" }));
     assert.deepEqual(
-        (await client.listTools()).map((t) => t.name),
-        ["run_verification", "list_tables"]
+        (search.hits as { label: string; ref: string }[]).map((h) => [h.label, h.ref]),
+        [
+            ["Sales", SALES],
+            ["Targets", mockTableRef("Targets")]
+        ]
     );
+    assert.match(SALES, /^\/Data\/Tables\[[0-9a-f]{8}\]$/);
+    const described = json(await client.callTool("describe_document_entity", { Refs: [SALES] }));
+    const table = (described.entities as { rowCount: number; children: { name: string; dataType: string }[] }[])[0]!;
+    assert.equal(table.rowCount, 1200);
+    assert.deepEqual(table.children.map((c) => `${c.name}:${c.dataType}`).slice(0, 3), [
+        "Region:String",
+        "Product:String",
+        "OrderDate:Date"
+    ]);
+    const context = (await client.callTool("get_current_context")) as { content: { text: string }[] };
+    assert.ok(context.content[0]!.text.includes(`{{table:Sales|${SALES}}}`));
 });
 
-test("run_verification: a matching rule decides the result once the script is valid", async () => {
-    const result = await client.callTool("run_verification", { scriptId: "describe-table", arguments: { dataTable: "Sales" } });
-    assert.equal(isError(result), false);
-    assert.equal(text(result), '{"rowCount":3}');
-});
-
-test("run_verification: a valid script without a rule is reported as valid but not executed", async () => {
-    const result = await client.callTool("run_verification", {
+test("run_verification refuses a mod that is not connected, then passes once it is, without executing", async () => {
+    const args = {
+        modId: "starter",
         scriptId: "add-column",
-        arguments: { dataTable: "Sales", expression: "[Amount] * 2" }
-    });
-    assert.equal(isError(result), false);
-    assert.equal(JSON.parse(text(result)).simulated, true);
+        arguments: { dataTable: SALES, expression: "[Sales] * 2" }
+    };
+    assert.equal(json(await client.callTool("run_verification", args)).Error, "no_mod");
+
+    const connected = json(await client.callTool("connect_mod", { ServerUrl: devServerUrl, AddVisualization: false }));
+    assert.equal(connected.Id, "starter");
+    assert.deepEqual(connected.Scripts, [
+        { Id: "describe-table", Name: "describe-table" },
+        { Id: "add-column", Name: "Add column" },
+        { Id: "unsafe", Name: "unsafe" }
+    ]);
+    const result = await client.callTool("run_verification", args);
+    assert.equal((result as { isError: boolean }).isError, false);
+    assert.equal(getPath(result, "json.Passed").value, true);
+    assert.match(String(getPath(result, "json.Script.Output").value), /not executed/);
+    const status = json(await client.callTool("get_mod_status", {}));
+    assert.equal((status.Mods as { Id: string }[])[0]!.Id, "starter");
 });
 
-test("run_verification: reports what Spotfire would reject", async () => {
-    const cases: [Record<string, unknown>, RegExp][] = [
-        [{}, /Missing required argument\(s\): scriptId/],
-        [{ scriptId: "nope" }, /no script "nope".*describe-table/],
-        [{ scriptId: "not-built" }, /does not serve build\/tools\/not-built\.js.*npm run build/],
-        [{ scriptId: "add-column", arguments: { dataTable: "Sales" } }, /Missing argument\(s\).*expression/],
-        [{ scriptId: "add-column", arguments: { dataTable: "Sales", expression: "1", extra: 1 } }, /no parameter\(s\) extra/],
-        [{ scriptId: "describe-table", arguments: { dataTable: "Orders" } }, /no data table "Orders".*Sales/]
+test("run_verification refuses what live Spotfire refuses, with its error codes", async () => {
+    await client.callTool("connect_mod", { ServerUrl: devServerUrl, AddVisualization: false });
+    const cases: [Record<string, unknown>, string, RegExp][] = [
+        [{ modId: "starter", scriptId: "nope" }, "no_script", /Its scripts are: describe-table, add-column, unsafe/],
+        [
+            { modId: "starter", scriptId: "describe-table", arguments: { dataTable: SALES } },
+            "unverifiable",
+            /wrapInTransaction false/
+        ],
+        [{ modId: "starter", scriptId: "unsafe" }, "unverifiable", /could not be undone/],
+        [
+            { modId: "starter", scriptId: "add-column", arguments: { dataTable: "Sales", expression: "1" } },
+            "bad_arguments",
+            /not the address of a data table/
+        ],
+        [
+            { modId: "starter", scriptId: "add-column", arguments: { dataTable: SALES } },
+            "bad_arguments",
+            /`expression` is missing/
+        ],
+        [
+            { modId: "starter", scriptId: "add-column", arguments: { dataTable: SALES, expression: "1", extra: 1 } },
+            "bad_arguments",
+            /`extra` is not a parameter/
+        ],
+        [
+            {
+                modId: "starter",
+                scriptId: "add-column",
+                arguments: { dataTable: SALES, expression: "1" },
+                assertionScriptId: "nope"
+            },
+            "no_script",
+            /'nope'/
+        ]
     ];
-    for (const [args, message] of cases) {
-        const result = await client.callTool("run_verification", args);
-        assert.equal(isError(result), true, JSON.stringify(args));
-        assert.match(text(result), message);
+    for (const [args, error, detail] of cases) {
+        const result = json(await client.callTool("run_verification", args));
+        assert.equal(result.Error, error, JSON.stringify(args));
+        assert.match(String(result.Detail), detail);
+    }
+    const missing = (await client.callTool("run_verification", { scriptId: "add-column" })) as { isError: boolean };
+    assert.equal(missing.isError, true);
+});
+
+test("a changed manifest must be connected again; connect_mod refuses servers it cannot read", async () => {
+    await client.callTool("connect_mod", { ServerUrl: devServerUrl, AddVisualization: false });
+    files["/mod-manifest.json"] = JSON.stringify({ ...MANIFEST, version: "2.0" });
+    try {
+        const args = { modId: "starter", scriptId: "add-column", arguments: { dataTable: SALES, expression: "1" } };
+        assert.equal(json(await client.callTool("run_verification", args)).Error, "manifest_changed");
+        await client.callTool("connect_mod", { ServerUrl: devServerUrl, AddVisualization: false });
+        assert.equal(json(await client.callTool("run_verification", args)).Passed, true);
+    } finally {
+        files["/mod-manifest.json"] = JSON.stringify(MANIFEST);
+    }
+    assert.equal(json(await client.callTool("connect_mod", { ServerUrl: "http://example.com/" })).Error, "not_local");
+    assert.equal(json(await client.callTool("connect_mod", { ServerUrl: "http://127.0.0.1:1/" })).Error, "not_read");
+    delete files["/build/actions/add-column.js"];
+    try {
+        const notBuilt = json(await client.callTool("connect_mod", { ServerUrl: devServerUrl }));
+        assert.equal(notBuilt.Error, "not_read");
+        assert.match(String(notBuilt.Detail), /does not serve build\/actions\/add-column\.js/);
+    } finally {
+        files["/build/actions/add-column.js"] = "// built";
     }
 });
 
-test("run_verification: an unreachable dev server is reported to the agent", async () => {
-    const spec = await loadMockSpec(defaultMockSpec);
-    spec.devServerUrl = "http://127.0.0.1:1";
-    const server = await startMockSpotfire(spec, { port: 0 });
+test("a rule decides run_verification's result once its checks pass; rule-only tools answer from their rules", async () => {
+    const dir = await tempDir();
+    const specFile = path.join(dir, "spec.json");
+    await writeFile(
+        specFile,
+        JSON.stringify({
+            analysis: { tables: [{ name: "Sales", columns: [{ name: "Amount", dataType: "Real" }] }] },
+            tools: [
+                { name: "connect_mod", description: "c", handler: "connect-mod" },
+                {
+                    name: "run_verification",
+                    description: "r",
+                    inputSchema: { type: "object", required: ["modId", "scriptId"] },
+                    handler: "run-verification",
+                    rules: [
+                        {
+                            when: [{ path: "scriptId", equals: "add-column" }],
+                            result: {
+                                content: [{ type: "text", text: '{"Passed":false,"Script":{"Error":"boom"}}' }],
+                                isError: false
+                            }
+                        }
+                    ]
+                },
+                {
+                    name: "list_tables",
+                    description: "l",
+                    rules: [{ when: [], result: { content: [{ type: "text", text: "Sales" }] } }]
+                }
+            ]
+        })
+    );
+    const server = await startMockSpotfire(await loadMockSpec(specFile), { port: 0 });
     const c = new McpClient(server.url);
     try {
         await c.initialize();
-        const result = await c.callTool("run_verification", { scriptId: "describe-table" });
-        assert.equal(isError(result), true);
-        assert.match(text(result), /could not reach the dev server.*npm run server/);
+        await c.callTool("connect_mod", { ServerUrl: devServerUrl });
+        const r = await c.callTool("run_verification", {
+            modId: "starter",
+            scriptId: "add-column",
+            arguments: { dataTable: SALES, expression: "1" }
+        });
+        assert.equal(getPath(r, "json.Script.Error").value, "boom");
+        assert.equal(getPath(await c.callTool("list_tables"), "content.0.text").value, "Sales");
+        await assert.rejects(c.callTool("deploy"), (e: unknown) => e instanceof McpError && e.code === -32602);
     } finally {
         await c.close();
         await server.stop();
     }
-});
-
-test("rule-only tools answer from their rules; unknown tools are a protocol error", async () => {
-    assert.equal(text(await client.callTool("list_tables")), "Sales");
-    await assert.rejects(client.callTool("deploy"), (e: unknown) => e instanceof McpError && e.code === -32602);
-});
-
-test("the shipped spec is valid", async () => {
-    const spec = await loadMockSpec(defaultMockSpec);
-    assert.deepEqual(
-        spec.tools.map((t) => t.name),
-        ["run_verification"]
-    );
-    const rule = spec.tools[0]!.rules[0]!;
-    JSON.parse(text(rule.result));
-    assert.ok((await readFile(defaultMockSpec, "utf8")).includes("handler: run-verification"));
 });
 
 test("an invalid spec reports every problem", async () => {
@@ -173,7 +258,12 @@ test("an invalid spec reports every problem", async () => {
     await writeFile(file, "tools:\n  - { name: a }\n  - { name: a, handler: other, rules: [{ when: [] }] }\n");
     await assert.rejects(loadMockSpec(file), (e: unknown) => {
         const errors = (e as ValidationError).errors.join("\n");
-        for (const fragment of ["tools[0]: needs a handler or at least one rule", "tools[1].handler: must be one of", "tools[1].rules[0].result: is required", "tools: tool names must be unique"]) {
+        for (const fragment of [
+            "tools[0]: needs a handler or at least one rule",
+            "tools[1].handler: must be one of",
+            "tools[1].rules[0].result: is required",
+            "tools: tool names must be unique"
+        ]) {
             assert.ok(errors.includes(fragment), `missing "${fragment}" in:\n${errors}`);
         }
         return true;

@@ -19,7 +19,7 @@ expectedTrajectory:
   requiredTools:
     - name: run_verification
       argsMatch: [{ path: scriptId, equals: add-region-comparison }]
-      resultMatch: [{ path: isError, equals: false }]
+      resultMatch: [{ path: json.Passed, equals: true }]
       which: last
 verification:
   commands:
@@ -28,6 +28,10 @@ verification:
     - { name: manifest, run: 'node "{taskDir}/../checks/manifest.mjs" script add-region-comparison --action --parameter sales --parameter targets' }
     # Any relation code reads document.Data.Relations, also through an alias such as `const relations = ...`.
     - { name: relation, run: 'node "{taskDir}/../checks/source.mjs" uses Relations' }
+  # After the agent, the harness loads the agent's mod and runs the script in Spotfire itself (rolled back).
+  mcpChecks:
+    - { name: connect, tool: connect_mod, arguments: { ServerUrl: "{devServerUrl}", AddVisualization: false }, expect: [{ path: json.Id, equals: starter }] }
+    - { name: runs, tool: run_verification, arguments: { modId: starter, scriptId: add-region-comparison, arguments: { sales: "{table:Sales}", targets: "{table:Targets}" } }, expect: [{ path: json.Passed, equals: true }] }
 judge:
   reference: ../references/linked-cross-table-charts/solution
   rubric:

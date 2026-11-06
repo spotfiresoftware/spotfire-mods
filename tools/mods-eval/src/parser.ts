@@ -8,6 +8,7 @@ import { readdir, readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import YAML from "yaml";
 import { isInside, sha256 } from "./fsUtil.js";
+import { DEFAULT_AGENT_TOOLS, DEFAULT_SPOTFIRE_URL } from "./spotfireLive.js";
 import type {
     AdapterName,
     AgentConfig,
@@ -88,8 +89,9 @@ export async function parseExperiment(
         variants: [],
         trials: v.int("trials", o?.trials, { min: 1, optional: true }) ?? 3,
         agent: parseAgent(v, "agent", o?.agent, base),
-        spotfireUrl: v.url("spotfire.url", spotfire?.url, true) ?? "http://127.0.0.1:9333/mcp",
+        spotfireUrl: v.url("spotfire.url", spotfire?.url, true) ?? DEFAULT_SPOTFIRE_URL,
         spotfireMock: mock ? path.resolve(base, mock) : null,
+        spotfireTools: v.stringArray("spotfire.tools", spotfire?.tools, true) ?? DEFAULT_AGENT_TOOLS,
         proxyPort: v.int("proxyPort", o?.proxyPort, { min: 1, max: 65535, optional: true }) ?? 9334,
         devServer: parseDevServer(v, o?.devServer),
         passThroughEnv: v.stringArray("passThroughEnv", o?.passThroughEnv, true) ?? [],

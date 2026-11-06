@@ -40,7 +40,7 @@ Run options:
   --knowledge <dir|name=dir> Knowledge variant folder; repeatable (ad-hoc runs)
   --mock-script <file>       Steps for the mock agent (YAML or JSON list)
   --settings-file <file>     Claude Code settings file passed with --settings (ad-hoc runs)
-  --spotfire-url <url>       Spotfire MCP server (default http://127.0.0.1:9333/mcp)
+  --spotfire-url <url>       Live Spotfire MCP server (default http://127.0.0.1:47811/mcp); overrides a mock
   --mock-spotfire <spec>     Use a mock Spotfire MCP server built from <spec> instead of a live one
   --proxy-port <port>        Fixed port of the logging proxy (default 9334)
   --no-dev-server            Do not start "npm run server" in the workspace
@@ -417,7 +417,7 @@ async function mockSpotfire(args: string[]): Promise<number> {
         options: { spec: { type: "string" }, port: { type: "string" } }
     });
     const spec = await loadMockSpec(values.spec ?? defaultMockSpec);
-    const server = await startMockSpotfire(spec, { port: values.port ? positiveInt(values.port, "--port") : 9333 });
+    const server = await startMockSpotfire(spec, { port: values.port ? positiveInt(values.port, "--port") : 47811 });
     console.log(`Mock Spotfire MCP server (${spec.sourcePath}) at ${server.url}`);
     console.log(`Tools: ${spec.tools.map((t) => t.name).join(", ")}. Press Ctrl+C to stop.`);
     await new Promise<void>((resolve) => process.once("SIGINT", resolve));

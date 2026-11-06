@@ -30,7 +30,7 @@ judge:
   model: claude-opus-5-5
   votes: 1
 spotfire:
-  url: http://127.0.0.1:9333/mcp
+  url: http://127.0.0.1:47811/mcp
   mock: ../mock/spotfire.yaml
 proxyPort: 9334
 devServer:

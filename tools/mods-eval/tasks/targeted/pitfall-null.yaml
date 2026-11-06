@@ -9,13 +9,9 @@ prompt: >-
   analysis that has no active page. Verify it in the open analysis.
 startingRepoSnapshot: ../../snapshots/starter
 expectedTrajectory:
+  # No run_verification: live Spotfire refuses to verify read-only scripts, which run without a transaction.
   mustReadFiles:
     - docs/spotfire-api/pitfalls.md
-  requiredTools:
-    - name: run_verification
-      argsMatch: [{ path: scriptId, equals: describe-active-page }]
-      resultMatch: [{ path: isError, equals: false }]
-      which: last
 verification:
   commands:
     - { name: build, run: npm run build }

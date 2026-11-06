@@ -9,13 +9,9 @@ prompt: >-
   library whose title contains the text. Verify it with the text Sales.
 startingRepoSnapshot: ../../snapshots/starter
 expectedTrajectory:
+  # No run_verification: live Spotfire refuses to verify read-only scripts, which run without a transaction.
   mustReadFiles:
     - docs/spotfire-api/pitfalls.md
-  requiredTools:
-    - name: run_verification
-      argsMatch: [{ path: scriptId, equals: find-library-analyses }]
-      resultMatch: [{ path: isError, equals: false }]
-      which: last
 verification:
   commands:
     - { name: build, run: npm run build }

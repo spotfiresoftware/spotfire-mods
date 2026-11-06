@@ -17,11 +17,11 @@ expectedTrajectory:
   requiredTools:
     - name: run_verification
       argsMatch: [{ path: scriptId, equals: save-default-view }]
-      resultMatch: [{ path: isError, equals: false }]
+      resultMatch: [{ path: json.Passed, equals: true }]
       which: last
     - name: run_verification
       argsMatch: [{ path: scriptId, equals: reset-to-default-view }]
-      resultMatch: [{ path: isError, equals: false }]
+      resultMatch: [{ path: json.Passed, equals: true }]
       which: last
 verification:
   commands:
@@ -31,6 +31,11 @@ verification:
     - { name: manifest-reset, run: 'node "{taskDir}/../checks/manifest.mjs" script reset-to-default-view --action' }
     - { name: filter-component, run: 'node "{taskDir}/../checks/source.mjs" uses FilterSettings' }
     - { name: marking-component, run: 'node "{taskDir}/../checks/source.mjs" uses MarkedRecords' }
+  # After the agent, the harness loads the agent's mod and runs the script in Spotfire itself (rolled back).
+  mcpChecks:
+    - { name: connect, tool: connect_mod, arguments: { ServerUrl: "{devServerUrl}", AddVisualization: false }, expect: [{ path: json.Id, equals: starter }] }
+    - { name: runs-reset-to-default-view, tool: run_verification, arguments: { modId: starter, scriptId: reset-to-default-view, arguments: {} }, expect: [{ path: json.Passed, equals: true }] }
+    - { name: runs-save-default-view, tool: run_verification, arguments: { modId: starter, scriptId: save-default-view, arguments: {}, assertionScriptId: reset-to-default-view, assertionArguments: {} }, expect: [{ path: json.Passed, equals: true }] }
 judge:
   reference: ../references/reset-view-bookmark/solution
   rubric:

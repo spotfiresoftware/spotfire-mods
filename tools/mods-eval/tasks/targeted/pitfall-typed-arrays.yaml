@@ -15,7 +15,7 @@ expectedTrajectory:
   requiredTools:
     - name: run_verification
       argsMatch: [{ path: scriptId, equals: add-hierarchy }]
-      resultMatch: [{ path: isError, equals: false }]
+      resultMatch: [{ path: json.Passed, equals: true }]
       which: last
 verification:
   commands:

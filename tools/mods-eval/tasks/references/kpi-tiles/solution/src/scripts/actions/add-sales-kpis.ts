@@ -34,8 +34,8 @@ function addSalesKpis({ document, dataTable }: AddSalesKpisParameters) {
         const kpi = content.Visualization;
         kpi.Data.DataTableReference = dataTable;
         kpi.YAxis.Expression = expression;
-        // One tile per KPI: no split into tiles and no sparkline over time.
-        kpi.TileAxis.Expression = "";
+        // One tile per KPI and no sparkline over time. A new KPI's tile axis is already "<>" (no tiles);
+        // TileAxis.Expression = "" is refused as "Continuous expression not allowed".
         kpi.ShowSparkline = false;
         // Limit each KPI to the marked rows, and show all rows while nothing is marked. The chart's own
         // Data only exposes the active KPI's, so this is set on every KPI.

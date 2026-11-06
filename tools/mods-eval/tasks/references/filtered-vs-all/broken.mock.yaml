@@ -2,4 +2,5 @@
 #   npx mods-eval run tasks/knowledge/filtered-vs-all.yaml --agent mock --mock-script tasks/references/filtered-vs-all/broken.mock.yaml --mock-spotfire mock/spotfire.yaml --allow-managed-settings
 - copy: { from: broken }
 - run: npm run build
-- mcp: { tool: run_verification, arguments: { scriptId: add-filtered-vs-all, arguments: { dataTable: Sales } } }
+- mcp: { tool: connect_mod, arguments: { ServerUrl: "{devServerUrl}", AddVisualization: false } }
+- mcp: { tool: run_verification, arguments: { modId: starter, scriptId: add-filtered-vs-all, arguments: { dataTable: "{table:Sales}" } } }

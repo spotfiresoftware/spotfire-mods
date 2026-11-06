@@ -131,8 +131,8 @@
 
   <rect x="870" y="345" width="250" height="118" rx="10" fill="#ffedd5" stroke="#f97316"/>
   <text x="886" y="370" class="h">Spotfire MCP server</text>
-  <text x="886" y="391" class="t">live Spotfire Analyst (:9333)</text>
-  <text x="886" y="411" class="t">or the mock (mock/spotfire.yaml):</text>
+  <text x="886" y="391" class="t">live Spotfire Analyst (:47811): runs</text>
+  <text x="886" y="411" class="t">scripts and undoes them; or the mock:</text>
   <text x="886" y="430" class="t">checks that the mod loads and the</text>
   <text x="886" y="449" class="t">arguments fit; does not run scripts</text>
 

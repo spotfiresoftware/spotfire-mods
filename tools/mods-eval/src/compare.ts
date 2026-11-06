@@ -115,8 +115,12 @@ export function compareRuns(
     );
     distinct("managed settings", (r) => String(r.meta.managed?.aggregate ?? "none"));
     distinct("Spotfire server", (r) =>
-        r.meta.spotfire?.mode === "mock" ? `mock ${r.meta.spotfire.specSha256}` : "live"
+        r.meta.spotfire?.mode === "mock"
+            ? `mock ${r.meta.spotfire.specSha256}`
+            : `live${r.meta.spotfire?.serverVersion ? ` ${r.meta.spotfire.serverVersion}` : ""}` +
+              (r.meta.spotfire?.fixtureSha256 ? ` fixture ${r.meta.spotfire.fixtureSha256.slice(0, 12)}` : "")
     );
+    distinct("agent's Spotfire tools", (r) => (r.meta.spotfire?.agentTools ?? ["all"]).join(","));
     for (const taskId of new Set(all.map((r) => r.meta.taskId))) {
         const runs = all.filter((r) => r.meta.taskId === taskId);
         if (new Set(runs.map((r) => r.meta.taskSha256)).size > 1) {

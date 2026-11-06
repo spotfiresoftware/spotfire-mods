@@ -2,4 +2,5 @@
 #   npx mods-eval run tasks/knowledge/axis-number-format.yaml --agent mock --mock-script tasks/references/axis-number-format/solution.mock.yaml --mock-spotfire mock/spotfire.yaml --allow-managed-settings
 - copy: { from: solution }
 - run: npm run build
-- mcp: { tool: run_verification, arguments: { scriptId: add-sales-by-region, arguments: { dataTable: Sales } } }
+- mcp: { tool: connect_mod, arguments: { ServerUrl: "{devServerUrl}", AddVisualization: false } }
+- mcp: { tool: run_verification, arguments: { modId: starter, scriptId: add-sales-by-region, arguments: { dataTable: "{table:Sales}" } } }

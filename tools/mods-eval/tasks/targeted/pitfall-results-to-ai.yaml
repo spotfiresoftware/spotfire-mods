@@ -10,13 +10,9 @@ prompt: >-
   the AI can describe them to the user. Verify it with the Sales table.
 startingRepoSnapshot: ../../snapshots/starter
 expectedTrajectory:
+  # No run_verification: live Spotfire refuses to verify read-only scripts, which run without a transaction.
   mustReadFiles:
     - docs/spotfire-api/pitfalls.md
-  requiredTools:
-    - name: run_verification
-      argsMatch: [{ path: scriptId, equals: preview-marked-rows }]
-      resultMatch: [{ path: isError, equals: false }]
-      which: last
 verification:
   commands:
     - { name: build, run: npm run build }

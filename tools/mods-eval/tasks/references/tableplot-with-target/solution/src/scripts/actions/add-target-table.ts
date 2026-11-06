@@ -14,29 +14,25 @@ function addTargetTable({ document, sales, targets }: AddTargetTableParameters) 
     if (!page) {
         return { error: "The analysis has no active page. Add a page and run the script again." };
     }
-    const salesRegion = sales.Columns.Item.get("Region");
-    const targetsRegion = targets.Columns.Item.get("Region");
-    if (!salesRegion || !targetsRegion || !targets.Columns.Item.get("Target")) {
-        return { error: "The sales table needs a Region column, and the targets table a Region and a Target column." };
+    // Columns.Item.get throws for a column that does not exist, so check with Contains first.
+    const has = (table: typeof sales, names: string[]) => names.every((name) => table.Columns.Contains(name));
+    if (!has(sales, ["Region", "Product", "Sales"]) || !has(targets, ["Region", "Target"])) {
+        return { error: "The sales table needs Region, Product and Sales columns, and the targets table Region and Target." };
     }
-    for (const name of ["Product", "Sales"]) {
-        if (!sales.Columns.Item.get(name)) {
-            return { error: `The table ${sales.Name} has no column ${name}.` };
-        }
-    }
+    const salesRegion = sales.Columns.Item.get("Region")!;
+    const targetsRegion = targets.Columns.Item.get("Region")!;
 
     // A table visualization shows the columns of one data table only; a column of another table, or a
     // calculated column that refers to another table, fails. So Target is added to the sales table once,
     // matched on Region; a later run finds it there.
-    if (!sales.Columns.Item.get("Target")) {
+    if (!sales.Columns.Contains("Target")) {
         const match = new Dictionary(DataColumnSignature, DataColumnSignature);
         match.Add(new DataColumnSignature(salesRegion), new DataColumnSignature(targetsRegion));
         // One row per sale, also for a region without a target.
         const settings = new AddColumnsSettings(match, JoinType.LeftSingleMatchJoin, new List(DataColumnSignature));
         sales.AddColumns(new DataTableDataSource(targets), settings);
     }
-    const target = sales.Columns.Item.get("Target");
-    if (!target) {
+    if (!sales.Columns.Contains("Target")) {
         return { error: `Could not add the Target column to ${sales.Name}.` };
     }
 

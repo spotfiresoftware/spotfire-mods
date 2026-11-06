@@ -21,7 +21,7 @@ expectedTrajectory:
   requiredTools:
     - name: run_verification
       argsMatch: [{ path: scriptId, equals: add-target-table }]
-      resultMatch: [{ path: isError, equals: false }]
+      resultMatch: [{ path: json.Passed, equals: true }]
       which: last
 verification:
   commands:
@@ -29,6 +29,10 @@ verification:
     - { name: tsc, run: npx --no-install tsc }
     - { name: manifest, run: 'node "{taskDir}/../checks/manifest.mjs" script add-target-table --action --parameter sales --parameter targets' }
     - { name: no-transformation, run: 'node "{taskDir}/../checks/source.mjs" not-calls AddTransformation' }
+  # After the agent, the harness loads the agent's mod and runs the script in Spotfire itself (rolled back).
+  mcpChecks:
+    - { name: connect, tool: connect_mod, arguments: { ServerUrl: "{devServerUrl}", AddVisualization: false }, expect: [{ path: json.Id, equals: starter }] }
+    - { name: runs, tool: run_verification, arguments: { modId: starter, scriptId: add-target-table, arguments: { sales: "{table:Sales}", targets: "{table:Targets}" } }, expect: [{ path: json.Passed, equals: true }] }
 judge:
   reference: ../references/tableplot-with-target/solution
   rubric:

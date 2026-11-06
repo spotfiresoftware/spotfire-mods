@@ -2,5 +2,6 @@
 #   npx mods-eval run tasks/knowledge/reset-view-bookmark.yaml --agent mock --mock-script tasks/references/reset-view-bookmark/solution.mock.yaml --mock-spotfire mock/spotfire.yaml --allow-managed-settings
 - copy: { from: solution }
 - run: npm run build
-- mcp: { tool: run_verification, arguments: { scriptId: save-default-view, arguments: {} } }
-- mcp: { tool: run_verification, arguments: { scriptId: reset-to-default-view, arguments: {} } }
+- mcp: { tool: connect_mod, arguments: { ServerUrl: "{devServerUrl}", AddVisualization: false } }
+- mcp: { tool: run_verification, arguments: { modId: starter, scriptId: save-default-view, arguments: {} } }
+- mcp: { tool: run_verification, arguments: { modId: starter, scriptId: reset-to-default-view, arguments: {} } }

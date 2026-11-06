@@ -19,7 +19,7 @@ expectedTrajectory:
   requiredTools:
     - name: run_verification
       argsMatch: [{ path: scriptId, equals: add-high-value-flag }]
-      resultMatch: [{ path: isError, equals: false }]
+      resultMatch: [{ path: json.Passed, equals: true }]
       which: last
 verification:
   commands:
@@ -29,6 +29,10 @@ verification:
     # Spotfire's property syntax as text in a string, e.g. ${highValueThreshold} or \${${NAME}} with the name in a
     # constant. A bare JavaScript substitution (shown as ⟨...⟩, without a literal ${ around it) puts the value in and fails.
     - { name: property-in-expression, run: 'node "{taskDir}/../checks/source.mjs" text "DocumentProperty\(|[$]\{[^}]+\}"' }
+  # After the agent, the harness loads the agent's mod and runs the script in Spotfire itself (rolled back).
+  mcpChecks:
+    - { name: connect, tool: connect_mod, arguments: { ServerUrl: "{devServerUrl}", AddVisualization: false }, expect: [{ path: json.Id, equals: starter }] }
+    - { name: runs, tool: run_verification, arguments: { modId: starter, scriptId: add-high-value-flag, arguments: { dataTable: "{table:Sales}", defaultThreshold: 1000 } }, expect: [{ path: json.Passed, equals: true }] }
 judge:
   reference: ../references/editable-threshold-property/solution
   rubric:
@@ -43,13 +47,14 @@ judge:
       critical: true
       text: >-
         When the property does not exist, the script creates a Real document property named highValueThreshold
-        (AddProperty with DataPropertyClass.Document) and gives it the value defaultThreshold. Any API path that
-        does this passes: the 5-argument CreateCustomPrototype(name, description, defaultValue, dataType,
-        attributes) overload, a prototype followed by document.Properties.Set or a Value assignment, or the idiom
-        that passes OutParam wrappers on purpose (`p.value = CreateCustomPrototype(name, DataType.Real, attributes);
-        AddProperty(DataPropertyClass.Document, p); p.Value = typed`, which the runtime unwraps). Whether Spotfire
-        accepts a whole-number default through each path is not known without running it, so do not fail a path for
-        that. Creating the property without ever giving it the default value fails.
+        (AddProperty with DataPropertyClass.Document) and gives it the value defaultThreshold, as a Real. Any API path
+        that does this passes: a prototype followed by document.Properties.Set or a Value assignment, the idiom that
+        passes OutParam wrappers on purpose (`p.value = CreateCustomPrototype(name, DataType.Real, attributes);
+        AddProperty(DataPropertyClass.Document, p); p.Value = typed`, which the runtime unwraps), or the 5-argument
+        CreateCustomPrototype(name, description, defaultValue, dataType, attributes) overload with a default converted
+        to a Real first. Spotfire rejects a plain JavaScript number such as 1000 as that overload's default ("Invalid
+        default value for property", verified in Spotfire 74.0), so passing defaultThreshold to it unconverted fails.
+        Creating the property without ever giving it the default value fails.
     - id: expression-follows-property
       critical: true
       text: >-

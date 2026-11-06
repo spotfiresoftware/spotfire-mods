@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import path from "node:path";
 import { test } from "node:test";
 import { computeMetrics, evaluateTrajectory, expandCommand, getPath, matchValue, outcomeOf } from "../src/evaluator.js";
+import { resolvePlaceholders } from "../src/placeholders.js";
 import type { AgentRunResult, EvalTask, TrajectoryEntry, TrajectoryLog } from "../src/types.js";
 
 function call(seq: number, tool: string, args: unknown = {}, isError = false): TrajectoryEntry {
@@ -200,6 +201,37 @@ test("value matching on dot paths", () => {
     assert.ok(matchValue(result, { path: "content", contains: "rows" }).ok);
     assert.equal(matchValue(result, { path: "missing", equals: 1 }).ok, false);
     assert.equal(matchValue(result, { path: "isError", equals: true }).ok, false);
+});
+
+test("the json segment reads a tool result's text, as live Spotfire returns its results", () => {
+    const passed = { content: [{ type: "text", text: '{"Passed":true,"Script":{"Error":null}}' }], isError: false };
+    const refused = { content: [{ type: "text", text: '{"Error":"bad_arguments","Detail":"no table"}' }], isError: false };
+    assert.ok(matchValue(passed, { path: "json.Passed", equals: true }).ok);
+    assert.deepEqual(getPath(passed, "json.Script.Error"), { found: true, value: null });
+    assert.deepEqual(getPath(passed, "content.0.text.json.Passed"), { found: true, value: true });
+    const failed = matchValue(refused, { path: "json.Passed", equals: true });
+    assert.equal(failed.ok, false);
+    assert.match(failed.message, /json\.Passed: not present/);
+    assert.equal(getPath({ content: [{ type: "text", text: "not json" }] }, "json").found, false);
+    // A real key named json wins.
+    assert.deepEqual(getPath({ json: { a: 1 } }, "json.a"), { found: true, value: 1 });
+});
+
+test("placeholders resolve to the run's table addresses and dev server; unknown ones are reported", () => {
+    const vars = { tables: { Sales: "/Data/Tables[c94b2cc1]" }, devServerUrl: "http://127.0.0.1:8090/" };
+    const missing = new Set<string>();
+    const resolved = resolvePlaceholders(
+        { a: "{table:Sales}", b: ["x {devServerUrl} y", 3, null], c: { d: "{table:Orders}" }, e: "[$]\\{[^}]+\\}" },
+        vars,
+        missing
+    );
+    assert.deepEqual(resolved, {
+        a: "/Data/Tables[c94b2cc1]",
+        b: ["x http://127.0.0.1:8090/ y", 3, null],
+        c: { d: "{table:Orders}" },
+        e: "[$]\\{[^}]+\\}"
+    });
+    assert.deepEqual([...missing], ["{table:Orders}"]);
 });
 
 test("metrics count failed calls per tool, build attempts and knowledge reads", () => {

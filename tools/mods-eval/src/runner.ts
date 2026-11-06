@@ -18,7 +18,9 @@ import { startMcpProxy, type McpProxy } from "./mcpProxy.js";
 import { startMockSpotfire, type MockSpotfire, type MockSpotfireSpec } from "./mockSpotfire.js";
 import { restoreNodeModules } from "./nodeModulesCache.js";
 import { killAllStarted, killProcessesUsing, killTree, runShell, startShell } from "./proc.js";
+import { resolveAgent, resolveTask } from "./placeholders.js";
 import { createSealedEnv, findAncestorMarkers } from "./sealedEnv.js";
+import { checkLiveFixture, mockTableRef, prepareLiveSpotfire, SpotfireNotReady, type LiveSpotfire } from "./spotfireLive.js";
 import type {
     AgentConfig,
     AgentRunResult,
@@ -58,6 +60,10 @@ export interface RunEvalOptions {
     spotfireToken?: string;
     /** When set, a mock server built from this spec replaces the Spotfire at `spotfireUrl`. */
     spotfireMock?: MockSpotfireSpec | null;
+    /** The Spotfire tools the agent may use; all when unset. */
+    spotfireTools?: string[] | null;
+    /** Live Spotfire only: check, and add when missing, the fixture tables in the open analysis. Default true. */
+    spotfireFixture?: boolean;
     proxyPort: number;
     devServer: DevServerConfig | null;
     passThroughEnv: string[];
@@ -77,6 +83,29 @@ export interface RunOutcome {
 }
 
 const DEFAULT_AGENT_TIMEOUT_MS = 30 * 60_000;
+
+/** A file another process holds open, e.g. a browser's profile, must not stop the experiment. */
+const REMOVE_TIMEOUT_MS = 2 * 60_000;
+
+/**
+ * Adds `--no-open` to the workspace's `npm run server`, so a dev server the agent starts does not open a browser.
+ * The browser would run with the sealed environment, keep its profile in the run's home folder and outlive the run.
+ */
+export async function disableBrowserOpening(workspaceDir: string): Promise<boolean> {
+    const file = path.join(workspaceDir, "package.json");
+    if (!(await exists(file))) {
+        return false;
+    }
+    const text = await readFile(file, "utf8");
+    const pkg = JSON.parse(text) as { scripts?: Record<string, string> };
+    const server = pkg.scripts?.server;
+    if (!server || !server.includes("mods-dev-server") || /--(no-)?open\b/.test(server)) {
+        return false;
+    }
+    pkg.scripts!.server = `${server} --no-open`;
+    await writeFile(file, JSON.stringify(pkg, null, text.includes("\t") ? "\t" : 4) + "\n");
+    return true;
+}
 
 /** Stops the run; the reason is already in `infraErrors`. */
 class Abort extends Error {}
@@ -124,8 +153,13 @@ export async function runEval(task: EvalTask, opts: RunEvalOptions): Promise<Run
             settingsSha256: opts.agent.settingsFile ? await sha256File(opts.agent.settingsFile) : null
         },
         spotfire: opts.spotfireMock
-            ? { mode: "mock", specFile: opts.spotfireMock.sourcePath, specSha256: opts.spotfireMock.sourceSha256 }
-            : { mode: "live", url: opts.spotfireUrl },
+            ? {
+                  mode: "mock",
+                  specFile: opts.spotfireMock.sourcePath,
+                  specSha256: opts.spotfireMock.sourceSha256,
+                  ...(opts.spotfireTools ? { agentTools: opts.spotfireTools } : {})
+              }
+            : { mode: "live", url: opts.spotfireUrl, ...(opts.spotfireTools ? { agentTools: opts.spotfireTools } : {}) },
         fingerprint: null,
         managed: null,
         nodeModulesCacheKey: null,
@@ -147,6 +181,7 @@ export async function runEval(task: EvalTask, opts: RunEvalOptions): Promise<Run
 
     let proxy: McpProxy | null = null;
     let mock: MockSpotfire | null = null;
+    let liveSpotfire = false;
     let devServer: ChildProcess | null = null;
     let trajectory: TrajectoryLog | null = null;
     let agentResult: AgentRunResult | null = null;
@@ -182,16 +217,51 @@ export async function runEval(task: EvalTask, opts: RunEvalOptions): Promise<Run
 
         await copySnapshot(task.startingRepoSnapshot, ws);
         await applyVariant(opts.variant, ws);
+        await disableBrowserOpening(ws);
         let upstreamUrl = opts.spotfireUrl;
+        let tables: Record<string, string>;
         if (opts.spotfireMock) {
             mock = await startMockSpotfire(opts.spotfireMock, { port: 0 });
             upstreamUrl = mock.url;
             progress(`mock Spotfire at ${mock.url}`);
+            tables = Object.fromEntries(opts.spotfireMock.analysis.tables.map((t) => [t.name, mockTableRef(t.name)]));
+        } else if (opts.spotfireFixture === false) {
+            tables = {};
+        } else {
+            progress(`checking Spotfire at ${opts.spotfireUrl} and the fixture tables`);
+            let live: LiveSpotfire;
+            try {
+                live = await prepareLiveSpotfire({ url: opts.spotfireUrl, token: opts.spotfireToken, create: true, progress });
+            } catch (e) {
+                return abort(e instanceof SpotfireNotReady ? e.message : `cannot prepare Spotfire: ${(e as Error).message}`);
+            }
+            liveSpotfire = true;
+            tables = live.tables;
+            meta.spotfire = {
+                mode: "live",
+                url: opts.spotfireUrl,
+                serverVersion: live.serverVersion,
+                fixtureSha256: live.fixtureSha256,
+                tables: live.tables,
+                ...(opts.spotfireTools ? { agentTools: opts.spotfireTools } : {})
+            };
+            progress(`Spotfire ${live.serverVersion}: fixture tables ${Object.keys(live.tables).join(", ")}`);
+        }
+        const missing = new Set<string>();
+        const placeholders = {
+            tables,
+            devServerUrl: opts.devServer ? `http://127.0.0.1:${opts.devServer.port}/` : null
+        };
+        task = resolveTask(task, placeholders, missing);
+        const agentConfig = resolveAgent(opts.agent, placeholders, missing);
+        if (missing.size > 0) {
+            abort(`the task or the mock agent's script uses ${[...missing].join(", ")}, which this Spotfire does not have`);
         }
         proxy = await startMcpProxy({
             upstreamUrl,
             upstreamToken: opts.spotfireToken,
             port: opts.proxyPort,
+            allowedTools: opts.spotfireTools ?? null,
             logPath: path.join(runDir, "trajectory.json"),
             onCall: (c) =>
                 progress(
@@ -246,7 +316,7 @@ export async function runEval(task: EvalTask, opts: RunEvalOptions): Promise<Run
         const adapter = opts.adapter ?? createAdapter(opts.agent.adapter);
         const ctx: AgentRunContext = {
             task,
-            agent: opts.agent,
+            agent: agentConfig,
             workspaceDir: ws,
             runDir,
             proxyUrl: proxy.url,
@@ -298,6 +368,15 @@ export async function runEval(task: EvalTask, opts: RunEvalOptions): Promise<Run
             checks = result.checks;
             metrics = result.metrics;
         }
+        if (liveSpotfire) {
+            // The proxy hides the tools that change the analysis for good, so this should never fail.
+            const problems = await checkLiveFixture({ url: opts.spotfireUrl, token: opts.spotfireToken });
+            meta.isolationChecks.push({
+                name: "spotfire-fixture-unchanged",
+                status: problems.length === 0 ? "pass" : "fail",
+                detail: problems.length === 0 ? "the fixture tables are as before the run" : problems.join("; ")
+            });
+        }
     } catch (e) {
         if (!(e instanceof Abort)) {
             infra.push(`harness error: ${(e as Error).stack ?? String(e)}`);
@@ -316,7 +395,16 @@ export async function runEval(task: EvalTask, opts: RunEvalOptions): Promise<Run
         }
         if (!opts.keepWorkspace) {
             progress("removing the workspace");
-            await rm(workDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 }).catch(() => {});
+            const removed = await Promise.race([
+                rm(workDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 }).then(
+                    () => true,
+                    () => false
+                ),
+                new Promise<boolean>((resolve) => setTimeout(() => resolve(false), REMOVE_TIMEOUT_MS).unref())
+            ]);
+            if (!removed) {
+                progress(`could not remove ${workDir}: a process may still hold files in it; delete it later`);
+            }
         }
         activeRuns.delete(active);
     }

@@ -325,11 +325,20 @@ export function matchValue(root: unknown, m: ValueMatcher): { ok: boolean; messa
     return { ok: true, message: `${m.path}: ok` };
 }
 
-/** Resolves a dot path; numeric segments index arrays. An empty path is the root. */
+/**
+ * Resolves a dot path; numeric segments index arrays. An empty path is the root. The segment `json` parses a string,
+ * or the first text content of a tool result, as JSON: `json.Passed` reads Spotfire's `{"Passed": true, ...}`.
+ */
 export function getPath(root: unknown, p: string): { found: boolean; value: unknown } {
     let value = root;
     for (const segment of p === "" ? [] : p.split(".")) {
-        if (Array.isArray(value) && /^\d+$/.test(segment) && Number(segment) < value.length) {
+        if (segment === "json" && !(typeof value === "object" && value !== null && segment in value)) {
+            const parsed = parseJsonText(value);
+            if (parsed === undefined) {
+                return { found: false, value: undefined };
+            }
+            value = parsed;
+        } else if (Array.isArray(value) && /^\d+$/.test(segment) && Number(segment) < value.length) {
             value = value[Number(segment)];
         } else if (typeof value === "object" && value !== null && segment in value) {
             value = (value as Record<string, unknown>)[segment];
@@ -338,6 +347,21 @@ export function getPath(root: unknown, p: string): { found: boolean; value: unkn
         }
     }
     return { found: true, value };
+}
+
+function parseJsonText(value: unknown): unknown {
+    let text: unknown = value;
+    if (typeof value === "object" && value !== null && Array.isArray((value as { content?: unknown }).content)) {
+        text = ((value as { content: { type?: string; text?: unknown }[] }).content.find((c) => c?.type === "text") ?? {}).text;
+    }
+    if (typeof text !== "string") {
+        return undefined;
+    }
+    try {
+        return JSON.parse(text);
+    } catch {
+        return undefined;
+    }
 }
 
 function samePath(a: string, b: string): boolean {

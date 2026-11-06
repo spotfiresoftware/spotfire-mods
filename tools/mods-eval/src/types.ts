@@ -144,6 +144,8 @@ export interface ExperimentConfig {
     spotfireUrl: string;
     /** Absolute path of a mock Spotfire spec; when set, runs use the mock instead of `spotfireUrl`. */
     spotfireMock: string | null;
+    /** The Spotfire tools the agent may use; the proxy hides the rest. */
+    spotfireTools: string[];
     proxyPort: number;
     devServer: DevServerConfig | null;
     /** Extra environment variable names passed to the agent, e.g. a registry setting. */
@@ -249,7 +251,17 @@ export interface RunMetadata {
     harness: HarnessInfo;
     agent: { adapter: AdapterName; model: string; cliVersion: string | null; settingsSha256: string | null };
     /** Which Spotfire the run talked to. Runs against a mock are not comparable with live runs. */
-    spotfire: { mode: "live"; url: string } | { mode: "mock"; specFile: string; specSha256: string };
+    spotfire:
+        | {
+              mode: "live";
+              url: string;
+              /** Absent on runs made before live Spotfire was supported. */
+              serverVersion?: string;
+              fixtureSha256?: string;
+              tables?: Record<string, string>;
+              agentTools?: string[];
+          }
+        | { mode: "mock"; specFile: string; specSha256: string; agentTools?: string[] };
     fingerprint: Fingerprint | null;
     managed: ManagedSettingsInfo | null;
     nodeModulesCacheKey: string | null;

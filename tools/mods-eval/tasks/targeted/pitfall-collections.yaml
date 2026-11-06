@@ -10,13 +10,14 @@ prompt: >-
   Sales table.
 startingRepoSnapshot: ../../snapshots/starter
 expectedTrajectory:
+  # No run_verification: live Spotfire refuses to verify read-only scripts, which run without a transaction.
   mustReadFiles:
     - docs/spotfire-api/pitfalls.md
   requiredTools:
     # Argument names follow mock/spotfire.yaml; check them against tools/list from a live run.
     - name: run_verification
       argsMatch: [{ path: scriptId, equals: list-numeric-columns }]
-      resultMatch: [{ path: isError, equals: false }]
+      resultMatch: [{ path: json.Passed, equals: true }]
       which: last
 verification:
   commands:

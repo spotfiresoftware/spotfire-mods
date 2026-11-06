@@ -28,9 +28,9 @@ judge:
   model: claude-opus-5-5
   votes: 1
 spotfire:
-  url: http://127.0.0.1:9333/mcp
-  # run_verification is not available in live Spotfire yet, so these tasks run against the mock.
-  mock: ../mock/spotfire.yaml
+  url: http://127.0.0.1:47811/mcp
+  # Live Spotfire Analyst: its run_verification executes the scripts. The harness adds the fixture tables (Sales,
+  # Targets) to the open analysis. Pass --mock-spotfire mock/spotfire.yaml to run against the mock instead.
 proxyPort: 9334
 devServer:
   command: npm run server -- --no-open

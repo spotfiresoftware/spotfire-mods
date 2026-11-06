@@ -2,4 +2,5 @@
 #   npx mods-eval run tasks/knowledge/kpi-tiles.yaml --agent mock --mock-script tasks/references/kpi-tiles/broken.mock.yaml --mock-spotfire mock/spotfire.yaml --allow-managed-settings
 - copy: { from: broken }
 - run: npm run build
-- mcp: { tool: run_verification, arguments: { scriptId: add-sales-kpis, arguments: { dataTable: Sales } } }
+- mcp: { tool: connect_mod, arguments: { ServerUrl: "{devServerUrl}", AddVisualization: false } }
+- mcp: { tool: run_verification, arguments: { modId: starter, scriptId: add-sales-kpis, arguments: { dataTable: "{table:Sales}" } } }

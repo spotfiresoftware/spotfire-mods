@@ -24,7 +24,7 @@ agent:
   # which managed allowedMcpServers lists may otherwise block; the sealed run never reads ~/.claude/settings.json.
   settingsFile: claude-settings.json
 spotfire:
-  url: http://127.0.0.1:9333/mcp
+  url: http://127.0.0.1:47811/mcp
   # Use the mock instead of a live Spotfire (or pass --mock-spotfire on the command line):
   mock: ../mock/spotfire.yaml
 proxyPort: 9334

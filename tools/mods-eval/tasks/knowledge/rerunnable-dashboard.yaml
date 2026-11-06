@@ -19,13 +19,17 @@ expectedTrajectory:
   requiredTools:
     - name: run_verification
       argsMatch: [{ path: scriptId, equals: build-regional-overview }]
-      resultMatch: [{ path: isError, equals: false }]
+      resultMatch: [{ path: json.Passed, equals: true }]
       which: last
 verification:
   commands:
     - { name: build, run: npm run build }
     - { name: tsc, run: npx --no-install tsc }
     - { name: manifest, run: 'node "{taskDir}/../checks/manifest.mjs" script build-regional-overview --action --parameter dataTable' }
+  # After the agent, the harness loads the agent's mod and runs the script in Spotfire itself (rolled back).
+  mcpChecks:
+    - { name: connect, tool: connect_mod, arguments: { ServerUrl: "{devServerUrl}", AddVisualization: false }, expect: [{ path: json.Id, equals: starter }] }
+    - { name: runs, tool: run_verification, arguments: { modId: starter, scriptId: build-regional-overview, arguments: { dataTable: "{table:Sales}" } }, expect: [{ path: json.Passed, equals: true }] }
 judge:
   reference: ../references/rerunnable-dashboard/solution
   rubric:

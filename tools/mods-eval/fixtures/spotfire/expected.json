@@ -1,0 +1,6 @@
+{
+  "tables": {
+    "Sales": { "columns": 6, "rows": 1200, "sumColumn": "Sales", "sum": 3974634.6 },
+    "Targets": { "columns": 2, "rows": 4, "sumColumn": "Target", "sum": 1450000 }
+  }
+}

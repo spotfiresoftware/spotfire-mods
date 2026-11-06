@@ -71,19 +71,26 @@ level until the current one passes.
    every schema warning in `mod-manifest.json`. `npm run build` also regenerates `env.d.ts` from
    the manifest. Check that each skill's `SKILL.md` only names scripts and parameters that exist
    in the manifest.
-2. **Level 2, load and run (requires the Spotfire MCP server):** call the `spotfire` MCP server's
-   `run_verification` tool with the script id and its arguments. Spotfire reloads the mod from
-   the dev server (`npm run server`, or the "Start watchers" task) and runs the script. Read-only
-   scripts end here: check that the result is what the skill expects.
-3. **Level 3, transactional (requires the Spotfire MCP server):** action scripts run inside a
-   document transaction that is always rolled back. Check the change with the state diff, an
-   assertion, or a rendered image, as `run_verification` offers.
+2. **Level 2, load and run (requires the Spotfire MCP server):** the dev server must be running
+   at `http://127.0.0.1:8090/`; start it (`npm run server`, or the "Start watchers" task) only
+   if nothing answers there. Call the `spotfire` MCP server's `connect_mod` tool with that URL to
+   load the mod into the open analysis. Call it again after every change to `mod-manifest.json`; Spotfire reloads rebuilt
+   scripts by itself. Then call `run_verification` with the mod's `id` from `mod-manifest.json`,
+   the script id and its arguments. Pass a data table as its address, such as
+   `/Data/Tables[c94b2cc1]`, which `search_document_entities` with `Type: "DataTable"` returns,
+   never as its name. The script passed when the result says `"Passed": true`; otherwise read
+   `Script.Error` and `Script.SourceStack`. `run_verification` cannot run read-only scripts: for
+   them, Level 1 is the last level.
+3. **Level 3, transactional (requires the Spotfire MCP server):** `run_verification` runs an
+   action script inside a document transaction and undoes every change afterwards. Check the
+   change before it is undone with an assertion script (`assertionScriptId`, a script of the same
+   mod that throws when the change is wrong) or a rendered image (`render`).
 
 If the `spotfire` MCP server or its tools are **not available, or the connection fails**, do not
 stop and do not ask. Tell the user exactly this, then continue:
 
 > ⚠️ Level 2–3 verification skipped: could not connect to the Spotfire MCP server
-> (`spotfire` in `.vscode/mcp.json`, http://127.0.0.1:9333/mcp).
+> (`spotfire` in `.vscode/mcp.json`, http://127.0.0.1:47811/mcp).
 > Only Level 1 (TypeScript check and build) was run.
 > The script has not been executed in Spotfire.
 
@@ -95,4 +102,4 @@ tables and columns you need. Never invent them.
 what you tried.
 
 **Report** the result for each script and skill when you finish, e.g.
-`describe-table: L1 passed, L2 passed` or `add-calculated-column: L1 passed, L2–3 skipped (no MCP)`.
+`add-calculated-column: L1 passed, L2–3 passed` or `add-calculated-column: L1 passed, L2–3 skipped (no MCP)`.

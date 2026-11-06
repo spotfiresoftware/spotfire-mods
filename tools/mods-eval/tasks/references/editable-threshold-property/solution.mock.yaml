@@ -2,4 +2,5 @@
 #   npx mods-eval run tasks/knowledge/editable-threshold-property.yaml --agent mock --mock-script tasks/references/editable-threshold-property/solution.mock.yaml --mock-spotfire mock/spotfire.yaml --allow-managed-settings
 - copy: { from: solution }
 - run: npm run build
-- mcp: { tool: run_verification, arguments: { scriptId: add-high-value-flag, arguments: { dataTable: Sales, defaultThreshold: 1000 } } }
+- mcp: { tool: connect_mod, arguments: { ServerUrl: "{devServerUrl}", AddVisualization: false } }
+- mcp: { tool: run_verification, arguments: { modId: starter, scriptId: add-high-value-flag, arguments: { dataTable: "{table:Sales}", defaultThreshold: 1000 } } }

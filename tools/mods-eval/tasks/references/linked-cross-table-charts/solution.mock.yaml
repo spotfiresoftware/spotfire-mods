@@ -2,4 +2,5 @@
 #   npx mods-eval run tasks/knowledge/linked-cross-table-charts.yaml --agent mock --mock-script tasks/references/linked-cross-table-charts/solution.mock.yaml --mock-spotfire mock/spotfire.yaml --allow-managed-settings
 - copy: { from: solution }
 - run: npm run build
-- mcp: { tool: run_verification, arguments: { scriptId: add-region-comparison, arguments: { sales: Sales, targets: Targets } } }
+- mcp: { tool: connect_mod, arguments: { ServerUrl: "{devServerUrl}", AddVisualization: false } }
+- mcp: { tool: run_verification, arguments: { modId: starter, scriptId: add-region-comparison, arguments: { sales: "{table:Sales}", targets: "{table:Targets}" } } }

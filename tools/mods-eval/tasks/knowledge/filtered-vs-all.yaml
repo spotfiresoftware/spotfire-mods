@@ -17,7 +17,7 @@ expectedTrajectory:
   requiredTools:
     - name: run_verification
       argsMatch: [{ path: scriptId, equals: add-filtered-vs-all }]
-      resultMatch: [{ path: isError, equals: false }]
+      resultMatch: [{ path: json.Passed, equals: true }]
       which: last
 verification:
   commands:
@@ -26,6 +26,10 @@ verification:
     - { name: manifest, run: 'node "{taskDir}/../checks/manifest.mjs" script add-filtered-vs-all --action --parameter dataTable' }
     - { name: ignores-filter-panel, run: 'node "{taskDir}/../checks/source.mjs" assigns UseActiveFiltering --value "^false$"' }
     - { name: no-filter-reset, run: 'node "{taskDir}/../checks/source.mjs" not-calls ResetAllFilters' }
+  # After the agent, the harness loads the agent's mod and runs the script in Spotfire itself (rolled back).
+  mcpChecks:
+    - { name: connect, tool: connect_mod, arguments: { ServerUrl: "{devServerUrl}", AddVisualization: false }, expect: [{ path: json.Id, equals: starter }] }
+    - { name: runs, tool: run_verification, arguments: { modId: starter, scriptId: add-filtered-vs-all, arguments: { dataTable: "{table:Sales}" } }, expect: [{ path: json.Passed, equals: true }] }
 judge:
   reference: ../references/filtered-vs-all/solution
   rubric:

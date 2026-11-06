@@ -9,13 +9,9 @@ prompt: >-
   AI that no such table exists. Verify it with the table name Sales.
 startingRepoSnapshot: ../../snapshots/starter
 expectedTrajectory:
+  # No run_verification: live Spotfire refuses to verify read-only scripts, which run without a transaction.
   mustReadFiles:
     - docs/spotfire-api/pitfalls.md
-  requiredTools:
-    - name: run_verification
-      argsMatch: [{ path: scriptId, equals: table-row-count }]
-      resultMatch: [{ path: isError, equals: false }]
-      which: last
 verification:
   commands:
     - { name: build, run: npm run build }

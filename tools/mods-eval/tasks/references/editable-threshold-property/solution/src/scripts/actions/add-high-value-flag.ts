@@ -11,10 +11,11 @@ const COLUMN_NAME = "High value";
 
 /** Flags rows with Sales above a user-editable document property. */
 function addHighValueFlag({ document, dataTable, defaultThreshold }: AddHighValueFlagParameters) {
-    const sales = dataTable.Columns.Item.get("Sales");
-    if (!sales) {
+    // Columns.Item.get throws for a column that does not exist, so check with Contains first.
+    if (!dataTable.Columns.Contains("Sales")) {
         return { error: `The table ${dataTable.Name} has no Sales column.` };
     }
+    const sales = dataTable.Columns.Item.get("Sales")!;
 
     // The user owns the value: create the property with the default only when it does not exist,
     // and never overwrite a value the user may have changed since an earlier run.
@@ -37,7 +38,7 @@ function addHighValueFlag({ document, dataTable, defaultThreshold }: AddHighValu
 
     // The expression refers to the property, so the column is recalculated when the user edits it.
     const expression = `If(${sales.NameEscapedForExpression} > DocumentProperty("${PROPERTY_NAME}"), "Yes", "No")`;
-    let column = dataTable.Columns.Item.get(COLUMN_NAME);
+    let column = dataTable.Columns.Contains(COLUMN_NAME) ? dataTable.Columns.Item.get(COLUMN_NAME) : null;
     const calculated = column?.As(CalculatedColumn);
     if (column && !calculated) {
         return { error: `The table ${dataTable.Name} already has a column "${COLUMN_NAME}" that is not calculated.` };

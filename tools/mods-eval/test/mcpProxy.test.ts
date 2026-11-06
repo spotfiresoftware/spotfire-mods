@@ -59,6 +59,43 @@ for (const mode of ["json", "sse"] as const) {
     });
 }
 
+for (const mode of ["json", "sse"] as const) {
+    test(`proxy hides tools the agent may not use and refuses their calls without forwarding them (${mode})`, async () => {
+        const upstream = await startFakeMcpServer(mode);
+        const proxy = await startMcpProxy({ upstreamUrl: upstream.url, port: 0, allowedTools: ["describe_analysis"] });
+        try {
+            const client = new McpClient(proxy.url);
+            await client.initialize();
+            assert.deepEqual(
+                (await client.listTools()).map((t) => t.name),
+                ["describe_analysis"]
+            );
+            const before = upstream.authHeaders.length;
+            const refused = (await client.callTool("run_verification", { scriptId: "a" })) as {
+                isError: boolean;
+                content: { text: string }[];
+            };
+            assert.equal(refused.isError, true);
+            assert.match(refused.content[0]!.text, /run_verification is not available in this evaluation/);
+            assert.equal(upstream.authHeaders.length, before, "the refused call was not forwarded");
+            const allowed = (await client.callTool("describe_analysis", {})) as { isError: boolean };
+            assert.equal(allowed.isError, false);
+            await client.close();
+        } finally {
+            const log = await proxy.stop();
+            await upstream.close();
+            assert.deepEqual(log.listedTools, ["describe_analysis"]);
+            assert.deepEqual(
+                log.calls.map((c) => [c.tool, c.isError]),
+                [
+                    ["run_verification", true],
+                    ["describe_analysis", false]
+                ]
+            );
+        }
+    });
+}
+
 test("proxy reports an unreachable upstream as 502 and records it", async () => {
     const proxy = await startMcpProxy({ upstreamUrl: "http://127.0.0.1:1/mcp", port: 0 });
     try {

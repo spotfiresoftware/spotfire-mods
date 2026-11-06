@@ -14,6 +14,8 @@ export const harnessRoot = path.resolve(path.dirname(fileURLToPath(import.meta.u
 export const defaultRunsDir = path.join(harnessRoot, "runs");
 export const defaultCacheRoot = path.join(harnessRoot, ".cache", "node_modules");
 export const defaultMockSpec = path.join(harnessRoot, "mock", "spotfire.yaml");
+/** The mod that builds the tables the tasks run against in live Spotfire. */
+export const spotfireFixtureDir = path.join(harnessRoot, "fixtures", "spotfire");
 /** The API declarations the agents see, from the starting snapshot. */
 export const defaultApiDts = path.join(
     harnessRoot,

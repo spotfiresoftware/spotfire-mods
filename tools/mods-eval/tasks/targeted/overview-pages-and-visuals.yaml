@@ -10,14 +10,10 @@ prompt: >-
   analysis.
 startingRepoSnapshot: ../../snapshots/starter
 expectedTrajectory:
+  # No run_verification: live Spotfire refuses to verify read-only scripts, which run without a transaction.
   # The snippet answers the task directly; agents reach it from docs/spotfire-api/README.md without overview.md.
   mustReadFiles:
     - docs/spotfire-api/snippets/tools/list-pages-and-visuals.ts
-  requiredTools:
-    - name: run_verification
-      argsMatch: [{ path: scriptId, equals: list-pages }]
-      resultMatch: [{ path: isError, equals: false }]
-      which: last
 verification:
   commands:
     - { name: build, run: npm run build }

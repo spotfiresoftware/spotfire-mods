@@ -11,8 +11,9 @@ import path from "node:path";
 import { after, before, test } from "node:test";
 import { exists, sha256 } from "../src/fsUtil.js";
 import { loadMockSpec } from "../src/mockSpotfire.js";
-import { defaultWorkRoot } from "../src/paths.js";
-import { runEval, type RunEvalOptions } from "../src/runner.js";
+import { defaultMockSpec, defaultWorkRoot } from "../src/paths.js";
+import { disableBrowserOpening, runEval, type RunEvalOptions } from "../src/runner.js";
+import { mockTableRef } from "../src/spotfireLive.js";
 import type { EvalTask, MockStep, RunMetadata, TrajectoryLog } from "../src/types.js";
 import { startFakeMcpServer, tempDir, type FakeMcpServer } from "./helpers.js";
 
@@ -110,6 +111,8 @@ async function options(runsDir: string, overrides: Partial<RunEvalOptions> = {})
         cacheRoot: path.join(root, "cache"),
         spotfireUrl: upstream.url,
         spotfireToken: "tok",
+        // The fake upstream is not Spotfire: it has no fixture tables.
+        spotfireFixture: false,
         proxyPort: 0,
         devServer: null,
         passThroughEnv: [],
@@ -273,6 +276,78 @@ test("a run against the mock Spotfire server is graded and recorded as mocked", 
     const trajectory = JSON.parse(await readFile(path.join(runDir, "trajectory.json"), "utf8")) as TrajectoryLog;
     assert.deepEqual(trajectory.listedTools, ["describe_analysis", "run_verification"]);
     assert.ok(!trajectory.upstreamUrl.includes(new URL(upstream.url).port), "the live server was not used");
+});
+
+test("table placeholders resolve to the analysis' addresses, and the agent only sees the allowed tools", async () => {
+    const spotfireMock = await loadMockSpec(defaultMockSpec);
+    const sales = mockTableRef("Sales");
+    const task = makeTask({
+        expectedTrajectory: {
+            mustReadFiles: [],
+            requiredTools: [
+                {
+                    name: "describe_document_entity",
+                    argsMatch: [{ path: "Refs.0", equals: "{table:Sales}" }],
+                    resultMatch: [{ path: "json.entities.0.rowCount", equals: 1200 }]
+                }
+            ],
+            forbiddenTools: [],
+            ordering: []
+        },
+        verification: {
+            commands: [],
+            mcpChecks: [
+                {
+                    name: "targets",
+                    tool: "describe_document_entity",
+                    arguments: { Refs: ["{table:Targets}"] },
+                    expect: [{ path: "json.entities.0.name", equals: "Targets" }]
+                }
+            ]
+        }
+    });
+    const { runDir, meta, report } = await runEval(
+        task,
+        await options(await tempDir(), {
+            spotfireMock,
+            spotfireTools: ["describe_document_entity", "search_document_entities"],
+            agent: {
+                adapter: "mock",
+                model: "mock",
+                mockSteps: [
+                    { mcp: { tool: "describe_document_entity", arguments: { Refs: ["{table:Sales}"] } } },
+                    { mcp: { tool: "get_mod_status", arguments: {} } }
+                ]
+            }
+        })
+    );
+    assert.equal(report.outcome, "pass", JSON.stringify({ infra: meta.infraErrors, checks: report.checks }, null, 2));
+    const trajectory = JSON.parse(await readFile(path.join(runDir, "trajectory.json"), "utf8")) as TrajectoryLog;
+    assert.deepEqual(trajectory.listedTools, ["describe_document_entity", "search_document_entities"]);
+    assert.deepEqual(trajectory.calls[0]!.arguments, { Refs: [sales] });
+    const refused = trajectory.calls[1]!;
+    assert.equal(refused.tool, "get_mod_status");
+    assert.equal(refused.isError, true);
+    assert.match(JSON.stringify(refused.result), /not available in this evaluation/);
+    assert.deepEqual(meta.spotfire.agentTools, ["describe_document_entity", "search_document_entities"]);
+
+    const unknown = await runEval(
+        makeTask({ verification: { commands: [], mcpChecks: [{ name: "x", tool: "t", arguments: { t: "{table:Orders}" }, expect: [] }] } }),
+        await options(await tempDir(), { spotfireMock })
+    );
+    assert.equal(unknown.report.outcome, "infra-error");
+    assert.match(unknown.meta.infraErrors[0]!, /\{table:Orders\}, which this Spotfire does not have/);
+});
+
+test("the workspace's dev server never opens a browser", async () => {
+    const dir = await tempDir();
+    const file = path.join(dir, "package.json");
+    await writeFile(file, JSON.stringify({ scripts: { server: "mods-dev-server --allow-project-root true", build: "x" } }));
+    assert.equal(await disableBrowserOpening(dir), true);
+    assert.equal(JSON.parse(await readFile(file, "utf8")).scripts.server, "mods-dev-server --allow-project-root true --no-open");
+    assert.equal(await disableBrowserOpening(dir), false, "already disabled");
+    await writeFile(file, JSON.stringify({ scripts: { server: "vite" } }));
+    assert.equal(await disableBrowserOpening(dir), false, "not a mods dev server");
 });
 
 test("an existing run folder is not overwritten", async () => {

@@ -41,6 +41,14 @@ The knowledge tasks' `targets` name the guides and patterns each task depends on
 
 **First signal** (one trial each, judged with one vote, runs `variant-smoke-agent` and `variant-smoke-agent-2`): the candidate passed all four discriminating tasks (axis-number-format, detail-table-drilldown, editable-threshold-property, tableplot-with-target), and every trial read the targeted guides. Run the full experiment before drawing conclusions.
 
+**Full mock run** (`knowledge-20261106-134047`: `claude-haiku-5-5`, 3 trials, mock Spotfire, judged with `claude-opus-5-5`): the candidate passed 28/36 runs against the baseline's 15/36, with 7 targeted tasks better, 1 worse, 2 unchanged, and no change on the controls. It made up no API names (the baseline: 5). It got worse on axis-number-format, where it followed its own formatting guide, which live Spotfire showed to be wrong (below). kpi-tiles failed on both, because its rubric demanded clearing a default KPI that does not exist.
+
+## Live calibration
+
+With `run_verification` in Spotfire Analyst 74.0, each reference solution and broken control was replayed with the mock agent against live Spotfire, which executes the scripts (runs `live-cal-*`). Three reference solutions threw when they ran, although they compiled, passed the mock and were graded correct by the judge. `Columns.Item.get` throws for a missing column (two references), and `TileAxis.Expression = ""` is refused (one). All three are fixed, and every reference solution now runs without an error. A probe script settled the open questions about the API: see [Verified in live Spotfire](../references/SNIPPET-ISSUES.md#verified-in-live-spotfire). The kpi-tiles, axis-number-format and editable-threshold-property rubrics now state the verified behavior.
+
+The tasks now also run the agent's script themselves after the run (`mcpChecks`), so live, a script that throws fails Tier 2 whatever the agent claimed. Runs before this change are not comparable with live runs.
+
 ### What the calibration showed
 
 - **The baseline is strong on anything the prompt states.** In the first calibration, the prompts spelled out each requirement ("other visualizations must keep their format", "tell me to mark a region"), and the baseline passed every task, all criteria included: the generated API index and the `api.d.ts` doc comments lead it to the right member (`SortedBars`, `UseActiveFiltering`, `LimitingMarkingsEmptyBehavior`, `KpiCollection`). The prompts were then rewritten to ask only for the outcome and leave unstated the expert defaults the knowledge supplies.

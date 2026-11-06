@@ -1,0 +1,19 @@
+{
+  "apiVersion": "2.8",
+  "version": "1.0",
+  "type": "action",
+  "name": "mods-eval fixture",
+  "id": "mods-eval-fixture",
+  "description": "Builds the data tables that mods-eval tasks run against: Sales and Targets.",
+  "icon": "icon.svg",
+  "files": [],
+  "scripts": [
+    {
+      "id": "create-fixture-tables",
+      "name": "Create mods-eval fixture tables",
+      "description": "Adds the Sales and Targets tables that mods-eval tasks use, unless the analysis has them already.",
+      "file": "create-fixture-tables.js",
+      "parameters": []
+    }
+  ]
+}

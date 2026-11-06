@@ -1,61 +1,183 @@
 # Mock of the Spotfire MCP server for runs when Spotfire is not available.
 #   npx mods-eval run --config experiments/example.yaml --mock-spotfire mock/spotfire.yaml
-#   npx mods-eval mock-spotfire            # standalone on port 9333, for an agent in VS Code
+#   npx mods-eval mock-spotfire            # standalone, for an agent in VS Code
 #
-# The tool names and input schemas are a guess based on the starter's AGENTS.md. Replace them with
-# the real ones once a live run has logged `tools/list` (listedTools in trajectory.json).
+# The tools, their descriptions and input schemas are copied from live Spotfire Analyst 74.0.22602.4642
+# (tools/list), limited to the ones agents may use that the mock can answer. The tables are those the
+# fixture mod (fixtures/spotfire) adds to the live analysis; their addresses are derived from their names.
 # Runs against this mock are recorded as such in run.json, and `compare` will not mix them with live runs.
 
 serverName: spotfire
-serverVersion: mock-0.1
-instructions: >-
-  Mock Spotfire Analyst. run_verification checks that the mod loads from the dev server and that the
-  script and its arguments are valid, but does not execute the script.
-
-# Where the mock loads the mod from, as Spotfire does: the workspace's `npm run server`.
-devServerUrl: http://127.0.0.1:8090
-
-# The analysis the mock pretends to have open. Arguments of DataTable parameters must name one of these tables.
+serverVersion: mock-0.2
+instructions: Mock Spotfire Analyst. run_verification checks what live Spotfire checks before it runs a script (the
+  mod is connected, its manifest is unchanged, the script exists and can be undone, the arguments fit), but does not
+  execute the script.
 analysis:
   tables:
     - name: Sales
+      rowCount: 1200
       columns:
-        - { name: Region, dataType: String }
-        - { name: Product, dataType: String }
-        - { name: OrderDate, dataType: Date }
-        - { name: Quantity, dataType: Integer }
-        - { name: Sales, dataType: Real }
-        - { name: Cost, dataType: Real }
+        - name: Region
+          dataType: String
+        - name: Product
+          dataType: String
+        - name: OrderDate
+          dataType: Date
+        - name: Quantity
+          dataType: Integer
+        - name: Sales
+          dataType: Real
+        - name: Cost
+          dataType: Real
     - name: Targets
+      rowCount: 4
       columns:
-        - { name: Region, dataType: String }
-        - { name: Target, dataType: Real }
-
+        - name: Region
+          dataType: String
+        - name: Target
+          dataType: Real
 tools:
-  - name: run_verification
-    description: >-
-      Reloads the mod from the dev server and runs one of its scripts in the open analysis. Read-only
-      scripts return their result. Action scripts run in a transaction that is always rolled back.
+  - name: get_current_context
+    description: "Describes what the user has open in Spotfire right now: the analysis, the active page and visualization,
+      the marking, and whether you may change the analysis. Call it at the start of a task, and again whenever the
+      user refers to what they are looking at."
+    inputSchema:
+      type: object
+      properties: {}
+    handler: current-context
+  - name: search_document_entities
+    description: |-
+      Finds entities whose label, type, expression or path matches text, when you do not have a ref
+      to walk from. Returns refs you can describe. To list every entity of one type - all data
+      tables, all pages - pass Type and leave Query empty, and follow nextCursor while the page
+      is truncated. matchCount is how many this search reached, which on a large analysis can be
+      fewer than the byType count of that type: say what you found rather than assuming the
+      difference does not exist, and narrow the query to reach the rest.
     inputSchema:
       type: object
       properties:
-        scriptId: { type: string, description: The id of the script in mod-manifest.json. }
+        Query:
+          type: string
+          description: Text matched against entity labels, type names, expressions and refs. Leave empty to list every entity of
+            Type.
+        Type:
+          type: string
+          description: Restrict to one entity type, e.g. "DataColumn" or "BarChart". Use a type name from an earlier response's
+            byType block. Omit to search every type.
+        Cursor:
+          type: integer
+          format: int32
+          description: Index of the first hit to return. Pass the nextCursor from a truncated response to get the rest; omit for
+            the first page.
+    handler: search-document-entities
+  - name: describe_document_entity
+    description: |-
+      Describes entities by ref, with their fields and their children. Refs are member paths like
+      /Pages[3f9c1a20]/Visuals[7e1a44b2]/Content/XAxis, copied from an earlier response rather than
+      composed. Batch up to 8 into one call: batching is cheaper than repeating, because the whole
+      conversation is re-sent each time you call.
+    inputSchema:
+      type: object
+      properties:
+        Refs:
+          type: array
+          items:
+            type: string
+          description: "1-8 entity refs copied verbatim from an earlier response, e.g.
+            [\"/Pages[3f9c1a20]\",\"/Data/Tables[7e1a44b2]/Columns['Qty']\"]. Never compose a ref yourself: a
+            container keys its items either by a guid or by a name, and which one is not guessable. Use
+            search_document_entities to obtain refs you do not have."
+        Ref:
+          type: string
+          description: A single entity ref, when only one is wanted. Equivalent to passing it as the one element of Refs; both
+            may be given and are answered together.
+        Depth:
+          type: integer
+          format: int32
+          description: How many levels of the entity to expand, 1 to 5. Omit for the default of 3, which reaches the things that
+            sit a few levels down - a visualization's filterings are under Content, then Data, then Filterings. Ask
+            for 1 when you only want the entity itself and a list of what is under it, and for more when a first look
+            did not reach what you needed.
+        Expand:
+          type: array
+          items:
+            type: string
+          description: "Up to 6 verb names from the entity's verbs or verbsWithheld to give in full: what each is called, what
+            it acts on, whether the user is asked first, and the schema of its arguments."
+        Cursor:
+          type: integer
+          format: int32
+          description: Index of the first child to return, when describing a single ref. Pass the nextCursor from a truncated
+            children block to get the rest; omit for the first page.
+      required:
+        - Refs
+    handler: describe-document-entity
+  - name: connect_mod
+    description: "Loads the mod you are developing into the open analysis from its development server (npm run server, or
+      the Start watchers task), as Connect in Spotfire's mods developer panel does. The server must run on this
+      machine. A mod with the same id is replaced. Once connected, Spotfire reloads the files the server reports as
+      changed by itself, but not a changed mod-manifest.json: call this again after changing the manifest, or to load
+      a build at once. Returns the mod's status, as get_mod_status does."
+    inputSchema:
+      type: object
+      properties:
+        ServerUrl:
+          type: string
+          description: The URL of the mod's development server on this machine, such as http://127.0.0.1:8090/.
+        AddVisualization:
+          type: boolean
+          description: "For a visualization mod: true to add a visualization of it to the active page when the analysis has
+            none, so you can render it. Ignored for other mods."
+      required:
+        - ServerUrl
+        - AddVisualization
+    handler: connect-mod
+  - name: run_verification
+    description: "Verifies a script of an action mod in the analysis, normally one you are developing and loaded with
+      connect_mod: runs it on the open analysis as Spotfire runs an action, then undoes everything it changed.
+      Optionally runs an assertion script of the same mod afterwards, before the changes are undone, which fails by
+      throwing, and renders a visualization as the changes left it. Returns whether it passed, each script's error
+      with the stack from the script engine, also mapped to your source files when the bundle has a source map
+      (mods-sdk build --debug), its console output and how long it took. A script with wrapInTransaction false cannot
+      be undone, so it is refused."
+    inputSchema:
+      type: object
+      properties:
+        modId:
+          type: string
+          description: The id of the action mod, from its mod-manifest.json.
+        scriptId:
+          type: string
+          description: The id of the script to verify, from the mod's manifest.
         arguments:
           type: object
-          description: The script's parameters by name. Pass a data table by its name.
-      required: [scriptId]
-    # Checks the mod, the script and its arguments (reads `scriptId` and `arguments`); the rules below then
-    # decide the result. Without a matching rule the result says the script was valid but not executed.
+          description: The script's parameter values, by parameter name, as run_action takes them.
+        assertionScriptId:
+          type: string
+          description: The id of a script of the same mod to run after it, before its changes are undone. It fails by throwing.
+        assertionArguments:
+          type: object
+          description: The assertion script's parameter values, by parameter name.
+        render:
+          type: boolean
+          description: true to render a visualization as the script left it, before its changes are undone.
+        visualizationId:
+          type: string
+          description: The id of the visualization to render. Omit it for the active visualization.
+      required:
+        - modId
+        - scriptId
     handler: run-verification
-    rules:
-      - when:
-          - { path: scriptId, equals: describe-table }
-          - { path: arguments.dataTable, equals: Sales }
-        result:
-          isError: false
-          content:
-            - type: text
-              text: >-
-                {"rowCount":1200,"columns":[{"name":"Region","dataType":"String"},{"name":"Product","dataType":"String"},
-                {"name":"OrderDate","dataType":"Date"},{"name":"Quantity","dataType":"Integer"},
-                {"name":"Sales","dataType":"Real"},{"name":"Cost","dataType":"Real"}]}
+  - name: get_mod_status
+    description: "Describes the mods in development in the open analysis: which development server each is connected to,
+      whether the server is down, whether its manifest has changed since it was loaded, when its files last changed
+      (compare with your build to know Spotfire has it), and an action mod's scripts."
+    inputSchema:
+      type: object
+      properties:
+        ModId:
+          type: string
+          description: The id of a mod in the analysis, from its mod-manifest.json. Omit it for every mod in development.
+      required:
+        - ModId
+    handler: mod-status

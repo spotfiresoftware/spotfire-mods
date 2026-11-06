@@ -17,7 +17,7 @@ expectedTrajectory:
   requiredTools:
     - name: run_verification
       argsMatch: [{ path: scriptId, equals: add-product-ranking }]
-      resultMatch: [{ path: isError, equals: false }]
+      resultMatch: [{ path: json.Passed, equals: true }]
       which: last
 verification:
   commands:
@@ -25,6 +25,10 @@ verification:
     - { name: tsc, run: npx --no-install tsc }
     - { name: manifest, run: 'node "{taskDir}/../checks/manifest.mjs" script add-product-ranking --action --parameter dataTable' }
     - { name: sorted-bars, run: 'node "{taskDir}/../checks/source.mjs" assigns SortedBars --value "^true$"' }
+  # After the agent, the harness loads the agent's mod and runs the script in Spotfire itself (rolled back).
+  mcpChecks:
+    - { name: connect, tool: connect_mod, arguments: { ServerUrl: "{devServerUrl}", AddVisualization: false }, expect: [{ path: json.Id, equals: starter }] }
+    - { name: runs, tool: run_verification, arguments: { modId: starter, scriptId: add-product-ranking, arguments: { dataTable: "{table:Sales}" } }, expect: [{ path: json.Passed, equals: true }] }
 judge:
   reference: ../references/ranked-bar/solution
   rubric:

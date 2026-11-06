@@ -38,7 +38,16 @@ export function planRuns(tasks: EvalTask[], variants: KnowledgeVariant[], trials
 export interface ExperimentOptions
     extends Omit<
         RunEvalOptions,
-        "experiment" | "trial" | "variant" | "agent" | "spotfireUrl" | "spotfireMock" | "proxyPort" | "devServer" | "passThroughEnv"
+        | "experiment"
+        | "trial"
+        | "variant"
+        | "agent"
+        | "spotfireUrl"
+        | "spotfireMock"
+        | "spotfireTools"
+        | "proxyPort"
+        | "devServer"
+        | "passThroughEnv"
     > {
     experimentName: string;
     onRunFinished?: (run: RunOutcome, index: number, total: number) => void;
@@ -111,6 +120,7 @@ export async function runExperiment(config: ExperimentConfig, opts: ExperimentOp
             agent: config.agent,
             spotfireUrl: config.spotfireUrl,
             spotfireMock,
+            spotfireTools: config.spotfireTools,
             proxyPort: config.proxyPort,
             devServer: config.devServer,
             passThroughEnv: config.passThroughEnv

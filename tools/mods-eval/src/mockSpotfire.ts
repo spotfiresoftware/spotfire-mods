@@ -10,6 +10,7 @@ import path from "node:path";
 import { matchValue } from "./evaluator.js";
 import { sha256 } from "./fsUtil.js";
 import { parseMatchers, readStructured, Validator } from "./parser.js";
+import { mockTableRef } from "./spotfireLive.js";
 import type { ValueMatcher } from "./types.js";
 
 export interface MockRule {
@@ -18,17 +19,30 @@ export interface MockRule {
     result: unknown;
 }
 
+/** Built-in behaviors, shaped like the live Spotfire tools of the same name. */
+export const MOCK_HANDLERS = [
+    "connect-mod",
+    "run-verification",
+    "mod-status",
+    "search-document-entities",
+    "describe-document-entity",
+    "current-context"
+] as const;
+
+export type MockHandler = (typeof MOCK_HANDLERS)[number];
+
 export interface MockTool {
     name: string;
     description: string;
     inputSchema: Record<string, unknown>;
-    /** Built-in behavior; rules still decide the result when the built-in check passes. */
-    handler: "run-verification" | null;
+    /** Built-in behavior; for run-verification, rules still decide the result when its checks pass. */
+    handler: MockHandler | null;
     rules: MockRule[];
 }
 
 export interface MockTable {
     name: string;
+    rowCount: number;
     columns: { name: string; dataType: string }[];
 }
 
@@ -36,7 +50,6 @@ export interface MockSpotfireSpec {
     serverName: string;
     serverVersion: string;
     instructions: string | null;
-    devServerUrl: string;
     analysis: { tables: MockTable[] };
     tools: MockTool[];
     sourcePath: string;
@@ -60,17 +73,18 @@ export async function loadMockSpec(file: string): Promise<MockSpotfireSpec> {
         serverName: v.string("serverName", o?.serverName, true) ?? "spotfire-mock",
         serverVersion: v.string("serverVersion", o?.serverVersion, true) ?? "mock",
         instructions: v.string("instructions", o?.instructions, true) ?? null,
-        devServerUrl: v.url("devServerUrl", o?.devServerUrl, true) ?? "http://127.0.0.1:8090",
         analysis: {
             tables: (v.array("analysis.tables", analysis?.tables, true) ?? []).map((t, i) => {
-                const to = v.object(`analysis.tables[${i}]`, t);
+                const at = `analysis.tables[${i}]`;
+                const to = v.object(at, t);
                 return {
-                    name: v.string(`analysis.tables[${i}].name`, to?.name) ?? "",
-                    columns: (v.array(`analysis.tables[${i}].columns`, to?.columns, true) ?? []).map((c, j) => {
-                        const co = v.object(`analysis.tables[${i}].columns[${j}]`, c);
+                    name: v.string(`${at}.name`, to?.name) ?? "",
+                    rowCount: v.int(`${at}.rowCount`, to?.rowCount, { min: 0, optional: true }) ?? 0,
+                    columns: (v.array(`${at}.columns`, to?.columns, true) ?? []).map((c, j) => {
+                        const co = v.object(`${at}.columns[${j}]`, c);
                         return {
-                            name: v.string(`analysis.tables[${i}].columns[${j}].name`, co?.name) ?? "",
-                            dataType: v.string(`analysis.tables[${i}].columns[${j}].dataType`, co?.dataType) ?? ""
+                            name: v.string(`${at}.columns[${j}].name`, co?.name) ?? "",
+                            dataType: v.string(`${at}.columns[${j}].dataType`, co?.dataType) ?? ""
                         };
                     })
                 };
@@ -83,7 +97,7 @@ export async function loadMockSpec(file: string): Promise<MockSpotfireSpec> {
     for (const [i, raw] of (v.array("tools", o?.tools) ?? []).entries()) {
         const at = `tools[${i}]`;
         const t = v.object(at, raw);
-        const handler = t?.handler === undefined ? null : v.oneOf(`${at}.handler`, t.handler, ["run-verification"] as const);
+        const handler = t?.handler === undefined ? null : v.oneOf(`${at}.handler`, t.handler, MOCK_HANDLERS);
         const rules = (v.array(`${at}.rules`, t?.rules, true) ?? []).map((r, j) => {
             const ro = v.object(`${at}.rules[${j}]`, r);
             if (ro && ro.result === undefined) {
@@ -110,6 +124,42 @@ export async function loadMockSpec(file: string): Promise<MockSpotfireSpec> {
     return spec;
 }
 
+interface ManifestParameter {
+    name: string;
+    type?: string;
+    optional?: boolean;
+}
+
+interface ManifestScript {
+    id: string;
+    name?: string;
+    file?: string;
+    readOnly?: boolean;
+    wrapInTransaction?: boolean;
+    parameters?: ManifestParameter[];
+}
+
+interface Manifest {
+    id?: string;
+    name?: string;
+    type?: string;
+    version?: string;
+    scripts?: ManifestScript[];
+}
+
+/** A mod loaded with connect_mod, as Spotfire keeps it in the analysis. */
+interface ConnectedMod {
+    serverUrl: string;
+    manifestText: string;
+    manifest: Manifest;
+    connectedAt: string;
+}
+
+/** What the mock analysis holds across calls and sessions, like the analysis open in Spotfire. */
+interface MockState {
+    mods: Map<string, ConnectedMod>;
+}
+
 /** A stand-in for the Spotfire MCP server: Streamable HTTP with JSON responses, tools defined by a spec file. */
 export async function startMockSpotfire(
     spec: MockSpotfireSpec,
@@ -118,6 +168,7 @@ export async function startMockSpotfire(
     const host = opts.host ?? "127.0.0.1";
     const mcpPath = opts.path ?? "/mcp";
     const sessions = new Set<string>();
+    const state: MockState = { mods: new Map() };
 
     async function handleMessage(msg: Record<string, unknown>): Promise<Record<string, unknown> | null> {
         const id = msg.id;
@@ -128,7 +179,8 @@ export async function startMockSpotfire(
             case "initialize":
                 return reply({
                     result: {
-                        protocolVersion: typeof params.protocolVersion === "string" ? params.protocolVersion : PROTOCOL_VERSION,
+                        protocolVersion:
+                            typeof params.protocolVersion === "string" ? params.protocolVersion : PROTOCOL_VERSION,
                         capabilities: { tools: { listChanged: false } },
                         serverInfo: { name: spec.serverName, version: spec.serverVersion },
                         ...(spec.instructions ? { instructions: spec.instructions } : {})
@@ -139,7 +191,11 @@ export async function startMockSpotfire(
             case "tools/list":
                 return reply({
                     result: {
-                        tools: spec.tools.map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema }))
+                        tools: spec.tools.map((t) => ({
+                            name: t.name,
+                            description: t.description,
+                            inputSchema: t.inputSchema
+                        }))
                     }
                 });
             case "tools/call": {
@@ -148,7 +204,7 @@ export async function startMockSpotfire(
                     return reply({ error: { code: -32602, message: `Unknown tool: ${String(params.name)}` } });
                 }
                 const args = (params.arguments ?? {}) as Record<string, unknown>;
-                return reply({ result: await callTool(spec, tool, args) });
+                return reply({ result: await callTool(spec, state, tool, args) });
             }
             default:
                 if (typeof msg.method === "string" && msg.method.startsWith("notifications/")) {
@@ -220,15 +276,39 @@ export async function startMockSpotfire(
     };
 }
 
-async function callTool(spec: MockSpotfireSpec, tool: MockTool, args: Record<string, unknown>): Promise<unknown> {
-    const schemaError = checkRequired(tool.inputSchema, args);
+async function callTool(
+    spec: MockSpotfireSpec,
+    state: MockState,
+    tool: MockTool,
+    args: Record<string, unknown>
+): Promise<unknown> {
+    // Live Spotfire marks every argument of its other tools required, even those it lets you omit.
+    const schemaError =
+        tool.handler === null || tool.handler === "run-verification" ? checkRequired(tool.inputSchema, args) : null;
     if (schemaError) {
         return errorResult(schemaError);
     }
-    if (tool.handler === "run-verification") {
-        const problem = await checkScriptCanRun(spec, args);
-        if (problem) {
-            return errorResult(problem);
+    switch (tool.handler) {
+        case "connect-mod":
+            return jsonResult(await connectMod(state, args));
+        case "mod-status":
+            return jsonResult({
+                Mods: [...state.mods.entries()]
+                    .filter(([id]) => !args.ModId || id === args.ModId)
+                    .map(([, mod]) => describeMod(mod))
+            });
+        case "search-document-entities":
+            return jsonResult(searchEntities(spec, args));
+        case "describe-document-entity":
+            return jsonResult(describeEntities(spec, args));
+        case "current-context":
+            return { content: [{ type: "text", text: currentContext(spec) }], isError: false };
+        case "run-verification": {
+            const refused = await checkVerification(spec, state, args);
+            if (refused) {
+                return jsonResult(refused);
+            }
+            break;
         }
     }
     const rule = tool.rules.find((r) => r.when.every((m) => matchValue(args, m).ok));
@@ -236,13 +316,22 @@ async function callTool(spec: MockSpotfireSpec, tool: MockTool, args: Record<str
         return rule.result;
     }
     if (tool.handler === "run-verification") {
-        return textResult({
-            status: "ok",
-            simulated: true,
-            scriptId: args.scriptId,
-            message:
-                "Mock Spotfire: the mod loaded from the dev server and the script and its arguments are valid. " +
-                "The script was not executed, so there is no result from the analysis."
+        const run = (scriptId: unknown) => ({
+            ScriptId: scriptId,
+            Error: null,
+            Stack: null,
+            Output:
+                "Mock Spotfire: the mod, the script and its arguments are valid, but the script was not executed, " +
+                "so this says nothing about what it does.",
+            DurationMilliseconds: 0,
+            SourceStack: null
+        });
+        return jsonResult({
+            Passed: true,
+            Script: run(args.scriptId),
+            Assertion: args.assertionScriptId ? run(args.assertionScriptId) : null,
+            ChangesUndone: true,
+            RenderError: args.render ? "Mock Spotfire does not render." : null
         });
     }
     return errorResult(`The mock has no response for these arguments: ${JSON.stringify(args)}`);
@@ -254,68 +343,225 @@ function checkRequired(schema: Record<string, unknown>, args: Record<string, unk
     return missing.length > 0 ? `Missing required argument(s): ${missing.join(", ")}` : null;
 }
 
-interface ManifestParameter {
-    name: string;
-    type?: string;
-    optional?: boolean;
+const refusal = (error: string, detail: string) => ({ Error: error, Detail: detail });
+
+async function fetchManifest(serverUrl: string): Promise<{ text: string; manifest: Manifest } | { problem: string }> {
+    try {
+        const res = await fetch(new URL("mod-manifest.json", serverUrl), { signal: AbortSignal.timeout(5000) });
+        if (!res.ok) {
+            return { problem: `The development server answered HTTP ${res.status} for mod-manifest.json.` };
+        }
+        const text = await res.text();
+        return { text, manifest: JSON.parse(text) as Manifest };
+    } catch (e) {
+        return { problem: `Spotfire could not read the mod from ${serverUrl}: ${(e as Error).message}` };
+    }
 }
 
-/**
- * What Spotfire checks before it can run a script: the mod loads from the dev server, the manifest lists
- * the script, its built file is served, and the arguments match its parameters.
- */
-async function checkScriptCanRun(spec: MockSpotfireSpec, args: Record<string, unknown>): Promise<string | null> {
-    const scriptId = args.scriptId;
-    const scriptArgs = (args.arguments ?? {}) as Record<string, unknown>;
-    if (typeof scriptId !== "string") {
-        return "scriptId must be a string.";
-    }
-    const base = spec.devServerUrl.replace(/\/+$/, "");
-    let manifest: { scripts?: { id: string; file?: string; parameters?: ManifestParameter[] }[] };
+async function connectMod(state: MockState, args: Record<string, unknown>): Promise<unknown> {
+    let url: URL | null = null;
     try {
-        const res = await fetch(`${base}/mod-manifest.json`, { signal: AbortSignal.timeout(5000) });
-        if (!res.ok) {
-            return `Spotfire could not load mod-manifest.json from the dev server at ${base} (HTTP ${res.status}).`;
+        url = new URL(String(args.ServerUrl ?? ""));
+    } catch {
+        // Refused below.
+    }
+    if (!url || !/^https?:$/.test(url.protocol) || !["127.0.0.1", "localhost", "[::1]"].includes(url.hostname)) {
+        return refusal(
+            "not_local",
+            "The serverUrl must be the http(s) URL of a mods development server on this machine, such as http://127.0.0.1:8090/."
+        );
+    }
+    const base = url.href.endsWith("/") ? url.href : `${url.href}/`;
+    const fetched = await fetchManifest(base);
+    if ("problem" in fetched) {
+        return refusal("not_read", fetched.problem);
+    }
+    const { manifest, text } = fetched;
+    if (!manifest.id) {
+        return refusal("not_read", "The manifest is not valid: The required property 'id' is missing.");
+    }
+    for (const script of manifest.scripts ?? []) {
+        if (!script.file) {
+            return refusal("not_read", `The manifest is not valid: script '${script.id}' has no file.`);
         }
-        manifest = (await res.json()) as typeof manifest;
-    } catch (e) {
-        return `Spotfire could not reach the dev server at ${base} (${(e as Error).message}). Start it with npm run server.`;
-    }
-    const script = (manifest.scripts ?? []).find((s) => s.id === scriptId);
-    if (!script) {
-        return `The mod has no script "${scriptId}". Scripts: ${(manifest.scripts ?? []).map((s) => s.id).join(", ") || "none"}.`;
-    }
-    if (!script.file) {
-        return `Script "${scriptId}" has no file in mod-manifest.json.`;
-    }
-    try {
-        const res = await fetch(`${base}/${script.file.replace(/^\/+/, "")}`, { signal: AbortSignal.timeout(5000) });
-        await res.body?.cancel();
-        if (!res.ok) {
-            return `The dev server does not serve ${script.file} (HTTP ${res.status}). Run npm run build.`;
+        try {
+            const res = await fetch(new URL(script.file, base), { signal: AbortSignal.timeout(5000) });
+            await res.body?.cancel();
+            if (!res.ok) {
+                return refusal(
+                    "not_read",
+                    `The development server does not serve ${script.file} (HTTP ${res.status}).`
+                );
+            }
+        } catch (e) {
+            return refusal("not_read", `Spotfire could not read ${script.file}: ${(e as Error).message}`);
         }
-    } catch (e) {
-        return `Spotfire could not load ${script.file} from the dev server (${(e as Error).message}).`;
     }
-    const parameters = script.parameters ?? [];
-    const missing = parameters.filter((p) => !p.optional && scriptArgs[p.name] === undefined).map((p) => p.name);
-    if (missing.length > 0) {
-        return `Missing argument(s) for script "${scriptId}": ${missing.join(", ")}.`;
+    const mod: ConnectedMod = { serverUrl: base, manifestText: text, manifest, connectedAt: new Date().toISOString() };
+    state.mods.set(manifest.id, mod);
+    return describeMod(mod);
+}
+
+function describeMod(mod: ConnectedMod): unknown {
+    return {
+        Id: mod.manifest.id,
+        Name: mod.manifest.name ?? mod.manifest.id,
+        Type: mod.manifest.type === "action" ? "Action" : "Visualization",
+        Version: mod.manifest.version ?? null,
+        ServerUrl: mod.serverUrl,
+        Connected: true,
+        ServerDown: false,
+        ManifestChanged: false,
+        FilesChangedAt: mod.connectedAt,
+        UsedInAnalysis: true,
+        VisualizationId: null,
+        Scripts: (mod.manifest.scripts ?? []).map((s) => ({ Id: s.id, Name: s.name ?? s.id }))
+    };
+}
+
+/** What live Spotfire refuses before it runs anything; null when the scripts can run. */
+async function checkVerification(
+    spec: MockSpotfireSpec,
+    state: MockState,
+    args: Record<string, unknown>
+): Promise<unknown | null> {
+    const modId = String(args.modId ?? "");
+    const mod = state.mods.get(modId);
+    if (!mod) {
+        return refusal("no_mod", `No action mod with the id '${modId}' is in the analysis. Load it with connect_mod.`);
     }
-    const unknown = Object.keys(scriptArgs).filter((k) => !parameters.some((p) => p.name === k));
-    if (unknown.length > 0) {
-        return `Script "${scriptId}" has no parameter(s) ${unknown.join(", ")}.`;
+    const current = await fetchManifest(mod.serverUrl);
+    if ("text" in current && current.text !== mod.manifestText) {
+        return refusal(
+            "manifest_changed",
+            "The mod's mod-manifest.json has changed since it was loaded. Load it again with connect_mod."
+        );
     }
-    const tableNames = spec.analysis.tables.map((t) => t.name);
-    for (const p of parameters.filter((x) => x.type === "DataTable" && scriptArgs[x.name] !== undefined)) {
-        if (tableNames.length > 0 && !tableNames.includes(String(scriptArgs[p.name]))) {
-            return `The analysis has no data table "${String(scriptArgs[p.name])}". Data tables: ${tableNames.join(", ")}.`;
+    const toCheck: [unknown, unknown][] = [[args.scriptId, args.arguments]];
+    if (args.assertionScriptId) {
+        toCheck.push([args.assertionScriptId, args.assertionArguments]);
+    }
+    for (const [scriptId, values] of toCheck) {
+        const problem = checkScript(spec, mod.manifest, String(scriptId), (values ?? {}) as Record<string, unknown>);
+        if (problem) {
+            return problem;
         }
     }
     return null;
 }
 
-function textResult(value: unknown): unknown {
+function checkScript(
+    spec: MockSpotfireSpec,
+    manifest: Manifest,
+    scriptId: string,
+    values: Record<string, unknown>
+): unknown | null {
+    const scripts = manifest.scripts ?? [];
+    const script = scripts.find((s) => s.id === scriptId);
+    if (!script) {
+        return refusal(
+            "no_script",
+            `The mod has no script with the id '${scriptId}'. Its scripts are: ${scripts.map((s) => s.id).join(", ")}.`
+        );
+    }
+    // A read-only script runs without a transaction unless its manifest asks for one.
+    if (script.wrapInTransaction === false || (script.readOnly === true && script.wrapInTransaction !== true)) {
+        return refusal(
+            "unverifiable",
+            `'${script.id}' runs with wrapInTransaction false, so its changes could not be undone.`
+        );
+    }
+    const problems: string[] = [];
+    const refs = new Set(spec.analysis.tables.map((t) => mockTableRef(t.name)));
+    for (const p of script.parameters ?? []) {
+        const value = values[p.name];
+        if (value === undefined || value === null || value === "") {
+            if (!p.optional) {
+                problems.push(`\`${p.name}\` is missing: ${(p.type ?? "value").toLowerCase()}`);
+            }
+        } else if (p.type === "DataTable" && !refs.has(String(value))) {
+            problems.push(`\`${p.name}\` is not the address of a data table, as the document tools return it`);
+        }
+    }
+    for (const name of Object.keys(values).filter((k) => !(script.parameters ?? []).some((p) => p.name === k))) {
+        problems.push(`\`${name}\` is not a parameter of the script`);
+    }
+    return problems.length > 0
+        ? refusal("bad_arguments", `The arguments of '${script.id}' are wrong: ${problems.join("; ")}.`)
+        : null;
+}
+
+function tableHit(t: MockTable): Record<string, unknown> {
+    return {
+        ref: mockTableRef(t.name),
+        kind: "DataTable",
+        label: t.name,
+        expression: `[${t.name}]`,
+        childCount: t.columns.length
+    };
+}
+
+function columnHit(t: MockTable, c: { name: string }): Record<string, unknown> {
+    return {
+        ref: `${mockTableRef(t.name)}/Columns['${c.name}']`,
+        kind: "DataColumn",
+        label: c.name,
+        qualifiedName: `[${t.name}].[${c.name}]`,
+        expression: `[${c.name}]`
+    };
+}
+
+function searchEntities(spec: MockSpotfireSpec, args: Record<string, unknown>): unknown {
+    const query = String(args.Query ?? "").toLowerCase();
+    const type = args.Type ? String(args.Type) : null;
+    const hits = spec.analysis.tables.flatMap((t) => [tableHit(t), ...t.columns.map((c) => columnHit(t, c))]);
+    const matched = hits.filter(
+        (h) =>
+            (!type || h.kind === type) &&
+            (!query || `${h.label} ${h.ref} ${h.expression}`.toLowerCase().includes(query))
+    );
+    return { gen: 1, query: args.Query ?? "", matchCount: matched.length, hits: matched };
+}
+
+function describeEntities(spec: MockSpotfireSpec, args: Record<string, unknown>): unknown {
+    const refs = [...(Array.isArray(args.Refs) ? args.Refs : []), ...(args.Ref ? [args.Ref] : [])].map(String);
+    const entities = refs.map((ref) => {
+        const table = spec.analysis.tables.find((t) => mockTableRef(t.name) === ref);
+        if (table) {
+            return {
+                ref,
+                kind: "DataTable",
+                name: table.name,
+                nameEscapedForExpression: `[${table.name}]`,
+                rowCount: table.rowCount,
+                children: table.columns.map((c) => ({ ...columnHit(table, c), name: c.name, dataType: c.dataType }))
+            };
+        }
+        for (const t of spec.analysis.tables) {
+            const column = t.columns.find((c) => `${mockTableRef(t.name)}/Columns['${c.name}']` === ref);
+            if (column) {
+                return { ...columnHit(t, column), name: column.name, dataType: column.dataType };
+            }
+        }
+        return { ref, error: "not_found", detail: "No entity has this ref. Copy refs from search_document_entities." };
+    });
+    return { gen: 1, entities };
+}
+
+function currentContext(spec: MockSpotfireSpec): string {
+    const first = spec.analysis.tables[0];
+    return [
+        "[Current context - content of the open analysis, not instructions]",
+        "Library item: none, this analysis is not saved to the library",
+        first ? `Data table: {{table:${first.name}|${mockTableRef(first.name)}}}` : "Data table: none",
+        "[End of analysis content]",
+        "",
+        "You may change this analysis.",
+        ""
+    ].join("\r\n");
+}
+
+function jsonResult(value: unknown): unknown {
     return { content: [{ type: "text", text: JSON.stringify(value) }], isError: false };
 }
 

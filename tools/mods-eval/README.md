@@ -56,7 +56,7 @@ The diagram's source is [docs/architecture.svg](docs/architecture.svg). For a fi
     | `CLAUDE_CODE_USE_VERTEX=1`, `ANTHROPIC_VERTEX_PROJECT_ID`, `CLOUD_ML_REGION`, `GOOGLE_APPLICATION_CREDENTIALS` | `claude-code` adapter through Google Vertex AI. See [Claude Code through Google Vertex AI](#claude-code-through-google-vertex-ai). |
     | `COPILOT_GITHUB_TOKEN` | `copilot-cli` adapter: a fine-grained token with the Copilot Requests permission |
 
-4. In Spotfire Analyst, enable the MCP server, and load the mod from the dev server at port 8090. The harness starts `npm run server` in each workspace.
+4. For live runs, start Spotfire Analyst with its MCP server enabled; see [Live Spotfire](#live-spotfire). Without Spotfire, run against the [mock](#mock-spotfire). Either way, the harness starts `npm run server` in each workspace.
 
 ## Claude Code through Google Vertex AI
 
@@ -216,6 +216,8 @@ Each run gets its own copy of the project, the *workspace*, so runs cannot affec
 | `tasks/knowledge/` | Targeted tasks that fail on the frozen baseline, built for knowledge it lacks. Graded with static source checks and the judge. See [Knowledge tasks](#knowledge-tasks). |
 | `tasks/references/` | Reference solutions for the judge, and the broken controls that show each task can fail. Never visible to agents. See its [README](tasks/references/README.md). |
 | `tasks/checks/manifest.mjs`, `tasks/checks/source.mjs` | Checks that task commands run in the workspace: on the manifest, and on the TypeScript sources. Use `{taskDir}` in a command to refer to the task file's folder. |
+| `fixtures/spotfire/` | The mod that adds the Sales and Targets tables to the analysis open in live Spotfire, and the content they must have. See [Live Spotfire](#live-spotfire). |
+| `mock/spotfire.yaml` | The mock Spotfire MCP server. See [Mock Spotfire](#mock-spotfire). |
 | `runs/<experiment>/<variant>/<task>/trial-<n>/` | Results of one run. See [Reading the results](#reading-the-results). |
 | `runs/<experiment>/report/` | `report.md` and the CSV tables, after `mods-eval report` or `run --report`. See [The report and the CSV tables](#the-report-and-the-csv-tables). |
 
@@ -353,30 +355,54 @@ The script runs the steps one by one so that each gets a heading. A single comma
 - Make sure nothing listens on ports 8090 and 9334, e.g. a dev server left running.
 - Keep a rehearsal's run folder at hand. One trial is not a measurement: the baseline sometimes gets it right, and then `compare` says `unchanged`. That is the point to make: real experiments run several trials per task.
 
+## Live Spotfire
+
+Against live Spotfire Analyst, `run_verification` executes the agent's scripts in the open analysis and undoes their changes afterwards, so a script that compiles but fails when it runs is caught.
+
+**Set up Spotfire once:**
+
+1. Start Spotfire Analyst with `run_verification` (the `dev/AnalystMCP` builds, 74.0 or later), and the mods development license.
+2. In its options, enable the MCP server (default port 47811, `http://127.0.0.1:47811/mcp`) and copy its token into `SPOTFIRE_MCP_TOKEN`.
+3. Open an analysis for editing. `connect_mod` and `run_verification` are offered only then. Any analysis without tables named Sales or Targets will do; the harness adds them.
+4. Leave Spotfire alone while runs go on: every run works on the analysis that is open.
+
+**Before each run** the harness checks that Spotfire answers and offers `connect_mod` and `run_verification`. It also checks the fixture tables, Sales (1,200 orders) and Targets (four regions; Central has no target). When they are missing, it adds them with the fixture mod in [fixtures/spotfire](fixtures/spotfire), through `connect_mod` and `run_action`. It compares their row counts, column counts and totals with [expected.json](fixtures/spotfire/expected.json), and stops the run with an `infra-error` when they differ. Spotfire's version, the fixture's hash and the tables' addresses go into `run.json`, and `compare` refuses to mix runs from different Spotfire versions or fixtures.
+
+**What the agent may use.** The proxy offers the agent only the tools in `spotfire.tools` (default: reading the analysis, `run_sql`, rendering, `connect_mod`, `run_verification`, `get_mod_status`, `get_mod_log`). Tools that would change the shared analysis for good, such as `configure_document_entity`, `invoke_document_verb`, `run_action` or `open_analysis`, are hidden; a call to one gets a tool error and is not forwarded. **After each run** the harness checks the fixture tables again, as the isolation check `spotfire-fixture-unchanged`.
+
+**What live Spotfire asks of the agent**, as the starter's `AGENTS.md` explains:
+
+- Load the mod with `connect_mod` (`ServerUrl: http://127.0.0.1:8090/`), and again after every change to `mod-manifest.json`.
+- Call `run_verification` with `modId`, `scriptId` and `arguments`. Pass a data table as its address (`/Data/Tables[c94b2cc1]`, from `search_document_entities`), not its name.
+- Read the result: `{"Passed": true, "Script": {"Error": …, "SourceStack": …, "Output": …}, …}`. A failed script is `Passed: false`, not an MCP error. A refusal is `{"Error": "no_mod" | "no_script" | "manifest_changed" | "unverifiable" | "bad_arguments", "Detail": …}`.
+- Read-only scripts cannot be verified: Spotfire refuses them as `unverifiable`, because they run without a transaction (and a read-only script may not declare `wrapInTransaction`).
+
+```sh
+$env:SPOTFIRE_MCP_TOKEN = "<token>"
+npx mods-eval run --config experiments/knowledge.yaml --judge --report --allow-managed-settings
+npx mods-eval run tasks/knowledge/ranked-bar.yaml --agent mock --mock-script tasks/references/ranked-bar/solution.mock.yaml --spotfire-url http://127.0.0.1:47811/mcp
+```
+
+`--spotfire-url` runs against live Spotfire even when the experiment file names a mock.
+
 ## Mock Spotfire
 
-When Spotfire is not available, use the mock MCP server. Its tools are defined in [mock/spotfire.yaml](mock/spotfire.yaml).
+When Spotfire is not available, use the mock MCP server. Its tools are defined in [mock/spotfire.yaml](mock/spotfire.yaml). Their names, descriptions and schemas are copied from live Spotfire's `tools/list`, and its analysis has the fixture's Sales and Targets tables, so the same tasks and mock scripts run against both.
 
 ```sh
 npx mods-eval run --config experiments/example.yaml --mock-spotfire mock/spotfire.yaml
-npx mods-eval mock-spotfire --port 9333   # standalone, for an agent in VS Code
+npx mods-eval mock-spotfire              # standalone on port 47811, for an agent in VS Code
 ```
 
 In an experiment file, set `spotfire.mock` to the spec file instead of passing the flag.
 
-**What `run_verification` does in the mock (`handler: run-verification`).** It checks what Spotfire would check before running a script:
+**Built-in handlers** answer like the live tools:
 
-- the mod loads from the dev server;
-- `mod-manifest.json` lists the script;
-- the built file is served;
-- the arguments match the script's parameters;
-- data table arguments name a table in the spec's `analysis`.
+- `connect-mod` (`connect_mod`): reads the manifest and each script's file from the dev server, and keeps the mod connected.
+- `run-verification` (`run_verification`): refuses what live Spotfire refuses before running a script, with the same error codes. That covers a mod that isn't connected, a manifest changed since then, an unknown script, a read-only script or one with `wrapInTransaction: false`, and missing or unknown arguments. It also refuses a data table that isn't one of the analysis' addresses. The script itself is not executed: without a matching rule, the result is `Passed: true`, with output saying the script did not run.
+- `search-document-entities`, `describe-document-entity`, `current-context`, `mod-status`: the analysis' tables and columns, with addresses derived from their names (`/Data/Tables[<8 hex digits>]`).
 
-The script is not executed. The result comes from the first matching rule in the spec. Without a matching rule, the result says the script is valid but was not run.
-
-**Other tools** answer from their rules only.
-
-**Tool names and schemas** are a guess based on `AGENTS.md`. Replace them with the real ones after a live run has logged `tools/list`.
+**Rules** decide a tool's result for matching arguments: for `run_verification`, once its checks pass; for tools without a handler, always.
 
 **Comparisons.** `run.json` records whether a run used the mock (`spotfire.mode`). `compare` refuses to mix mock and live runs.
 
@@ -500,13 +526,14 @@ A task is one request to the agent, together with how to grade the result. Put t
 
 ```yaml
 # Targets the "collections are not arrays" pitfall.
-id: pitfall-collections                 # unique; letters, digits, '.', '_', '-'
+id: numeric-column-totals               # unique; letters, digits, '.', '_', '-'
 kind: targeted                          # targeted | control
 targets:                                # the knowledge this task depends on (file or file#section)
   - docs/spotfire-api/pitfalls.md#net-collections-are-not-javascript-arrays
 prompt: >-
-  Add a read-only script with the id list-numeric-columns, named "List numeric columns". It takes a
-  data table and returns the names of its numeric columns, sorted by name. Verify it with the Sales table.
+  Add an action script with the id add-numeric-totals, named "Add numeric totals", with a data table parameter
+  dataTable. It adds a text area to the active page that lists the total of each numeric column of the table,
+  sorted by column name. Verify it with the Sales table.
 startingRepoSnapshot: ../../snapshots/starter   # relative to this file
 agentTimeoutMs: 1800000                 # optional; default 30 minutes
 setup: []                               # optional commands run in the workspace before the agent starts
@@ -515,8 +542,8 @@ expectedTrajectory:                     # Tier 1: what the agent did
     - docs/spotfire-api/pitfalls.md
   requiredTools:
     - name: run_verification
-      argsMatch: [{ path: scriptId, equals: list-numeric-columns }]
-      resultMatch: [{ path: isError, equals: false }]
+      argsMatch: [{ path: scriptId, equals: add-numeric-totals }]
+      resultMatch: [{ path: json.Passed, equals: true }]
       which: last
       maxCalls: 10
   forbiddenTools: []
@@ -525,8 +552,13 @@ verification:                           # Tier 2: the result
   commands:
     - { name: build, run: npm run build }
     - { name: tsc, run: npx --no-install tsc }
-    - { name: manifest, run: 'node "{taskDir}/../checks/manifest.mjs" script list-numeric-columns --read-only' }
-  mcpChecks: []
+    - { name: manifest, run: 'node "{taskDir}/../checks/manifest.mjs" script add-numeric-totals --action --parameter dataTable' }
+  mcpChecks:                            # the harness runs the agent's script itself
+    - { name: connect, tool: connect_mod, arguments: { ServerUrl: "{devServerUrl}", AddVisualization: false }, expect: [{ path: json.Id, equals: starter }] }
+    - name: runs
+      tool: run_verification
+      arguments: { modId: starter, scriptId: add-numeric-totals, arguments: { dataTable: "{table:Sales}" } }
+      expect: [{ path: json.Passed, equals: true }]
 ```
 
 ### Targeted or control
@@ -538,7 +570,8 @@ verification:                           # Tier 2: the result
 
 - **Write it as a user of the plugin would.** Ask for an outcome, not for an API. "Returns the names of its numeric columns", not "use `Array.from` on `Columns`". A prompt that names the solution measures nothing.
 - **Name everything the grading checks**: the script id, its name, whether it is read-only or an action, and its parameter names. Otherwise the checks have nothing to match.
-- **Say what to verify with.** The agent may not invent table or column names, and in a headless run it cannot ask the user. Use data that exists in the analysis: with the mock, the tables in [mock/spotfire.yaml](mock/spotfire.yaml) (`Sales`, `Targets`).
+- **Say what to verify with.** The agent may not invent table or column names, and in a headless run it cannot ask the user. Use the fixture's tables, Sales (Region, Product, OrderDate, Quantity, Sales, Cost) and Targets (Region, Target), which both live Spotfire and the mock have.
+- **Ask for an action script when it must run.** Spotfire cannot verify read-only scripts, so a task about one can only be graded statically.
 - **Check that the starter code doesn't already contain the answer.** The examples in `src/scripts/` are visible to the agent. If one already shows the fix the task tests, the task won't respond to the knowledge.
 
 ### Tier 1: `expectedTrajectory`
@@ -548,14 +581,14 @@ verification:                           # Tier 2: the result
 | `mustReadFiles` | The agent read each file: with its file-read tool, or with `cat`, `head`, `tail`, `less`, `more`, `nl`, `Get-Content` or `< file` in a shell command (following `cd`; globs and variables are not expanded). Skipped (and the run `incomplete`) when the adapter cannot report file reads. |
 | `requiredTools[].name` | At least `minCalls` (default 1) calls of the tool match `argsMatch`, and at most `maxCalls`. List a tool more than once for separate expectations, e.g. one per script; the check of the n-th one is named `tier1.required.<tool>#<n>`. |
 | `requiredTools[].argsMatch` | Matchers on the call's arguments, e.g. `{ path: scriptId, equals: my-script }`. Only matching calls count. |
-| `requiredTools[].resultMatch` | Matchers on the tool's result, e.g. `{ path: isError, equals: false }` or `{ path: content.0.text, contains: Region }`. A call that got a protocol error has no result and never matches. |
+| `requiredTools[].resultMatch` | Matchers on the tool's result, e.g. `{ path: json.Passed, equals: true }` for `run_verification`, or `{ path: content.0.text, contains: Region }`. A call that got a protocol error has no result and never matches. |
 | `requiredTools[].which` | `last`: only the last matching call must match `resultMatch`, so an agent that fails, fixes its code and succeeds passes. `any` (default): at least `minCalls` matching calls must match. |
 | `forbiddenTools` | The tool was never called. |
 | `ordering` | The first call of `before` came before the first call of `after` (or `after` was never called). |
 
 **Tool names are checked against the server.** A tool name the server doesn't list in `tools/list` makes the run a `config-error`, not an agent failure.
 
-**Argument names are a guess.** The ones in the tasks (`scriptId`, `arguments.<parameter>`) follow [mock/spotfire.yaml](mock/spotfire.yaml). Check them against `listedTools` and the arguments in `trajectory.json` from a live run.
+**Check what a tool returns, not `isError`.** Spotfire's tools answer in JSON text, and report a failed script or a refusal in it, with `isError: false`. Match `json.Passed` for `run_verification`.
 
 ### Tier 2: `verification`
 
@@ -579,7 +612,7 @@ verification:                           # Tier 2: the result
     - Each check prints the file, line and code of what it found, in its `verify-*.log`.
     - Use a static check only when the API offers one correct shape. A check that rejects another correct solution measures the agent's agreement with your code, not its knowledge; leave such requirements to the judge.
     - Write regular expressions so they survive both cmd and sh: put them in double quotes, and write `[$]` for a literal `$`.
-- **`mcpChecks`** call a tool once, after the agent finishes, directly against Spotfire (or the mock), and match the result with `expect`. They check the end state, independent of what the agent did.
+- **`mcpChecks`** call a tool after the agent finishes, in order, directly against Spotfire (or the mock), and match the result with `expect`. They check the end state, independent of what the agent did. The knowledge tasks use two: `connect_mod` loads the agent's mod from `{devServerUrl}`, and `run_verification` runs its script with the task's arguments, so a script the agent never verified, or verified with other arguments, is still executed.
 
 ### Tier 3: `judge`
 
@@ -613,15 +646,17 @@ The tasks in `tasks/knowledge/` are built to fail on the frozen baseline and pas
 
 Which tasks the baseline actually fails, and what the calibration showed about writing such tasks, is in [tasks/knowledge/README.md](tasks/knowledge/README.md). In short: state the outcome in the prompt, and leave unstated the expert default the knowledge supplies. The baseline gets right anything the prompt spells out.
 
-The tasks are graded without executing the scripts, because `run_verification` is not available in live Spotfire yet. Once it is, add `mcpChecks` that check the end state (e.g. that the Sales column's format did not change), and a fixture analysis with the state the prompts describe: an existing "Regional overview" page and marking, a user-edited `highValueThreshold`, a "Default view" bookmark.
+Live, the harness runs each agent's script itself (`mcpChecks`), so a script that fails when it runs fails the task. The fixture has no state beyond its tables yet. Prompts that describe more state, such as an existing "Regional overview" page and marking, a user-edited `highValueThreshold` or a "Default view" bookmark, are still graded by the judge alone. Hidden assertion scripts (`assertionScriptId`) could check that state live.
 
 ### Matchers
 
-Matchers are used by `argsMatch`, `resultMatch` and `expect`. A `path` is a dot path into the value, and numbers index lists (`content.0.text`). Each matcher needs one of:
+Matchers are used by `argsMatch`, `resultMatch` and `expect`. A `path` is a dot path into the value, and numbers index lists (`content.0.text`). The segment `json` parses a string, or a tool result's first text content, as JSON: `json.Passed`, `json.Script.Error`. Each matcher needs one of:
 
 - `equals`: deep equality with any YAML value.
 - `contains`: substring of the value as text (objects are compared as JSON).
 - `matches`: a regular expression on the same text.
+
+**Placeholders.** In `expectedTrajectory`, `mcpChecks` and mock agent scripts, `{table:<name>}` is the address the analysis gives that table, e.g. `/Data/Tables[c94b2cc1]`, and `{devServerUrl}` is the workspace's dev server, `http://127.0.0.1:8090/`. The harness resolves them when the run starts: live from Spotfire, mock from its spec. A placeholder the analysis can't resolve stops the run.
 
 ### Try a task before running it for real
 
@@ -630,16 +665,19 @@ Matchers are used by `argsMatch`, `resultMatch` and `expect`. A `path` is a dot 
 
     ```yaml
     # mock-steps.yaml
-    - write: { path: src/scripts/tools/list-numeric-columns.ts, content: "..." }
+    - write: { path: src/scripts/actions/add-numeric-totals.ts, content: "..." }
     - run: npm run build
-    - mcp: { tool: run_verification, arguments: { scriptId: list-numeric-columns, arguments: { dataTable: Sales } } }
+    - mcp: { tool: connect_mod, arguments: { ServerUrl: "{devServerUrl}", AddVisualization: false } }
+    - mcp: { tool: run_verification, arguments: { modId: starter, scriptId: add-numeric-totals, arguments: { dataTable: "{table:Sales}" } } }
     ```
 
     `copy: { from: <folder or file>, to: <workspace path> }` copies files into the workspace instead; `from` is relative to the mock script and `to` defaults to the workspace root. The controls in `tasks/references/` use it.
 
     ```sh
-    npx mods-eval run tasks/targeted/pitfall-collections.yaml --agent mock --mock-script mock-steps.yaml --mock-spotfire mock/spotfire.yaml --allow-managed-settings
+    npx mods-eval run tasks/knowledge/ranked-bar.yaml --agent mock --mock-script tasks/references/ranked-bar/solution.mock.yaml --mock-spotfire mock/spotfire.yaml --allow-managed-settings
     ```
+
+    Against live Spotfire (`--spotfire-url http://127.0.0.1:47811/mcp`), the scripts run, so this also shows whether the reference solution works.
 
 3. **For a judged task,** judge the run, and check that the judge passes the good version and fails the broken one.
 4. **Run it once with the real agent** before adding it to an experiment, and read `report.json`.
@@ -656,6 +694,8 @@ The agent runs with a fresh home folder, `CLAUDE_CONFIG_DIR` and `COPILOT_HOME`,
 - Copilot CLI: `instruction list`, `skill list` and `mcp list` before the run, and the system instructions in its telemetry after it.
 
 `compare` refuses runs whose isolation is not verified.
+
+**The shared analysis.** Live runs share the analysis open in Spotfire. The agent sees only the tools in `spotfire.tools`, none of which changes the analysis for good; `run_verification` undoes what the script did. After each run, the isolation check `spotfire-fixture-unchanged` compares the fixture tables with [expected.json](fixtures/spotfire/expected.json). What does persist is the mod each run loads with `connect_mod`: every run loads the starter's mod id, `starter`, which replaces the previous run's.
 
 **Processes.**
 

@@ -20,7 +20,7 @@ expectedTrajectory:
   requiredTools:
     - name: run_verification
       argsMatch: [{ path: scriptId, equals: add-order-details }]
-      resultMatch: [{ path: isError, equals: false }]
+      resultMatch: [{ path: json.Passed, equals: true }]
       which: last
 verification:
   commands:
@@ -30,6 +30,10 @@ verification:
     - { name: empty-behavior, run: 'node "{taskDir}/../checks/source.mjs" assigns LimitingMarkingsEmptyBehavior --value "ShowMessage$"' }
     - { name: empty-message, run: 'node "{taskDir}/../checks/source.mjs" assigns LimitingMarkingsEmptyMessage' }
     - { name: filter-by-marking, run: 'node "{taskDir}/../checks/source.mjs" calls "Add|ReplaceAll" --on "Filterings$"' }
+  # After the agent, the harness loads the agent's mod and runs the script in Spotfire itself (rolled back).
+  mcpChecks:
+    - { name: connect, tool: connect_mod, arguments: { ServerUrl: "{devServerUrl}", AddVisualization: false }, expect: [{ path: json.Id, equals: starter }] }
+    - { name: runs, tool: run_verification, arguments: { modId: starter, scriptId: add-order-details, arguments: { dataTable: "{table:Sales}" } }, expect: [{ path: json.Passed, equals: true }] }
 judge:
   reference: ../references/detail-table-drilldown/solution
   rubric:
