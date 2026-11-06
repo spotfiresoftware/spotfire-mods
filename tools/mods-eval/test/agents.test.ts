@@ -47,6 +47,18 @@ test("claude stream: files read with cat in Bash count as reads", () => {
     assert.deepEqual(parseClaudeStream(text, ws, "m").fileReads, ["docs/spotfire-api/overview.md"]);
 });
 
+test("claude stream: distinct compiler errors for names that do not exist are counted", () => {
+    const tsc =
+        "src/a.ts(3,9): error TS2339: Property 'MarkerSizeAxis' does not exist on type 'ScatterPlot'.\n" +
+        "src/a.ts(1,10): error TS2305: Module '\"spotfire/dxp/data\"' has no exported member 'Foo'.\n" +
+        "src/a.ts(5,1): error TS2304: Cannot find name 'AddTargetTableParameters'.";
+    const result = (content: unknown) => JSON.stringify({ type: "user", message: { content: [{ type: "tool_result", content }] } });
+    // The same error from a second tsc run counts once; TS2304 (env.d.ts not generated yet) is not a made-up name.
+    const text = [result(tsc), result([{ type: "text", text: tsc }])].join("\n");
+    assert.equal(parseClaudeStream(text, ws, "m").apiNameErrors, 2);
+    assert.equal(parseClaudeStream("", ws, "m").apiNameErrors, 0);
+});
+
 test("claude stream progress lines: session start, tool calls and result", () => {
     const describe = (event: unknown) => describeClaudeEvent(JSON.stringify(event), ws);
     assert.deepEqual(describe({ type: "system", subtype: "init", model: "claude-x" }), [

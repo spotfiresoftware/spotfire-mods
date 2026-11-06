@@ -17,6 +17,20 @@ knowledge variant, or the variant will teach the agent code that does not compil
 | Most snippets | Call helpers that the ai-plugin template does not have: `utils/visualization.ts` (`categoricalAxis`, `addKpiChart`, `applyNumberFormat`, `isBoundToTable`), `utils/markings.ts` (`ensureMarking`, `ensureFilteringMarking`), `utils/relations.ts` (`ensureRelation`), `utils/page.ts` (`addOrFindPage`, `clearPageVisuals`), `utils/dataflow.ts`, `utils/datafunction.ts`, text bundles (`T(...)`). | Port the helper with the snippet, or inline its body. The reference solutions inline them. |
 | Many snippets | Destructure types from the global namespace, e.g. `const { BarChart } = Spotfire.Dxp.Application.Visuals;`. | The template and its baseline snippets import from modules (`import { BarChart } from "spotfire/dxp/application/visuals";`). Use one style in a variant. |
 
+## Names that do not exist in the API
+
+`mods-eval knowledge variants/insight-skills-2026-11-06` lists the names used in the variant's code that appear nowhere in `api.d.ts`; each was checked by hand. An agent that copies this code learns a name that does not exist. Paths are relative to the variant.
+
+| Names | Where | Notes |
+| --- | --- | --- |
+| `HierarchicalClustering`, `LinkageMethod`, `Ward`, `DistanceMeasure`, `Correlation`, `ZScore` | `guides/visualizations/heatmap--cell-measure-z-and-palette.md` | The clustering section; the API has dendrogram types (`Dendrogram`) instead. |
+| `MarkerSizeAxis` | `guides/action/scatterplot-with-color-and-trellis.md` | The scatter plot's size axis is `SizeAxis`. |
+| `SetInputBinding`, `RefreshBehavior`, `CacheBehavior` | `guides/dataflow/on-demand-data-table-configuration.md` | |
+| `GetRowReader` | `guides/datafunctions/reusable-multi-input-execution-utility.md` | |
+| `SubtotalDefinitions` | `guides/visualizations/waterfall-chart--subtotals-and-running-total-colouring.md` | |
+| `AnalysisFile` | `guides/library/library-item-types.md` | |
+| `KeyValuePair.Of` | `guides/general-patterns/working-with-net-collections.md` | |
+| `StackTrace` | `guides/utils/notifications.ts` | Read from an exception typed as `any`, so it compiles; the API declares no such member. |
 Not snippet mistakes, but easy to get wrong:
 
 - `CalculatedColumn` is not a `DataColumn` subtype in the TypeScript surface: `column.TryCast(CalculatedColumn)` does not compile. Use `column.As(CalculatedColumn)`, as its documentation says.

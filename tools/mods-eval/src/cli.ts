@@ -9,23 +9,32 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import YAML from "yaml";
-import { compareExperiment, formatComparison } from "./compare.js";
+import { compareExperiment, formatComparison, type Comparison } from "./compare.js";
 import { runExperiment } from "./experiment.js";
 import { claudeCodeJudge, judgeExperiment, recordedJudgeConfig } from "./judge.js";
+import { writeExperimentReport } from "./report.js";
+import { analyzeKnowledge, formatKnowledgeStats, loadApiNames } from "./knowledgeStats.js";
+import { exists } from "./fsUtil.js";
 import { loadMockSpec, startMockSpotfire } from "./mockSpotfire.js";
 import { loadExperiment, parseExperiment, parseVariantArg, ValidationError } from "./parser.js";
-import { defaultCacheRoot, defaultMockSpec, defaultRunsDir, defaultWorkRoot } from "./paths.js";
+import { defaultApiDts, defaultCacheRoot, defaultMockSpec, defaultRunsDir, defaultWorkRoot } from "./paths.js";
 import { stopInterruptedRuns } from "./runner.js";
-import type { ExperimentConfig } from "./types.js";
+import type { ExperimentConfig, JudgeConfig } from "./types.js";
 
 const USAGE = `Usage:
-  mods-eval run --config <experiment.yaml> [options]
+  mods-eval run --config <experiment.yaml> [--judge] [--report] [options]
   mods-eval run <task-file-or-folder>... --agent <claude-code|copilot-cli|mock> --model <id> [options]
   mods-eval judge <experiment-dir> [--model <id>] [--votes <n>] [--variant <v>] [--task <id>] [--rejudge]
+  mods-eval report <experiment-dir> [--baseline <variant>] [--force]
+  mods-eval knowledge <variant-dir>... [--api <api.d.ts>] [--top <n>] [--json]
   mods-eval compare <experiment-dir> --baseline <variant> --candidate <variant> [--force]
   mods-eval mock-spotfire [--spec <file>] [--port <port>]
 
 Run options:
+  --judge                    After the runs, judge them (judge.model from the config, or --judge-model)
+  --judge-model <id>         Judge model; overrides judge.model in the config
+  --report                   After the runs (and judging), compare the variants and write report/ (Markdown and CSV)
+  --baseline <variant>       Baseline for --report (default: the first variant)
   --experiment <name>        Run folder name (default: <config name>-<timestamp>)
   --trials <n>               Trials per task and variant (default: from config, or 3)
   --knowledge <dir|name=dir> Knowledge variant folder; repeatable (ad-hoc runs)
@@ -48,6 +57,11 @@ Judge options:
   --variant <v>, --task <id> Judge only these runs
   --rejudge                  Judge again even when an up-to-date judge.json exists
 
+Report options:
+  --baseline <variant>       Compare every other variant against this one (default: the first variant)
+  --force                    Compare runs even when their setups differ
+  Writes <experiment-dir>/report/report.md and CSV tables (runs, checks, criteria, knowledge-reads,
+  mcp-calls, comparison) keyed by run_id, for loading into Spotfire.
 Environment:
   SPOTFIRE_MCP_TOKEN    Developer token for the Spotfire MCP server (added by the proxy)
   ANTHROPIC_API_KEY     For --agent claude-code
@@ -55,7 +69,8 @@ Environment:
                         For --agent claude-code through Google Vertex AI instead of an API key
   COPILOT_GITHUB_TOKEN  For --agent copilot-cli (fine-grained token, Copilot Requests permission)
 
-Exit codes: 0 all runs passed, 1 a run failed or was incomplete, 2 configuration or infrastructure error.`;
+Exit codes: 0 all runs passed (and their judgments, with --judge), 1 a run or judgment failed or a run was incomplete,
+2 configuration, infrastructure or judge error.`;
 
 async function main(argv: string[]): Promise<number> {
     const [command, ...rest] = argv;
@@ -64,6 +79,12 @@ async function main(argv: string[]): Promise<number> {
     }
     if (command === "judge") {
         return judge(rest);
+    }
+    if (command === "knowledge") {
+        return knowledge(rest);
+    }
+    if (command === "report") {
+        return report(rest);
     }
     if (command === "compare") {
         return compare(rest);
@@ -98,6 +119,10 @@ async function run(args: string[]): Promise<number> {
             "cache-root": { type: "string" },
             "keep-workspace": { type: "boolean", default: false },
             "allow-managed-settings": { type: "boolean", default: false },
+            judge: { type: "boolean", default: false },
+            "judge-model": { type: "string" },
+            report: { type: "boolean", default: false },
+            baseline: { type: "string" },
             verbose: { type: "boolean", short: "v", default: false }
         }
     });
@@ -126,6 +151,16 @@ async function run(args: string[]): Promise<number> {
     }
     if (values["no-dev-server"]) {
         config.devServer = null;
+    }
+    if (values["judge-model"]) {
+        config.judge = { model: values["judge-model"], votes: config.judge?.votes ?? 1 };
+    }
+    // Checked before the runs, so a missing judge model does not surface after an hour of runs.
+    if (values.judge && !config.judge?.model) {
+        throw new UsageError("--judge needs a judge model: set judge.model in the experiment file, or pass --judge-model");
+    }
+    if (values.baseline && !config.variants.some((v) => v.name === values.baseline)) {
+        throw new UsageError(`--baseline ${values.baseline} is not a variant of the experiment`);
     }
 
     const experimentName = values.experiment ?? `${config.name}-${timestamp()}`;
@@ -162,10 +197,22 @@ async function run(args: string[]): Promise<number> {
     });
     console.log(`\nResults: ${summary.experimentDir}`);
     const outcomes = summary.runs.map((r) => r.outcome);
-    if (outcomes.some((o) => o === "infra-error" || o === "config-error")) {
-        return 2;
+    let code = outcomes.some((o) => o === "infra-error" || o === "config-error") ? 2 : outcomes.every((o) => o === "pass") ? 0 : 1;
+    if (values.judge) {
+        console.log("\nJudging");
+        const judged = await judgeAndPrint(summary.experimentDir, config.judge!, {
+            workRoot: values["work-root"] ? path.resolve(values["work-root"]) : undefined
+        });
+        if (judged.errors > 0) {
+            code = 2;
+        } else if (judged.failed > 0 && code === 0) {
+            code = 1;
+        }
     }
-    return outcomes.every((o) => o === "pass") ? 0 : 1;
+    if (values.report) {
+        await reportAndPrint(summary.experimentDir, { baseline: values.baseline });
+    }
+    return code;
 }
 
 async function adHocConfig(
@@ -242,6 +289,29 @@ async function compare(args: string[]): Promise<number> {
 
 class UsageError extends Error {}
 
+/** Measures the knowledge in variant folders: size, and code names that do not exist in the API. */
+async function knowledge(args: string[]): Promise<number> {
+    const { values, positionals } = parseArgs({
+        args,
+        allowPositionals: true,
+        options: { api: { type: "string" }, top: { type: "string" }, json: { type: "boolean", default: false } }
+    });
+    if (positionals.length === 0) {
+        throw new UsageError("knowledge needs one or more variant folders");
+    }
+    const api = path.resolve(values.api ?? defaultApiDts);
+    if (!(await exists(api))) {
+        throw new UsageError(`${api} not found; build the snapshot (npm run snapshot) or pass --api <api.d.ts>`);
+    }
+    const apiNames = await loadApiNames(api);
+    const stats = [];
+    for (const dir of positionals) {
+        stats.push(await analyzeKnowledge(path.resolve(dir), apiNames));
+    }
+    console.log(values.json ? JSON.stringify(stats, null, 2) : formatKnowledgeStats(stats, { top: values.top ? positiveInt(values.top, "--top") : 10 }));
+    return 0;
+}
+
 async function judge(args: string[]): Promise<number> {
     const { values, positionals } = parseArgs({
         args,
@@ -268,15 +338,30 @@ async function judge(args: string[]): Promise<number> {
         throw new UsageError("pin a judge model; `auto` lets the service pick a different model per judgment");
     }
     const votes = values.votes ? positiveInt(values.votes, "--votes") : (recorded?.votes ?? 1);
-    let errors = 0;
-    const results = await judgeExperiment({
-        experimentDir,
-        config: { model, votes },
+    const { errors } = await judgeAndPrint(experimentDir, { model, votes }, {
         variant: values.variant,
         task: values.task,
         rejudge: values.rejudge,
+        workRoot: values["work-root"] ? path.resolve(values["work-root"]) : undefined
+    });
+    return errors > 0 ? 2 : 0;
+}
+
+/** Judges an experiment's runs, printing each judgment; returns the number of judge errors and failed judgments. */
+async function judgeAndPrint(
+    experimentDir: string,
+    config: JudgeConfig,
+    opts: { variant?: string; task?: string; rejudge?: boolean; workRoot?: string }
+): Promise<{ errors: number; failed: number }> {
+    let errors = 0;
+    const results = await judgeExperiment({
+        experimentDir,
+        config,
+        variant: opts.variant,
+        task: opts.task,
+        rejudge: opts.rejudge ?? false,
         backend: claudeCodeJudge,
-        workRoot: values["work-root"] ? path.resolve(values["work-root"]) : undefined,
+        workRoot: opts.workRoot,
         onJudged: (j) => {
             if (j.outcome === "error") {
                 errors++;
@@ -289,12 +374,40 @@ async function judge(args: string[]): Promise<number> {
     });
     const judged = results.filter((r) => r.outcome === "pass" || r.outcome === "fail");
     console.log(
-        `\nJudged ${judged.length} trial(s) with ${model} (${votes} vote(s)): ` +
+        `\nJudged ${judged.length} trial(s) with ${config.model} (${config.votes} vote(s)): ` +
             `${judged.filter((r) => r.outcome === "pass").length} passed, ` +
             `${judged.filter((r) => r.outcome === "fail").length} failed, ${errors} error(s), ` +
             `${results.filter((r) => r.outcome === "skipped").length} skipped.`
     );
-    return errors > 0 ? 2 : 0;
+    return { errors, failed: judged.filter((r) => r.outcome === "fail").length };
+}
+
+/** Writes the Markdown report and CSV tables, and prints each comparison. */
+async function reportAndPrint(experimentDir: string, opts: { baseline?: string; force?: boolean }): Promise<Comparison[]> {
+    const report = await writeExperimentReport({ experimentDir, baseline: opts.baseline, force: opts.force });
+    for (const c of report.comparisons) {
+        console.log(formatComparison(c));
+    }
+    if (report.comparisons.length === 0) {
+        console.log("\nOne variant only: nothing to compare.");
+    }
+    console.log(`\nReport: ${report.files[0]}`);
+    console.log(`Data:   ${report.files.slice(1).map((f) => path.basename(f)).join(", ")} in ${report.dir}`);
+    return report.comparisons;
+}
+
+/** Compares the variants of an experiment that already ran, and writes the report and CSV tables. */
+async function report(args: string[]): Promise<number> {
+    const { values, positionals } = parseArgs({
+        args,
+        allowPositionals: true,
+        options: { baseline: { type: "string" }, force: { type: "boolean", default: false } }
+    });
+    if (positionals.length !== 1) {
+        throw new UsageError("report needs <experiment-dir>");
+    }
+    const comparisons = await reportAndPrint(path.resolve(positionals[0]!), { baseline: values.baseline, force: values.force });
+    return comparisons.some((c) => c.refused) ? 2 : 0;
 }
 
 /** Serves the mock until interrupted, e.g. for an agent in VS Code using the project's .vscode/mcp.json. */

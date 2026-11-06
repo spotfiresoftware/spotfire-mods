@@ -11,6 +11,7 @@ import { McpClient } from "../mcpClient.js";
 import { runShell } from "../proc.js";
 import { envVarNames } from "../sealedEnv.js";
 import type { AgentRunResult } from "../types.js";
+import { apiNameErrorsIn } from "./claudeCode.js";
 import type { AgentAdapter, AgentRunContext, PreflightResult } from "./types.js";
 
 /** A scripted agent for testing the harness. It loads no configuration, so its isolation is verified by construction. */
@@ -32,6 +33,7 @@ export class MockAdapter implements AgentAdapter {
         const log: string[] = [];
         const fileReads = new Set<string>();
         const shellCommands: string[] = [];
+        const nameErrors = new Set<string>();
         let exitCode = 0;
         let client: McpClient | null = null;
         const inWorkspace = (p: string) => {
@@ -72,6 +74,7 @@ export class MockAdapter implements AgentAdapter {
                 } else if ("run" in step) {
                     shellCommands.push(step.run);
                     const r = await runShell(step.run, { cwd: ctx.workspaceDir, env: ctx.sealed.env, timeoutMs: ctx.timeoutMs });
+                    apiNameErrorsIn(r.stdout + "\n" + r.stderr).forEach((e) => nameErrors.add(e));
                     log.push(`run ${step.run}: exit ${r.exitCode}`);
                 } else {
                     exitCode = step.exitCode;
@@ -90,6 +93,7 @@ export class MockAdapter implements AgentAdapter {
             durationMs: Date.now() - started,
             usage: null,
             fileReads: [...fileReads].sort(),
+            apiNameErrors: nameErrors.size,
             searches: [],
             shellCommands,
             transcriptPath,

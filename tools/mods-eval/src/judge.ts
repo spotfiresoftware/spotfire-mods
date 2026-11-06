@@ -110,7 +110,7 @@ export async function judgeExperiment(opts: JudgeRunOptions): Promise<Judgment[]
     const results: Judgment[] = [];
     const taskCache = new Map<string, EvalTask | Error>();
     for (const variant of await subdirs(opts.experimentDir)) {
-        if (variant === "inputs" || (opts.variant && variant !== opts.variant)) {
+        if (variant === "inputs" || variant === "report" || (opts.variant && variant !== opts.variant)) {
             continue;
         }
         for (const taskId of await subdirs(path.join(opts.experimentDir, variant))) {

@@ -4,6 +4,7 @@
  * in the license file that is distributed with this file.
  */
 
+import { statSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
@@ -39,7 +40,7 @@ export async function evaluate(input: EvaluationInput): Promise<{ checks: CheckR
     const checks = [...evaluateTrajectory(input.task, input.trajectory, input.agent)];
     checks.push(...(await runVerificationCommands(input)));
     checks.push(...(await runMcpChecks(input)));
-    return { checks, metrics: computeMetrics(input.trajectory, input.agent) };
+    return { checks, metrics: computeMetrics(input.trajectory, input.agent, input.workspaceDir) };
 }
 
 export function evaluateTrajectory(task: EvalTask, trajectory: TrajectoryLog, agent: AgentRunResult): CheckResult[] {
@@ -245,7 +246,8 @@ export function expandCommand(run: string, task: EvalTask): string {
     return run.replaceAll("{taskDir}", path.dirname(task.sourcePath));
 }
 
-export function computeMetrics(trajectory: TrajectoryLog, agent: AgentRunResult): RunMetrics {
+/** `workspaceDir` measures the knowledge read; without it (the workspace is gone) that metric is null. */
+export function computeMetrics(trajectory: TrajectoryLog, agent: AgentRunResult, workspaceDir?: string): RunMetrics {
     const toolCalls: RunMetrics["toolCalls"] = {};
     let failed = 0;
     for (const c of trajectory.calls) {
@@ -260,6 +262,7 @@ export function computeMetrics(trajectory: TrajectoryLog, agent: AgentRunResult)
     const total = u && (u.inputTokens !== null || u.outputTokens !== null)
         ? (u.inputTokens ?? 0) + (u.outputTokens ?? 0) + (u.cacheReadTokens ?? 0) + (u.cacheCreationTokens ?? 0)
         : null;
+    const knowledgeRead = agent.fileReads ? agent.fileReads.filter(isKnowledgePath) : null;
     return {
         durationMs: agent.durationMs,
         inputTokens: u?.inputTokens ?? null,
@@ -272,8 +275,23 @@ export function computeMetrics(trajectory: TrajectoryLog, agent: AgentRunResult)
         failedMcpCalls: failed,
         toolCalls,
         buildAttempts: agent.shellCommands ? agent.shellCommands.filter((c) => BUILD_COMMAND.test(c)).length : null,
-        knowledgeFilesRead: agent.fileReads ? agent.fileReads.filter(isKnowledgePath) : null
+        knowledgeFilesRead: knowledgeRead,
+        knowledgeTokensRead: knowledgeRead && workspaceDir ? estimateTokensOf(knowledgeRead, workspaceDir) : null,
+        apiNameErrors: agent.apiNameErrors ?? null
     };
+}
+
+/** Estimated tokens (4 characters each) of the files, relative to `dir`; files that no longer exist count 0. */
+function estimateTokensOf(files: string[], dir: string): number {
+    let bytes = 0;
+    for (const f of files) {
+        try {
+            bytes += statSync(path.resolve(dir, f)).size;
+        } catch {
+            // Deleted by the agent, or a folder.
+        }
+    }
+    return Math.round(bytes / 4);
 }
 
 export function outcomeOf(checks: CheckResult[], infraErrors: string[]): Outcome {

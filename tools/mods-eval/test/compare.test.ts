@@ -7,74 +7,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { compareRuns, formatComparison, type LoadedRun } from "../src/compare.js";
+import { fakeJudged as judged, fakeRun as run, type RunSpec as Spec } from "./helpers.js";
 import type { Judgment } from "../src/judge.js";
-import type { Outcome, TaskKind } from "../src/types.js";
-
-interface Spec {
-    task: string;
-    kind?: TaskKind;
-    variant: string;
-    trial: number;
-    outcome: Outcome;
-    reads?: string[] | null;
-    files?: Record<string, string>;
-    taskSha?: string;
-    isolation?: "verified" | "unverified";
-    mockSha?: string;
-    snapshotSha?: string;
-}
-
-function run(s: Spec): LoadedRun {
-    return {
-        meta: {
-            experiment: "e",
-            taskId: s.task,
-            taskFile: "",
-            taskSha256: s.taskSha ?? `sha-${s.task}`,
-            snapshotSha256: s.snapshotSha ?? "snap",
-            variant: { name: s.variant, dir: "" },
-            trial: s.trial,
-            harness: { version: "0.1.0", gitCommit: "abc", sourceHash: "h" },
-            agent: { adapter: "claude-code", model: "m", cliVersion: "1", settingsSha256: null },
-            spotfire: s.mockSha ? { mode: "mock", specFile: "m.yaml", specSha256: s.mockSha } : { mode: "live", url: "u" },
-            fingerprint: { files: s.files ?? { "docs/a.md": s.variant === "base" ? "1" : "2", "AGENTS.md": "x" }, aggregate: s.variant },
-            managed: null,
-            nodeModulesCacheKey: null,
-            envVarNames: [],
-            argv: [],
-            isolation: s.isolation ?? "verified",
-            isolationChecks: [],
-            startedAt: "",
-            finishedAt: "",
-            workspaceDir: "",
-            leftoverProcesses: [],
-            infraErrors: []
-        },
-        report: {
-            taskId: s.task,
-            kind: s.kind ?? "targeted",
-            targets: ["docs/a.md#section"],
-            variant: s.variant,
-            trial: s.trial,
-            outcome: s.outcome,
-            checks: [],
-            metrics: {
-                durationMs: 100 * s.trial,
-                inputTokens: null,
-                outputTokens: null,
-                totalTokens: 1000 * s.trial,
-                costUsd: null,
-                aiUnits: null,
-                turns: null,
-                mcpCalls: 1,
-                failedMcpCalls: 0,
-                toolCalls: {},
-                buildAttempts: 1,
-                knowledgeFilesRead: s.reads === undefined ? ["docs/a.md"] : s.reads
-            }
-        }
-    };
-}
 
 const opts = { experimentDir: "x", baseline: "base", candidate: "cand", force: false };
 
@@ -147,30 +81,17 @@ test("warns when the variants have identical knowledge files", () => {
     assert.ok(c.warnings.some((w) => w.includes("identical")));
 });
 
-function judged(r: LoadedRun, pass: boolean, overrides: Partial<Judgment> = {}): LoadedRun {
-    return {
-        ...r,
-        judgment: {
-            taskId: r.meta.taskId,
-            variant: r.meta.variant.name,
-            trial: r.meta.trial,
-            outcome: pass ? "pass" : "fail",
-            message: "",
-            judgeVersion: "1",
-            model: "judge",
-            votes: 1,
-            key: { rubricSha256: "r", referenceSha256: "f", systemSha256: "s" },
-            criteria: [
-                { id: "sorted", critical: true, verdict: pass ? "pass" : "fail", votes: [], split: false, evidence: [] },
-                { id: "described", critical: false, verdict: "pass", votes: [], split: false, evidence: [] }
-            ],
-            modelsUsed: ["judge"],
-            costUsd: null,
-            judgedAt: "",
-            ...overrides
-        }
-    };
-}
+test("shows the knowledge read and the made-up API names per task, when known", () => {
+    const { base, cand } = fixture();
+    const withMetrics = (runs: LoadedRun[], read: number, errors: number) =>
+        runs.map((r) => ({ ...r, report: { ...r.report, metrics: { ...r.report.metrics, knowledgeTokensRead: read, apiNameErrors: errors } } }));
+    const c = compareRuns(withMetrics(base, 4000, 1), withMetrics(cand, 12000, 0), opts);
+    const t1 = c.tasks.find((t) => t.taskId === "t1")!;
+    assert.equal(t1.candidate.medians.knowledgeTokensRead, 12000);
+    assert.match(formatComparison(c), /knowledge read 4000 -> 12000 tokens; API name errors 1 -> 0/);
+    // Older runs without the metrics show no such line.
+    assert.doesNotMatch(formatComparison(compareRuns(base, cand, opts)), /knowledge read/);
+});
 
 test("a judged task passes only when Tiers 1-2 and the judge pass, and shows each part", () => {
     const { base, cand } = fixture();

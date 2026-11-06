@@ -14,6 +14,17 @@ export const harnessRoot = path.resolve(path.dirname(fileURLToPath(import.meta.u
 export const defaultRunsDir = path.join(harnessRoot, "runs");
 export const defaultCacheRoot = path.join(harnessRoot, ".cache", "node_modules");
 export const defaultMockSpec = path.join(harnessRoot, "mock", "spotfire.yaml");
+/** The API declarations the agents see, from the starting snapshot. */
+export const defaultApiDts = path.join(
+    harnessRoot,
+    "snapshots",
+    "starter",
+    "node_modules",
+    "@spotfire",
+    "mods-api",
+    "action-mods",
+    "api.d.ts"
+);
 
 /**
  * Workspaces must not be under the user's home: Claude Code loads CLAUDE.md from every ancestor

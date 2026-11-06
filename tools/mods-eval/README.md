@@ -14,7 +14,7 @@ Use it to measure how an agent performs as you add knowledge to `docs/` and `AGE
 
 After the runs, `mods-eval judge` can grade the agent's code with an LLM against a rubric and a hidden reference solution, for tasks where neither tier can see whether the code is right. See [The judge](#the-judge).
 
-`mods-eval compare` then reports per-task differences between variants.
+`mods-eval compare` then reports per-task differences between variants, and `mods-eval report` writes them as a Markdown report with CSV tables for Spotfire. `mods-eval run --judge --report` does all three in one command.
 
 ![How mods-eval evaluates a coding agent on a knowledge variant](docs/architecture.png)
 
@@ -134,17 +134,29 @@ Model API errors (login, quota, availability) are reported as `infra-error`, not
 
 ## Running
 
+Run, judge, compare and report in one command:
+
 ```sh
-npx mods-eval run --config experiments/example.yaml
-npx mods-eval compare runs/<experiment> --baseline baseline-2026-11-04 --candidate current
+npx mods-eval run --config experiments/knowledge.yaml --judge --report
 ```
 
-For tasks with a rubric, such as those in `experiments/knowledge.yaml`, judge the runs before comparing them:
+- `--judge` judges the runs after they finish, with `judge.model` from the experiment file, or `--judge-model <id>`. It is checked before the first run, so a missing judge model does not surface after an hour of runs.
+- `--report` then compares every other variant with the baseline, prints each comparison, and writes `runs/<experiment>/report/`: see [The report and the CSV tables](#the-report-and-the-csv-tables). The baseline is the experiment's first variant, or `--baseline <variant>`.
+- Exit code: `1` also when a judgment failed, `2` also when the judge failed on a trial.
+
+The same steps, one at a time:
 
 ```sh
 npx mods-eval run --config experiments/knowledge.yaml
 npx mods-eval judge runs/<experiment>
 npx mods-eval compare runs/<experiment> --baseline baseline-2026-11-04 --candidate <candidate>
+npx mods-eval report runs/<experiment>
+```
+
+`compare` prints one pair of variants; `report` compares them all, and can be run again at any time, e.g. after `judge --rejudge`. Experiments without a rubric, such as `experiments/example.yaml`, need no judge:
+
+```sh
+npx mods-eval run --config experiments/example.yaml --report
 ```
 
 Ad-hoc runs, without an experiment file:
@@ -159,9 +171,9 @@ By default, `run` prints one line when each run finishes. Add `--verbose` (`-v`)
 
 Exit codes:
 
-- `0`: every run passed.
-- `1`: a run failed, or was incomplete because a check was skipped.
-- `2`: a configuration or infrastructure error.
+- `0`: every run passed (and, with `--judge`, every judgment).
+- `1`: a run failed, or was incomplete because a check was skipped; with `--judge`, also a failed judgment.
+- `2`: a configuration or infrastructure error, or the judge failed on a trial.
 
 ## Workspaces
 
@@ -205,6 +217,7 @@ Each run gets its own copy of the project, the *workspace*, so runs cannot affec
 | `tasks/references/` | Reference solutions for the judge, and the broken controls that show each task can fail. Never visible to agents. See its [README](tasks/references/README.md). |
 | `tasks/checks/manifest.mjs`, `tasks/checks/source.mjs` | Checks that task commands run in the workspace: on the manifest, and on the TypeScript sources. Use `{taskDir}` in a command to refer to the task file's folder. |
 | `runs/<experiment>/<variant>/<task>/trial-<n>/` | Results of one run. See [Reading the results](#reading-the-results). |
+| `runs/<experiment>/report/` | `report.md` and the CSV tables, after `mods-eval report` or `run --report`. See [The report and the CSV tables](#the-report-and-the-csv-tables). |
 
 ## Reading the results
 
@@ -244,7 +257,8 @@ Results are in `runs/<experiment>/<variant>/<task>/trial-<n>/`.
 - **Tokens:** `inputTokens` counts only uncached input. `totalTokens` adds cache reads, cache writes and output, so a small `inputTokens` next to a large total is normal.
 - **Cost:** `costUsd` is Claude Code's own estimate. Through Vertex AI the actual bill comes from the Google Cloud project.
 - **MCP calls:** `mcpCalls` and `failedMcpCalls`; `toolCalls` breaks both down per tool.
-- **Knowledge read:** `knowledgeFilesRead` lists the docs and instruction files the agent opened, with its file-read tool or a shell command (see [`mustReadFiles`](#tier-1-expectedtrajectory)). On targeted tasks, use it to check whether the agent read the knowledge being tested.
+- **Knowledge read:** `knowledgeFilesRead` lists the docs and instruction files the agent opened, with its file-read tool or a shell command (see [`mustReadFiles`](#tier-1-expectedtrajectory)). On targeted tasks, use it to check whether the agent read the knowledge being tested. `knowledgeTokensRead` is their size in estimated tokens (4 characters each): what the knowledge cost the agent to read.
+- **Made-up API names:** `apiNameErrors` counts the distinct compiler errors in the agent's tool output that name a member, export or namespace member that does not exist (TS2339, TS2551, TS2305, TS2724, TS2694, TS2614): each is a name the agent invented or took from knowledge that was wrong. Errors such as TS2304 for `env.d.ts` types before the first build do not count. Claude Code and the mock agent only; null for Copilot CLI.
 
 **Isolation.** `isolation` in `run.json` must be `verified`, meaning the model, MCP servers, plugins and login source were as expected. Only verified runs can be compared.
 
@@ -261,13 +275,44 @@ For each task, `compare` prints:
 - whether the task got better, worse or stayed the same;
 - the median token use.
 
-For a judged task, a trial passes only when the run passed and the judge passed it. A second line shows the parts: Tiers 1–2, the judge, and the pass rate of each criterion (`*` marks critical ones), e.g. `tiers 1-2 3/3 -> 3/3; judge 0/3 -> 2/3; sorted* 0/3 -> 2/3, title 3/3 -> 3/3`.
+For a judged task, a trial passes only when the run passed and the judge passed it. A second line shows the parts: Tiers 1–2, the judge, and the pass rate of each criterion (`*` marks critical ones), e.g. `tiers 1-2 3/3 -> 3/3; judge 0/3 -> 2/3; sorted* 0/3 -> 2/3, title 3/3 -> 3/3`. Another line gives the medians of `knowledgeTokensRead` and `apiNameErrors`, e.g. `knowledge read 4100 -> 13900 tokens; API name errors 1 -> 0`.
 
 Targeted and control tasks are shown separately. Changes in the control tasks show the normal run-to-run variation.
 
 The summary also gives the share of candidate trials that read a changed knowledge file. If no trial read one, the comparison says nothing about the change.
 
 `compare` refuses to mix runs whose task file, starting snapshot, harness build, agent, managed settings, or Spotfire (mock or live) differ, or whose isolation is not verified. For judged tasks it also refuses runs judged with a different model, rubric, reference or judge version, runs the judge failed on, and runs not judged yet. Add `--force` to compare them anyway. It writes `compare-<baseline>-vs-<candidate>.json` into the experiment folder.
+
+### The report and the CSV tables
+
+```sh
+npx mods-eval report runs/<experiment> [--baseline <variant>] [--force]
+```
+
+`report` (or `run --report`) compares every other variant with the baseline, with the same rules as `compare`, and writes `runs/<experiment>/report/`:
+
+- **`report.md`**: the experiment (agent, judge, Spotfire, variants, tasks, runs, cost), then for each candidate a task table (passes, delta, Tiers 1–2, judge, targets read, knowledge tokens read, API name errors, tokens), the pass rate of each judge criterion, and any warnings. Then every run with a link to its `report.json`, and what failed in each run: the checks, and the judge's evidence for each failed criterion. A comparison `compare` refuses is listed with its reasons instead.
+- **CSV tables** for Spotfire, or a spreadsheet. Each row of a run carries `experiment`, `run_id` (`<variant>/<task>/trial-<n>`), `task`, `kind`, `variant` and `trial`.
+
+| Table | One row per | Columns besides the run's |
+| --- | --- | --- |
+| `runs.csv` | run | `outcome` (Tiers 1–2), `judge_outcome`, `passed` (both), failed checks and critical criteria, isolation, agent and model, `duration_s`, turns, tokens, `cost_usd`, `judge_cost_usd`, MCP calls, build attempts, knowledge files and targets read, `knowledge_tokens_read`, `api_name_errors`, start and finish times, `run_dir` |
+| `checks.csv` | Tier 1 and Tier 2 check | `tier`, `check`, `status`, `message` |
+| `criteria.csv` | judge criterion | `criterion`, `critical`, `verdict`, `votes_pass`, `votes`, `split`, `evidence` |
+| `knowledge-reads.csv` | knowledge file a run read | `file`, `folder`, `is_target` |
+| `mcp-calls.csv` | MCP tool call | `seq`, `tool`, `script_id`, `arguments` (JSON), `status`, `duration_ms`, `request_at` |
+| `comparison.csv` | task and baseline–candidate pair | `baseline`, `candidate`, `task`, `kind`, `delta`, passes, trials and pass rate of each, Tiers 1–2 and judge passes, trials reading targets, and the medians of tokens, duration, knowledge tokens read and API name errors; `comparable` is `false` when the pair was refused |
+
+The files are UTF-8 with a byte order mark and CRLF line ends; line breaks inside values become spaces. Every table has its header even without rows, e.g. `criteria.csv` before judging, so a Spotfire analysis built on them can reload any experiment.
+
+**In Spotfire:** add the tables (*Files and data*, CSV), and relate `checks`, `criteria`, `knowledge-reads` and `mcp-calls` to `runs` on `run_id`. Marking runs then drills down to their checks, criteria, the files they read and their MCP calls. For example:
+
+- a bar chart of `passed` by `task`, colored by `variant`, for the comparison at a glance;
+- a heat map of `criteria` with `criterion` against `variant`, colored by the share of `pass` verdicts, for what the knowledge fixed or broke;
+- a scatter plot of `knowledge_tokens_read` against `api_name_errors` in `runs`, for whether more knowledge led to fewer made-up API names;
+- `knowledge-reads` by `folder` and `variant`, for what each variant's agent actually read.
+
+To compare experiments, append the tables of several experiments: the `experiment` column keeps them apart.
 
 ## The judge
 
@@ -298,7 +343,9 @@ Exit codes: `0` when every judgment completed, `2` when the judge failed on a tr
 | --- | --- | --- |
 | 1. `mods-eval run --verbose` | ~2½ min per variant | The workspace setup (snapshot, variant, cached `node_modules`, dev server), every tool call of the agent, its `run_verification` call through the logging proxy to the mock Spotfire, and the Tier 2 checks. With the candidate, the agent reads `docs/design-patterns/` and `docs/spotfire-api/guides/`. Both runs usually pass Tiers 1–2. |
 | 2. `mods-eval judge` | ~40 s | The judge reads each run's code against the rubric. The baseline's script usually fails `column-rerunnable`: running it again adds a second "High value" column. The candidate's passes. |
-| 3. `mods-eval compare` | seconds | `0/1 -> 1/1 better`, the criterion that made the difference, and that the candidate trial read the targeted docs. |
+| 3. `mods-eval report` | seconds | `0/1 -> 1/1 better`, the criterion that made the difference, and that the candidate trial read the targeted docs. Then open `runs/<experiment>/report/report.md` (e.g. with the Markdown preview in VS Code) for the formatted report, and point out the CSV tables beside it for Spotfire. |
+
+The script runs the steps one by one so that each gets a heading. A single command does the same: `npx mods-eval run --config experiments/demo.yaml --judge --report --verbose --allow-managed-settings`.
 
 **Before the demo:**
 
@@ -414,6 +461,36 @@ npx mods-eval compare runs/<experiment> --baseline baseline-2026-11-04 --candida
     - It detects differences in `docs/`, `AGENTS.md`, `CLAUDE.md`, `skills/`, `.claude/`, `.github/` and `.vscode/`, and reports how often candidate trials read a changed file.
     - Changes under `src/` are applied but not fingerprinted, so `compare` does not see them.
 - **A variant pointing at the template is live.** It shows the template's files as they are in the working copy, including uncommitted edits. Use it as a candidate, never as the baseline.
+
+### Measuring the knowledge
+
+More knowledge is not better knowledge. Every file an agent reads costs tokens and attention, and every code example teaches it names to use. An example with a name that does not exist teaches the agent to make names up. Keep the knowledge as small as it can be while the tasks still pass. `mods-eval knowledge` measures one or more variants:
+
+```sh
+npx mods-eval knowledge variants/baseline-2026-11-04 variants/insight-skills-2026-11-06
+```
+
+```text
+variant                    files  tokens    code    API names  unknown  off-project  words/sentence
+baseline-2026-11-04           49     33k     16k        343        0            0            10.6
+insight-skills-2026-11-06    217    208k     81k        548       15           60            16.4
+```
+
+| Column | What it counts |
+| --- | --- |
+| `tokens`, `code` | Size of all the text, and of its code (fenced TypeScript in Markdown, and `.ts` files), in estimated tokens. |
+| `API names` | Distinct API-style names used in code: PascalCase members such as `.SortedBars`, and names imported from Spotfire modules. |
+| `unknown` | Those of them found nowhere in `api.d.ts` and not defined by the knowledge itself. Code that uses them does not compile; an agent that copies it learns a name that does not exist. Aim for 0. |
+| `off-project` | References to things a project built from the template does not have: text-bundle calls `T("…")`, lint rule ids, and imports of helpers the knowledge does not ship. |
+| `words/sentence` | Average sentence length of the prose: a rough measure of how hard it is to read. |
+
+Below the table, each variant lists its unknown names with file and line, and its largest files. `--json` gives the full detail, `--api <file>` checks against another `api.d.ts` (default: the snapshot's), and `--top <n>` lists more names and files.
+
+To keep the knowledge simple:
+
+1. **Fix or remove every unknown name.** They are the most direct cause of made-up APIs.
+2. **Remove what the tasks show is not needed.** Make a copy of the variant without a group of files (an ablation), run the same tasks, and compare. If the pass rates hold, the smaller variant is better: it costs less to read and leaves less to misread.
+3. **Watch the run metrics.** In `compare`, `knowledge read` shows how many tokens of knowledge the agent read, and `API name errors` how often the compiler rejected a name the agent used. A candidate that passes more often but reads ten times as much, or makes up more names, is not done.
 
 ## Authoring tasks
 

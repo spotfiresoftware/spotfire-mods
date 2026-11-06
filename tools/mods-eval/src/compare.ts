@@ -54,7 +54,16 @@ export interface Comparison {
     totals: Record<TaskKind, { better: number; worse: number; unchanged: number }>;
 }
 
-const METRICS = ["durationMs", "totalTokens", "turns", "mcpCalls", "failedMcpCalls", "buildAttempts"] as const;
+const METRICS = [
+    "durationMs",
+    "totalTokens",
+    "turns",
+    "mcpCalls",
+    "failedMcpCalls",
+    "buildAttempts",
+    "knowledgeTokensRead",
+    "apiNameErrors"
+] as const;
 type MetricName = (typeof METRICS)[number];
 
 export async function loadRuns(experimentDir: string, variant: string): Promise<LoadedRun[]> {
@@ -263,6 +272,17 @@ function judgeKey(j: Judgment): string {
     return JSON.stringify([j.judgeVersion, j.model, j.votes, j.key]);
 }
 
+/** How much knowledge the agent read and how often it used a name that does not exist (medians); null when unknown. */
+function knowledgeDetail(b: VariantStats, c: VariantStats): string | null {
+    const read = [b.medians.knowledgeTokensRead, c.medians.knowledgeTokensRead];
+    const errors = [b.medians.apiNameErrors, c.medians.apiNameErrors];
+    if ([...read, ...errors].every((v) => v === null || v === undefined)) {
+        return null;
+    }
+    const n = (v: number | null | undefined) => (v === null || v === undefined ? "-" : String(Math.round(v)));
+    return `knowledge read ${n(read[0])} -> ${n(read[1])} tokens; API name errors ${n(errors[0])} -> ${n(errors[1])}`;
+}
+
 /** The parts of a judged task's pass rate: Tiers 1–2, the judge, and each criterion (* critical). */
 function judgeDetail(b: VariantStats, c: VariantStats): string {
     const frac = (n: number | undefined, d: number | undefined) => (d === undefined ? "-" : `${n}/${d}`);
@@ -334,6 +354,10 @@ export function formatComparison(c: Comparison): string {
             );
             if (t.baseline.judge || t.candidate.judge) {
                 lines.push(`  ${"".padEnd(width)}    ${judgeDetail(t.baseline, t.candidate)}`);
+            }
+            const knowledge = knowledgeDetail(t.baseline, t.candidate);
+            if (knowledge) {
+                lines.push(`  ${"".padEnd(width)}    ${knowledge}`);
             }
         }
         const tot = c.totals[kind];

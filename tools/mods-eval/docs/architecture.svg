@@ -202,12 +202,12 @@
   <text x="1196" y="520" class="small">without running the agents again</text>
 
   <rect x="1180" y="560" width="390" height="200" rx="10" fill="#e0f2fe" stroke="#0284c7"/>
-  <text x="1196" y="585" class="h">mods-eval compare</text>
+  <text x="1196" y="585" class="h">mods-eval compare · report</text>
   <text x="1196" y="606" class="t">baseline against candidate, per task:</text>
   <text x="1196" y="627" class="t">· passes: Tiers 1–2 and the judge</text>
   <text x="1196" y="647" class="t">· pass rate of each rubric criterion</text>
-  <text x="1196" y="667" class="t">· trials that read the task's target docs</text>
-  <text x="1196" y="687" class="t">· tokens; targeted and control tasks apart</text>
+  <text x="1196" y="667" class="t">· target docs read, tokens, made-up API names</text>
+  <text x="1196" y="687" class="t">· <tspan font-weight="700">report.md</tspan>, and CSV tables for Spotfire</text>
   <text x="1196" y="712" class="small">refuses runs whose task, snapshot, harness, agent,</text>
   <text x="1196" y="728" class="small">Spotfire or judge differ, or whose isolation</text>
   <text x="1196" y="744" class="small">was not verified</text>

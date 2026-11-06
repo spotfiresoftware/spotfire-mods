@@ -6,7 +6,7 @@
     Three steps, about 5-6 minutes in total:
       1. mods-eval run --verbose: each run's workspace setup, the agent's tool calls, MCP calls and grading as they happen.
       2. mods-eval judge: an LLM grades each run's final code against the task's rubric and reference solution.
-      3. mods-eval compare: the baseline against the candidate, per criterion.
+      3. mods-eval report: the baseline against the candidate, per criterion; writes report/report.md and CSV tables.
 
 .PARAMETER Experiment
     Name of the run folder under runs/. Defaults to demo-<date>-<time>; each demo needs a new name.
@@ -58,8 +58,9 @@ if ($LASTEXITCODE -eq 2) {
 Show-Step "2/3  Judge the agents' code against the rubric (mods-eval judge)"
 npx mods-eval judge "runs/$Experiment"
 
-Show-Step "3/3  Compare the candidate with the baseline (mods-eval compare)"
-npx mods-eval compare "runs/$Experiment" --baseline baseline-2026-11-04 --candidate insight-skills-2026-11-06
+Show-Step "3/3  Compare the candidate with the baseline, and write the report (mods-eval report)"
+npx mods-eval report "runs/$Experiment" --baseline baseline-2026-11-04
 
 Write-Host ""
-Write-Host "Results: runs/$Experiment (report.json, judge.json, diff.patch and final-files/ per run)" -ForegroundColor Cyan
+Write-Host "Report: runs/$Experiment/report/report.md, with CSV tables for Spotfire beside it" -ForegroundColor Cyan
+Write-Host "Runs:   runs/$Experiment (report.json, judge.json, diff.patch and final-files/ per run)" -ForegroundColor Cyan

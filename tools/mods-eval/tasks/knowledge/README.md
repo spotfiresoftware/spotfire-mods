@@ -37,6 +37,8 @@ Saturated tasks stay in the set: they show whether a candidate makes the agent w
 
 The knowledge tasks' `targets` name the guides and patterns each task depends on, so `compare` reports whether candidate trials read them.
 
+`mods-eval knowledge` measures the variant against the baseline (see [Measuring the knowledge](../../README.md#measuring-the-knowledge)): 208k tokens of text against 33k, and 15 names in its code that appear nowhere in `api.d.ts` (listed in [SNIPPET-ISSUES.md](../references/SNIPPET-ISSUES.md#names-that-do-not-exist-in-the-api)). Fixing those names, and removing guides and patterns that no task needs, are the next steps to make it as simple as it can be.
+
 **First signal** (one trial each, judged with one vote, runs `variant-smoke-agent` and `variant-smoke-agent-2`): the candidate passed all four discriminating tasks (axis-number-format, detail-table-drilldown, editable-threshold-property, tableplot-with-target), and every trial read the targeted guides. Run the full experiment before drawing conclusions.
 
 ### What the calibration showed

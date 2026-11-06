@@ -8,6 +8,9 @@ import { mkdtemp } from "node:fs/promises";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
+import type { LoadedRun } from "../src/compare.js";
+import type { Judgment } from "../src/judge.js";
+import type { Outcome, TaskKind } from "../src/types.js";
 
 export function tempDir(prefix = "mods-eval-test-"): Promise<string> {
     return mkdtemp(path.join(os.tmpdir(), prefix));
@@ -111,5 +114,97 @@ export async function startFakeMcpServer(mode: "json" | "sse"): Promise<FakeMcpS
                 server.closeAllConnections();
                 server.close(() => resolve());
             })
+    };
+}
+
+export interface RunSpec {
+    task: string;
+    kind?: TaskKind;
+    variant: string;
+    trial: number;
+    outcome: Outcome;
+    reads?: string[] | null;
+    files?: Record<string, string>;
+    taskSha?: string;
+    isolation?: "verified" | "unverified";
+    mockSha?: string;
+    snapshotSha?: string;
+}
+
+/** A run as loadRuns returns it, built in memory. */
+export function fakeRun(s: RunSpec): LoadedRun {
+    return {
+        meta: {
+            experiment: "e",
+            taskId: s.task,
+            taskFile: "",
+            taskSha256: s.taskSha ?? `sha-${s.task}`,
+            snapshotSha256: s.snapshotSha ?? "snap",
+            variant: { name: s.variant, dir: "" },
+            trial: s.trial,
+            harness: { version: "0.1.0", gitCommit: "abc", sourceHash: "h" },
+            agent: { adapter: "claude-code", model: "m", cliVersion: "1", settingsSha256: null },
+            spotfire: s.mockSha ? { mode: "mock", specFile: "m.yaml", specSha256: s.mockSha } : { mode: "live", url: "u" },
+            fingerprint: { files: s.files ?? { "docs/a.md": s.variant === "base" ? "1" : "2", "AGENTS.md": "x" }, aggregate: s.variant },
+            managed: null,
+            nodeModulesCacheKey: null,
+            envVarNames: [],
+            argv: [],
+            isolation: s.isolation ?? "verified",
+            isolationChecks: [],
+            startedAt: "",
+            finishedAt: "",
+            workspaceDir: "",
+            leftoverProcesses: [],
+            infraErrors: []
+        },
+        report: {
+            taskId: s.task,
+            kind: s.kind ?? "targeted",
+            targets: ["docs/a.md#section"],
+            variant: s.variant,
+            trial: s.trial,
+            outcome: s.outcome,
+            checks: [],
+            metrics: {
+                durationMs: 100 * s.trial,
+                inputTokens: null,
+                outputTokens: null,
+                totalTokens: 1000 * s.trial,
+                costUsd: null,
+                aiUnits: null,
+                turns: null,
+                mcpCalls: 1,
+                failedMcpCalls: 0,
+                toolCalls: {},
+                buildAttempts: 1,
+                knowledgeFilesRead: s.reads === undefined ? ["docs/a.md"] : s.reads
+            }
+        }
+    };
+}
+
+export function fakeJudged(r: LoadedRun, pass: boolean, overrides: Partial<Judgment> = {}): LoadedRun {
+    return {
+        ...r,
+        judgment: {
+            taskId: r.meta.taskId,
+            variant: r.meta.variant.name,
+            trial: r.meta.trial,
+            outcome: pass ? "pass" : "fail",
+            message: "",
+            judgeVersion: "1",
+            model: "judge",
+            votes: 1,
+            key: { rubricSha256: "r", referenceSha256: "f", systemSha256: "s" },
+            criteria: [
+                { id: "sorted", critical: true, verdict: pass ? "pass" : "fail", votes: [], split: false, evidence: [] },
+                { id: "described", critical: false, verdict: "pass", votes: [], split: false, evidence: [] }
+            ],
+            modelsUsed: ["judge"],
+            costUsd: null,
+            judgedAt: "",
+            ...overrides
+        }
     };
 }

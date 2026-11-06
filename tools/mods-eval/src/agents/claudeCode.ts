@@ -141,6 +141,7 @@ export class ClaudeCodeAdapter implements AgentAdapter {
             durationMs: result.durationMs,
             usage: parsed.usage,
             fileReads: parsed.fileReads,
+            apiNameErrors: parsed.apiNameErrors,
             searches: parsed.searches,
             shellCommands: parsed.shellCommands,
             transcriptPath,
@@ -194,6 +195,26 @@ export interface ParsedTranscript {
     checks: IsolationCheck[];
     /** Set when the session ended on a model API error (login, quota, availability): not the agent's doing. */
     apiError: string | null;
+    /** Distinct "no such member" compiler errors in the agent's tool results. */
+    apiNameErrors: number;
+}
+
+/** Compiler errors that mean a name does not exist: a member, an export, or a namespace member. */
+const API_NAME_ERROR = /error TS(?:2339|2551|2305|2724|2694|2614): [^\r\n]+/g;
+
+/** Distinct API-name compiler errors in a text, e.g. the output of `tsc` in a tool result. */
+export function apiNameErrorsIn(text: string): string[] {
+    return [...new Set([...text.matchAll(API_NAME_ERROR)].map((m) => m[0].trim()))];
+}
+
+/** The text of a tool_result block: a string, or a list of text parts. */
+function toolResultText(block: { content?: unknown }): string {
+    if (typeof block.content === "string") {
+        return block.content;
+    }
+    return Array.isArray(block.content)
+        ? block.content.map((p) => (typeof p?.text === "string" ? p.text : "")).join("\n")
+        : "";
 }
 
 /** Progress lines for one stream-json event: the session start, each tool call, and the result. */
@@ -243,6 +264,7 @@ export function parseClaudeStream(
     const fileReads = new Set<string>();
     const searches: string[] = [];
     const shellCommands: string[] = [];
+    const nameErrors = new Set<string>();
     let init: Record<string, unknown> | null = null;
     let result: Record<string, unknown> | null = null;
 
@@ -260,6 +282,13 @@ export function parseClaudeStream(
             init = event;
         } else if (event.type === "result") {
             result = event;
+        } else if (event.type === "user") {
+            const content = (event.message as { content?: unknown })?.content;
+            for (const block of Array.isArray(content) ? content : []) {
+                if (block?.type === "tool_result") {
+                    apiNameErrorsIn(toolResultText(block)).forEach((e) => nameErrors.add(e));
+                }
+            }
         } else if (event.type === "assistant") {
             const content = (event.message as { content?: unknown })?.content;
             for (const block of Array.isArray(content) ? content : []) {
@@ -289,6 +318,7 @@ export function parseClaudeStream(
         searches,
         shellCommands,
         checks: claudeIsolationChecks(init, pinnedModel, expectedKeySource),
+        apiNameErrors: nameErrors.size,
         apiError:
             result?.is_error === true && (result.terminal_reason === "api_error" || result.api_error_status != null)
                 ? `${String(result.result ?? "API error")}${

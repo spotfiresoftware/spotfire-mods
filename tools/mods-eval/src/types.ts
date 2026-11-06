@@ -206,6 +206,11 @@ export interface AgentRunResult {
     usage: AgentUsage | null;
     /** Workspace-relative POSIX paths, or absolute paths outside the workspace. Null if unknown. */
     fileReads: string[] | null;
+    /**
+     * Distinct compiler errors in the agent's tool output that name an API member or export that does not exist
+     * (TS2339, TS2551, TS2305, TS2724, TS2694, TS2614): the agent used a name it made up. Null if unknown.
+     */
+    apiNameErrors?: number | null;
     searches: string[] | null;
     shellCommands: string[] | null;
     transcriptPath: string | null;
@@ -284,6 +289,10 @@ export interface RunMetrics {
     toolCalls: Record<string, { calls: number; failed: number }>;
     buildAttempts: number | null;
     knowledgeFilesRead: string[] | null;
+    /** Size of the knowledge files the agent read, in estimated tokens (4 characters each). */
+    knowledgeTokensRead?: number | null;
+    /** See AgentRunResult.apiNameErrors. */
+    apiNameErrors?: number | null;
 }
 
 /** `incomplete`: nothing failed, but at least one check was skipped. */
