@@ -20,7 +20,7 @@ trials: 3
 agent:
   adapter: claude-code
   # Pin the exact model id; the init event check fails the run if the session uses another model.
-  model: claude-opus-5-5
+  model: claude-haiku-5-5
   settingsFile: claude-settings.json
 # The judge grades the code after the runs (`mods-eval judge`). Pin its model separately from the agent's;
 # an odd number of votes avoids ties.
