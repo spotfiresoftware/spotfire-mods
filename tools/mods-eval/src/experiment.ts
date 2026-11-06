@@ -10,6 +10,7 @@ import { isInside } from "./fsUtil.js";
 import { loadMockSpec } from "./mockSpotfire.js";
 import { loadTask } from "./parser.js";
 import { runEval, type RunEvalOptions, type RunOutcome } from "./runner.js";
+import { spotfireResponds } from "./spotfireLive.js";
 import type { EvalTask, ExperimentConfig, KnowledgeVariant, Outcome } from "./types.js";
 
 export interface PlannedRun {
@@ -51,12 +52,16 @@ export interface ExperimentOptions
     > {
     experimentName: string;
     onRunFinished?: (run: RunOutcome, index: number, total: number) => void;
+    /** Checks that live Spotfire still answers; replaceable in tests. */
+    spotfireResponds?: (url: string, token: string | undefined) => Promise<boolean>;
 }
 
 export interface ExperimentSummary {
     experiment: string;
     experimentDir: string;
     runs: { taskId: string; variant: string; trial: number; outcome: Outcome; runDir: string }[];
+    /** Why the experiment stopped before its last run, e.g. Spotfire stopped answering. */
+    stopped?: string;
 }
 
 /** Refuses to run when a variant would copy a task's reference solution into the workspace. */
@@ -110,6 +115,7 @@ export async function runExperiment(config: ExperimentConfig, opts: ExperimentOp
     }
 
     const planned = planRuns(tasks, config.variants, config.trials);
+    const respond = opts.spotfireResponds ?? spotfireResponds;
     const summary: ExperimentSummary = { experiment: opts.experimentName, experimentDir, runs: [] };
     for (const [i, run] of planned.entries()) {
         const outcome = await runEval(run.task, {
@@ -134,6 +140,15 @@ export async function runExperiment(config: ExperimentConfig, opts: ExperimentOp
         });
         await writeFile(path.join(experimentDir, "summary.json"), JSON.stringify(summary, null, 2));
         opts.onRunFinished?.(outcome, i, planned.length);
+        const suspect = outcome.report.outcome === "infra-error" || outcome.meta.isolation === "failed";
+        if (!spotfireMock && suspect && i < planned.length - 1 && !(await respond(config.spotfireUrl, opts.spotfireToken))) {
+            summary.stopped =
+                `Spotfire at ${config.spotfireUrl} stopped answering after run ${i + 1} of ${planned.length} ` +
+                `(${run.task.id}, ${run.variant.name}, trial ${run.trial}). Look for a dialog in Spotfire: a modal dialog, ` +
+                `such as a failed debug assertion, blocks every MCP request. Restart Spotfire and run the rest again.`;
+            await writeFile(path.join(experimentDir, "summary.json"), JSON.stringify(summary, null, 2));
+            break;
+        }
     }
     return summary;
 }

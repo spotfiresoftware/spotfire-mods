@@ -124,6 +124,23 @@ export async function prepareLiveSpotfire(opts: {
     }
 }
 
+/**
+ * Whether Spotfire still starts an MCP session within `timeoutMs`. A modal dialog in Spotfire, e.g. a failed debug
+ * assertion in a script's call, blocks its application thread, and with it every MCP request.
+ */
+export async function spotfireResponds(url: string, token: string | undefined, timeoutMs = 20_000): Promise<boolean> {
+    const client = new McpClient(url, { token, clientName: "mods-eval-harness", timeoutMs });
+    try {
+        await client.initialize();
+        await client.callTool("get_current_context", {});
+        return true;
+    } catch {
+        return false;
+    } finally {
+        await client.close();
+    }
+}
+
 /** Problems with the fixture tables, e.g. after an agent changed the analysis; empty when they are as expected. */
 export async function checkLiveFixture(opts: { url: string; token?: string; fixtureDir?: string }): Promise<string[]> {
     const expected = await readExpected(opts.fixtureDir ?? spotfireFixtureDir);

@@ -198,6 +198,10 @@ async function run(args: string[]): Promise<number> {
     console.log(`\nResults: ${summary.experimentDir}`);
     const outcomes = summary.runs.map((r) => r.outcome);
     let code = outcomes.some((o) => o === "infra-error" || o === "config-error") ? 2 : outcomes.every((o) => o === "pass") ? 0 : 1;
+    if (summary.stopped) {
+        console.error(`\nStopped early: ${summary.stopped}`);
+        code = 2;
+    }
     if (values.judge) {
         console.log("\nJudging");
         const judged = await judgeAndPrint(summary.experimentDir, config.judge!, {

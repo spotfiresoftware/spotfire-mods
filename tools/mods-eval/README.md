@@ -365,6 +365,13 @@ Against live Spotfire Analyst, `run_verification` executes the agent's scripts i
 2. In its options, enable the MCP server (default port 47811, `http://127.0.0.1:47811/mcp`) and copy its token into `SPOTFIRE_MCP_TOKEN`.
 3. Open an analysis for editing. `connect_mod` and `run_verification` are offered only then. Any analysis without tables named Sales or Targets will do; the harness adds them.
 4. Leave Spotfire alone while runs go on: every run works on the analysis that is open.
+5. **With a Debug build of Spotfire**, turn off the assert dialog. A failed `Debug.Assert` that a script reaches, e.g. a formatter of the wrong data type assigned to an axis's formatter slot, otherwise shows a modal dialog that blocks every MCP request until it is closed, and closing it ends Spotfire. Add this to `Spotfire.Dxp.exe.config` next to the `Spotfire.Dxp.exe` you start (in `sf-engr-dxp`: `build\net48\`), before `<startup>`, and restart Spotfire. Failed assertions then go to the log file and the script continues. A rebuild of Spotfire overwrites the file.
+
+    ```xml
+    <system.diagnostics>
+      <assert assertuienabled="false" logfilename="C:\Users\<you>\AppData\Local\Spotfire Debug\15.3\logs\Spotfire.Dxp.Asserts.log" />
+    </system.diagnostics>
+    ```
 
 **Before each run** the harness checks that Spotfire answers and offers `connect_mod` and `run_verification`. It also checks the fixture tables, Sales (1,200 orders) and Targets (four regions; Central has no target). When they are missing, it adds them with the fixture mod in [fixtures/spotfire](fixtures/spotfire), through `connect_mod` and `run_action`. It compares their row counts, column counts and totals with [expected.json](fixtures/spotfire/expected.json), and stops the run with an `infra-error` when they differ. Spotfire's version, the fixture's hash and the tables' addresses go into `run.json`, and `compare` refuses to mix runs from different Spotfire versions or fixtures.
 
@@ -384,6 +391,8 @@ npx mods-eval run tasks/knowledge/ranked-bar.yaml --agent mock --mock-script tas
 ```
 
 `--spotfire-url` runs against live Spotfire even when the experiment file names a mock.
+
+**If Spotfire stops answering.** A modal dialog in Spotfire blocks every MCP request, and every run after it would fail after a 3-minute timeout. In a Debug build of Spotfire, that includes a failed `Debug.Assert` reached from a script, such as a formatter of the wrong data type assigned to an axis's formatter slot. So after a live run that ends in an `infra-error` or fails its isolation checks, the harness checks that Spotfire still answers. If it doesn't, the experiment stops (`stopped` in `summary.json`, exit code 2). Close the dialog or restart Spotfire, then run the remaining tasks again.
 
 ## Mock Spotfire
 
