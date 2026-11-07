@@ -5,11 +5,11 @@
  */
 
 import assert from "node:assert/strict";
-import { mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, readdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
-import { checkReferenceIsolation, planRuns, runExperiment } from "../src/experiment.js";
-import { defaultWorkRoot } from "../src/paths.js";
+import { checkReferenceIsolation, MAX_SAME_INFRA_ERRORS, planRuns, runExperiment, type ExperimentOptions } from "../src/experiment.js";
+import { defaultMockSpec, defaultWorkRoot, SUPERSEDED_DIR } from "../src/paths.js";
 import type { EvalTask, ExperimentConfig, KnowledgeVariant } from "../src/types.js";
 import { tempDir } from "./helpers.js";
 
@@ -50,11 +50,15 @@ test("every task, variant and trial runs once, with the variant order rotating",
     );
 });
 
-test("an experiment stops once live Spotfire stops answering, instead of failing every remaining run", async () => {
-    const root = await tempDir();
+/** An experiment of one control task, two variants and two trials, with the mock agent. */
+async function smallExperiment(root: string): Promise<ExperimentConfig> {
     const snapshot = path.join(root, "snapshot");
     await mkdir(snapshot, { recursive: true });
     await writeFile(path.join(snapshot, "package.json"), JSON.stringify({ name: "s", version: "1.0.0", private: true }));
+    await writeFile(
+        path.join(snapshot, "package-lock.json"),
+        JSON.stringify({ name: "s", version: "1.0.0", lockfileVersion: 3, requires: true, packages: { "": { name: "s", version: "1.0.0" } } })
+    );
     const taskFile = path.join(root, "t.yaml");
     await writeFile(taskFile, `id: t\nkind: control\nprompt: do it\nstartingRepoSnapshot: snapshot\n`);
     const config: ExperimentConfig = {
@@ -65,7 +69,7 @@ test("an experiment stops once live Spotfire stops answering, instead of failing
             { name: "v1", dir: path.join(root, "b") }
         ],
         trials: 2,
-        agent: { adapter: "mock", model: "mock", mockSteps: [] },
+        agent: { adapter: "mock", model: "mock", mockSteps: [{ mcp: { tool: "get_current_context" } }] },
         // Nothing listens here, so preparing Spotfire fails at once.
         spotfireUrl: "http://127.0.0.1:1/mcp",
         spotfireMock: null,
@@ -80,27 +84,75 @@ test("an experiment stops once live Spotfire stops answering, instead of failing
     for (const v of config.variants) {
         await mkdir(v.dir, { recursive: true });
     }
-    const workRoot = path.join(defaultWorkRoot, `test-exp-${process.pid}`);
-    const run = (responds: boolean, name: string) =>
-        runExperiment(config, {
-            experimentName: name,
-            runsDir: path.join(root, "runs"),
-            workRoot,
-            cacheRoot: path.join(root, "cache"),
-            allowManagedSettings: false,
-            keepWorkspace: false,
-            managedLocations: [],
-            spotfireResponds: async () => responds
-        });
+    return config;
+}
+
+const workRoot = path.join(defaultWorkRoot, `test-exp-${process.pid}`);
+
+function options(root: string, name: string, extra: Partial<ExperimentOptions> = {}): ExperimentOptions {
+    return {
+        experimentName: name,
+        runsDir: path.join(root, "runs"),
+        workRoot,
+        cacheRoot: path.join(root, "cache"),
+        allowManagedSettings: false,
+        keepWorkspace: false,
+        managedLocations: [],
+        ...extra
+    };
+}
+
+test("an experiment stops once live Spotfire stops answering, or the same infrastructure error repeats", async () => {
+    const root = await tempDir();
     try {
-        const stopped = await run(false, "stopped");
+        const config = await smallExperiment(root);
+        const stopped = await runExperiment(config, options(root, "stopped", { spotfireResponds: async () => false }));
         assert.equal(stopped.runs.length, 1);
         assert.equal(stopped.runs[0]!.outcome, "infra-error");
-        assert.match(stopped.stopped!, /stopped answering after run 1 of 4.*modal dialog/);
+        assert.match(stopped.stopped!, /stopped answering after run 1 of 4.*modal dialog.*--experiment stopped --resume/);
 
-        const continued = await run(true, "continued");
-        assert.equal(continued.runs.length, 4);
-        assert.equal(continued.stopped, undefined);
+        // Spotfire answers the check, but every run fails to prepare it in the same way.
+        const repeated = await runExperiment(config, options(root, "repeated", { spotfireResponds: async () => true }));
+        assert.equal(repeated.runs.length, MAX_SAME_INFRA_ERRORS);
+        assert.match(repeated.stopped!, /3 runs in a row ended in the same infrastructure error: cannot reach Spotfire at .*token\. Fix it/);
+    } finally {
+        await rm(workRoot, { recursive: true, force: true });
+        await rm(root, { recursive: true, force: true });
+    }
+});
+
+test("--resume keeps the runs that reached grading and runs the others again, moving the old ones aside", async () => {
+    const root = await tempDir();
+    try {
+        const config = await smallExperiment(root);
+        const first = await runExperiment(config, options(root, "e1", { spotfireResponds: async () => true }));
+        assert.equal(first.runs.length, 3);
+
+        // Spotfire is back (here: the mock), so the rest can run.
+        const mocked: ExperimentConfig = { ...config, spotfireMock: defaultMockSpec };
+        const kept: string[] = [];
+        const resumed = await runExperiment(
+            mocked,
+            options(root, "e1", { resume: true, onRunKept: (r) => kept.push(`${r.variant.name}/${r.trial}`) })
+        );
+        assert.equal(kept.length, 0);
+        assert.deepEqual(
+            resumed.runs.map((r) => r.outcome),
+            ["pass", "pass", "pass", "pass"]
+        );
+        assert.equal(resumed.stopped, undefined);
+        const superseded = [
+            ...(await readdir(path.join(root, "runs", "e1", SUPERSEDED_DIR, "v0", "t"))),
+            ...(await readdir(path.join(root, "runs", "e1", SUPERSEDED_DIR, "v1", "t")))
+        ];
+        assert.equal(superseded.length, 3, superseded.join(", "));
+
+        const again = await runExperiment(mocked, options(root, "e1", { resume: true, onRunKept: (r) => kept.push(`${r.variant.name}/${r.trial}`) }));
+        assert.equal(kept.length, 4);
+        assert.deepEqual(
+            again.runs.map((r) => r.runDir),
+            resumed.runs.map((r) => r.runDir)
+        );
     } finally {
         await rm(workRoot, { recursive: true, force: true });
         await rm(root, { recursive: true, force: true });

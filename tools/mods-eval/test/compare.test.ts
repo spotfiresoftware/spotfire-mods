@@ -128,4 +128,22 @@ test("refuses judged runs with different judge keys, judge errors or missing jud
 
     const missing = compareRuns(judge(base, () => ({})), judge(cand, (r) => (r.meta.trial === 2 ? null : {})), opts);
     assert.ok(missing.problems.some((p) => p.includes("1 run(s) not judged")));
+
+    // Every judgment of the task failed, e.g. the judge could not log in to its model.
+    const allErrored = compareRuns(judge(base, () => ({ outcome: "error" })), judge(cand, () => ({ outcome: "error" })), opts);
+    assert.equal(allErrored.refused, true);
+    assert.ok(allErrored.problems.some((p) => p.includes("task t1: the judge failed on 6 run(s)")));
+});
+
+test("runs that never reached grading are left out of the pass rates, and refuse the comparison", () => {
+    const { base, cand } = fixture((s) =>
+        s.variant === "cand" && s.task === "t1" && s.trial > 1 ? { ...s, outcome: "infra-error", reads: [] } : s
+    );
+    const c = compareRuns(base, cand, opts);
+    assert.equal(c.refused, true);
+    assert.ok(c.problems.some((p) => p.includes("2 run(s) never reached grading (2 infra-error)") && p.includes("--resume")));
+    const t1 = compareRuns(base, cand, { ...opts, force: true }).tasks.find((t) => t.taskId === "t1")!;
+    assert.equal(t1.candidate.trials, 1);
+    assert.equal(t1.candidate.passes, 1);
+    assert.equal(t1.delta, "better");
 });

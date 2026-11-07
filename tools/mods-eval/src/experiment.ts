@@ -4,11 +4,12 @@
  * in the license file that is distributed with this file.
  */
 
-import { copyFile, mkdir, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { isInside } from "./fsUtil.js";
+import { exists, isInside } from "./fsUtil.js";
 import { loadMockSpec } from "./mockSpotfire.js";
 import { loadTask } from "./parser.js";
+import { SUPERSEDED_DIR } from "./paths.js";
 import { runEval, type RunEvalOptions, type RunOutcome } from "./runner.js";
 import { spotfireResponds } from "./spotfireLive.js";
 import type { EvalTask, ExperimentConfig, KnowledgeVariant, Outcome } from "./types.js";
@@ -52,6 +53,10 @@ export interface ExperimentOptions
     > {
     experimentName: string;
     onRunFinished?: (run: RunOutcome, index: number, total: number) => void;
+    /** Keep the runs of an existing experiment that reached grading, and run the others again. */
+    resume?: boolean;
+    /** Called for a run kept with --resume. */
+    onRunKept?: (run: PlannedRun, outcome: Outcome, index: number, total: number) => void;
     /** Checks that live Spotfire still answers; replaceable in tests. */
     spotfireResponds?: (url: string, token: string | undefined) => Promise<boolean>;
 }
@@ -117,7 +122,22 @@ export async function runExperiment(config: ExperimentConfig, opts: ExperimentOp
     const planned = planRuns(tasks, config.variants, config.trials);
     const respond = opts.spotfireResponds ?? spotfireResponds;
     const summary: ExperimentSummary = { experiment: opts.experimentName, experimentDir, runs: [] };
+    const save = () => writeFile(path.join(experimentDir, "summary.json"), JSON.stringify(summary, null, 2));
+    const streak: { message: string | null; count: number } = { message: null, count: 0 };
     for (const [i, run] of planned.entries()) {
+        const runDir = path.join(experimentDir, run.variant.name, run.task.id, `trial-${run.trial}`);
+        if (opts.resume) {
+            const kept = await keptOutcome(runDir);
+            if (kept) {
+                summary.runs.push({ taskId: run.task.id, variant: run.variant.name, trial: run.trial, outcome: kept, runDir });
+                await save();
+                opts.onRunKept?.(run, kept, i, planned.length);
+                continue;
+            }
+            if (await exists(runDir)) {
+                await moveAside(experimentDir, runDir);
+            }
+        }
         const outcome = await runEval(run.task, {
             ...opts,
             experiment: opts.experimentName,
@@ -138,17 +158,53 @@ export async function runExperiment(config: ExperimentConfig, opts: ExperimentOp
             outcome: outcome.report.outcome,
             runDir: outcome.runDir
         });
-        await writeFile(path.join(experimentDir, "summary.json"), JSON.stringify(summary, null, 2));
+        await save();
         opts.onRunFinished?.(outcome, i, planned.length);
+        if (i === planned.length - 1) {
+            break;
+        }
+        const resume = `Fix it, then run the rest with --experiment ${opts.experimentName} --resume.`;
         const suspect = outcome.report.outcome === "infra-error" || outcome.meta.isolation === "failed";
-        if (!spotfireMock && suspect && i < planned.length - 1 && !(await respond(config.spotfireUrl, opts.spotfireToken))) {
+        if (!spotfireMock && suspect && !(await respond(config.spotfireUrl, opts.spotfireToken))) {
             summary.stopped =
                 `Spotfire at ${config.spotfireUrl} stopped answering after run ${i + 1} of ${planned.length} ` +
                 `(${run.task.id}, ${run.variant.name}, trial ${run.trial}). Look for a dialog in Spotfire: a modal dialog, ` +
-                `such as a failed debug assertion, blocks every MCP request. Restart Spotfire and run the rest again.`;
-            await writeFile(path.join(experimentDir, "summary.json"), JSON.stringify(summary, null, 2));
+                `such as a failed debug assertion, blocks every MCP request. ${resume}`;
+            await save();
+            break;
+        }
+        // The same setup error run after run, e.g. expired model credentials, does not go away by itself.
+        const message = outcome.report.outcome === "infra-error" ? (outcome.meta.infraErrors[0] ?? "").slice(0, 200) : null;
+        streak.count = message !== null && message === streak.message ? streak.count + 1 : message === null ? 0 : 1;
+        streak.message = message;
+        if (streak.message !== null && streak.count >= MAX_SAME_INFRA_ERRORS) {
+            summary.stopped =
+                `${streak.count} runs in a row ended in the same infrastructure error: ` +
+                `${streak.message.replace(/\.+$/, "")}. ${resume}`;
+            await save();
             break;
         }
     }
     return summary;
+}
+
+/** Runs in a row that end in the same infrastructure error before the experiment stops. */
+export const MAX_SAME_INFRA_ERRORS = 3;
+
+/** With --resume: the outcome of a run that finished and reached grading, which is kept; null to run it again. */
+async function keptOutcome(runDir: string): Promise<Outcome | null> {
+    const file = path.join(runDir, "report.json");
+    if (!(await exists(file))) {
+        return null;
+    }
+    const outcome = (JSON.parse(await readFile(file, "utf8")) as { outcome: Outcome }).outcome;
+    return outcome === "infra-error" || outcome === "config-error" ? null : outcome;
+}
+
+/** Moves a run that is run again out of the variant folders, so reports and the judge never read it. */
+async function moveAside(experimentDir: string, runDir: string): Promise<void> {
+    const relative = path.relative(experimentDir, runDir);
+    const target = path.join(experimentDir, SUPERSEDED_DIR, `${relative}-${new Date().toISOString().replace(/[:.]/g, "-")}`);
+    await mkdir(path.dirname(target), { recursive: true });
+    await rename(runDir, target);
 }

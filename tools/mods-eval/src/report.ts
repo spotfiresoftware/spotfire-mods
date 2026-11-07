@@ -10,6 +10,7 @@ import { compareRuns, loadRuns, type Comparison, type LoadedRun, type VariantSta
 import { exists, toPosix } from "./fsUtil.js";
 import { ValidationError } from "./parser.js";
 import type { TrajectoryLog } from "./types.js";
+import { SUPERSEDED_DIR } from "./paths.js";
 
 export interface ReportOptions {
     experimentDir: string;
@@ -72,7 +73,7 @@ export async function writeExperimentReport(opts: ReportOptions): Promise<Experi
 /** Variant folders in the order the experiment file lists them, when recorded; otherwise alphabetical. */
 async function variantOrder(experimentDir: string): Promise<string[]> {
     const dirs = (await readdir(experimentDir, { withFileTypes: true }))
-        .filter((e) => e.isDirectory() && e.name !== "inputs" && e.name !== "report")
+        .filter((e) => e.isDirectory() && e.name !== "inputs" && e.name !== "report" && e.name !== SUPERSEDED_DIR)
         .map((e) => e.name)
         .sort();
     const summaryFile = path.join(experimentDir, "summary.json");

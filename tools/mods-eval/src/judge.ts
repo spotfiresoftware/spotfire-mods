@@ -11,7 +11,7 @@ import { claudeLogin } from "./agents/claudeCode.js";
 import { resolveCliBin } from "./agents/cliBin.js";
 import { exists, hashTree, listFiles, sha256, tail } from "./fsUtil.js";
 import { loadTask } from "./parser.js";
-import { defaultWorkRoot } from "./paths.js";
+import { SUPERSEDED_DIR, defaultWorkRoot } from "./paths.js";
 import { runProcess } from "./proc.js";
 import { createSealedEnv, findAncestorMarkers } from "./sealedEnv.js";
 import type { EvalReport, EvalTask, JudgeConfig, RubricCriterion, RunMetadata, TrajectoryLog } from "./types.js";
@@ -110,7 +110,7 @@ export async function judgeExperiment(opts: JudgeRunOptions): Promise<Judgment[]
     const results: Judgment[] = [];
     const taskCache = new Map<string, EvalTask | Error>();
     for (const variant of await subdirs(opts.experimentDir)) {
-        if (variant === "inputs" || variant === "report" || (opts.variant && variant !== opts.variant)) {
+        if (variant === "inputs" || variant === "report" || variant === SUPERSEDED_DIR || (opts.variant && variant !== opts.variant)) {
             continue;
         }
         for (const taskId of await subdirs(path.join(opts.experimentDir, variant))) {

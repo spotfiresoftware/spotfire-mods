@@ -130,12 +130,28 @@ export function compareRuns(
             problems.push(`task ${taskId} started from different snapshots (npm run snapshot was run in between)`);
         }
     }
-    const unverified = all.filter((r) => r.meta.isolation !== "verified");
+    const ungraded = all.filter((r) => !gradedRun(r));
+    if (ungraded.length > 0) {
+        const byOutcome = Object.entries(
+            ungraded.reduce<Record<string, number>>((n, r) => ({ ...n, [r.report.outcome]: (n[r.report.outcome] ?? 0) + 1 }), {})
+        )
+            .map(([o, n]) => `${n} ${o}`)
+            .join(", ");
+        problems.push(
+            `${ungraded.length} run(s) never reached grading (${byOutcome}) and are left out of the pass rates; ` +
+                `rerun them with mods-eval run --resume`
+        );
+    }
+    const unverified = all.filter((r) => gradedRun(r) && r.meta.isolation !== "verified");
     if (unverified.length > 0) {
         problems.push(`${unverified.length} run(s) without verified isolation`);
     }
     for (const taskId of new Set(all.map((r) => r.meta.taskId))) {
         const runs = all.filter((r) => r.meta.taskId === taskId);
+        const errors = runs.filter((r) => r.judgment?.outcome === "error").length;
+        if (errors > 0) {
+            problems.push(`task ${taskId}: the judge failed on ${errors} run(s); run mods-eval judge again`);
+        }
         const judged = runs.filter((r) => isJudged(r));
         if (judged.length === 0) {
             continue;
@@ -143,10 +159,6 @@ export function compareRuns(
         const keys = new Set(judged.map((r) => judgeKey(r.judgment!)));
         if (keys.size > 1) {
             problems.push(`task ${taskId} was judged with different models, rubrics, references or judge versions`);
-        }
-        const errors = runs.filter((r) => r.judgment?.outcome === "error").length;
-        if (errors > 0) {
-            problems.push(`task ${taskId}: the judge failed on ${errors} run(s); run mods-eval judge again`);
         }
         const missing = runs.filter((r) => gradedRun(r) && !r.judgment).length;
         if (missing > 0) {
@@ -156,7 +168,7 @@ export function compareRuns(
 
     const changed = changedKnowledgeFiles(baselineRuns, candidateRuns, warnings);
     let readShare: number | null = null;
-    const candidateReads = candidateRuns.map((r) => r.report.metrics.knowledgeFilesRead);
+    const candidateReads = candidateRuns.filter(gradedRun).map((r) => r.report.metrics.knowledgeFilesRead);
     if (candidateReads.length > 0 && candidateReads.every((x) => x !== null)) {
         const reading = candidateReads.filter((reads) => reads!.some((f) => changed.includes(f))).length;
         readShare = reading / candidateReads.length;
@@ -175,9 +187,9 @@ export function compareRuns(
         control: { better: 0, worse: 0, unchanged: 0 }
     };
     for (const taskId of [...new Set(all.map((r) => r.meta.taskId))].sort()) {
-        const b = baselineRuns.filter((r) => r.meta.taskId === taskId);
-        const c = candidateRuns.filter((r) => r.meta.taskId === taskId);
-        const sample = (c[0] ?? b[0])!.report;
+        const b = baselineRuns.filter((r) => r.meta.taskId === taskId && gradedRun(r));
+        const c = candidateRuns.filter((r) => r.meta.taskId === taskId && gradedRun(r));
+        const sample = (c[0] ?? b[0] ?? all.find((r) => r.meta.taskId === taskId)!).report;
         const baseline = stats(b, sample.targets);
         const candidate = stats(c, sample.targets);
         const rate = (s: VariantStats) => (s.trials === 0 ? 0 : s.passes / s.trials);

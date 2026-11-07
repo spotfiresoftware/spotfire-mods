@@ -13,6 +13,8 @@ export const harnessRoot = path.resolve(path.dirname(fileURLToPath(import.meta.u
 
 export const defaultRunsDir = path.join(harnessRoot, "runs");
 export const defaultCacheRoot = path.join(harnessRoot, ".cache", "node_modules");
+/** Where `run --resume` moves the runs it runs again, inside the experiment folder. */
+export const SUPERSEDED_DIR = "superseded";
 export const defaultMockSpec = path.join(harnessRoot, "mock", "spotfire.yaml");
 /** The mod that builds the tables the tasks run against in live Spotfire. */
 export const spotfireFixtureDir = path.join(harnessRoot, "fixtures", "spotfire");

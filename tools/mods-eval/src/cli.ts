@@ -36,6 +36,7 @@ Run options:
   --report                   After the runs (and judging), compare the variants and write report/ (Markdown and CSV)
   --baseline <variant>       Baseline for --report (default: the first variant)
   --experiment <name>        Run folder name (default: <config name>-<timestamp>)
+  --resume                   With --experiment: keep its runs that reached grading, run the others again
   --trials <n>               Trials per task and variant (default: from config, or 3)
   --knowledge <dir|name=dir> Knowledge variant folder; repeatable (ad-hoc runs)
   --mock-script <file>       Steps for the mock agent (YAML or JSON list)
@@ -118,6 +119,7 @@ async function run(args: string[]): Promise<number> {
             "work-root": { type: "string" },
             "cache-root": { type: "string" },
             "keep-workspace": { type: "boolean", default: false },
+            resume: { type: "boolean", default: false },
             "allow-managed-settings": { type: "boolean", default: false },
             judge: { type: "boolean", default: false },
             "judge-model": { type: "string" },
@@ -159,6 +161,9 @@ async function run(args: string[]): Promise<number> {
     if (values.judge && !config.judge?.model) {
         throw new UsageError("--judge needs a judge model: set judge.model in the experiment file, or pass --judge-model");
     }
+    if (values.resume && !values.experiment) {
+        throw new UsageError("--resume needs --experiment <name> of the experiment to continue");
+    }
     if (values.baseline && !config.variants.some((v) => v.name === values.baseline)) {
         throw new UsageError(`--baseline ${values.baseline} is not a variant of the experiment`);
     }
@@ -180,6 +185,9 @@ async function run(args: string[]): Promise<number> {
         spotfireToken: process.env.SPOTFIRE_MCP_TOKEN,
         allowManagedSettings: values["allow-managed-settings"],
         keepWorkspace: values["keep-workspace"],
+        resume: values.resume,
+        onRunKept: (r, outcome, i, total) =>
+            console.log(`[${i + 1}/${total}] ${r.task.id} ${r.variant.name} trial ${r.trial}: ${outcome} (kept)`),
         onProgress: values.verbose
             ? (message) => console.log(`  ${new Date().toTimeString().slice(0, 8)} ${message}`)
             : undefined,

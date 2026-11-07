@@ -175,6 +175,14 @@ Exit codes:
 - `1`: a run failed, or was incomplete because a check was skipped; with `--judge`, also a failed judgment.
 - `2`: a configuration or infrastructure error, or the judge failed on a trial.
 
+**When something outside the agent breaks.** Expired model credentials, a stopped Spotfire or a full disk make every following run fail in the same way. The experiment stops when 3 runs in a row end in the same infrastructure error, or when Spotfire stops answering (see [Live Spotfire](#live-spotfire)). `summary.json` then says why in `stopped`, and the exit code is 2. Fix the cause, then continue the same experiment:
+
+```sh
+npx mods-eval run --config experiments/knowledge.yaml --experiment <experiment> --resume --judge --report
+```
+
+`--resume` keeps every run that reached grading, and runs the others again: the missing ones, and those that ended in an `infra-error` or `config-error`. A run it runs again is moved to `<experiment>/superseded/`, where reports and the judge don't look. `--judge` judges only what has no up-to-date judgment, so it also retries judgments that failed. Runs made by a different harness build don't compare without `--force`: after changing the harness, either start a new experiment or check that the change doesn't affect how runs are graded.
+
 ## Workspaces
 
 Each run gets its own copy of the project, the *workspace*, so runs cannot affect each other or your working copy. The agent works only there.
@@ -283,7 +291,7 @@ Targeted and control tasks are shown separately. Changes in the control tasks sh
 
 The summary also gives the share of candidate trials that read a changed knowledge file. If no trial read one, the comparison says nothing about the change.
 
-`compare` refuses to mix runs whose task file, starting snapshot, harness build, agent, managed settings, or Spotfire (mock or live) differ, or whose isolation is not verified. For judged tasks it also refuses runs judged with a different model, rubric, reference or judge version, runs the judge failed on, and runs not judged yet. Add `--force` to compare them anyway. It writes `compare-<baseline>-vs-<candidate>.json` into the experiment folder.
+`compare` refuses to mix runs whose task file, starting snapshot, harness build, agent, managed settings, or Spotfire (mock or live) differ, or whose isolation is not verified. It also refuses when runs never reached grading (`infra-error`, `config-error`); with `--force`, those runs are left out of the pass rates rather than counted as failures. For judged tasks it also refuses runs judged with a different model, rubric, reference or judge version, runs the judge failed on, and runs not judged yet. Add `--force` to compare them anyway. It writes `compare-<baseline>-vs-<candidate>.json` into the experiment folder.
 
 ### The report and the CSV tables
 
@@ -392,7 +400,7 @@ npx mods-eval run tasks/knowledge/ranked-bar.yaml --agent mock --mock-script tas
 
 `--spotfire-url` runs against live Spotfire even when the experiment file names a mock.
 
-**If Spotfire stops answering.** A modal dialog in Spotfire blocks every MCP request, and every run after it would fail after a 3-minute timeout. In a Debug build of Spotfire, that includes a failed `Debug.Assert` reached from a script, such as a formatter of the wrong data type assigned to an axis's formatter slot. So after a live run that ends in an `infra-error` or fails its isolation checks, the harness checks that Spotfire still answers. If it doesn't, the experiment stops (`stopped` in `summary.json`, exit code 2). Close the dialog or restart Spotfire, then run the remaining tasks again.
+**If Spotfire stops answering.** A modal dialog in Spotfire blocks every MCP request, and every run after it would fail after a 3-minute timeout. In a Debug build of Spotfire, that includes a failed `Debug.Assert` reached from a script, such as a formatter of the wrong data type assigned to an axis's formatter slot. So after a live run that ends in an `infra-error` or fails its isolation checks, the harness checks that Spotfire still answers. If it doesn't, the experiment stops (`stopped` in `summary.json`, exit code 2). Close the dialog or restart Spotfire, then continue with `--resume` (see [Running](#running)).
 
 ## Mock Spotfire
 
