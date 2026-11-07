@@ -49,6 +49,13 @@ With `run_verification` in Spotfire Analyst 74.0, each reference solution and br
 
 The tasks now also run the agent's script themselves after the run (`mcpChecks`), so live, a script that throws fails Tier 2 whatever the agent claimed. Runs before this change are not comparable with live runs.
 
+**First full live run** (`knowledge-20261107-104900`: `claude-haiku-5-5`, 3 trials, live Spotfire 74.0, judged with `claude-opus-5-5`, about $7.65): the candidate passed 22/30 targeted runs against the baseline's 14/30, with 6 targeted tasks better, 1 worse, 3 unchanged, and no change on the controls (6/6 each).
+
+- **Better:** detail-table-drilldown 0/3 → 3/3, linked-cross-table-charts 1/3 → 3/3, editable-threshold-property 0/3 → 1/3, filtered-vs-all, ranked-bar and reset-view-bookmark by one trial each.
+- **Worse:** tableplot-with-target 1/3 → 0/3. The judge passed every candidate trial, but two of their scripts threw when the harness ran them, which only live Spotfire shows. One followed the variant's join helper, which empties the table ([SNIPPET-ISSUES.md](../references/SNIPPET-ISSUES.md#verified-in-live-spotfire)). One passed a null column to `TableColumns.Add`. The third failed the static check for copying `utils/dataflow.ts` with its `AddTransformation` calls.
+- **Execution caught what static checks and the judge could not:** 4 baseline scripts threw when run, 2 in editable-threshold-property ("Invalid default value for property") and 2 in tableplot-with-target (a column of another table in a table plot). The baseline made up 11 API names across 8 runs, the candidate 1.
+- **Assertions:** the axis-number-format trials that assigned a formatter of the wrong data type to an axis's formatter slots failed Spotfire's debug assertions, now logged to `Spotfire.Dxp.Asserts.log` instead of stopping the experiment with a dialog.
+
 ### What the calibration showed
 
 - **The baseline is strong on anything the prompt states.** In the first calibration, the prompts spelled out each requirement ("other visualizations must keep their format", "tell me to mark a region"), and the baseline passed every task, all criteria included: the generated API index and the `api.d.ts` doc comments lead it to the right member (`SortedBars`, `UseActiveFiltering`, `LimitingMarkingsEmptyBehavior`, `KpiCollection`). The prompts were then rewritten to ask only for the outcome and leave unstated the expert defaults the knowledge supplies.
