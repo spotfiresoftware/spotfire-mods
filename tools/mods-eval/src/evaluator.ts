@@ -30,7 +30,8 @@ export interface EvaluationInput {
     workspaceDir: string;
     runDir: string;
     env: NodeJS.ProcessEnv;
-    upstream: { url: string; token?: string };
+    /** The Spotfire the checks call; `mock` when it is the mock, which does not execute scripts. */
+    upstream: { url: string; token?: string; mock?: boolean };
     progress?: (message: string) => void;
 }
 
@@ -227,12 +228,20 @@ async function runMcpChecks(input: EvaluationInput): Promise<CheckResult[]> {
                 continue;
             }
             await writeFile(path.join(input.runDir, `mcp-check-${spec.name}.json`), JSON.stringify(result, null, 2));
-            const failures = spec.expect.map((m) => matchValue(result, m)).filter((r) => !r.ok);
+            const live = spec.expectLive ?? [];
+            const matchers = input.upstream.mock ? spec.expect : [...spec.expect, ...live];
+            const failures = matchers.map((m) => matchValue(result, m)).filter((r) => !r.ok);
+            const unchecked =
+                input.upstream.mock && live.length > 0
+                    ? ` (${live.length} live-only matcher(s) not checked against the mock)`
+                    : "";
             checks.push({
                 tier: 2,
                 id,
                 status: failures.length === 0 ? "pass" : "fail",
-                message: failures.length === 0 ? `${spec.tool} matched` : failures.map((f) => f.message).join("; ")
+                message:
+                    (failures.length === 0 ? `${spec.tool} matched` : failures.map((f) => f.message).join("; ")) +
+                    unchecked
             });
         }
     } finally {

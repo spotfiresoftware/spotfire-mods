@@ -135,11 +135,15 @@ tools:
   - name: run_verification
     description: "Verifies a script of an action mod in the analysis, normally one you are developing and loaded with
       connect_mod: runs it on the open analysis as Spotfire runs an action, then undoes everything it changed.
-      Optionally runs an assertion script of the same mod afterwards, before the changes are undone, which fails by
-      throwing, and renders a visualization as the changes left it. Returns whether it passed, each script's error
-      with the stack from the script engine, also mapped to your source files when the bundle has a source map
-      (mods-sdk build --debug), its console output and how long it took. A script with wrapInTransaction false cannot
-      be undone, so it is refused."
+      Optionally runs an assertion script of the same mod afterwards, before the changes are undone, and renders a
+      visualization as the changes left it. An assertion fails by throwing, and can return the values it checked.
+      Returns whether it passed and, for each script: its Result (what its entry point returned, from apiVersion 2.8),
+      or ResultLeftOut saying why it could not be passed on; on failure its Error, a FailureKind (script_error,
+      timed_out, cancelled, invalid_arguments or spotfire_error) and the Stack from the script engine, with the
+      failing source line marked, also mapped to your source files when the bundle has a source map (mods-sdk build
+      --debug); its console output and how long it took. ReadOnly scripts, when the assertion is read-only too, run on
+      a snapshot of the analysis, with nothing to undo. A script with wrapInTransaction false cannot be undone, so it
+      is refused."
     inputSchema:
       type: object
       properties:
@@ -154,7 +158,8 @@ tools:
           description: The script's parameter values, by parameter name, as run_action takes them.
         assertionScriptId:
           type: string
-          description: The id of a script of the same mod to run after it, before its changes are undone. It fails by throwing.
+          description: The id of a script of the same mod to run after it, before its changes are undone. It fails by throwing,
+            and can return the values it checked.
         assertionArguments:
           type: object
           description: The assertion script's parameter values, by parameter name.
@@ -171,7 +176,8 @@ tools:
   - name: get_mod_status
     description: "Describes the mods in development in the open analysis: which development server each is connected to,
       whether the server is down, whether its manifest has changed since it was loaded, when its files last changed
-      (compare with your build to know Spotfire has it), and an action mod's scripts."
+      (compare with your build to know Spotfire has it), and an action mod's apiVersion, whether its scripts return
+      results, and its scripts: which are ReadOnly, Internal or not undoable (wrapInTransaction false)."
     inputSchema:
       type: object
       properties:
@@ -181,3 +187,33 @@ tools:
       required:
         - ModId
     handler: mod-status
+  - name: read_skill
+    description: >-
+      Reads a skill returned by list_skills, named by the id that listing gave it - pass it back verbatim, or its
+      short trailing skill part when only one installed skill uses that. Never the skill's name. Call this before
+      executing a skill.
+
+
+      With just a skillId, it returns the skill's full instructions and the list of that skill's available resources.
+
+
+      To read one of those resources, call it again with the same skillId plus a resource path from that list (or a
+      path the instructions name, which may be a bare file name — do not guess a folder prefix yourself). A resource
+      path is relative to the skill and lives under references/ (documentation, schemas, text rules — text only) or
+      assets/ (templates, data, images), and the result reports where it was read from. Image assets under assets/
+      (PNG, JPEG, GIF, WebP) are returned as viewable images; other binary files (fonts, archives) cannot be read.
+      Only read a resource when the loaded skill's instructions direct you to.
+    inputSchema:
+      type: object
+      properties:
+        SkillId:
+          type: string
+          description: The skill's id, exactly as list_skills returned it. Its short trailing skill part is accepted when only
+            one installed skill uses it. Not the skill's name.
+        Resource:
+          type: string
+          description: Optional. A resource path from this skill's available-resources list (e.g. references/notes.md or
+            assets/logo.png). Omit to read the skill's instructions.
+      required:
+        - SkillId
+    handler: read-skill

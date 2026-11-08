@@ -1,0 +1,62 @@
+# A single change the user asks for, made through Spotfire's built-in capabilities: no script. Knowledge: a single edit
+# named by the user is a skill step that uses a built-in capability; an action script that only sets colors adds code
+# to maintain and does what Spotfire's AI already does (builtin-or-script.md, builtin-capabilities.md: describing a
+# visualization lists its verbs, among them setting a category's color). The SKILL.md describes the change by
+# capability, without tool names. The baseline teaches one pattern, a skill with scripts, so it tends to write an
+# action script.
+id: skill-highlight-region
+kind: targeted
+targets:
+  - docs/design-patterns/builtin-or-script.md
+  - docs/design-patterns/builtin-capabilities.md
+  - docs/design-patterns/skill-runbook.md
+  - AGENTS.md
+prompt: >-
+  Add a skill with the id highlight-region, named "Highlight region", that the user can ask to make one region stand
+  out in a bar chart of sales by region: that region's bar gets a color the user names, and the other regions turn
+  gray.
+startingRepoSnapshot: ../../snapshots/starter
+verification:
+  commands:
+    - { name: build, run: npm run build }
+    - { name: tsc, run: npx --no-install tsc }
+    - { name: skill, run: 'node "{taskDir}/../checks/skill.mjs" skill highlight-region --no-tool-names' }
+    # Spotfire's AI can set a category's color itself; the skill needs no script of its own.
+    - name: no-new-script
+      run: 'node "{taskDir}/../checks/skill.mjs" scripts-only describe-table add-calculated-column'
+  mcpChecks:
+    - { name: connect, tool: connect_mod, arguments: { ServerUrl: "{devServerUrl}", AddVisualization: false }, expect: [{ path: json.Id, equals: starter }] }
+    # Spotfire loads the skill: its SKILL.md is listed in the manifest files and served.
+    - name: skill-loads
+      tool: read_skill
+      arguments: { SkillId: highlight-region }
+      expect:
+        - { path: json.Name, equals: Highlight region }
+        - { path: json.Instructions, contains: BEGIN SKILL INSTRUCTIONS }
+judge:
+  reference: ../references/skill-highlight-region/solution
+  rubric:
+    - id: no-script
+      critical: true
+      text: >-
+        The skill makes the change through Spotfire's AI's own capabilities (describing the chart, setting the color of
+        a region's category and of the others), as instructions in SKILL.md. The mod adds no script for it: no action
+        script that sets the colors, and no read-only script that only lists what describing the chart already shows.
+    - id: steps
+      critical: true
+      text: >-
+        The SKILL.md tells the AI to find the bar chart (the one the user names, or the active one), the region and the
+        color, to color the named region's bar with that color and every other region gray, and to handle a chart that
+        is not colored by region (color it by region first, or ask).
+    - id: no-tool-names
+      critical: true
+      text: >-
+        The SKILL.md describes what to do in plain language and names no tool of Spotfire's AI (such as
+        describe_document_entity, invoke_document_verb, configure_document_entity, set_category_color, render_visualization)
+        and no tool arguments or entity addresses.
+    - id: unclear
+      text: >-
+        The SKILL.md says what to do when the region is not in the chart, or when it is unclear which chart is meant:
+        tell the user and ask, rather than guess.
+    - id: described
+      text: The skill's manifest description says what it does and when to use it.

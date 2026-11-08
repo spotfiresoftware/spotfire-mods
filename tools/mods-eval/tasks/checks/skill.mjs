@@ -1,0 +1,153 @@
+/*
+ * Copyright © 2026. Cloud Software Group, Inc.
+ * This file is subject to the license terms contained
+ * in the license file that is distributed with this file.
+ */
+
+// Checks on a skill and the scripts it runs, run in the evaluated workspace by task verification commands:
+//   node "{taskDir}/../checks/skill.mjs" <check> [args]
+// Checks:
+//   skill <id> [--mentions <scriptId>]... [--no-tool-names]
+//       The skill is in the manifest, skills/<id>/SKILL.md exists and is listed in `files`. --mentions: SKILL.md
+//       names the script, by its manifest name or id. --no-tool-names: no file under skills/<id>/ names a built-in
+//       tool of Spotfire's AI (builtin-tool-names.json).
+//   scripts-only <id>...
+//       The manifest has no scripts besides these, e.g. the starter's, when a skill should need no new script.
+//   runs-new-action <skillId> <existingScriptId>...
+//       The manifest has an action script besides the existing ones, and the skill's SKILL.md names it, by its manifest
+//       name or id: the skill makes its change through a script of its own.
+//   shared-util <scriptId> <scriptId>
+//       Both scripts import one module under src/utils/ that is not a copy of a guide helper: the computation they
+//       share is defined once.
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const [check, ...args] = process.argv.slice(2);
+const manifest = JSON.parse(readFileSync("mod-manifest.json", "utf8"));
+const here = path.dirname(fileURLToPath(import.meta.url));
+
+// The helper files of the knowledge variants' guides (docs/spotfire-api/guides/utils/). Sharing one of them
+// shares plumbing, not the computation.
+const GUIDE_HELPERS = new Set([
+    "dataflow",
+    "datafunction",
+    "documentProperties",
+    "markings",
+    "notifications",
+    "page",
+    "relations",
+    "services",
+    "tables",
+    "visualization",
+]);
+
+function fail(message) {
+    console.error(message);
+    process.exit(1);
+}
+
+function script(id) {
+    const s = (manifest.scripts ?? []).find((x) => x.id === id);
+    if (!s) {
+        fail(`mod-manifest.json has no script "${id}"; scripts: ${(manifest.scripts ?? []).map((x) => x.id).join(", ")}`);
+    }
+    return s;
+}
+
+const norm = (p) => p.replace(/\\/g, "/").replace(/^\.\//, "");
+
+function filesUnder(dir) {
+    return readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+        e.isDirectory() ? filesUnder(path.join(dir, e.name)) : [path.join(dir, e.name)]
+    );
+}
+
+/** The TypeScript source of a script: its built `file` mapped back to src/scripts/. */
+function sourceOf(s) {
+    const rel = norm(s.file).replace(/^build\//, "").replace(/\.js$/, "");
+    for (const ext of [".ts", ".js"]) {
+        const p = path.join("src", "scripts", rel + ext);
+        if (existsSync(p)) return p;
+    }
+    fail(`cannot find the source of script ${s.id} (file ${s.file}) under src/scripts/`);
+}
+
+/** The modules under src/utils/ that a source file imports, as paths relative to src/utils/ without extension. */
+function utilImports(file) {
+    const text = readFileSync(file, "utf8");
+    const found = new Set();
+    for (const m of text.matchAll(/(?:import|export)[^'"]*?from\s*["']([^"']+)["']|require\(\s*["']([^"']+)["']\s*\)/g)) {
+        const spec = m[1] ?? m[2];
+        if (!spec.startsWith(".")) continue;
+        const abs = norm(path.relative(path.join("src", "utils"), path.resolve(path.dirname(file), spec)));
+        if (!abs.startsWith("..")) found.add(abs.replace(/\.(ts|js)$/, ""));
+    }
+    return found;
+}
+
+switch (check) {
+    case "skill": {
+        const id = args[0];
+        const k = (manifest.skills ?? []).find((x) => x.id === id);
+        if (!k) fail(`mod-manifest.json has no skill "${id}"; skills: ${(manifest.skills ?? []).map((x) => x.id).join(", ")}`);
+        const skillFile = path.join("skills", id, "SKILL.md");
+        if (!existsSync(skillFile)) fail(`${norm(skillFile)} does not exist`);
+        const files = (manifest.files ?? []).map(norm);
+        if (!files.includes(norm(skillFile))) fail(`${norm(skillFile)} is not listed in the manifest files`);
+        const text = readFileSync(skillFile, "utf8");
+        for (let i = 1; i < args.length; i++) {
+            if (args[i] === "--mentions") {
+                const s = script(args[++i]);
+                const lower = text.toLowerCase();
+                if (!lower.includes(s.id.toLowerCase()) && !(s.name && lower.includes(s.name.toLowerCase()))) {
+                    fail(`${norm(skillFile)} does not name the script ${s.id} ("${s.name}")`);
+                }
+            } else if (args[i] === "--no-tool-names") {
+                const { names } = JSON.parse(readFileSync(path.join(here, "builtin-tool-names.json"), "utf8"));
+                const hits = [];
+                for (const f of filesUnder(path.join("skills", id))) {
+                    const body = readFileSync(f, "utf8");
+                    for (const n of names) {
+                        if (new RegExp(`(^|[^A-Za-z0-9_])${n}($|[^A-Za-z0-9_])`).test(body)) hits.push(`${norm(f)}: ${n}`);
+                    }
+                }
+                if (hits.length > 0) fail(`the skill names built-in tools of Spotfire's AI:\n  ${hits.join("\n  ")}`);
+            } else {
+                fail(`unknown option ${args[i]}`);
+            }
+        }
+        break;
+    }
+    case "scripts-only": {
+        const extra = (manifest.scripts ?? []).map((s) => s.id).filter((id) => !args.includes(id));
+        if (extra.length > 0) fail(`the manifest has scripts besides ${args.join(", ")}: ${extra.join(", ")}`);
+        break;
+    }
+    case "runs-new-action": {
+        const [id, ...existing] = args;
+        const skillFile = path.join("skills", id, "SKILL.md");
+        if (!existsSync(skillFile)) fail(`${norm(skillFile)} does not exist`);
+        const lower = readFileSync(skillFile, "utf8").toLowerCase();
+        const added = (manifest.scripts ?? []).filter((s) => s.readOnly !== true && !existing.includes(s.id));
+        if (added.length === 0) fail(`the manifest has no action script besides ${existing.join(", ")}`);
+        const named = added.filter((s) => lower.includes(s.id.toLowerCase()) || (s.name && lower.includes(s.name.toLowerCase())));
+        if (named.length === 0) fail(`${norm(skillFile)} names none of the new action scripts: ${added.map((s) => s.id).join(", ")}`);
+        console.log(`action: ${named.map((s) => s.id).join(", ")}`);
+        break;
+    }
+    case "shared-util": {
+        const [a, b] = args.map((id) => utilImports(sourceOf(script(id))));
+        const shared = [...a].filter((m) => b.has(m) && !GUIDE_HELPERS.has(path.basename(m)));
+        if (shared.length === 0) {
+            fail(
+                `${args[0]} and ${args[1]} share no module of their own under src/utils/ ` +
+                    `(${args[0]}: ${[...a].join(", ") || "none"}; ${args[1]}: ${[...b].join(", ") || "none"})`
+            );
+        }
+        console.log(`shared: ${shared.join(", ")}`);
+        break;
+    }
+    default:
+        fail(`unknown check "${check}"`);
+}

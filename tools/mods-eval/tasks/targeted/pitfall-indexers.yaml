@@ -1,4 +1,5 @@
-# Targets the indexer pitfall: Columns.Item.get returns null for a missing name.
+# Targets the indexer pitfall: a missing name must be checked before Columns.Item.get, which throws for it in
+# Spotfire 74.0 (the template's pitfalls.md says it returns null; see tasks/references/SNIPPET-ISSUES.md).
 id: pitfall-indexers
 kind: targeted
 targets:

@@ -273,7 +273,8 @@ function parseMcpCheck(v: Validator, at: string, raw: unknown): McpCheck {
         name: v.string(`${at}.name`, o?.name) ?? "",
         tool: v.string(`${at}.tool`, o?.tool) ?? "",
         arguments: v.object(`${at}.arguments`, o?.arguments, true) ?? {},
-        expect: parseMatchers(v, `${at}.expect`, o?.expect)
+        expect: parseMatchers(v, `${at}.expect`, o?.expect),
+        expectLive: parseMatchers(v, `${at}.expectLive`, o?.expectLive)
     };
 }
 
@@ -358,10 +359,17 @@ function parseVariant(v: Validator, at: string, raw: unknown, base: string): Kno
             v.error(`${at}.include[${i}]`, "must be a relative path inside the variant folder");
         }
     }
+    const remove = v.stringArray(`${at}.remove`, o.remove, true);
+    for (const [i, p] of (remove ?? []).entries()) {
+        if (path.isAbsolute(p) || p.split(/[\\/]/).includes("..") || p.trim() === "" || p === ".") {
+            v.error(`${at}.remove[${i}]`, "must be a relative path inside the project");
+        }
+    }
     return {
         name: v.id(`${at}.name`, o.name) ?? "",
         dir: path.resolve(base, v.string(`${at}.dir`, o.dir) ?? ""),
-        include
+        include,
+        ...(remove ? { remove } : {})
     };
 }
 

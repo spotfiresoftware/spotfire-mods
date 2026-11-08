@@ -10,7 +10,15 @@ import path from "node:path";
 import { test } from "node:test";
 import { exists } from "../src/fsUtil.js";
 import { listFiles } from "../src/fsUtil.js";
-import { applyVariant, copySnapshot, fingerprintWorkspace, hashSnapshot, rewriteMcpConfigs, saveFinalFiles } from "../src/workspace.js";
+import {
+    applyVariant,
+    copySnapshot,
+    fingerprintWorkspace,
+    hashSnapshot,
+    missingScriptFiles,
+    rewriteMcpConfigs,
+    saveFinalFiles
+} from "../src/workspace.js";
 import { tempDir } from "./helpers.js";
 
 async function write(root: string, files: Record<string, string>): Promise<void> {
@@ -76,6 +84,34 @@ test("a variant without include applies every top-level entry, and a missing inc
     await mkdir(ws);
     assert.deepEqual(await applyVariant({ name: "v", dir: variant }, ws), ["CLAUDE.md"]);
     await assert.rejects(applyVariant({ name: "v", dir: variant, include: ["docs"] }, ws), /does not exist/);
+});
+
+test("a variant can remove files of the project, after applying what it includes", async () => {
+    const dir = await tempDir();
+    const variant = path.join(dir, "variant");
+    const ws = path.join(dir, "ws");
+    await write(variant, { "README.md": "about the variant" });
+    await write(ws, { "AGENTS.md": "a", "CLAUDE.md": "@AGENTS.md", "docs/x.md": "x", "README.md": "r", "src/s.ts": "s" });
+    const applied = await applyVariant({ name: "minimal", dir: variant, include: [], remove: ["AGENTS.md", "CLAUDE.md", "docs", "gone"] }, ws);
+    assert.deepEqual(applied, []);
+    assert.deepEqual((await listFiles(ws)).sort(), ["README.md", "src/s.ts"]);
+    assert.equal(await readFile(path.join(ws, "README.md"), "utf8"), "r");
+    assert.deepEqual(Object.keys((await fingerprintWorkspace(ws)).files), []);
+});
+
+test("missingScriptFiles follows npm run to the files a script runs with node", async () => {
+    const dir = await tempDir();
+    await write(dir, { "tools/ok.mjs": "" });
+    const scripts = {
+        postinstall: "npm run api-index && node tools/ok.mjs",
+        "api-index": 'node "docs/spotfire-api/generate-index.mjs"',
+        loop: "npm run loop"
+    };
+    assert.deepEqual(await missingScriptFiles(scripts, "postinstall", dir), ["docs/spotfire-api/generate-index.mjs"]);
+    await write(dir, { "docs/spotfire-api/generate-index.mjs": "" });
+    assert.deepEqual(await missingScriptFiles(scripts, "postinstall", dir), []);
+    assert.deepEqual(await missingScriptFiles(scripts, "loop", dir), []);
+    assert.deepEqual(await missingScriptFiles(scripts, "nope", dir), []);
 });
 
 test("the fingerprint covers agent-visible files only and changes with them", async () => {

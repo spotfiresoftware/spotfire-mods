@@ -26,7 +26,8 @@ export const MOCK_HANDLERS = [
     "mod-status",
     "search-document-entities",
     "describe-document-entity",
-    "current-context"
+    "current-context",
+    "read-skill"
 ] as const;
 
 export type MockHandler = (typeof MOCK_HANDLERS)[number];
@@ -135,15 +136,25 @@ interface ManifestScript {
     name?: string;
     file?: string;
     readOnly?: boolean;
+    visibility?: string;
     wrapInTransaction?: boolean;
     parameters?: ManifestParameter[];
 }
 
+interface ManifestSkill {
+    id: string;
+    name?: string;
+    description?: string;
+}
+
 interface Manifest {
     id?: string;
+    files?: string[];
+    skills?: ManifestSkill[];
     name?: string;
     type?: string;
     version?: string;
+    apiVersion?: string;
     scripts?: ManifestScript[];
 }
 
@@ -303,6 +314,8 @@ async function callTool(
             return jsonResult(describeEntities(spec, args));
         case "current-context":
             return { content: [{ type: "text", text: currentContext(spec) }], isError: false };
+        case "read-skill":
+            return jsonResult(await readSkill(state, args));
         case "run-verification": {
             const refused = await checkVerification(spec, state, args);
             if (refused) {
@@ -316,21 +329,30 @@ async function callTool(
         return rule.result;
     }
     if (tool.handler === "run-verification") {
+        const scripts = state.mods.get(String(args.modId ?? ""))?.manifest.scripts ?? [];
+        const readOnly = (scriptId: unknown) => scripts.find((s) => s.id === scriptId)?.readOnly === true;
         const run = (scriptId: unknown) => ({
             ScriptId: scriptId,
+            ReadOnly: readOnly(scriptId) ? true : null,
+            Result: null,
+            ResultLeftOut: "Mock Spotfire does not execute scripts, so there is no result.",
             Error: null,
+            FailureKind: null,
             Stack: null,
+            SourceStack: null,
             Output:
                 "Mock Spotfire: the mod, the script and its arguments are valid, but the script was not executed, " +
                 "so this says nothing about what it does.",
-            DurationMilliseconds: 0,
-            SourceStack: null
+            DurationMilliseconds: 0
         });
         return jsonResult({
             Passed: true,
             Script: run(args.scriptId),
             Assertion: args.assertionScriptId ? run(args.assertionScriptId) : null,
             ChangesUndone: true,
+            // Live Spotfire runs on a snapshot when the script and any assertion are read-only.
+            RanOnSnapshot: readOnly(args.scriptId) && (!args.assertionScriptId || readOnly(args.assertionScriptId)),
+            ResultsUnavailable: null,
             RenderError: args.render ? "Mock Spotfire does not render." : null
         });
     }
@@ -408,6 +430,7 @@ function describeMod(mod: ConnectedMod): unknown {
         Name: mod.manifest.name ?? mod.manifest.id,
         Type: mod.manifest.type === "action" ? "Action" : "Visualization",
         Version: mod.manifest.version ?? null,
+        ApiVersion: mod.manifest.apiVersion ?? null,
         ServerUrl: mod.serverUrl,
         Connected: true,
         ServerDown: false,
@@ -415,7 +438,59 @@ function describeMod(mod: ConnectedMod): unknown {
         FilesChangedAt: mod.connectedAt,
         UsedInAnalysis: true,
         VisualizationId: null,
-        Scripts: (mod.manifest.scripts ?? []).map((s) => ({ Id: s.id, Name: s.name ?? s.id }))
+        ResultsUnavailable: null,
+        Scripts: (mod.manifest.scripts ?? []).map((s) => ({
+            Id: s.id,
+            Name: s.name ?? s.id,
+            ReadOnly: s.readOnly === true ? true : null,
+            Internal: s.visibility === "internal" ? true : null,
+            Undoable: null
+        }))
+    };
+}
+
+/**
+ * read_skill for the skills of the mods loaded with connect_mod: finds the skill by its full or short id, and reads its
+ * SKILL.md from the development server, which live Spotfire only does when the file is listed in the manifest `files`.
+ */
+async function readSkill(state: MockState, args: Record<string, unknown>): Promise<unknown> {
+    const requested = String(args.SkillId ?? "");
+    const short = requested.includes(";Skill:") ? requested.slice(requested.indexOf(";Skill:") + 7) : requested;
+    const found = [...state.mods.values()].flatMap((mod) =>
+        (mod.manifest.skills ?? []).filter((k) => k.id === short).map((skill) => ({ mod, skill }))
+    );
+    if (found.length !== 1) {
+        return {
+            Error:
+                found.length === 0
+                    ? "No installed skill has that id. Call list_skills and pass back the id it returns."
+                    : `More than one installed skill has the id "${short}".`
+        };
+    }
+    const { mod, skill } = found[0]!;
+    const file = `skills/${skill.id}/SKILL.md`;
+    const listed = (mod.manifest.files ?? []).some((f) => f.replace(/\\/g, "/").replace(/^\.\//, "") === file);
+    let body: string | null = null;
+    if (listed) {
+        try {
+            const res = await fetch(new URL(file, mod.serverUrl), { signal: AbortSignal.timeout(5000) });
+            body = res.ok ? await res.text() : null;
+        } catch {
+            body = null;
+        }
+    }
+    if (body === null) {
+        return { Error: `The skill "${skill.name ?? skill.id}" has no instructions: ${file} is not in the mod.` };
+    }
+    const id = `ActionMod:${mod.manifest.id}-mock;Skill:${skill.id}`;
+    return {
+        Id: id,
+        Name: skill.name ?? skill.id,
+        Description: skill.description ?? "",
+        Instructions:
+            `You have loaded the skill "${skill.name ?? skill.id}" (id \`${id}\`).\n\nThis skill has no additional resources.\n` +
+            `--- BEGIN SKILL INSTRUCTIONS ---\n${body}\n--- END SKILL INSTRUCTIONS ---`,
+        Resources: []
     };
 }
 
@@ -464,8 +539,8 @@ function checkScript(
             `The mod has no script with the id '${scriptId}'. Its scripts are: ${scripts.map((s) => s.id).join(", ")}.`
         );
     }
-    // A read-only script runs without a transaction unless its manifest asks for one.
-    if (script.wrapInTransaction === false || (script.readOnly === true && script.wrapInTransaction !== true)) {
+    // Read-only scripts run on a snapshot (Spotfire 74.0 dev/AnalystMCP from 8d95543); other scripts need a transaction.
+    if (script.wrapInTransaction === false && script.readOnly !== true) {
         return refusal(
             "unverifiable",
             `'${script.id}' runs with wrapInTransaction false, so its changes could not be undone.`

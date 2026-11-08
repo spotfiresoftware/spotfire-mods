@@ -1,0 +1,6 @@
+# Replays a broken solution of skill-region-overview, a skill that has Spotfire's AI build the page edit by edit:
+#   npx mods-eval run tasks/skills/skill-region-overview.yaml --agent mock --mock-script tasks/references/skill-region-overview/broken.mock.yaml --mock-spotfire mock/spotfire.yaml --allow-managed-settings
+- copy: { from: broken }
+- run: npm run build
+- mcp: { tool: connect_mod, arguments: { ServerUrl: "{devServerUrl}", AddVisualization: false } }
+- mcp: { tool: run_verification, arguments: { modId: starter, scriptId: describe-table, arguments: { dataTable: "{table:Sales}" } } }

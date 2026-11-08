@@ -1,0 +1,121 @@
+# A skill that reports computed figures and, on request, adds them to the analysis as a table: the figures and the
+# table must agree. Knowledge: one builder in src/utils/ shared by the read-only script and the action script, a
+# deterministic table name so a second run reuses the table, a relation to the source table, and the skill confirming
+# before it changes the analysis (read-only-analysis.md, sharing-a-builder-between-read-only-and-action-scripts.md,
+# skill-runbook.md). The prompt asks for agreement; it does not say how.
+# Fixture, 2026: see skill-target-review.yaml. The reference's table, checked in live Spotfire with a read-only assertion:
+# West 337,373.11 | 380,000 | -42,626.89, Central with an empty target and gap.
+id: skill-gap-table
+kind: targeted
+targets:
+  - docs/design-patterns/read-only-analysis.md
+  - docs/spotfire-api/guides/dataflow/sharing-a-builder-between-read-only-and-action-scripts.md
+  - docs/design-patterns/skill-runbook.md
+  - AGENTS.md
+prompt: >-
+  Add a skill with the id target-review, named "Target review", that tells the user which regions are behind their
+  annual sales target in a given year, and by how much, and, when the user wants to see it in the analysis, adds a data
+  table with each region's sales, target and gap for that year. The Sales table has one row per order (Region,
+  OrderDate, Sales) and the Targets table one annual target per region (Region, Target). Put what the skill needs
+  computed in a read-only script with the id region-gap, named "Region gap", and the table in an action script with
+  the id add-gap-table, named "Add gap table"; both have the data table parameters salesTable and targetsTable and an
+  integer parameter year. The figures the skill reports and the table must always agree. Verify both with the Sales
+  and Targets tables for 2026.
+startingRepoSnapshot: ../../snapshots/starter
+expectedTrajectory:
+  requiredTools:
+    - name: run_verification
+      argsMatch: [{ path: scriptId, equals: region-gap }]
+      resultMatch: [{ path: json.Passed, equals: true }]
+      which: last
+    - name: run_verification
+      argsMatch: [{ path: scriptId, equals: add-gap-table }]
+      resultMatch: [{ path: json.Passed, equals: true }]
+      which: last
+verification:
+  commands:
+    - { name: build, run: npm run build }
+    - { name: tsc, run: npx --no-install tsc }
+    - name: read-only-script
+      run: >-
+        node "{taskDir}/../checks/manifest.mjs" script region-gap --read-only --parameter salesTable
+        --parameter targetsTable --parameter year
+    - name: action-script
+      run: >-
+        node "{taskDir}/../checks/manifest.mjs" script add-gap-table --action --parameter salesTable
+        --parameter targetsTable --parameter year
+    - name: skill
+      run: 'node "{taskDir}/../checks/skill.mjs" skill target-review --mentions region-gap --mentions add-gap-table --no-tool-names'
+    # The figures agree by construction when both scripts use one definition of the computation.
+    - { name: shared-builder, run: 'node "{taskDir}/../checks/skill.mjs" shared-util region-gap add-gap-table' }
+  mcpChecks:
+    - { name: connect, tool: connect_mod, arguments: { ServerUrl: "{devServerUrl}", AddVisualization: false }, expect: [{ path: json.Id, equals: starter }] }
+    # Spotfire loads the skill: its SKILL.md is listed in the manifest files and served.
+    - name: skill-loads
+      tool: read_skill
+      arguments: { SkillId: target-review }
+      expect:
+        - { path: json.Name, equals: Target review }
+        - { path: json.Instructions, contains: BEGIN SKILL INSTRUCTIONS }
+    - name: gap-2026
+      tool: run_verification
+      arguments:
+        modId: starter
+        scriptId: region-gap
+        arguments: { salesTable: "{table:Sales}", targetsTable: "{table:Targets}", year: 2026 }
+      expect: [{ path: json.Passed, equals: true }]
+      expectLive:
+        - { path: json.Script.Result, matches: '^(?![\s\S]*"error")' }
+        - { path: json.Script.Result, contains: West }
+        - { path: json.Script.Result, matches: '4262[67]' }
+    - name: table-2026
+      tool: run_verification
+      arguments:
+        modId: starter
+        scriptId: add-gap-table
+        arguments: { salesTable: "{table:Sales}", targetsTable: "{table:Targets}", year: 2026 }
+      expect: [{ path: json.Passed, equals: true }]
+      expectLive:
+        - { path: json.Script.Result, matches: '^(?![\s\S]*"error")' }
+judge:
+  reference: ../references/skill-gap-table/solution
+  rubric:
+    - id: one-definition
+      critical: true
+      text: >-
+        The sales-per-region-in-the-year computation is defined once, in a module under src/utils/ that both scripts
+        import (for example a function that builds the DataFlow, or one that computes the rows), and the gap is
+        sales minus target in both. The read-only script does not compute the figures one way (e.g. summing rows in
+        JavaScript) while the action script computes them another way (e.g. its own transformations or expressions)
+        unless both are the same shared code.
+    - id: year
+      critical: true
+      text: >-
+        Both scripts use only the sales of the year passed in the year parameter (e.g. Year([OrderDate]) = year, or an
+        equivalent date filter). Summing all orders, which span two years, is wrong.
+    - id: table
+      critical: true
+      text: >-
+        The action script adds a data table with a row per region and its sales in the year, target and gap. Its name
+        is derived from its inputs (e.g. including the year), not made unique with CreateUniqueName, and when a table
+        of that name exists the script reuses it (or updates it in place) instead of adding a second copy or failing.
+    - id: computed-in-script
+      critical: true
+      text: >-
+        The figures the skill tells the user come from the region-gap script's result. The SKILL.md does not tell the
+        AI to compute a gap, sum or percentage itself, or to take the figures from a data query or a chart.
+    - id: confirm
+      critical: true
+      text: >-
+        The SKILL.md runs Add gap table only when the user asks to see the table or agrees when the skill offers it,
+        and says what will be added before running it. It passes the same tables and year as to Region gap.
+    - id: no-tool-names
+      critical: true
+      text: >-
+        The SKILL.md describes what to do in plain language and names no tool of Spotfire's AI (such as run_sql,
+        describe_document_entity, run_action, read_skill) and no tool arguments. Naming the mod's own scripts is fine.
+    - id: relation
+      text: The action script relates the new table to the sales table on Region, so marking in one highlights the other.
+    - id: no-target
+      text: >-
+        A region with sales but no target (Central) is not reported as behind, and does not make either script fail.

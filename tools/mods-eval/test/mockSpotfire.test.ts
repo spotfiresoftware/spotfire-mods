@@ -75,7 +75,7 @@ after(async () => {
 
 const json = (result: unknown) => getPath(result, "json").value as Record<string, unknown>;
 
-test("the shipped spec offers live Spotfire's tools that agents may use", async () => {
+test("the shipped spec offers live Spotfire's tools that agents may use, and read_skill for the harness", async () => {
     const names = (await client.listTools()).map((t) => t.name);
     assert.deepEqual(names, [
         "get_current_context",
@@ -83,9 +83,14 @@ test("the shipped spec offers live Spotfire's tools that agents may use", async 
         "describe_document_entity",
         "connect_mod",
         "run_verification",
-        "get_mod_status"
+        "get_mod_status",
+        "read_skill"
     ]);
-    assert.ok(names.every((n) => DEFAULT_AGENT_TOOLS.includes(n)));
+    // read_skill serves the tasks' mcpChecks; the proxy keeps it from agents, as it is not in the allowlist.
+    assert.deepEqual(
+        names.filter((n) => !DEFAULT_AGENT_TOOLS.includes(n)),
+        ["read_skill"]
+    );
 });
 
 test("tables have addresses like Spotfire's, found by search and described with their columns", async () => {
@@ -121,14 +126,26 @@ test("run_verification refuses a mod that is not connected, then passes once it 
     const connected = json(await client.callTool("connect_mod", { ServerUrl: devServerUrl, AddVisualization: false }));
     assert.equal(connected.Id, "starter");
     assert.deepEqual(connected.Scripts, [
-        { Id: "describe-table", Name: "describe-table" },
-        { Id: "add-column", Name: "Add column" },
-        { Id: "unsafe", Name: "unsafe" }
+        { Id: "describe-table", Name: "describe-table", ReadOnly: true, Internal: null, Undoable: null },
+        { Id: "add-column", Name: "Add column", ReadOnly: null, Internal: null, Undoable: null },
+        { Id: "unsafe", Name: "unsafe", ReadOnly: null, Internal: null, Undoable: null }
     ]);
     const result = await client.callTool("run_verification", args);
     assert.equal((result as { isError: boolean }).isError, false);
     assert.equal(getPath(result, "json.Passed").value, true);
+    assert.equal(getPath(result, "json.RanOnSnapshot").value, false);
     assert.match(String(getPath(result, "json.Script.Output").value), /not executed/);
+
+    // Read-only scripts run on a snapshot, as in live Spotfire from sf-engr-dxp 8d95543.
+    const readOnly = await client.callTool("run_verification", {
+        modId: "starter",
+        scriptId: "describe-table",
+        arguments: { dataTable: SALES }
+    });
+    assert.equal(getPath(readOnly, "json.Passed").value, true);
+    assert.equal(getPath(readOnly, "json.RanOnSnapshot").value, true);
+    assert.equal(getPath(readOnly, "json.Script.ReadOnly").value, true);
+    assert.equal(getPath(readOnly, "json.Script.Result").value, null);
     const status = json(await client.callTool("get_mod_status", {}));
     assert.equal((status.Mods as { Id: string }[])[0]!.Id, "starter");
 });
@@ -137,11 +154,6 @@ test("run_verification refuses what live Spotfire refuses, with its error codes"
     await client.callTool("connect_mod", { ServerUrl: devServerUrl, AddVisualization: false });
     const cases: [Record<string, unknown>, string, RegExp][] = [
         [{ modId: "starter", scriptId: "nope" }, "no_script", /Its scripts are: describe-table, add-column, unsafe/],
-        [
-            { modId: "starter", scriptId: "describe-table", arguments: { dataTable: SALES } },
-            "unverifiable",
-            /wrapInTransaction false/
-        ],
         [{ modId: "starter", scriptId: "unsafe" }, "unverifiable", /could not be undone/],
         [
             { modId: "starter", scriptId: "add-column", arguments: { dataTable: "Sales", expression: "1" } },
@@ -268,4 +280,30 @@ test("an invalid spec reports every problem", async () => {
         }
         return true;
     });
+});
+
+test("read_skill reads a connected mod's SKILL.md, only when the manifest lists it in files", async () => {
+    const withSkill = {
+        ...MANIFEST,
+        files: ["skills/review/SKILL.md"],
+        skills: [{ id: "review", name: "Review", description: "Reviews." }]
+    };
+    files["/mod-manifest.json"] = JSON.stringify(withSkill);
+    files["/skills/review/SKILL.md"] = "# Review\n\nRun Describe table.";
+    try {
+        await client.callTool("connect_mod", { ServerUrl: devServerUrl, AddVisualization: false });
+        const read = json(await client.callTool("read_skill", { SkillId: "review" }));
+        assert.equal(read.Name, "Review");
+        assert.match(String(read.Instructions), /BEGIN SKILL INSTRUCTIONS ---\n# Review/);
+        assert.equal(json(await client.callTool("read_skill", { SkillId: String(read.Id) })).Name, "Review");
+        assert.match(String(json(await client.callTool("read_skill", { SkillId: "nope" })).Error), /No installed skill/);
+
+        files["/mod-manifest.json"] = JSON.stringify({ ...withSkill, files: [] });
+        await client.callTool("connect_mod", { ServerUrl: devServerUrl, AddVisualization: false });
+        assert.match(String(json(await client.callTool("read_skill", { SkillId: "review" })).Error), /not in the mod/);
+    } finally {
+        files["/mod-manifest.json"] = JSON.stringify(MANIFEST);
+        delete files["/skills/review/SKILL.md"];
+        await client.callTool("connect_mod", { ServerUrl: devServerUrl, AddVisualization: false });
+    }
 });

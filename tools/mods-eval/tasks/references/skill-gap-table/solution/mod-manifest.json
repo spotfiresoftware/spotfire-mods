@@ -1,0 +1,118 @@
+{
+  "apiVersion": "2.8",
+  "version": "1.0",
+  "type": "action",
+  "name": "Starter",
+  "id": "starter",
+  "description": "Adds calculated columns that the user asks for to a data table.",
+  "capabilities": [
+    "AI"
+  ],
+  "icon": "icon.svg",
+  "files": [
+    "skills/calculated-columns/SKILL.md",
+    "skills/target-review/SKILL.md"
+  ],
+  "skills": [
+    {
+      "id": "calculated-columns",
+      "name": "Calculated columns",
+      "description": "Adds a calculated column to a data table, such as a ratio, a flag or a category derived from other columns. Use it when the user asks for a new column computed from existing data."
+    },
+    {
+      "id": "target-review",
+      "name": "Target review",
+      "description": "Tells the user which regions are behind their annual sales target in a year, and by how much, and adds a table of the gaps to the analysis when asked. Use it when the user asks about sales against targets, regions behind target, or target attainment."
+    }
+  ],
+  "scripts": [
+    {
+      "id": "describe-table",
+      "name": "Describe table",
+      "description": "Lists the columns of a data table with their data types, and the expression of each calculated column.",
+      "file": "build/tools/describe-table.js",
+      "readOnly": true,
+      "visibility": "internal",
+      "parameters": [
+        {
+          "name": "dataTable",
+          "type": "DataTable",
+          "description": "The data table to describe."
+        }
+      ]
+    },
+    {
+      "id": "add-calculated-column",
+      "name": "Add calculated column",
+      "description": "Adds a calculated column to a data table.",
+      "file": "build/actions/add-calculated-column.js",
+      "visibility": "internal",
+      "parameters": [
+        {
+          "name": "dataTable",
+          "type": "DataTable",
+          "description": "The data table to add the column to."
+        },
+        {
+          "name": "columnName",
+          "type": "String",
+          "description": "The name of the new column."
+        },
+        {
+          "name": "expression",
+          "type": "String",
+          "description": "The Spotfire expression that calculates the column, with column names in brackets, e.g. [Sales] / [Quantity]."
+        }
+      ]
+    },
+    {
+      "id": "region-gap",
+      "name": "Region gap",
+      "description": "Computes each region's sales in a year against its annual target: sales, target, gap (sales minus target) and attainment in percent, sorted from the largest shortfall. Also lists the regions behind target and the regions without a target.",
+      "file": "build/tools/region-gap.js",
+      "readOnly": true,
+      "visibility": "internal",
+      "parameters": [
+        {
+          "name": "salesTable",
+          "type": "DataTable",
+          "description": "The sales table, with one row per order and the columns Region, OrderDate and Sales."
+        },
+        {
+          "name": "targetsTable",
+          "type": "DataTable",
+          "description": "The targets table, with one annual target per region in the columns Region and Target."
+        },
+        {
+          "name": "year",
+          "type": "Integer",
+          "description": "The year to compare, e.g. 2026."
+        }
+      ]
+    },
+    {
+      "id": "add-gap-table",
+      "name": "Add gap table",
+      "description": "Adds a data table named \"Region gap <year>\" with each region's sales in the year, its target and the gap (sales minus target), the same figures Region gap returns, related to the sales table by Region. Reuses the table when it exists.",
+      "file": "build/actions/add-gap-table.js",
+      "visibility": "internal",
+      "parameters": [
+        {
+          "name": "salesTable",
+          "type": "DataTable",
+          "description": "The sales table, with one row per order and the columns Region, OrderDate and Sales."
+        },
+        {
+          "name": "targetsTable",
+          "type": "DataTable",
+          "description": "The targets table, with one annual target per region in the columns Region and Target."
+        },
+        {
+          "name": "year",
+          "type": "Integer",
+          "description": "The year to compare, e.g. 2026."
+        }
+      ]
+    }
+  ]
+}

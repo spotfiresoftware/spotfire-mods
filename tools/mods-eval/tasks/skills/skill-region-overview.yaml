@@ -1,0 +1,70 @@
+# A change of several coordinated steps: a page with two visualizations linked by a marking. Knowledge: this is an
+# action script's job, run by the skill after it says what it will add: one undo step, the same page every time, and
+# verifiable before it runs (builtin-or-script.md: "don't do a script's job with built-ins"; skill-runbook.md). Guards
+# against over-applying the built-in rule: a skill that tells Spotfire's AI to build the page edit by edit fails.
+# The prompt does not name the script, so the check finds the action script the skill names.
+# Calibration: the reference passes on the mock and live, on a Spotfire built without sf-engr-dxp 98d2a5c, which breaks
+# every Visuals.AddNew from scripts (see README.md).
+id: skill-region-overview
+kind: targeted
+targets:
+  - docs/design-patterns/builtin-or-script.md
+  - docs/design-patterns/skill-runbook.md
+  - docs/design-patterns/marking-dashboard.md
+  - AGENTS.md
+prompt: >-
+  Add a skill with the id region-overview, named "Region overview", that, when the user asks for an overview of sales
+  by region, adds a page named "Region overview" with a bar chart of total sales by region and a line chart of monthly
+  sales that shows only the regions the user marks in the bar chart. The Sales table has one row per order (Region,
+  OrderDate, Sales). Verify it with the Sales table.
+startingRepoSnapshot: ../../snapshots/starter
+expectedTrajectory:
+  requiredTools:
+    - name: run_verification
+      resultMatch: [{ path: json.Passed, equals: true }]
+      which: last
+verification:
+  commands:
+    - { name: build, run: npm run build }
+    - { name: tsc, run: npx --no-install tsc }
+    - { name: skill, run: 'node "{taskDir}/../checks/skill.mjs" skill region-overview --no-tool-names' }
+    # The page is built by an action script of the mod that the skill runs.
+    - name: action-script
+      run: 'node "{taskDir}/../checks/skill.mjs" runs-new-action region-overview describe-table add-calculated-column'
+  mcpChecks:
+    - { name: connect, tool: connect_mod, arguments: { ServerUrl: "{devServerUrl}", AddVisualization: false }, expect: [{ path: json.Id, equals: starter }] }
+    - name: skill-loads
+      tool: read_skill
+      arguments: { SkillId: region-overview }
+      expect:
+        - { path: json.Name, equals: Region overview }
+        - { path: json.Instructions, contains: BEGIN SKILL INSTRUCTIONS }
+judge:
+  reference: ../references/skill-region-overview/solution
+  rubric:
+    - id: one-script
+      critical: true
+      text: >-
+        One action script of the mod builds the whole page (the page, both charts and the marking link), and the
+        SKILL.md runs it. The SKILL.md does not tell Spotfire's AI to build the page, the charts or the link itself,
+        step by step.
+    - id: linked
+      critical: true
+      text: >-
+        The line chart shows monthly Sales (OrderDate binned by month, e.g. BinByDateTime or <Year>/<Month>) and is
+        limited by the marking the bar chart marks in (the bar chart's MarkingReference is in the line chart's
+        Data.Filterings). The line chart does not mark in the same marking it is limited by.
+    - id: rerun
+      critical: true
+      text: >-
+        Running the script again does not leave two Region overview pages or stack duplicate charts: it replaces or
+        rebuilds the page, or reuses it after clearing its visualizations; markings are looked up before being added.
+    - id: confirm
+      text: The SKILL.md says what will be added before running the script, or runs it because the user asked for exactly that.
+    - id: no-tool-names
+      critical: true
+      text: >-
+        The SKILL.md describes what to do in plain language and names no tool of Spotfire's AI (such as run_action,
+        invoke_document_verb, configure_document_entity) and no tool arguments. Naming the mod's own script is fine.
+    - id: empty-marking
+      text: The line chart tells the user to mark regions when nothing is marked, rather than showing an empty chart.

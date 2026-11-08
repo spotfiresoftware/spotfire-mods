@@ -98,12 +98,31 @@ name: exp
 tasks: [tasks]
 variants:
   - { name: base, dir: variants/v1, include: [docs, AGENTS.md] }
+  - { name: minimal, dir: variants/v1, include: [], remove: [docs, AGENTS.md] }
 agent: { adapter: claude-code, model: claude-x }
 `
     );
     const config = await loadExperiment(path.join(dir, "exp.yaml"));
     assert.deepEqual(config.tasks, [path.join(dir, "tasks", "targeted", "a.yaml")]);
     assert.deepEqual(config.variants[0], { name: "base", dir: path.join(dir, "variants", "v1"), include: ["docs", "AGENTS.md"] });
+    assert.deepEqual(config.variants[1], {
+        name: "minimal",
+        dir: path.join(dir, "variants", "v1"),
+        include: [],
+        remove: ["docs", "AGENTS.md"]
+    });
+
+    await writeFile(
+        path.join(dir, "bad.yaml"),
+        `
+name: bad
+tasks: [tasks]
+variants:
+  - { name: m, dir: variants/v1, remove: ["../outside", "."] }
+agent: { adapter: claude-code, model: claude-x }
+`
+    );
+    await assert.rejects(loadExperiment(path.join(dir, "bad.yaml")), /variants\[0\]\.remove\[0\][\s\S]*variants\[0\]\.remove\[1\]/);
     assert.equal(config.trials, 3);
     assert.equal(config.proxyPort, 9334);
     assert.equal(config.devServer?.port, 8090);

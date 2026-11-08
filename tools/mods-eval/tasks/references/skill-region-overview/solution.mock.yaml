@@ -1,0 +1,6 @@
+# Replays the solution of skill-region-overview with the mock agent:
+#   npx mods-eval run tasks/skills/skill-region-overview.yaml --agent mock --mock-script tasks/references/skill-region-overview/solution.mock.yaml --mock-spotfire mock/spotfire.yaml --allow-managed-settings
+- copy: { from: solution }
+- run: npm run build
+- mcp: { tool: connect_mod, arguments: { ServerUrl: "{devServerUrl}", AddVisualization: false } }
+- mcp: { tool: run_verification, arguments: { modId: starter, scriptId: add-region-overview, arguments: { dataTable: "{table:Sales}" } } }

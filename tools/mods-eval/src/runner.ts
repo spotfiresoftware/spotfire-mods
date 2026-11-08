@@ -43,6 +43,7 @@ import {
     gitBaseline,
     gitDiff,
     hashSnapshot,
+    missingScriptFiles,
     rewriteMcpConfigs,
     saveFinalFiles
 } from "./workspace.js";
@@ -283,8 +284,15 @@ export async function runEval(task: EvalTask, opts: RunEvalOptions): Promise<Run
         const sealed = await createSealedEnv(workDir, { passThrough: opts.passThroughEnv });
         const pkg = JSON.parse(await readFile(path.join(ws, "package.json"), "utf8"));
         if (pkg.scripts?.postinstall) {
-            progress("npm run postinstall");
-            await runStep("postinstall", "npm run postinstall", ws, sealed.env, runDir, abort);
+            const missing = await missingScriptFiles(pkg.scripts, "postinstall", ws);
+            if (missing.length > 0) {
+                // The variant removed what postinstall runs (e.g. the API index generator under docs/).
+                meta.postinstallSkipped = `runs ${missing.join(", ")}, which the variant removed`;
+                progress(`postinstall skipped: ${meta.postinstallSkipped}`);
+            } else {
+                progress("npm run postinstall");
+                await runStep("postinstall", "npm run postinstall", ws, sealed.env, runDir, abort);
+            }
         }
         for (const step of task.setup) {
             progress(`setup ${step.name}`);
@@ -353,6 +361,23 @@ export async function runEval(task: EvalTask, opts: RunEvalOptions): Promise<Run
         if (!trajectory.initializeSeen) {
             abort("the agent never initialized an MCP session through the proxy");
         }
+        if (infra.length === 0 && opts.devServer && !(await portInUse(opts.devServer.port))) {
+            // The agent stopped the dev server (it may tidy up when it is done); grading loads the mod from it.
+            progress(`the dev server is gone; starting it again for grading`);
+            if (devServer) {
+                killTree(devServer);
+            }
+            devServer = startShell(opts.devServer.command, {
+                cwd: ws,
+                env: sealed.env,
+                stdoutFile: path.join(runDir, "dev-server-restarted.log"),
+                stderrFile: path.join(runDir, "dev-server-restarted.err.log")
+            });
+            meta.devServerRestarted = true;
+            if (!(await waitForPort(opts.devServer.port, opts.devServer.readyTimeoutMs))) {
+                abort(`the dev server (${opts.devServer.command}) did not listen on port ${opts.devServer.port} again`);
+            }
+        }
         if (infra.length === 0) {
             progress("grading");
             const result = await evaluate({
@@ -362,7 +387,7 @@ export async function runEval(task: EvalTask, opts: RunEvalOptions): Promise<Run
                 workspaceDir: ws,
                 runDir,
                 env: sealed.env,
-                upstream: { url: upstreamUrl, token: opts.spotfireToken },
+                upstream: { url: upstreamUrl, token: opts.spotfireToken, mock: opts.spotfireMock != null },
                 progress
             });
             checks = result.checks;

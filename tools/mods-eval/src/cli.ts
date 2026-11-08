@@ -18,6 +18,7 @@ import { exists } from "./fsUtil.js";
 import { loadMockSpec, startMockSpotfire } from "./mockSpotfire.js";
 import { loadExperiment, parseExperiment, parseVariantArg, ValidationError } from "./parser.js";
 import { defaultApiDts, defaultCacheRoot, defaultMockSpec, defaultRunsDir, defaultWorkRoot } from "./paths.js";
+import { followParentInterrupts, ignoreClosedOutput, reexecUnderRenamedNode } from "./renamedNode.js";
 import { stopInterruptedRuns } from "./runner.js";
 import type { ExperimentConfig, JudgeConfig } from "./types.js";
 
@@ -76,6 +77,13 @@ Exit codes: 0 all runs passed (and their judgments, with --judge), 1 a run or ju
 async function main(argv: string[]): Promise<number> {
     const [command, ...rest] = argv;
     if (command === "run") {
+        // On Windows, under a renamed node.exe, so that an agent killing node.exe by name cannot stop the harness.
+        const code = await reexecUnderRenamedNode(argv);
+        if (code !== null) {
+            return code;
+        }
+        ignoreClosedOutput();
+        followParentInterrupts();
         return run(rest);
     }
     if (command === "judge") {

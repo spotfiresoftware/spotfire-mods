@@ -52,6 +52,8 @@ export interface McpCheck {
     tool: string;
     arguments: Record<string, unknown>;
     expect: ValueMatcher[];
+    /** Matchers that need a Spotfire that executes the scripts, e.g. on a script's Result; not checked against the mock. */
+    expectLive?: ValueMatcher[];
 }
 
 export interface Verification {
@@ -97,6 +99,8 @@ export interface KnowledgeVariant {
     dir: string;
     /** Paths under `dir` to apply. Defaults to every top-level entry. */
     include?: string[];
+    /** Paths to delete from the workspace after `include` is applied, e.g. the starter's own docs. */
+    remove?: string[];
 }
 
 export type AdapterName = "claude-code" | "copilot-cli" | "mock";
@@ -274,6 +278,10 @@ export interface RunMetadata {
     workspaceDir: string;
     /** Command lines of processes still running in the workspace after the run, which the harness killed. */
     leftoverProcesses: string[];
+    /** Why the workspace's postinstall did not run, when the variant removed the file it runs. */
+    postinstallSkipped?: string;
+    /** Set when the agent stopped the dev server and the harness started it again before grading. */
+    devServerRestarted?: boolean;
     infraErrors: string[];
 }
 

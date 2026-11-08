@@ -52,7 +52,39 @@ export async function applyVariant(variant: KnowledgeVariant, workspaceDir: stri
         await mkdir(path.dirname(dest), { recursive: true });
         await cp(src, dest, { recursive: true, filter: (s) => !SKIPPED.has(path.basename(s)) });
     }
+    for (const entry of variant.remove ?? []) {
+        await rm(path.join(workspaceDir, entry), { recursive: true, force: true });
+    }
     return entries;
+}
+
+/**
+ * The files an npm script runs with `node <file>` that are missing from the workspace, following `npm run <name>`
+ * into the other scripts. A variant that removes `docs/` removes the starter's API index generator, which its
+ * postinstall runs.
+ */
+export async function missingScriptFiles(
+    scripts: Record<string, string>,
+    name: string,
+    workspaceDir: string,
+    seen = new Set<string>()
+): Promise<string[]> {
+    if (seen.has(name) || scripts[name] === undefined) {
+        return [];
+    }
+    seen.add(name);
+    const command = scripts[name]!;
+    const missing: string[] = [];
+    for (const m of command.matchAll(/\bnode\s+("[^"]+"|\S+)/g)) {
+        const file = m[1]!.replace(/^"|"$/g, "");
+        if (!(await exists(path.join(workspaceDir, file)))) {
+            missing.push(file);
+        }
+    }
+    for (const m of command.matchAll(/\bnpm\s+run(?:-script)?\s+(\S+)/g)) {
+        missing.push(...(await missingScriptFiles(scripts, m[1]!, workspaceDir, seen)));
+    }
+    return missing;
 }
 
 /**

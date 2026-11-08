@@ -82,7 +82,9 @@ function makeTask(steps: Partial<EvalTask> = {}): EvalTask {
                     expect: [
                         { path: "isError", equals: false },
                         { path: "content.0.text", contains: "s1" }
-                    ]
+                    ],
+                    // This upstream is not the mock, so live-only matchers apply.
+                    expectLive: [{ path: "content.0.text", contains: "s1" }]
                 }
             ]
         },
@@ -301,7 +303,9 @@ test("table placeholders resolve to the analysis' addresses, and the agent only 
                     name: "targets",
                     tool: "describe_document_entity",
                     arguments: { Refs: ["{table:Targets}"] },
-                    expect: [{ path: "json.entities.0.name", equals: "Targets" }]
+                    expect: [{ path: "json.entities.0.name", equals: "Targets" }],
+                    // Needs a Spotfire that executes scripts: not checked against the mock, so it cannot fail here.
+                    expectLive: [{ path: "json.entities.0.name", equals: "not the mock's answer" }]
                 }
             ]
         }
@@ -322,6 +326,8 @@ test("table placeholders resolve to the analysis' addresses, and the agent only 
         })
     );
     assert.equal(report.outcome, "pass", JSON.stringify({ infra: meta.infraErrors, checks: report.checks }, null, 2));
+    const targets = report.checks.find((c) => c.id === "tier2.mcp.targets")!;
+    assert.match(targets.message, /1 live-only matcher\(s\) not checked against the mock/);
     const trajectory = JSON.parse(await readFile(path.join(runDir, "trajectory.json"), "utf8")) as TrajectoryLog;
     assert.deepEqual(trajectory.listedTools, ["describe_document_entity", "search_document_entities"]);
     assert.deepEqual(trajectory.calls[0]!.arguments, { Refs: [sales] });

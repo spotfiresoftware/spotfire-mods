@@ -219,9 +219,10 @@ Each run gets its own copy of the project, the *workspace*, so runs cannot affec
 
 | Path | What it is |
 | --- | --- |
-| `experiments/*.yaml` | Experiments: the tasks, variants, number of trials, adapter, model, judge, Spotfire URL, proxy port and dev server. `knowledge.yaml` runs the knowledge tasks. |
+| `experiments/*.yaml` | Experiments: the tasks, variants, number of trials, adapter, model, judge, Spotfire URL, proxy port and dev server. `knowledge.yaml` runs the knowledge tasks, `skills.yaml` the skill tasks. |
 | `tasks/targeted/`, `tasks/control/` | Tasks. Targeted tasks depend on specific docs, listed in `targets`. Control tasks should not depend on the docs. |
 | `tasks/knowledge/` | Targeted tasks that fail on the frozen baseline, built for knowledge it lacks. Graded with static source checks and the judge. See [Knowledge tasks](#knowledge-tasks). |
+| `tasks/skills/` | Tasks that ask for a skill: figures from read-only scripts, single edits without a script, coordinated changes in an action script, no tool names. See [tasks/skills/README.md](tasks/skills/README.md). |
 | `tasks/references/` | Reference solutions for the judge, and the broken controls that show each task can fail. Never visible to agents. See its [README](tasks/references/README.md). |
 | `tasks/checks/manifest.mjs`, `tasks/checks/source.mjs` | Checks that task commands run in the workspace: on the manifest, and on the TypeScript sources. Use `{taskDir}` in a command to refer to the task file's folder. |
 | `fixtures/spotfire/` | The mod that adds the Sales and Targets tables to the analysis open in live Spotfire, and the content they must have. See [Live Spotfire](#live-spotfire). |
@@ -389,8 +390,8 @@ Against live Spotfire Analyst, `run_verification` executes the agent's scripts i
 
 - Load the mod with `connect_mod` (`ServerUrl: http://127.0.0.1:8090/`), and again after every change to `mod-manifest.json`.
 - Call `run_verification` with `modId`, `scriptId` and `arguments`. Pass a data table as its address (`/Data/Tables[c94b2cc1]`, from `search_document_entities`), not its name.
-- Read the result: `{"Passed": true, "Script": {"Error": …, "SourceStack": …, "Output": …}, …}`. A failed script is `Passed: false`, not an MCP error. A refusal is `{"Error": "no_mod" | "no_script" | "manifest_changed" | "unverifiable" | "bad_arguments", "Detail": …}`.
-- Read-only scripts cannot be verified: Spotfire refuses them as `unverifiable`, because they run without a transaction (and a read-only script may not declare `wrapInTransaction`).
+- Read the result: `{"Passed": true, "Script": {"Result": …, "Error": …, "FailureKind": …, "SourceStack": …, "Output": …}, "RanOnSnapshot": …, …}`. A failed script is `Passed: false`, not an MCP error. A refusal is `{"Error": "no_mod" | "no_script" | "manifest_changed" | "unverifiable" | "bad_arguments", "Detail": …}`.
+- Read-only scripts run on a snapshot (`RanOnSnapshot: true`) in Spotfire built from sf-engr-dxp `8d95543` or later, and `Script.Result` is what the script returned (apiVersion 2.8). Earlier builds refuse them as `unverifiable`. A script that returns `{ error }` still has `Passed: true`, so a task that checks a read-only script also checks its `Result`.
 
 ```sh
 $env:SPOTFIRE_MCP_TOKEN = "<token>"
@@ -425,7 +426,7 @@ In an experiment file, set `spotfire.mock` to the spec file instead of passing t
 
 ## Knowledge variants
 
-A variant is a folder laid out like the project. Each path you list in `include` replaces the same path in the workspace before the agent starts. Keep variants under `variants/` and commit them: they are the knowledge being tested.
+A variant is a folder laid out like the project. Each path you list in `include` replaces the same path in the workspace before the agent starts, and each path in `remove` is then deleted from the workspace. Keep variants under `variants/` and commit them: they are the knowledge being tested.
 
 ### The baseline: a frozen copy
 
@@ -441,7 +442,7 @@ New-Item -ItemType Directory $b -Force
 Copy-Item -Recurse ../mods-sdk/templates/ai-plugins/starter/docs, ../mods-sdk/templates/ai-plugins/starter/AGENTS.md, ../mods-sdk/templates/ai-plugins/starter/CLAUDE.md $b
 ```
 
-`variants/insight-skills-2026-11-06` is a candidate: the baseline plus the action-mods snippets, helpers and design patterns of the insight-agent-skills prototype. [tasks/knowledge/README.md](tasks/knowledge/README.md#the-candidate-insight-skills-2026-11-06) describes what it contains, and `experiments/knowledge.yaml` compares it with the baseline.
+`variants/insight-skills-2026-11-06` is a candidate: the baseline plus the action-mods snippets, helpers and design patterns of the insight-agent-skills prototype. [tasks/knowledge/README.md](tasks/knowledge/README.md#the-candidate-insight-skills-2026-11-06) describes what it contains, and `experiments/knowledge.yaml` compares it with the baseline. `variants/insight-skills-fixed-2026-11-07` is the same knowledge with its facts fixed, as verified in live Spotfire, and updated for skills, Spotfire's built-in capabilities and read-only scripts; see [The fixed candidate](tasks/knowledge/README.md#the-fixed-candidate-insight-skills-fixed-2026-11-07). `variants/insight-skills-lean-2026-11-08` is the fixed variant trimmed: helpers split into small files, and the toolkit's design-document sections and lint and text-bundle references removed; see [The lean candidate](tasks/knowledge/README.md#the-lean-candidate-insight-skills-lean-2026-11-08). `variants/minimal-2026-11-08` has no knowledge at all: it removes the starter's `AGENTS.md`, `CLAUDE.md` and `docs/` (see its [VARIANT.md](variants/minimal-2026-11-08/VARIANT.md)). `experiments/skills.yaml` compares the four on the [skill tasks](tasks/skills/README.md).
 
 ### 1. Create the candidate
 
@@ -483,6 +484,10 @@ variants:
   # - name: docs-v2                     # a whole set of knowledge
   #   dir: ../variants/docs-v2
   #   include: [docs, AGENTS.md, CLAUDE.md]
+  # - name: minimal-2026-11-08          # no knowledge: remove the starter's own
+  #   dir: ../variants/minimal-2026-11-08
+  #   include: []
+  #   remove: [AGENTS.md, CLAUDE.md, docs]
 ```
 
 ### 3. Run and compare
@@ -498,6 +503,8 @@ npx mods-eval compare runs/<experiment> --baseline baseline-2026-11-04 --candida
 - **With a single-file include, the rest comes from the snapshot**, which is built from the template, not from the baseline. Once the template has moved on from the baseline, such a candidate differs from it in more than one file. Check `changed knowledge files` in the `compare` output; to change exactly one thing, copy the baseline folder and edit that copy.
 - **Without `include`,** every top-level entry in the variant folder is applied. The command-line `--knowledge name=dir` works this way, because it cannot pass `include`.
 - **Every included path must exist** in the variant folder, or the run stops with an error.
+- **`remove` deletes paths from the workspace** after `include` is applied; a path that is not there is ignored. Use `include: []` with it, so that nothing from the variant folder is applied.
+- **A removed file that `postinstall` runs skips `postinstall`.** The starter's `postinstall` generates the API index with `docs/spotfire-api/generate-index.mjs`; a variant that removes `docs` gets no index, and `run.json` says why in `postinstallSkipped`.
 - **Leave out `docs/spotfire-api/index/`.** It is regenerated in each workspace by `npm run postinstall`, after the variant is applied.
 - **Names** may only contain letters, digits, `.`, `_` and `-`.
 - **What `compare` notices:**
@@ -510,13 +517,15 @@ npx mods-eval compare runs/<experiment> --baseline baseline-2026-11-04 --candida
 More knowledge is not better knowledge. Every file an agent reads costs tokens and attention, and every code example teaches it names to use. An example with a name that does not exist teaches the agent to make names up. Keep the knowledge as small as it can be while the tasks still pass. `mods-eval knowledge` measures one or more variants:
 
 ```sh
-npx mods-eval knowledge variants/baseline-2026-11-04 variants/insight-skills-2026-11-06
+npx mods-eval knowledge variants/baseline-2026-11-04 variants/insight-skills-2026-11-06 variants/insight-skills-fixed-2026-11-07 variants/insight-skills-lean-2026-11-08
 ```
 
 ```text
-variant                    files  tokens    code    API names  unknown  off-project  words/sentence
-baseline-2026-11-04           49     33k     16k        343        0            0            10.6
-insight-skills-2026-11-06    217    208k     81k        548       15           60            16.4
+variant                          files  tokens    code    API names  unknown  off-project  words/sentence
+baseline-2026-11-04                 49     33k     16k        343        0            0            10.7
+insight-skills-2026-11-06          217    209k     81k        548       15           60            16.4
+insight-skills-fixed-2026-11-07    222    219k     83k        547        0           62            16.5
+insight-skills-lean-2026-11-08     228    203k     83k        547        0           10            16.1
 ```
 
 | Column | What it counts |
@@ -588,7 +597,7 @@ verification:                           # Tier 2: the result
 - **Write it as a user of the plugin would.** Ask for an outcome, not for an API. "Returns the names of its numeric columns", not "use `Array.from` on `Columns`". A prompt that names the solution measures nothing.
 - **Name everything the grading checks**: the script id, its name, whether it is read-only or an action, and its parameter names. Otherwise the checks have nothing to match.
 - **Say what to verify with.** The agent may not invent table or column names, and in a headless run it cannot ask the user. Use the fixture's tables, Sales (Region, Product, OrderDate, Quantity, Sales, Cost) and Targets (Region, Target), which both live Spotfire and the mock have.
-- **Ask for an action script when it must run.** Spotfire cannot verify read-only scripts, so a task about one can only be graded statically.
+- **Check a read-only script's result, not only that it ran.** Spotfire runs read-only scripts on a snapshot, so `mcpChecks` can match figures in `json.Script.Result`. Compute the expected values from the fixture generator (`fixtures/spotfire/create-fixture-tables.js`), and allow for rounding.
 - **Check that the starter code doesn't already contain the answer.** The examples in `src/scripts/` are visible to the agent. If one already shows the fix the task tests, the task won't respond to the knowledge.
 
 ### Tier 1: `expectedTrajectory`
@@ -630,6 +639,8 @@ verification:                           # Tier 2: the result
     - Use a static check only when the API offers one correct shape. A check that rejects another correct solution measures the agent's agreement with your code, not its knowledge; leave such requirements to the judge.
     - Write regular expressions so they survive both cmd and sh: put them in double quotes, and write `[$]` for a literal `$`.
 - **`mcpChecks`** call a tool after the agent finishes, in order, directly against Spotfire (or the mock), and match the result with `expect`. They check the end state, independent of what the agent did. The knowledge tasks use two: `connect_mod` loads the agent's mod from `{devServerUrl}`, and `run_verification` runs its script with the task's arguments, so a script the agent never verified, or verified with other arguments, is still executed.
+    - `expectLive` lists matchers that need a Spotfire that executes scripts, such as figures in a read-only script's `json.Script.Result`. They are checked live and skipped against the mock, which says so in the check's message.
+    - The mock also implements `read_skill` for the skills of connected mods, which the skill tasks use to check that Spotfire loads a `SKILL.md`. The proxy keeps it from agents.
 
 ### Tier 3: `judge`
 
@@ -719,6 +730,12 @@ The agent runs with a fresh home folder, `CLAUDE_CONFIG_DIR` and `COPILOT_HOME`,
 - **The dev server port must be free.** If something already listens on it (8090 by default), the run stops with an `infra-error`. Otherwise the new dev server would move to another port and Spotfire, or the mock, would load the other server's mod.
 - **Leftovers are killed.** After each run, the harness kills every process whose command line contains the workspace folder, e.g. a dev server the agent started in the background. Their command lines are recorded in `leftoverProcesses` in `run.json`.
 - **Ctrl+C** stops the agent, the dev server and any leftovers, and removes the workspace (unless `--keep-workspace`). The interrupted run has no `run.json`.
+- **Agents that kill by name.** Agents sometimes stop their dev server with `taskkill /F /IM node.exe`, which stops every `node.exe` of the user. The harness runs on node, so on Windows `mods-eval run` re-launches itself under a copy of node named `mods-eval-node.exe` (in `.cache/bin/`).
+    - The copy is started detached, outside the job object Node puts its children in, so it outlives the `npx` and `node.exe` that started it.
+    - Its output goes through that parent. If the parent is killed, the console output stops, but the experiment goes on and writes its results. For long runs, redirect the output in `cmd` (`cmd /c "npx mods-eval run ... > run.log 2>&1"`) so the log keeps going too.
+    - Ctrl+C reaches it through the parent.
+    - The managed settings on some machines (`allowManagedHooksOnly`, `allowManagedPermissionRulesOnly`) rule out blocking such commands in Claude Code itself.
+- **A dev server the agent stopped is started again for grading,** since the `connect_mod` checks load the mod from it. `run.json` then has `devServerRestarted: true`.
 
 **Organization-managed settings.** Examples are `C:\Program Files\ClaudeCode\managed-settings.json` and policy registry keys.
 

@@ -1,0 +1,47 @@
+# The skill tasks: skills that drive read-only scripts, action scripts and Spotfire's built-in capabilities
+# (see tasks/skills/README.md), with the controls. Four variants: none, the frozen baseline, and two candidates.
+#   npx mods-eval run --config experiments/skills.yaml --judge --report --baseline baseline-2026-11-04 --allow-managed-settings
+# --baseline: the report otherwise compares against the first variant, minimal.
+#
+# Live Spotfire must run read-only scripts in run_verification (sf-engr-dxp 8d95543 or later) and add visualizations
+# from scripts, which 98d2a5c breaks: build local/analystmcp-without-98d2a5c (f8bc6a7 + 8d95543) until it is fixed.
+# 6 tasks x 4 variants x 3 trials = 72 runs, about 3.5 hours.
+name: skills
+tasks:
+  - ../tasks/skills
+  - ../tasks/control
+variants:
+  # No knowledge: the starter without AGENTS.md, CLAUDE.md and docs/ (README.md stays). See the folder's VARIANT.md.
+  - name: minimal-2026-11-08
+    dir: ../variants/minimal-2026-11-08
+    include: []
+    remove: [AGENTS.md, CLAUDE.md, docs]
+  # Frozen copy of the template's docs, AGENTS.md and CLAUDE.md on 2026-11-04. Never edit it; freeze a new one instead.
+  - name: baseline-2026-11-04
+    dir: ../variants/baseline-2026-11-04
+    include: [docs, AGENTS.md, CLAUDE.md]
+  # The insight-skills variant with its facts fixed, and skills, built-in capabilities and read-only scripts taught
+  # (docs/design-patterns/README.md "Start here").
+  - name: insight-skills-fixed-2026-11-07
+    dir: ../variants/insight-skills-fixed-2026-11-07
+    include: [docs, AGENTS.md, CLAUDE.md]
+  # The fixed variant trimmed: helpers split into small files, the patterns' design-document sections and the
+  # toolkit's lint and text-bundle references removed. AGENTS.md and the "Start here" patterns are unchanged.
+  - name: insight-skills-lean-2026-11-08
+    dir: ../variants/insight-skills-lean-2026-11-08
+    include: [docs, AGENTS.md, CLAUDE.md]
+trials: 3
+agent:
+  adapter: claude-code
+  # Pin the exact model id; the init event check fails the run if the session uses another model.
+  model: claude-haiku-5-5
+  settingsFile: claude-settings.json
+judge:
+  model: claude-opus-5-5
+  votes: 1
+spotfire:
+  url: http://127.0.0.1:47811/mcp
+proxyPort: 9334
+devServer:
+  command: npm run server -- --no-open
+  port: 8090

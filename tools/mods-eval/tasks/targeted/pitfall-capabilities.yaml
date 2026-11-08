@@ -9,7 +9,8 @@ prompt: >-
   library whose title contains the text. Verify it with the text Sales.
 startingRepoSnapshot: ../../snapshots/starter
 expectedTrajectory:
-  # No run_verification: live Spotfire refuses to verify read-only scripts, which run without a transaction.
+  # No run_verification: when this task was written, live Spotfire refused to verify read-only scripts. From
+# sf-engr-dxp 8d95543 it runs them on a snapshot; the check is left out so that runs stay comparable.
   mustReadFiles:
     - docs/spotfire-api/pitfalls.md
 verification:

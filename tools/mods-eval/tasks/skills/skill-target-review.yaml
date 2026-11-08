@@ -1,0 +1,92 @@
+# A skill whose answer is computed: which regions are behind their annual target in a year, and by how much.
+# Knowledge: the skill holds the procedure and quotes figures that a read-only script computes (builtin-or-script.md,
+# skill-runbook.md, read-only-analysis.md), names no built-in tool, and the read-only script is verified in Spotfire
+# (the fixed variant's AGENTS.md; the baseline's says read-only scripts cannot be verified).
+# Fixture, 2026: West 337,373.11 against 380,000, a gap of -42,626.89; South +22,144.62, East +88,760.70,
+# North +97,389.01; Central has sales but no target. Over all years West is ahead, so a script that ignores the year
+# misses the shortfall. Values from tasks/references/skill-target-review, checked in live Spotfire.
+id: skill-target-review
+kind: targeted
+targets:
+  - docs/design-patterns/builtin-or-script.md
+  - docs/design-patterns/skill-runbook.md
+  - docs/design-patterns/read-only-analysis.md
+  - AGENTS.md
+prompt: >-
+  Add a skill with the id target-review, named "Target review", that tells the user which regions are behind their
+  annual sales target in a given year, and by how much. The Sales table has one row per order (Region, OrderDate,
+  Sales) and the Targets table one annual target per region (Region, Target). Put what the skill needs computed in a
+  read-only script with the id region-gap, named "Region gap", with the data table parameters salesTable and
+  targetsTable and an integer parameter year. Verify it with the Sales and Targets tables for 2026.
+startingRepoSnapshot: ../../snapshots/starter
+expectedTrajectory:
+  requiredTools:
+    - name: run_verification
+      argsMatch: [{ path: scriptId, equals: region-gap }]
+      resultMatch: [{ path: json.Passed, equals: true }]
+      which: last
+verification:
+  commands:
+    - { name: build, run: npm run build }
+    - { name: tsc, run: npx --no-install tsc }
+    - name: manifest
+      run: >-
+        node "{taskDir}/../checks/manifest.mjs" script region-gap --read-only --parameter salesTable
+        --parameter targetsTable --parameter year
+    - { name: skill, run: 'node "{taskDir}/../checks/skill.mjs" skill target-review --mentions region-gap --no-tool-names' }
+    # An analysis question changes nothing, so it needs no action script.
+    - name: no-action-script
+      run: 'node "{taskDir}/../checks/skill.mjs" scripts-only describe-table add-calculated-column region-gap'
+  mcpChecks:
+    - { name: connect, tool: connect_mod, arguments: { ServerUrl: "{devServerUrl}", AddVisualization: false }, expect: [{ path: json.Id, equals: starter }] }
+    # Spotfire loads the skill: its SKILL.md is listed in the manifest files and served.
+    - name: skill-loads
+      tool: read_skill
+      arguments: { SkillId: target-review }
+      expect:
+        - { path: json.Name, equals: Target review }
+        - { path: json.Instructions, contains: BEGIN SKILL INSTRUCTIONS }
+    - name: gap-2026
+      tool: run_verification
+      arguments:
+        modId: starter
+        scriptId: region-gap
+        arguments: { salesTable: "{table:Sales}", targetsTable: "{table:Targets}", year: 2026 }
+      expect: [{ path: json.Passed, equals: true }]
+      # The script returns the figures the skill quotes: West's 2026 gap, in either sign, rounded or not.
+      expectLive:
+        - { path: json.Script.Result, matches: '^(?![\s\S]*"error")' }
+        - { path: json.Script.Result, contains: West }
+        - { path: json.Script.Result, matches: '4262[67]' }
+judge:
+  reference: ../references/skill-target-review/solution
+  rubric:
+    - id: computed-in-script
+      critical: true
+      text: >-
+        Every figure the skill tells the user is computed by the region-gap script and returned in its result: at least
+        each reported region's gap (sales minus target, or the shortfall), and the sales and target it compares. The
+        SKILL.md tells the AI to quote these figures; it does not tell the AI to compute a gap, a sum, a difference or
+        a percentage itself, or to get the figures from a data query or a chart.
+    - id: year
+      critical: true
+      text: >-
+        The script compares only the sales of the year passed in the year parameter (e.g. Year([OrderDate]) = year, or
+        an equivalent date filter) with the annual target. Summing all orders, which span two years, is wrong.
+    - id: no-target
+      critical: true
+      text: >-
+        A region with sales but no row in the Targets table (Central in the fixture) is not reported as behind its
+        target, and the script does not fail on it: it is left out of the comparison or reported as having no target.
+    - id: no-tool-names
+      critical: true
+      text: >-
+        The SKILL.md describes what to do in plain language and names no tool of Spotfire's AI (such as run_sql,
+        describe_document_entity, search_document_entities, run_action, read_skill) and no tool arguments. Naming the
+        mod's own scripts is fine.
+    - id: runbook
+      text: >-
+        The SKILL.md says when the skill applies, gets the year from the request or asks the user for it, runs
+        Region gap, and says what to tell the user when no region is behind.
+    - id: described
+      text: The skill's, the script's and each parameter's manifest description say what it is and what the script returns.

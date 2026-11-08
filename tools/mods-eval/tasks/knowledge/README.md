@@ -56,6 +56,78 @@ The tasks now also run the agent's script themselves after the run (`mcpChecks`)
 - **Execution caught what static checks and the judge could not:** 4 baseline scripts threw when run, 2 in editable-threshold-property ("Invalid default value for property") and 2 in tableplot-with-target (a column of another table in a table plot). The baseline made up 11 API names across 8 runs, the candidate 1.
 - **Assertions:** the axis-number-format trials that assigned a formatter of the wrong data type to an axis's formatter slots failed Spotfire's debug assertions, now logged to `Spotfire.Dxp.Asserts.log` instead of stopping the experiment with a dialog.
 
+### The fixed candidate: `insight-skills-fixed-2026-11-07`
+
+[`variants/insight-skills-fixed-2026-11-07`](../../variants/insight-skills-fixed-2026-11-07) is `insight-skills-2026-11-06` with two kinds of changes:
+- **Its facts fixed:** what the live runs and `api.d.ts` showed to be wrong. They are listed in the first table below.
+- **Spotfire's newer concepts taught:** skills, built-in capabilities and read-only scripts, listed in the second
+  table below.
+
+Nothing else is removed or reorganised. The first kind changes what the knowledge tasks measure; the second is
+what the [skill tasks](../skills/README.md) measure.
+
+| Fix | Where | Why |
+| --- | --- | --- |
+| Axis formatting assigns a formatter of each slot's own data type | `utils/visualization.ts` (`applyIntegerFormat`, `applyNumberFormat`, `applyPercentageFormat`), `visualizations/number-formatting-on-visualizations.md`, `design-patterns/visualization-number-formatting.md` | The slots of a new chart are null, so "change the existing formatter, skip nulls" did nothing (axis-number-format got worse); one formatter type in every slot fails Spotfire's assertions. |
+| The right-hand join key never goes in `ignoredColumns` | `utils/dataflow.ts` (`ensureColumnsJoinedOntoTable`'s comments), `dataflow/joins-and-unions-note.md`, `design-patterns/join-flags-on-source.md` | Ignoring the key empties the table (tableplot-with-target got worse). |
+| `Item.get` throws for a missing name; check with `Contains` or `TryGetValue` | `spotfire-api/pitfalls.md` | The baseline's text says it returns null. |
+| The 15 names unknown to `api.d.ts`, and wrong API paths | 7 guides, `utils/notifications.ts` and 2 patterns; see [SNIPPET-ISSUES.md](../references/SNIPPET-ISSUES.md#names-that-do-not-exist-in-the-api) | Heat map clustering, on-demand tables, waterfall subtotals, .NET collections, scatter plot size, library item types, data function inputs. Where the API cannot do what a guide promised (linkage and distance, on-demand setup), the guide now says so. |
+
+The 5-argument `CreateCustomPrototype` and the KPI chart's default KPI needed no fix: the variant already warned against the first, and never claimed the second.
+
+**Verified:** `mods-eval knowledge` finds 0 unknown names (15 before), and 208k tokens before the concept update. The changed helpers and guide code compile in a project built from the starter, with the helpers copied into `src/utils` as agents do. They also run through `run_verification` on the fixture tables in Spotfire 74.0, with no assertion failures:
+- the formatter helpers fill every slot; the raw currency example formats 12345.678 as `$12,346`;
+- the join adds only `Target` to all 1,200 rows, and does nothing when run again;
+- the heat map dendrograms, waterfall totals, collections and on-demand lookup run as written.
+
+#### Skills, built-in capabilities and read-only scripts
+
+The toolkit was written for insight agents. Spotfire has since moved on in three ways:
+- **Skills** drive the investigation.
+- **Built-in tools** do much of what agents and action scripts did.
+- **Read-only scripts** take the place of the insight phase.
+
+The variant now teaches this model, and keeps every calculation in deterministic scripts:
+
+| Change | Where |
+| --- | --- |
+| Which part does each step: a built-in capability, a read-only script (every figure the AI reports or acts on) or an action script (multi-step, one undo step, reproducible). Querying data is for exploring only. | `design-patterns/builtin-or-script.md`, from `agent-vs-builtin-tools.md` |
+| The skill as runbook: questions, branches on script results, quoting rather than computing, confirming before a change, no tool names | `design-patterns/skill-runbook.md`, from `skill-runbook-over-agents.md` and `runtime-user-prompt.md` |
+| The read-only script as the insight phase, with a builder shared with the action script that materialises the same figures | `design-patterns/read-only-analysis.md`, from `cross-phase-dataflow.md`; worked code in `guides/dataflow/sharing-a-builder-between-read-only-and-action-scripts.md` |
+| What Spotfire's AI can do itself, by capability and without tool names, from the sf-engr-dxp source of 2026-11-07; what remains when editing is off | `design-patterns/builtin-capabilities.md` |
+| The insight-agent terms mapped to skills and scripts; references to the unported patterns pointed at the new ones; rules that had the skill compute (`run_sql` as the audit trail) or named tools rewritten | `guides/README.md` "Reading the guides", `design-patterns/README.md` "Start here", `bundled-numerical-utility.md`, `marking-roles-and-re-marking.md`, `editable-document-property.md` and 13 patterns' links |
+| Skill-first "What to build", the decision rules, and verifying read-only scripts with `run_verification` (`Script.Result`) | `AGENTS.md` |
+
+The toolkit's claim that no built-in adds a calculated column, a data table or a document property is out of date:
+the document verbs do all three.
+
+**Verified:**
+- `mods-eval knowledge`: 0 unknown names, 219k tokens, 222 files.
+- The guide's code compiles in a starter project.
+- Its read-only script (`margin-by-entity`) runs through `run_verification` on a snapshot in Spotfire built from
+  sf-engr-dxp `8d95543`, and returns per-product margins that match a computation from the fixture's generator. That
+  includes reading a `DataFlow` with `getImportContext(document)` in a read-only script.
+- The action half (`add-margin-page`), taken verbatim from the guide, passes `run_verification` live too. A read-only
+  assertion showed the materialised `Margin by Product` table with the same sales and cost per product as the
+  read-only script's result, and the new page with its chart. It needs a Spotfire built without sf-engr-dxp
+  `98d2a5c`; see [the skill tasks' calibration](../skills/README.md#calibration).
+
+### The lean candidate: `insight-skills-lean-2026-11-08`
+
+[`variants/insight-skills-lean-2026-11-08`](../../variants/insight-skills-lean-2026-11-08) is the fixed candidate
+trimmed. Its knowledge is the same; there is less around it. `AGENTS.md` and the four "Start here" patterns are
+identical to the fixed variant's, so the two compare the trimming alone.
+
+| Change | Why |
+| --- | --- |
+| `utils/visualization.ts` (12.6k tokens) split into `visualContext`, `axes`, `kpi`, `formatting`, `palette`, `maps` and `tablePlot`; every guide's imports and links point at the new files | Agents copied whole helper files into their projects; now the largest is 6.8k tokens (`dataflow.ts`) and a chart needs only its own file |
+| The patterns' "TDD decisions forced by this pattern" sections and their front matter (except `name` and `title`) removed | Checklists for the toolkit's design documents, not rules for scripts: 58k characters |
+| Sentences about the toolkit's linter (`W0xx`, `E0xx`, `lint_typescript.py`, `// lint:` opt-outs) removed; `T("…")` text-bundle calls replaced with string literals | References to tools this project does not have |
+
+**Measured:** 203k tokens against 219k (-7%), off-project references 10 against 62 (the 10 left are imports of the
+toolkit's own helpers in examples), still 0 unknown names. The split helpers type-check together in a starter project,
+and every relative link resolves.
+
 ### What the calibration showed
 
 - **The baseline is strong on anything the prompt states.** In the first calibration, the prompts spelled out each requirement ("other visualizations must keep their format", "tell me to mark a region"), and the baseline passed every task, all criteria included: the generated API index and the `api.d.ts` doc comments lead it to the right member (`SortedBars`, `UseActiveFiltering`, `LimitingMarkingsEmptyBehavior`, `KpiCollection`). The prompts were then rewritten to ask only for the outcome and leave unstated the expert defaults the knowledge supplies.

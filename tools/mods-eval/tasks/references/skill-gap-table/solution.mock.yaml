@@ -1,0 +1,7 @@
+# Replays the solution of skill-gap-table with the mock agent:
+#   npx mods-eval run tasks/skills/skill-gap-table.yaml --agent mock --mock-script tasks/references/skill-gap-table/solution.mock.yaml --mock-spotfire mock/spotfire.yaml --allow-managed-settings
+- copy: { from: solution }
+- run: npm run build
+- mcp: { tool: connect_mod, arguments: { ServerUrl: "{devServerUrl}", AddVisualization: false } }
+- mcp: { tool: run_verification, arguments: { modId: starter, scriptId: region-gap, arguments: { salesTable: "{table:Sales}", targetsTable: "{table:Targets}", year: 2026 } } }
+- mcp: { tool: run_verification, arguments: { modId: starter, scriptId: add-gap-table, arguments: { salesTable: "{table:Sales}", targetsTable: "{table:Targets}", year: 2026 } } }

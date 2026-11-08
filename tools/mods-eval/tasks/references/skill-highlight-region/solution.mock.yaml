@@ -1,0 +1,5 @@
+# Replays the solution of skill-highlight-region with the mock agent:
+#   npx mods-eval run tasks/skills/skill-highlight-region.yaml --agent mock --mock-script tasks/references/skill-highlight-region/solution.mock.yaml --mock-spotfire mock/spotfire.yaml --allow-managed-settings
+- copy: { from: solution }
+- run: npm run build
+- mcp: { tool: connect_mod, arguments: { ServerUrl: "{devServerUrl}", AddVisualization: false } }
