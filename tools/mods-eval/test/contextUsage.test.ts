@@ -72,6 +72,9 @@ test("summarizes context size, requests over 100k and carried knowledge, per run
     const usage = parseClaudeContext(TRANSCRIPT, WS, STARTING);
     assert.deepEqual(summarizeContext(usage), {
         requests: 3,
+        subagentRequests: 0,
+        mainMaxContextTokens: 110_000,
+        subagentKnowledgeTokensInContext: 0,
         maxContextTokens: 110_000,
         requestsOverThreshold: 1,
         firstRequestOverThreshold: 2,
@@ -91,7 +94,8 @@ test("summarizes context size, requests over 100k and carried knowledge, per run
             tokensIntoContext: 100,
             firstRequest: 1,
             carriedTokens: 200,
-            carriedTokensOverThreshold: 100
+            carriedTokensOverThreshold: 100,
+            agents: new Set(["main"])
         }
     );
 });
@@ -115,4 +119,46 @@ test("knowledgeTargets finds knowledge paths in reads, searches and shell comman
         targets: [],
         partial: true
     });
+});
+
+test("separates subagents' requests and knowledge from the main session", () => {
+    const sub = (id: string, usage: Record<string, number>, content: unknown[]) =>
+        JSON.stringify({ type: "assistant", parent_tool_use_id: "toolu_task0001", message: { id, model: "claude-haiku-5-5", usage, content } });
+    const transcript = [
+        JSON.stringify({
+            type: "assistant",
+            message: {
+                id: "m1",
+                model: "claude-sonnet-5-5",
+                usage: { input_tokens: 1000 },
+                content: [{ type: "tool_use", id: "toolu_task0001", name: "Task", input: { subagent_type: "Explore", prompt: "find" } }]
+            }
+        }),
+        sub("s1", { input_tokens: 500 }, [{ type: "tool_use", id: "r1", name: "Read", input: { file_path: abs("docs/a.md") } }]),
+        JSON.stringify({
+            type: "user",
+            parent_tool_use_id: "toolu_task0001",
+            message: { content: [{ type: "tool_result", tool_use_id: "r1", content: "x".repeat(4000) }] }
+        }),
+        sub("s2", { input_tokens: 1600 }, [{ type: "text", text: "found" }]),
+        toolResult("toolu_task0001", "summary"),
+        JSON.stringify({ type: "assistant", message: { id: "m2", model: "claude-sonnet-5-5", usage: { input_tokens: 1100 }, content: [] } })
+    ].join("\n");
+    const usage = parseClaudeContext(transcript, WS, STARTING);
+    assert.deepEqual(
+        usage.requests.map((r) => [r.index, r.agent, r.model, r.knowledgeTokensInContext]),
+        [
+            [1, "main", "claude-sonnet-5-5", 0],
+            [2, "Explore:task0001", "claude-haiku-5-5", 0],
+            [3, "Explore:task0001", "claude-haiku-5-5", 1000],
+            [4, "main", "claude-sonnet-5-5", 0]
+        ]
+    );
+    const summary = summarizeContext(usage);
+    assert.equal(summary.subagentRequests, 2);
+    assert.equal(summary.mainMaxContextTokens, 1100);
+    assert.equal(summary.subagentKnowledgeTokensInContext, 1000);
+    const perTarget = summarizeKnowledgeTargets(usage).get("docs/a.md")!;
+    assert.equal(perTarget.carriedTokens, 1000);
+    assert.deepEqual([...perTarget.agents], ["Explore:task0001"]);
 });

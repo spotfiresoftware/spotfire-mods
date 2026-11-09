@@ -1,0 +1,88 @@
+{
+  "apiVersion": "2.8",
+  "version": "1.0",
+  "type": "action",
+  "name": "Starter",
+  "id": "starter",
+  "description": "Adds calculated columns that the user asks for to a data table.",
+  "capabilities": [
+    "AI"
+  ],
+  "icon": "icon.svg",
+  "files": [
+    "skills/calculated-columns/SKILL.md",
+    "skills/what-if-forecast/SKILL.md"
+  ],
+  "skills": [
+    {
+      "id": "calculated-columns",
+      "name": "Calculated columns",
+      "description": "Adds a calculated column to a data table, such as a ratio, a flag or a category derived from other columns. Use it when the user asks for a new column computed from existing data."
+    },
+    {
+      "id": "what-if-forecast",
+      "name": "What-if sales forecast",
+      "description": "Adds an editable growth assumption and a forecast chart."
+    }
+  ],
+  "scripts": [
+    {
+      "id": "describe-table",
+      "name": "Describe table",
+      "description": "Lists the columns of a data table with their data types, and the expression of each calculated column.",
+      "file": "build/tools/describe-table.js",
+      "readOnly": true,
+      "visibility": "internal",
+      "parameters": [
+        {
+          "name": "dataTable",
+          "type": "DataTable",
+          "description": "The data table to describe."
+        }
+      ]
+    },
+    {
+      "id": "add-calculated-column",
+      "name": "Add calculated column",
+      "description": "Adds a calculated column to a data table.",
+      "file": "build/actions/add-calculated-column.js",
+      "visibility": "internal",
+      "parameters": [
+        {
+          "name": "dataTable",
+          "type": "DataTable",
+          "description": "The data table to add the column to."
+        },
+        {
+          "name": "columnName",
+          "type": "String",
+          "description": "The name of the new column."
+        },
+        {
+          "name": "expression",
+          "type": "String",
+          "description": "The Spotfire expression that calculates the column, with column names in brackets, e.g. [Sales] / [Quantity]."
+        }
+      ]
+    },
+    {
+      "id": "add-forecast-chart",
+      "name": "Add forecast chart",
+      "description": "Adds a rerunnable forecast chart whose expression uses an editable growth-rate property.",
+      "file": "build/actions/add-forecast-chart.js",
+      "visibility": "internal",
+      "parameters": [
+        {
+          "name": "dataTable",
+          "type": "DataTable",
+          "description": "Sales table."
+        },
+        {
+          "name": "defaultGrowth",
+          "type": "Real",
+          "description": "Initial forecast growth rate as a decimal, such as 0.1."
+        }
+      ]
+    }
+  ]
+}

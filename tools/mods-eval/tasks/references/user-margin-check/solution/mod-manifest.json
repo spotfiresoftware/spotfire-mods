@@ -1,0 +1,89 @@
+{
+  "apiVersion": "2.8",
+  "version": "1.0",
+  "type": "action",
+  "name": "Starter",
+  "id": "starter",
+  "description": "Adds calculated columns that the user asks for to a data table.",
+  "capabilities": [
+    "AI"
+  ],
+  "icon": "icon.svg",
+  "files": [
+    "skills/calculated-columns/SKILL.md",
+    "skills/margin-check/SKILL.md"
+  ],
+  "skills": [
+    {
+      "id": "calculated-columns",
+      "name": "Calculated columns",
+      "description": "Adds a calculated column to a data table, such as a ratio, a flag or a category derived from other columns. Use it when the user asks for a new column computed from existing data."
+    },
+    {
+      "id": "margin-check",
+      "name": "Margin check",
+      "description": "Computes trusted product margins and identifies products below a user threshold."
+    }
+  ],
+  "scripts": [
+    {
+      "id": "describe-table",
+      "name": "Describe table",
+      "description": "Lists the columns of a data table with their data types, and the expression of each calculated column.",
+      "file": "build/tools/describe-table.js",
+      "readOnly": true,
+      "visibility": "internal",
+      "parameters": [
+        {
+          "name": "dataTable",
+          "type": "DataTable",
+          "description": "The data table to describe."
+        }
+      ]
+    },
+    {
+      "id": "add-calculated-column",
+      "name": "Add calculated column",
+      "description": "Adds a calculated column to a data table.",
+      "file": "build/actions/add-calculated-column.js",
+      "visibility": "internal",
+      "parameters": [
+        {
+          "name": "dataTable",
+          "type": "DataTable",
+          "description": "The data table to add the column to."
+        },
+        {
+          "name": "columnName",
+          "type": "String",
+          "description": "The name of the new column."
+        },
+        {
+          "name": "expression",
+          "type": "String",
+          "description": "The Spotfire expression that calculates the column, with column names in brackets, e.g. [Sales] / [Quantity]."
+        }
+      ]
+    },
+    {
+      "id": "margin-check",
+      "name": "Margin check",
+      "description": "Computes product margins and reports products below a requested percentage threshold.",
+      "file": "build/tools/margin-check.js",
+      "readOnly": true,
+      "visibility": "internal",
+      "parameters": [
+        {
+          "name": "salesTable",
+          "type": "DataTable",
+          "description": "Sales table with Product, Sales and Cost."
+        },
+        {
+          "name": "threshold",
+          "type": "Real",
+          "description": "Margin percentage threshold, such as 38."
+        }
+      ]
+    }
+  ]
+}

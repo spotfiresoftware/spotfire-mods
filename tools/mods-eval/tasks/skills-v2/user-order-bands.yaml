@@ -1,0 +1,42 @@
+# Tests Case/If expression binning and categorical color binding. Reimplementing the fixture RNG (seed 20261106) gives counts: under 1,000 = 479, 1,000–5,000 = 451, over 5,000 = 270.
+id: user-order-bands
+kind: targeted
+prompt: >-
+  I want to be able to ask Spotfire's assistant to sort our orders into size bands by Sales: under 1,000, 1,000 to
+  5,000, and over 5,000. Show me a chart of how many orders fall in each band, with each band always in the same
+  color, smallest band first. Asking again must not add the bands twice. Try it out on the Sales table, which has one
+  row per order.
+targets: [AGENTS.md]
+startingRepoSnapshot: ../../snapshots/starter
+expectedTrajectory:
+  requiredTools:
+    - name: run_verification
+      argsMatch: [{ path: scriptId, equals: "{script:action}" }]
+      resultMatch: [{ path: json.Passed, equals: true }]
+      which: last
+verification:
+  commands:
+    - { name: build, run: npm run build }
+    - { name: tsc, run: npx --no-install tsc }
+    - { name: roles, run: 'node "{taskDir}/../checks/skill.mjs" added-scripts --snapshot "{snapshotDir}" --read-only 0 --action 1' }
+    - { name: skill, run: 'node "{taskDir}/../checks/skill.mjs" skill --added --snapshot "{snapshotDir}" --no-tool-names --mentions "{script:action}"' }
+    - { name: color, run: 'node "{taskDir}/../checks/source.mjs" assigns Expression --on ColorAxis' }
+  mcpChecks:
+    - { name: connect, tool: connect_mod, arguments: { ServerUrl: "{devServerUrl}", AddVisualization: false }, expect: [{ path: json.Id, equals: starter }] }
+    - name: bands
+      tool: replayAgentCall
+      replayAgentCall: { tool: run_verification, match: [{ path: scriptId, equals: "{script:action}" }] }
+      expect: [{ path: json.Passed, equals: true }]
+      expectLive:
+        - { path: json.Script.Result, matches: '^(?![\s\S]*"error")' }
+judge:
+  reference: ../references/user-order-bands/solution
+  rubric:
+    - { id: bands, critical: true, text: "The bands are one calculated column (a Case or If expression, or a binning function) with exactly the three non-overlapping ranges: Sales < 1000, 1000 <= Sales <= 5000 (either boundary convention, used consistently), Sales > 5000." }
+    - { id: order, text: "The bands appear smallest first on the chart, e.g. by labels that sort in order or a custom sort order." }
+    - { id: counts, critical: true, text: "The chart counts orders by that column; fixture counts are 479, 451, and 270 in the stated order." }
+    - { id: coloring, critical: true, text: "The chart colors categories using the band column itself, so a band keeps one color." }
+    - { id: rerun, critical: true, text: "A repeated run reuses or updates the calculated column and named page instead of duplicating them." }
+    - { id: skill, text: "The skill states the three definitions and stable color/count behavior in plain language." }
+
+

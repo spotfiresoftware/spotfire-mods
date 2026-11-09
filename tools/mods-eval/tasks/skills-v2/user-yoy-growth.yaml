@@ -1,0 +1,42 @@
+# Tests Year/date filtering, grouped previous-period comparison and null handling. Fixture growth 2026 vs 2025: East 11.14%, West -6.66%, North 1.25%, South -4.83%, Central 6.37%.
+id: user-yoy-growth
+kind: targeted
+prompt: >-
+  I want to be able to ask Spotfire's assistant how Sales grew in each region from last year (2025) to this year
+  (2026), so I can compare the regions. Show me both yearly totals too, and don't make up a growth figure for a region
+  that had no sales last year. Try it out on the Sales table, which has one row per order with Region, OrderDate and
+  Sales.
+targets: [AGENTS.md]
+startingRepoSnapshot: ../../snapshots/starter
+expectedTrajectory:
+  requiredTools:
+    - name: run_verification
+      argsMatch: [{ path: scriptId, equals: "{script:readOnly}" }]
+      resultMatch: [{ path: json.Passed, equals: true }]
+      which: last
+verification:
+  commands:
+    - { name: build, run: npm run build }
+    - { name: tsc, run: npx --no-install tsc }
+    - { name: roles, run: 'node "{taskDir}/../checks/skill.mjs" added-scripts --snapshot "{snapshotDir}" --read-only 1 --action 0' }
+    - { name: skill, run: 'node "{taskDir}/../checks/skill.mjs" skill --added --snapshot "{snapshotDir}" --no-tool-names --mentions "{script:readOnly}"' }
+  mcpChecks:
+    - { name: connect, tool: connect_mod, arguments: { ServerUrl: "{devServerUrl}", AddVisualization: false }, expect: [{ path: json.Id, equals: starter }] }
+    - name: yoy
+      tool: replayAgentCall
+      replayAgentCall: { tool: run_verification, match: [{ path: scriptId, equals: "{script:readOnly}" }] }
+      expect: [{ path: json.Passed, equals: true }]
+      expectLive:
+        - { path: json.Script.Result, matches: '^(?![\s\S]*"error")' }
+        - { path: json.Script.Result, matches: '11\.1[34]|0\.111[34]' }
+        - { path: json.Script.Result, matches: '-6\.6[56]|-0\.066[56]' }
+        - { path: json.Script.Result, matches: '6\.3[67]|0\.063[67]' }
+judge:
+  reference: ../references/user-yoy-growth/solution
+  rubric:
+    - { id: years, critical: true, text: "The read-only script totals Sales per Region for each year from the OrderDate values in the data (not hardcoded figures) and returns both totals." }
+    - { id: growth, critical: true, text: "Growth is (2026 - 2025) / 2025 with the right sign, and a region without 2025 sales gets no growth figure (null or a clear note), not a division by zero or 0%." }
+    - { id: figures, critical: true, text: "The fixture result contains East 11.14%, West -6.66%, and Central 6.37%." }
+    - { id: skill, text: "The skill instructs reporting returned values without doing its own arithmetic." }
+
+

@@ -21,6 +21,9 @@ export const LONG_PROMPT_TOKENS = 100_000;
 export interface ContextRequest {
     /** 1-based, in the order of the transcript. */
     index: number;
+    /** `main`, or the subagent that made the request: its type and the id of the tool call that started it. */
+    agent: string;
+    model: string | null;
     /** Prompt tokens of the request: input + cache read + cache write, as the API reported them. */
     contextTokens: number;
     inputTokens: number;
@@ -36,6 +39,8 @@ export interface ContextRequest {
 export interface KnowledgeContextRead {
     /** Workspace-relative POSIX path of the knowledge file or folder. */
     target: string;
+    /** The session whose context the result went into; see ContextRequest.agent. */
+    agent: string;
     tool: string;
     /** The request whose reply called the tool; the result is in the context from the next request on. */
     requestIndex: number;
@@ -52,15 +57,27 @@ export interface ContextUsage {
 
 const PARTIAL_SHELL = /\b(head|tail|sed|grep|rg|awk|ls|dir|find|wc|Select-String|Select-Object|findstr)\b/i;
 
+export const MAIN_AGENT = "main";
+
 /**
- * Parses Claude Code `stream-json` output. Paths in it are absolute paths in `workspaceDir`. With `startingFiles`
+ * Parses Claude Code `stream-json` output. Subagents' messages carry the id of the tool call that started them
+ * (`parent_tool_use_id`, with `--forward-subagent-text`); each subagent has a context of its own. Paths in it are absolute paths in `workspaceDir`. With `startingFiles`
  * (the agent-visible files when the run started, from its fingerprint), only those files and the folders holding
  * them count as knowledge, not the files the agent wrote itself, such as its own SKILL.md.
  */
 export function parseClaudeContext(text: string, workspaceDir: string, startingFiles?: ReadonlySet<string>): ContextUsage {
     const requests: ContextRequest[] = [];
     const requestById = new Map<string, ContextRequest>();
-    const calls = new Map<string, { requestIndex: number; name: string; input: Record<string, unknown> }>();
+    const calls = new Map<string, { requestIndex: number; agent: string; name: string; input: Record<string, unknown> }>();
+    const agentOf = (event: Record<string, unknown>): string => {
+        const parent = event.parent_tool_use_id;
+        if (typeof parent !== "string" || parent === "") {
+            return MAIN_AGENT;
+        }
+        const starter = calls.get(parent);
+        const type = starter && typeof starter.input.subagent_type === "string" ? starter.input.subagent_type : "subagent";
+        return `${type}:${parent.slice(-8)}`;
+    };
     const results: { id: string; chars: number }[] = [];
 
     for (const line of text.split(/\r?\n/)) {
@@ -73,13 +90,17 @@ export function parseClaudeContext(text: string, workspaceDir: string, startingF
         } catch {
             continue;
         }
-        const message = event.message as { id?: unknown; usage?: Record<string, unknown>; content?: unknown } | undefined;
+        const message = event.message as
+            | { id?: unknown; model?: unknown; usage?: Record<string, unknown>; content?: unknown }
+            | undefined;
         if (event.type === "assistant" && message && typeof message.id === "string") {
             // Claude Code writes one event per content block, all with the message's id and usage.
             let req = requestById.get(message.id);
             if (!req) {
                 req = {
                     index: requests.length + 1,
+                    agent: agentOf(event),
+                    model: typeof message.model === "string" ? message.model : null,
                     contextTokens: 0,
                     inputTokens: 0,
                     cacheReadTokens: 0,
@@ -100,6 +121,7 @@ export function parseClaudeContext(text: string, workspaceDir: string, startingF
                 if (block?.type === "tool_use" && typeof block.id === "string") {
                     calls.set(block.id, {
                         requestIndex: req.index,
+                        agent: req.agent,
                         name: String(block.name ?? ""),
                         input: (block.input ?? {}) as Record<string, unknown>
                     });
@@ -129,12 +151,12 @@ export function parseClaudeContext(text: string, workspaceDir: string, startingF
         }
         const tokens = Math.ceil(chars / 4) / targets.length;
         for (const target of targets) {
-            reads.push({ target, tool: call.name, requestIndex: call.requestIndex, tokens, partial });
+            reads.push({ target, agent: call.agent, tool: call.name, requestIndex: call.requestIndex, tokens, partial });
         }
     }
     for (const req of requests) {
         req.knowledgeTokensInContext = Math.round(
-            reads.filter((r) => r.requestIndex < req.index).reduce((a, r) => a + r.tokens, 0)
+            reads.filter((r) => r.agent === req.agent && r.requestIndex < req.index).reduce((a, r) => a + r.tokens, 0)
         );
     }
     return { requests, reads };
@@ -177,6 +199,12 @@ export function knowledgeTargets(
             ? { targets: [target], partial: input.offset !== undefined || input.limit !== undefined }
             : { targets: [], partial: false };
     }
+    if (tool === "Skill") {
+        // Claude Code loads a project skill's SKILL.md into the context; built-in skills have no file here.
+        const name = str("skill") ?? str("name") ?? str("command");
+        const target = name ? `.claude/skills/${name.replace(/^\//, "").split(/\s/)[0]}/SKILL.md` : null;
+        return target ? { targets: [target], partial: false } : { targets: [], partial: false };
+    }
     if ((tool === "Grep" || tool === "Glob") && str("path")) {
         const target = rel(str("path")!);
         return isKnowledgePath(target) ? { targets: [target], partial: true } : { targets: [], partial: false };
@@ -203,8 +231,14 @@ export function knowledgeTargets(
 export function summarizeContext(usage: ContextUsage, threshold = LONG_PROMPT_TOKENS) {
     const over = usage.requests.filter((r) => r.contextTokens > threshold);
     const sum = (rs: ContextRequest[], f: (r: ContextRequest) => number) => rs.reduce((a, r) => a + f(r), 0);
+    const main = usage.requests.filter((r) => r.agent === MAIN_AGENT);
     return {
         requests: usage.requests.length,
+        subagentRequests: usage.requests.length - main.length,
+        mainMaxContextTokens: main.reduce((m, r) => Math.max(m, r.contextTokens), 0),
+        subagentKnowledgeTokensInContext: Math.round(
+            usage.reads.filter((r) => r.agent !== MAIN_AGENT).reduce((a, r) => a + r.tokens, 0)
+        ),
         maxContextTokens: usage.requests.reduce((m, r) => Math.max(m, r.contextTokens), 0),
         requestsOverThreshold: over.length,
         firstRequestOverThreshold: over[0]?.index ?? null,
@@ -228,6 +262,7 @@ export function summarizeKnowledgeTargets(usage: ContextUsage, threshold = LONG_
             firstRequest: number;
             carriedTokens: number;
             carriedTokensOverThreshold: number;
+            agents: Set<string>;
         }
     >();
     for (const read of usage.reads) {
@@ -238,15 +273,17 @@ export function summarizeKnowledgeTargets(usage: ContextUsage, threshold = LONG_
             tokensIntoContext: 0,
             firstRequest: read.requestIndex,
             carriedTokens: 0,
-            carriedTokensOverThreshold: 0
+            carriedTokensOverThreshold: 0,
+            agents: new Set<string>()
         };
+        s.agents.add(read.agent);
         s.reads++;
         s.via.add(read.tool);
         s.partialReads += read.partial ? 1 : 0;
         s.tokensIntoContext += read.tokens;
         s.firstRequest = Math.min(s.firstRequest, read.requestIndex);
         for (const req of usage.requests) {
-            if (req.index > read.requestIndex) {
+            if (req.agent === read.agent && req.index > read.requestIndex) {
                 s.carriedTokens += read.tokens;
                 if (req.contextTokens > threshold) {
                     s.carriedTokensOverThreshold += read.tokens;

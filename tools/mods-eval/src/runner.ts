@@ -13,6 +13,7 @@ import { createAdapter } from "./agents/index.js";
 import type { AgentAdapter, AgentRunContext } from "./agents/types.js";
 import { computeMetrics, evaluate, expandCommand, outcomeOf } from "./evaluator.js";
 import { exists, sha256File, tail } from "./fsUtil.js";
+import { keepMod } from "./mods.js";
 import { detectManagedSettings } from "./managedSettings.js";
 import { startMcpProxy, type McpProxy } from "./mcpProxy.js";
 import { startMockSpotfire, type MockSpotfire, type MockSpotfireSpec } from "./mockSpotfire.js";
@@ -70,6 +71,8 @@ export interface RunEvalOptions {
     passThroughEnv: string[];
     allowManagedSettings: boolean;
     keepWorkspace: boolean;
+    /** Retain the built mod for all runs, passing runs, or no runs. */
+    keepMods?: "all" | "passing" | "none";
     /** Overrides the adapter named in `agent`, e.g. in tests. */
     adapter?: AgentAdapter;
     managedLocations?: string[];
@@ -151,7 +154,8 @@ export async function runEval(task: EvalTask, opts: RunEvalOptions): Promise<Run
             adapter: opts.agent.adapter,
             model: opts.agent.model,
             cliVersion: null,
-            settingsSha256: opts.agent.settingsFile ? await sha256File(opts.agent.settingsFile) : null
+            settingsSha256: opts.agent.settingsFile ? await sha256File(opts.agent.settingsFile) : null,
+            reasoningEffort: opts.agent.reasoningEffort ?? null
         },
         spotfire: opts.spotfireMock
             ? {
@@ -172,6 +176,7 @@ export async function runEval(task: EvalTask, opts: RunEvalOptions): Promise<Run
         finishedAt: null,
         workspaceDir: ws,
         leftoverProcesses: [],
+        keptMod: null,
         infraErrors: []
     };
     const infra = meta.infraErrors;
@@ -350,6 +355,7 @@ export async function runEval(task: EvalTask, opts: RunEvalOptions): Promise<Run
                 `after ${Math.round(agentResult.durationMs / 1000)}s`
         );
         meta.isolationChecks.push(...agentResult.isolationChecks);
+        meta.agentSession = agentResult.session ?? null;
         infra.push(...agentResult.infraErrors);
         failOnIsolation(meta.isolationChecks, abort);
 
@@ -417,6 +423,18 @@ export async function runEval(task: EvalTask, opts: RunEvalOptions): Promise<Run
         meta.leftoverProcesses = killProcessesUsing(workDir);
         if (meta.leftoverProcesses.length > 0) {
             progress(`stopped ${meta.leftoverProcesses.length} process(es) left running in the workspace`);
+        }
+        const keepMode = opts.keepMods ?? "passing";
+        const keepThisMod = keepMode === "all" || (keepMode === "passing" && outcomeOf(checks, infra) === "pass");
+        if (keepThisMod) {
+            try {
+                const kept = await keepMod(ws, path.join(runDir, "mod"));
+                meta.keptMod = kept.kept;
+            } catch (e) {
+                // Retention is best effort; a missing or malformed artifact must not change the run outcome.
+                meta.keptMod = null;
+                progress(`could not retain the mod: ${(e as Error).message ?? String(e)}`);
+            }
         }
         if (!opts.keepWorkspace) {
             progress("removing the workspace");

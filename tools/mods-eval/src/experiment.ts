@@ -149,7 +149,8 @@ export async function runExperiment(config: ExperimentConfig, opts: ExperimentOp
             spotfireTools: config.spotfireTools,
             proxyPort: config.proxyPort,
             devServer: config.devServer,
-            passThroughEnv: config.passThroughEnv
+            passThroughEnv: config.passThroughEnv,
+            keepMods: config.keepMods ?? opts.keepMods ?? "passing"
         });
         summary.runs.push({
             taskId: run.task.id,

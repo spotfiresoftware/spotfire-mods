@@ -49,8 +49,15 @@ export interface ExpectedTrajectory {
 
 export interface McpCheck {
     name: string;
+    /** With `replayAgentCall`, the tool of the agent's call. */
     tool: string;
     arguments: Record<string, unknown>;
+    /**
+     * Instead of `arguments`: call the tool again, after the agent finished, with the arguments of the agent's last
+     * call of it that matches, e.g. its last `run_verification` of `{script:readOnly}`, so the check sees the result of
+     * the agent's script on the agent's own inputs.
+     */
+    replayAgentCall?: { match: ValueMatcher[] };
     expect: ValueMatcher[];
     /** Matchers that need a Spotfire that executes the scripts, e.g. on a script's Result; not checked against the mock. */
     expectLive?: ValueMatcher[];
@@ -117,9 +124,12 @@ export type MockStep =
 export interface AgentConfig {
     adapter: AdapterName;
     model: string;
+    /** Claude Code `--effort` (low, medium, high, xhigh, max); Copilot CLI `--reasoning-effort`. Unset: the CLI's default. */
     reasoningEffort?: string;
     /** Claude Code `--permission-mode`. */
     permissionMode?: string;
+    /** Claude Code tools the agent may not use, e.g. `WebSearch`, `WebFetch`. */
+    disallowedTools?: string[];
     /** Absolute path to a settings file passed to Claude Code with `--settings`. */
     settingsFile?: string;
     mockSteps?: MockStep[];
@@ -137,6 +147,8 @@ export interface DevServerConfig {
     port: number;
     readyTimeoutMs: number;
 }
+
+export type KeepMods = "all" | "passing" | "none";
 
 export interface ExperimentConfig {
     name: string;
@@ -156,6 +168,8 @@ export interface ExperimentConfig {
     passThroughEnv: string[];
     /** Settings for `mods-eval judge`; recorded with the experiment's runs. */
     judge: JudgeConfig | null;
+    /** Which built mods to retain under each run directory. */
+    keepMods?: KeepMods;
     sourcePath: string | null;
     sourceSha256: string | null;
 }
@@ -194,6 +208,32 @@ export interface AgentUsage {
     costUsd: number | null;
     aiUnits: number | null;
     turns: number | null;
+    /** Per model, including the subagents' models (Claude Code `modelUsage`). */
+    models?: Record<string, ModelUsage> | null;
+    /** Output tokens spent thinking, all models. */
+    thinkingTokens?: number | null;
+    /** Subagents the agent started (Claude Code `subagent_stats`), in total and by type. */
+    subagentsSpawned?: number | null;
+    subagentsByType?: Record<string, number> | null;
+}
+
+export interface ModelUsage {
+    inputTokens: number;
+    outputTokens: number;
+    cacheReadTokens: number;
+    cacheCreationTokens: number;
+    thinkingTokens: number;
+    costUsd: number;
+}
+
+/** What the agent's session offered, from Claude Code's init event. */
+export interface AgentSessionInfo {
+    model: string | null;
+    /** Subagent types the agent could start. */
+    agents: string[];
+    /** Skills the agent could load, including the project's `.claude/skills/`. */
+    skills: string[];
+    tools: string[];
 }
 
 export type IsolationStatus = "verified" | "unverified" | "failed";
@@ -220,6 +260,8 @@ export interface AgentRunResult {
     searches: string[] | null;
     shellCommands: string[] | null;
     transcriptPath: string | null;
+    /** Null for adapters that don't report it. */
+    session?: AgentSessionInfo | null;
     isolationChecks: IsolationCheck[];
     infraErrors: string[];
 }
@@ -253,7 +295,14 @@ export interface RunMetadata {
     variant: KnowledgeVariant;
     trial: number;
     harness: HarnessInfo;
-    agent: { adapter: AdapterName; model: string; cliVersion: string | null; settingsSha256: string | null };
+    agent: {
+        adapter: AdapterName;
+        model: string;
+        cliVersion: string | null;
+        settingsSha256: string | null;
+        /** Absent on runs made before it was recorded; null: the CLI's default. */
+        reasoningEffort?: string | null;
+    };
     /** Which Spotfire the run talked to. Runs against a mock are not comparable with live runs. */
     spotfire:
         | {
@@ -282,6 +331,10 @@ export interface RunMetadata {
     postinstallSkipped?: string;
     /** Set when the agent stopped the dev server and the harness started it again before grading. */
     devServerRestarted?: boolean;
+    /** Relative run-directory path of the retained loadable mod, when one was copied. */
+    keptMod?: string | null;
+    /** What the agent's session offered: its subagent types, skills and tools. */
+    agentSession?: AgentSessionInfo | null;
     infraErrors: string[];
 }
 
@@ -313,6 +366,11 @@ export interface RunMetrics {
     knowledgeTokensRead?: number | null;
     /** See AgentRunResult.apiNameErrors. */
     apiNameErrors?: number | null;
+    /** See AgentUsage. */
+    models?: Record<string, ModelUsage> | null;
+    thinkingTokens?: number | null;
+    subagentsSpawned?: number | null;
+    subagentsByType?: Record<string, number> | null;
 }
 
 /** `incomplete`: nothing failed, but at least one check was skipped. */

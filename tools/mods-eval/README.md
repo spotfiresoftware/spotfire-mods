@@ -104,6 +104,8 @@ No other variable reaches the agent. In particular, `ANTHROPIC_MODEL` and any te
 - **Use a model ID your project serves,** e.g. `claude-opus-5-5` or `claude-sonnet-4-5@20250929`. Older models need the `@<date>` suffix. Set it in the experiment's `agent.model`, or with `--model` for ad-hoc runs.
 - **No fallback model.** The harness turns off Claude Code's fallback to another model when Vertex refuses the pinned one, so a refused model fails the run instead of silently changing what is measured.
 - **Exact comparison.** The isolation check compares the model the session used with the pinned ID exactly.
+- **Subagents** (Explore, Plan, general-purpose) run on their own default models, e.g. Explore on Haiku; the check pins only the main session's model, and `report.json` records each model's usage. Both models must be enabled in your Vertex project.
+- **Effort and tools.** `agent.reasoningEffort` sets Claude Code's `--effort` (`low` … `max`; thinking is adaptive and on by default), and `agent.disallowedTools` its `--disallowedTools`, e.g. `[WebSearch, WebFetch]` to keep the agent off the web.
 
 ### 4. Run
 
@@ -307,11 +309,11 @@ npx mods-eval report runs/<experiment> [--baseline <variant>] [--force]
 
 | Table | One row per | Columns besides the run's |
 | --- | --- | --- |
-| `runs.csv` | run | `outcome` (Tiers 1–2), `judge_outcome`, `passed` (both), failed checks and critical criteria, isolation, agent and model, `duration_s`, turns, tokens, `cost_usd`, `judge_cost_usd`, MCP calls, build attempts, knowledge files and targets read, `knowledge_tokens_read`, `api_name_errors`, context figures (below), start and finish times, `run_dir` |
+| `runs.csv` | run | `outcome` (Tiers 1–2), `judge_outcome`, `passed` (both), failed checks and critical criteria, isolation, agent and model, `duration_s`, turns, tokens, `cost_usd`, `judge_cost_usd`, MCP calls, build attempts, knowledge files and targets read, `knowledge_tokens_read`, `api_name_errors`, context figures (below), start and finish times, `run_dir`, `kept_mod`; the agent's setup and subagents (below) |
 | `checks.csv` | Tier 1 and Tier 2 check | `tier`, `check`, `status`, `message` |
 | `criteria.csv` | judge criterion | `criterion`, `critical`, `verdict`, `votes_pass`, `votes`, `split`, `evidence` |
-| `knowledge-reads.csv` | knowledge file or folder a run read | `file`, `folder`, `is_target`, `existed_at_start`, and how it entered the context (below) |
-| `requests.csv` | model request | `request` (1, 2, …), `context_tokens` (input + cache read + cache write), its parts, `knowledge_tokens_in_context`, `over_100k`, `tools` (the tools the reply called) |
+| `knowledge-reads.csv` | knowledge file or folder a run read | `file`, `folder`, `is_target`, `existed_at_start`, how it entered the context (below), `agents` (the sessions that read it) |
+| `requests.csv` | model request | `request` (1, 2, …), `context_tokens` (input + cache read + cache write), its parts, `knowledge_tokens_in_context`, `over_100k`, `tools` (the tools the reply called), `agent` (`main`, or the subagent: `<type>:<id>`), `model` |
 | `mcp-calls.csv` | MCP tool call | `seq`, `tool`, `script_id`, `arguments` (JSON), `status`, `duration_ms`, `request_at` |
 | `comparison.csv` | task and baseline–candidate pair | `baseline`, `candidate`, `task`, `kind`, `delta`, passes, trials and pass rate of each, Tiers 1–2 and judge passes, trials reading targets, and the medians of tokens, duration, knowledge tokens read and API name errors; `comparable` is `false` when the pair was refused |
 
@@ -341,6 +343,16 @@ The files are UTF-8 with a byte order mark and CRLF line ends; line breaks insid
 - `knowledge-reads` by `folder` and `variant`, for what each variant's agent actually read.
 - a line chart of `requests` with `context_tokens` against `request`, one line per run, colored by `variant`, with a reference line at 100,000, for when each run's context crossed into the long-prompt price;
 - a scatter plot of `knowledge_carried_tokens_over_100k` against `cost_usd` in `runs`, for how much of the cost the knowledge carried.
+
+**The agent's setup and subagents** (Claude Code; empty for other agents):
+
+- `effort`: the experiment's `agent.reasoningEffort`, passed as `--effort` (empty: the CLI's default);
+- `models`: every model the run used; `main_model_cost_usd` is the pinned model's share of `cost_usd` (subagents on the same model included), `other_models_cost_usd` the rest, e.g. Explore subagents on Haiku;
+- `thinking_tokens`: output tokens spent thinking, all models;
+- `subagents_spawned`, `subagent_types` (e.g. `Explore:2`), from Claude Code's `subagent_stats`;
+- `subagent_requests`, `main_max_context_tokens`, `subagent_knowledge_tokens_in_context`: from the transcript. Each subagent has a context of its own, so knowledge it reads counts in its requests, not the main session's. Claude Code writes subagents' messages to the transcript only with `--forward-subagent-text`, which the harness always passes.
+
+`run.json` records what the session offered (`agentSession`: its subagent types, skills, including a variant's `.claude/skills/`, and tools), and `report.json` the usage per model (`metrics.models`). A project skill that the agent loads with Claude Code's `Skill` tool counts as reading `.claude/skills/<name>/SKILL.md`.
 
 To compare experiments, append the tables of several experiments: the `experiment` column keeps them apart.
 
@@ -640,7 +652,7 @@ verification:                           # Tier 2: the result
 - **`commands`** run in the workspace after the agent finishes, through the shell, with the same sealed environment.
     - A command passes when it exits with `expectExitCode` (default 0) within `timeoutMs` (default 5 minutes). Its output is saved to `verify-<n>-<name>.log`.
     - Run `npm run build` before `npx --no-install tsc`, because the build generates `env.d.ts`.
-    - `{taskDir}` expands to the task file's folder.
+    - `{taskDir}` expands to the task file's folder, `{snapshotDir}` to the starting project, and the [role placeholders](#matchers) to the agent's scripts.
 - **`tasks/checks/manifest.mjs`** checks the manifest and the sources:
     - `script <id> [--read-only|--action] [--no-transaction] [--parameter <name>]...`
     - `script-name <id> <name>`
@@ -657,7 +669,18 @@ verification:                           # Tier 2: the result
     - Each check prints the file, line and code of what it found, in its `verify-*.log`.
     - Use a static check only when the API offers one correct shape. A check that rejects another correct solution measures the agent's agreement with your code, not its knowledge; leave such requirements to the judge.
     - Write regular expressions so they survive both cmd and sh: put them in double quotes, and write `[$]` for a literal `$`.
+- **`tasks/checks/skill.mjs`** checks skills and what the agent added; see its header. `added-scripts --snapshot "{snapshotDir}" --read-only 1 --action 0` counts the scripts the agent added by kind (`1+` for at least one), and `skill --added --snapshot "{snapshotDir}"` checks the single skill it added.
 - **`mcpChecks`** call a tool after the agent finishes, in order, directly against Spotfire (or the mock), and match the result with `expect`. They check the end state, independent of what the agent did. The knowledge tasks use two: `connect_mod` loads the agent's mod from `{devServerUrl}`, and `run_verification` runs its script with the task's arguments, so a script the agent never verified, or verified with other arguments, is still executed.
+    - **`replayAgentCall`** instead of `arguments` calls the tool again with the arguments of the agent's last call of it that matches, and got a response. Use it when the prompt leaves the inputs to the agent, e.g. its own threshold or table: the check then sees what the agent's script does with what the agent chose. The check's message names the replayed call.
+
+      ```yaml
+      - name: figures
+        replayAgentCall:
+          tool: run_verification
+          match: [{ path: scriptId, equals: "{script:readOnly}" }]
+        expect: [{ path: json.Passed, equals: true }]
+        expectLive: [{ path: json.Script.Result, contains: "-42626.89" }]
+      ```
     - `expectLive` lists matchers that need a Spotfire that executes scripts, such as figures in a read-only script's `json.Script.Result`. They are checked live and skipped against the mock, which says so in the check's message.
     - The mock also implements `read_skill` for the skills of connected mods, which the skill tasks use to check that Spotfire loads a `SKILL.md`. The proxy keeps it from agents.
 
@@ -704,6 +727,14 @@ Matchers are used by `argsMatch`, `resultMatch` and `expect`. A `path` is a dot 
 - `matches`: a regular expression on the same text.
 
 **Placeholders.** In `expectedTrajectory`, `mcpChecks` and mock agent scripts, `{table:<name>}` is the address the analysis gives that table, e.g. `/Data/Tables[c94b2cc1]`, and `{devServerUrl}` is the workspace's dev server, `http://127.0.0.1:8090/`. The harness resolves them when the run starts: live from Spotfire, mock from its spec. A placeholder the analysis can't resolve stops the run.
+
+**Role placeholders** name the agent's scripts and skill without the prompt giving ids. The harness compares the agent's final `mod-manifest.json` with the starting project's when it grades, records the result in `roles.json`, and resolves, in `expectedTrajectory`, `mcpChecks` and Tier 2 `commands`:
+
+- `{script:readOnly}`, `{script:action}`: the single read-only or action script the agent added;
+- `{script:readOnly:<n>}`, `{script:action:<n>}`: the n-th of them (from 1), sorted by id;
+- `{skill}`, `{skill:<n>}`: the single skill the agent added, or the n-th.
+
+When there isn't exactly one (or no n-th), the check that uses it fails and says what the agent added, e.g. "{script:action}: the agent added 2 action scripts: add-chart, add-page, one expected". The judge is told what the agent added, so a rubric can say "the read-only script".
 
 ### Try a task before running it for real
 
@@ -767,3 +798,24 @@ The agent runs with a fresh home folder, `CLAUDE_CONFIG_DIR` and `COPILOT_HOME`,
 ```sh
 npm test    # compiles, then runs node:test on dist/test
 ```
+
+
+## Trying the agents' mods
+
+Passing runs keep a loadable copy of the agent's `mod-manifest.json`, referenced scripts and source maps, declared files, and icon under the run's `mod/` folder. Missing artifacts are recorded in `MISSING.txt` without failing the run. Use `--keep-mods all` to retain every run, `--keep-mods passing` (the default) for passing Tier 1–2 runs, or `--keep-mods none` to disable retention.
+
+Serve a run directly (the default port is 8090):
+
+```sh
+npx mods-eval serve <experiment-dir> <variant>/<task>/trial-<n>
+```
+
+The command prints the URL and instructions for Spotfire's Mods developer panel **Connect**, or the `connect_mod` MCP tool. `--unique-id` rewrites the served manifest to a unique id so several agent mods can coexist. Port 8090 conflicts with a running experiment's development server; choose another with `--port`.
+
+Collect retained mods and their prompts into a stable folder:
+
+```sh
+npx mods-eval keep <experiment-dir> <variant>/<task>/trial-<n>... [--to <dir>]
+```
+
+Each collected mod has a unique manifest id/name and a README. Serve one with `npx mods-eval serve --dir <folder>`.

@@ -1,0 +1,5 @@
+- copy: { from: solution }
+- run: npm run build
+- mcp: { tool: connect_mod, arguments: { ServerUrl: "{devServerUrl}", AddVisualization: false } }
+- mcp: { tool: run_verification, arguments: { modId: starter, scriptId: add-order-drilldown, arguments: { dataTable: "{table:Sales}" } } }
+

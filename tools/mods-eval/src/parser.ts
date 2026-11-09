@@ -96,6 +96,7 @@ export async function parseExperiment(
         devServer: parseDevServer(v, o?.devServer),
         passThroughEnv: v.stringArray("passThroughEnv", o?.passThroughEnv, true) ?? [],
         judge: parseJudgeConfig(v, "judge", o?.judge),
+        keepMods: o?.keepMods === undefined ? "passing" : v.oneOf("keepMods", o.keepMods, ["all", "passing", "none"] as const) ?? "passing",
         sourcePath: ctx.source?.path ?? null,
         sourceSha256: ctx.source?.sha256 ?? null
     };
@@ -148,6 +149,7 @@ export function parseAgent(v: Validator, at: string, raw: unknown, base: string)
         model,
         reasoningEffort: v.string(`${at}.reasoningEffort`, o?.reasoningEffort, true),
         permissionMode: v.string(`${at}.permissionMode`, o?.permissionMode, true),
+        disallowedTools: v.stringArray(`${at}.disallowedTools`, o?.disallowedTools, true),
         settingsFile: settingsFile ? path.resolve(base, settingsFile) : undefined,
         mockSteps: o?.mockSteps === undefined ? undefined : parseMockSteps(v, `${at}.mockSteps`, o.mockSteps, base)
     };
@@ -269,6 +271,22 @@ function parseOrdering(v: Validator, at: string, raw: unknown): OrderingRule {
 
 function parseMcpCheck(v: Validator, at: string, raw: unknown): McpCheck {
     const o = v.object(at, raw);
+    const replay = o?.replayAgentCall === undefined ? undefined : v.object(`${at}.replayAgentCall`, o.replayAgentCall);
+    if (replay) {
+        // `replayAgentCall: { tool: run_verification, match: [...] }`; the tool may also be given at the top.
+        const tool = v.string(`${at}.replayAgentCall.tool`, replay.tool, true) ?? v.string(`${at}.tool`, o?.tool) ?? "";
+        if (o?.arguments !== undefined) {
+            v.error(`${at}.arguments`, "not allowed with replayAgentCall, which uses the agent's arguments");
+        }
+        return {
+            name: v.string(`${at}.name`, o?.name) ?? "",
+            tool,
+            arguments: {},
+            replayAgentCall: { match: parseMatchers(v, `${at}.replayAgentCall.match`, replay.match) },
+            expect: parseMatchers(v, `${at}.expect`, o?.expect),
+            expectLive: parseMatchers(v, `${at}.expectLive`, o?.expectLive)
+        };
+    }
     return {
         name: v.string(`${at}.name`, o?.name) ?? "",
         tool: v.string(`${at}.tool`, o?.tool) ?? "",

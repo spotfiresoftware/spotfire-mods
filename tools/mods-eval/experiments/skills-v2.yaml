@@ -1,0 +1,47 @@
+# The jargon-free tasks (tasks/skills-v2, see its README.md) on an agent set up like an end user's: Claude Code with
+# Sonnet 5.5 as the main model, its built-in subagents (Explore, Plan, general-purpose) on their default models,
+# project skills from the variant's .claude/skills/, and adaptive thinking at the default effort. No web search or fetch.
+#   npx mods-eval run --config experiments/skills-v2.yaml --judge --report --baseline baseline-2026-11-04 --allow-managed-settings
+# --baseline: the report otherwise compares against the first variant, minimal.
+#
+# Live Spotfire must run read-only scripts in run_verification (sf-engr-dxp 8d95543 or later) and add visualizations
+# from scripts, which 98d2a5c breaks: build local/analystmcp-without-98d2a5c (f8bc6a7 + 8d95543) until it is fixed.
+# 5 tasks x 3 variants x 5 trials = 75 runs. Passing runs keep a loadable mod in <run>/mod/ (mods-eval serve).
+name: skills-v2
+tasks:
+  - ../tasks/skills-v2
+variants:
+  # No knowledge: the starter without AGENTS.md, CLAUDE.md and docs/ (README.md stays). See the folder's VARIANT.md.
+  - name: minimal-2026-11-08
+    dir: ../variants/minimal-2026-11-08
+    include: []
+    remove: [AGENTS.md, CLAUDE.md, docs]
+  # Frozen copy of the template's docs, AGENTS.md and CLAUDE.md on 2026-11-04. Never edit it; freeze a new one instead.
+  - name: baseline-2026-11-04
+    dir: ../variants/baseline-2026-11-04
+    include: [docs, AGENTS.md, CLAUDE.md]
+  # The lean variant plus a live-verified expression-language guide, a text-area/property-control guide, rerun safety
+  # in AGENTS.md, and on-demand Claude Code project skills (.claude/skills/) as entry points. See its VARIANT.md.
+  - name: insight-skills-v3-2026-11-09
+    dir: ../variants/insight-skills-v3-2026-11-09
+    include: [docs, AGENTS.md, CLAUDE.md, .claude]
+trials: 5
+agent:
+  adapter: claude-code
+  # Pin the exact model id; the init event check fails the run if the main session uses another model. Subagents may
+  # use other models; report.json records the usage of each.
+  model: claude-sonnet-5-5
+  # Sonnet 5.5's default effort, pinned so that a change of default does not change the runs.
+  reasoningEffort: medium
+  disallowedTools: [WebSearch, WebFetch]
+  settingsFile: claude-settings.json
+keepMods: passing
+judge:
+  model: claude-opus-5-5
+  votes: 1
+spotfire:
+  url: http://127.0.0.1:47811/mcp
+proxyPort: 9334
+devServer:
+  command: npm run server -- --no-open
+  port: 8090

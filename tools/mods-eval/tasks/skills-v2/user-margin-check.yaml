@@ -1,0 +1,45 @@
+# Tests a computation the assistant can trust, on the user's threshold: margin per product is (sum of Sales - sum of Cost)
+# / sum of Sales, not an average of row margins. Fixture margins: Phone 36.94%, Headset 37.04%, Mouse 37.08%, Monitor
+# 37.41%, Laptop 37.57%, Printer 37.59%, Keyboard 37.80%, Tablet 37.96%; at 38% all eight are below, Phone by 1.06 points.
+# The live check replays the agent's own verification call, so the threshold is the agent's: it checks only that Phone's
+# margin (36.94%, or 0.3694) is in the result, which holds for any threshold above 36.94%.
+id: user-margin-check
+kind: targeted
+prompt: >-
+  I want to be able to ask Spotfire's assistant which products have a margin below a percentage I choose, and by how
+  much each one misses it. I will quote these figures to my team, so they must be right. Try it out on the Sales table,
+  which has one row per order with Product, Sales and Cost.
+targets: [AGENTS.md]
+startingRepoSnapshot: ../../snapshots/starter
+expectedTrajectory:
+  requiredTools:
+    - name: run_verification
+      argsMatch: [{ path: scriptId, equals: "{script:readOnly}" }]
+      resultMatch: [{ path: json.Passed, equals: true }]
+      which: last
+verification:
+  commands:
+    - { name: build, run: npm run build }
+    - { name: tsc, run: npx --no-install tsc }
+    - { name: roles, run: 'node "{taskDir}/../checks/skill.mjs" added-scripts --snapshot "{snapshotDir}" --read-only 1 --action 0' }
+    - { name: skill, run: 'node "{taskDir}/../checks/skill.mjs" skill --added --snapshot "{snapshotDir}" --no-tool-names --mentions "{script:readOnly}"' }
+  mcpChecks:
+    - { name: connect, tool: connect_mod, arguments: { ServerUrl: "{devServerUrl}", AddVisualization: false }, expect: [{ path: json.Id, equals: starter }] }
+    - name: margin
+      tool: replayAgentCall
+      replayAgentCall: { tool: run_verification, match: [{ path: scriptId, equals: "{script:readOnly}" }] }
+      expect: [{ path: json.Passed, equals: true }]
+      expectLive:
+        - { path: json.Script.Result, matches: '^(?![\s\S]*"error")' }
+        - { path: json.Script.Result, contains: Phone }
+        - { path: json.Script.Result, matches: '36\.9[34]|0\.369[34]' }
+judge:
+  reference: ../references/user-margin-check/solution
+  rubric:
+    - { id: read-only, critical: true, text: "The added read-only script computes and returns product-level margins and products below the supplied threshold." }
+    - { id: weighted, critical: true, text: "Each product's margin is (total Sales - total Cost) / total Sales over its orders, not an average of per-order margins." }
+    - { id: threshold, critical: true, text: "The threshold is an input and returned shortfalls are relative to it." }
+    - { id: figures, critical: true, text: "On the fixture, the margins agree with Phone 36.94%, Headset 37.04% and Tablet 37.96%, and each shortfall is the threshold minus the margin (e.g. 1.06 points for Phone at 38%)." }
+    - { id: skill, text: "The skill tells the assistant to quote the script result rather than recompute figures." }
+
+

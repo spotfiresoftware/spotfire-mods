@@ -16,11 +16,12 @@ import { writeExperimentReport } from "./report.js";
 import { analyzeKnowledge, formatKnowledgeStats, loadApiNames } from "./knowledgeStats.js";
 import { exists } from "./fsUtil.js";
 import { loadMockSpec, startMockSpotfire } from "./mockSpotfire.js";
+import { keepRun, readKeptPrompt, readRunPrompt, runIdParts, serveModDirectory, uniqueModIdentity } from "./mods.js";
 import { loadExperiment, parseExperiment, parseVariantArg, ValidationError } from "./parser.js";
-import { defaultApiDts, defaultCacheRoot, defaultMockSpec, defaultRunsDir, defaultWorkRoot } from "./paths.js";
+import { defaultApiDts, defaultCacheRoot, defaultKeptModsDir, defaultMockSpec, defaultRunsDir, defaultWorkRoot } from "./paths.js";
 import { followParentInterrupts, ignoreClosedOutput, reexecUnderRenamedNode } from "./renamedNode.js";
 import { stopInterruptedRuns } from "./runner.js";
-import type { ExperimentConfig, JudgeConfig } from "./types.js";
+import type { ExperimentConfig, JudgeConfig, RunMetadata } from "./types.js";
 
 const USAGE = `Usage:
   mods-eval run --config <experiment.yaml> [--judge] [--report] [options]
@@ -29,6 +30,9 @@ const USAGE = `Usage:
   mods-eval report <experiment-dir> [--baseline <variant>] [--force]
   mods-eval knowledge <variant-dir>... [--api <api.d.ts>] [--top <n>] [--json]
   mods-eval compare <experiment-dir> --baseline <variant> --candidate <variant> [--force]
+  mods-eval serve <experiment-dir> <run_id> [--port 8090] [--unique-id]
+  mods-eval serve --dir <folder> [--port 8090]
+  mods-eval keep <experiment-dir> <run_id>... [--to <dir>]
   mods-eval mock-spotfire [--spec <file>] [--port <port>]
 
 Run options:
@@ -50,6 +54,7 @@ Run options:
   --work-root <dir>          Where workspaces go (default: ${defaultWorkRoot})
   --cache-root <dir>         node_modules cache (default: tools/mods-eval/.cache/node_modules)
   --keep-workspace           Keep the workspace after the run
+  --keep-mods <all|passing|none> Retain built mods (default: passing)
   --allow-managed-settings   Run even if organization-managed agent settings are present
   -v, --verbose              Show the steps of each run as they happen: setup, the agent's tool calls, MCP calls, grading
 
@@ -98,6 +103,12 @@ async function main(argv: string[]): Promise<number> {
     if (command === "compare") {
         return compare(rest);
     }
+    if (command === "serve") {
+        return serve(rest);
+    }
+    if (command === "keep") {
+        return keep(rest);
+    }
     if (command === "mock-spotfire") {
         return mockSpotfire(rest);
     }
@@ -127,6 +138,7 @@ async function run(args: string[]): Promise<number> {
             "work-root": { type: "string" },
             "cache-root": { type: "string" },
             "keep-workspace": { type: "boolean", default: false },
+            "keep-mods": { type: "string" },
             resume: { type: "boolean", default: false },
             "allow-managed-settings": { type: "boolean", default: false },
             judge: { type: "boolean", default: false },
@@ -161,6 +173,13 @@ async function run(args: string[]): Promise<number> {
     }
     if (values["no-dev-server"]) {
         config.devServer = null;
+    }
+    if (values["keep-mods"]) {
+        const mode = values["keep-mods"];
+        if (mode !== "all" && mode !== "passing" && mode !== "none") {
+            throw new UsageError("--keep-mods must be all, passing, or none");
+        }
+        config.keepMods = mode;
     }
     if (values["judge-model"]) {
         config.judge = { model: values["judge-model"], votes: config.judge?.votes ?? 1 };
@@ -428,6 +447,63 @@ async function report(args: string[]): Promise<number> {
     }
     const comparisons = await reportAndPrint(path.resolve(positionals[0]!), { baseline: values.baseline, force: values.force });
     return comparisons.some((c) => c.refused) ? 2 : 0;
+}
+
+/** Serves a retained mod until Ctrl+C. */
+async function serve(args: string[]): Promise<number> {
+    const { values, positionals } = parseArgs({
+        args,
+        allowPositionals: true,
+        options: { dir: { type: "string" }, port: { type: "string" }, "unique-id": { type: "boolean", default: false } }
+    });
+    let directory: string;
+    let identity: { id: string; name: string } | undefined;
+    let prompt: string | null = null;
+    let modId = "unknown";
+    if (values.dir) {
+        if (positionals.length > 0) throw new UsageError("serve --dir does not take an experiment or run_id");
+        directory = path.resolve(values.dir);
+        prompt = await readKeptPrompt(directory);
+    } else {
+        if (positionals.length !== 2) throw new UsageError("serve needs <experiment-dir> <run_id>, or --dir <folder>");
+        const experimentDir = path.resolve(positionals[0]!);
+        const id = positionals[1]!;
+        const parts = runIdParts(id);
+        directory = path.join(experimentDir, parts.variant, parts.task, `trial-${parts.trial}`, "mod");
+        const meta = JSON.parse(await readFile(path.join(experimentDir, parts.variant, parts.task, `trial-${parts.trial}`, "run.json"), "utf8")) as {
+            taskFile: string;
+            taskId: string;
+        };
+        prompt = await readRunPrompt(experimentDir, meta as RunMetadata);
+        if (values["unique-id"]) identity = uniqueModIdentity(parts.variant, parts.task, parts.trial);
+    }
+    const mod = await serveModDirectory(directory, { port: values.port ? positiveInt(values.port, "--port") : 8090, identity });
+    modId = typeof mod.manifest.id === "string" ? mod.manifest.id : modId;
+    console.log(`Serving mod at ${mod.url}`);
+    console.log(`Mod id: ${modId}`);
+    console.log(`Task prompt: ${prompt ?? "(unknown)"}`);
+    console.log("Load it: Spotfire > Mods developer panel > Connect to the URL above, or use the connect_mod MCP tool.");
+    console.log("Press Ctrl+C to stop.");
+    await new Promise<void>((resolve) => process.once("SIGINT", resolve));
+    await mod.stop();
+    return 0;
+}
+
+/** Copies retained mods into a stable collection with unique manifest ids and a README. */
+async function keep(args: string[]): Promise<number> {
+    const { values, positionals } = parseArgs({
+        args,
+        allowPositionals: true,
+        options: { to: { type: "string" } }
+    });
+    if (positionals.length < 2) throw new UsageError("keep needs <experiment-dir> <run_id>...");
+    const experimentDir = path.resolve(positionals[0]!);
+    const to = path.resolve(values.to ?? defaultKeptModsDir);
+    for (const id of positionals.slice(1)) {
+        const kept = await keepRun(experimentDir, id, to);
+        console.log(`${id}: ${kept.folder}`);
+    }
+    return 0;
 }
 
 /** Serves the mock until interrupted, e.g. for an agent in VS Code using the project's .vscode/mcp.json. */

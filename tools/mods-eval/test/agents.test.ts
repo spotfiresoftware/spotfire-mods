@@ -112,7 +112,12 @@ test("claude stream: usage, reads, searches, shell commands and init checks", ()
             type: "result",
             num_turns: 7,
             total_cost_usd: 0.42,
-            usage: { input_tokens: 10, output_tokens: 20, cache_read_input_tokens: 30, cache_creation_input_tokens: 40 }
+            usage: { input_tokens: 10, output_tokens: 20, cache_read_input_tokens: 30, cache_creation_input_tokens: 40 },
+            modelUsage: {
+                "claude-sonnet-5-5": { inputTokens: 8, outputTokens: 15, cacheReadInputTokens: 20, cacheCreationInputTokens: 30, thinkingTokens: 5, costUSD: 0.4 },
+                "claude-haiku-5-5": { inputTokens: 2, outputTokens: 5, cacheReadInputTokens: 10, cacheCreationInputTokens: 10, thinkingTokens: 1, costUSD: 0.02 }
+            },
+            subagent_stats: { spawned: 2, by_type: { Explore: 2 } }
         }
     ];
     const text = lines.map((l) => (typeof l === "string" ? l : JSON.stringify(l))).join("\n");
@@ -127,7 +132,14 @@ test("claude stream: usage, reads, searches, shell commands and init checks", ()
         cacheCreationTokens: 40,
         costUsd: 0.42,
         aiUnits: null,
-        turns: 7
+        turns: 7,
+        models: {
+            "claude-sonnet-5-5": { inputTokens: 8, outputTokens: 15, cacheReadTokens: 20, cacheCreationTokens: 30, thinkingTokens: 5, costUsd: 0.4 },
+            "claude-haiku-5-5": { inputTokens: 2, outputTokens: 5, cacheReadTokens: 10, cacheCreationTokens: 10, thinkingTokens: 1, costUsd: 0.02 }
+        },
+        thinkingTokens: 6,
+        subagentsSpawned: 2,
+        subagentsByType: { Explore: 2 }
     });
     assert.equal(isolationStatus(parsed.checks), "verified");
 });

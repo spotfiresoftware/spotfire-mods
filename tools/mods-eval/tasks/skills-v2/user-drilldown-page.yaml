@@ -1,0 +1,41 @@
+# Tests coordinated page construction, marking/filtering, an empty-marking message, and idempotent reruns. Sales has 1,200 orders across five regions.
+id: user-drilldown-page
+kind: targeted
+prompt: >-
+  I want to be able to ask Spotfire's assistant for a page with an overview chart of Sales by region and a table of
+  the orders in whatever regions I select in that chart. When nothing is selected, the table should tell me to select
+  a region. Asking again must not give me a second page. Try it out on the Sales table, which has one row per order
+  with Region, Product, OrderDate, Quantity and Sales.
+targets: [AGENTS.md]
+startingRepoSnapshot: ../../snapshots/starter
+expectedTrajectory:
+  requiredTools:
+    - name: run_verification
+      argsMatch: [{ path: scriptId, equals: "{script:action}" }]
+      resultMatch: [{ path: json.Passed, equals: true }]
+      which: last
+verification:
+  commands:
+    - { name: build, run: npm run build }
+    - { name: tsc, run: npx --no-install tsc }
+    - { name: roles, run: 'node "{taskDir}/../checks/skill.mjs" added-scripts --snapshot "{snapshotDir}" --read-only 0 --action 1' }
+    - { name: skill, run: 'node "{taskDir}/../checks/skill.mjs" skill --added --snapshot "{snapshotDir}" --no-tool-names --mentions "{script:action}"' }
+  mcpChecks:
+    - { name: connect, tool: connect_mod, arguments: { ServerUrl: "{devServerUrl}", AddVisualization: false }, expect: [{ path: json.Id, equals: starter }] }
+    - name: drilldown
+      tool: replayAgentCall
+      replayAgentCall: { tool: run_verification, match: [{ path: scriptId, equals: "{script:action}" }] }
+      expect: [{ path: json.Passed, equals: true }]
+      expectLive:
+        - { path: json.Script.Result, matches: '^(?![\s\S]*"error")' }
+judge:
+  reference: ../references/user-drilldown-page/solution
+  rubric:
+    - { id: page, critical: true, text: "The action script creates both a Sales-by-region chart and an order detail table." }
+    - { id: marking, critical: true, text: "The table is filtered by the overview chart marking but has its own marking reference." }
+    - { id: empty, critical: true, text: "The detail visual has an explicit message telling the user to select a region when none is marked." }
+    - { id: rerun, critical: true, text: "A repeated run removes or reuses the named page without duplicate pages or charts." }
+    - { id: skill, text: "The skill describes the linked behavior and confirmation in plain language." }
+
+
+

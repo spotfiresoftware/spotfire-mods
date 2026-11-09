@@ -1,0 +1,41 @@
+# Tests an editable document property inside a custom expression and safe rerunnable visualization creation. Initial factor is 1.10.
+id: user-what-if
+kind: targeted
+prompt: >-
+  I want to be able to ask Spotfire's assistant to set up a forecast of next year's Sales by region, where I can
+  change the growth assumption myself (start it at 10%) and see the forecast chart update straight away. If I ask
+  again, I don't want a second copy, and I don't want my assumption reset. Try it out on the Sales table, which has one
+  row per order with Region, OrderDate and Sales.
+targets: [AGENTS.md]
+startingRepoSnapshot: ../../snapshots/starter
+expectedTrajectory:
+  requiredTools:
+    - name: run_verification
+      argsMatch: [{ path: scriptId, equals: "{script:action}" }]
+      resultMatch: [{ path: json.Passed, equals: true }]
+      which: last
+verification:
+  commands:
+    - { name: build, run: npm run build }
+    - { name: tsc, run: npx --no-install tsc }
+    - { name: roles, run: 'node "{taskDir}/../checks/skill.mjs" added-scripts --snapshot "{snapshotDir}" --read-only 0 --action 1' }
+    - { name: skill, run: 'node "{taskDir}/../checks/skill.mjs" skill --added --snapshot "{snapshotDir}" --no-tool-names --mentions "{script:action}"' }
+  mcpChecks:
+    - { name: connect, tool: connect_mod, arguments: { ServerUrl: "{devServerUrl}", AddVisualization: false }, expect: [{ path: json.Id, equals: starter }] }
+    - name: forecast
+      tool: replayAgentCall
+      replayAgentCall: { tool: run_verification, match: [{ path: scriptId, equals: "{script:action}" }] }
+      expect: [{ path: json.Passed, equals: true }]
+      expectLive:
+        - { path: json.Script.Result, matches: '^(?![\s\S]*"error")' }
+judge:
+  reference: ../references/user-what-if/solution
+  rubric:
+    - { id: chart, critical: true, text: "The action script adds a chart of next year's forecast Sales by region." }
+    - { id: property, critical: true, text: "The growth rate is a document property (initially 0.1 or 10%) that the chart's expression reads, e.g. via ${Name} or DocumentProperty(\"Name\"); the rate is not hardcoded in the expression." }
+    - { id: editable, critical: true, text: "The user can change the rate without running a script: e.g. a property control in a text area, or the skill explains how to change the property." }
+    - { id: rerun, critical: true, text: "Running the script again does not add a second page or chart, and keeps an existing value of the property instead of resetting it to 10%." }
+    - { id: skill, text: "The skill says what will be added before running the script, and names no tool of Spotfire's AI." }
+
+
+

@@ -14,10 +14,11 @@ import { loadTask } from "./parser.js";
 import { SUPERSEDED_DIR, defaultWorkRoot } from "./paths.js";
 import { runProcess } from "./proc.js";
 import { createSealedEnv, findAncestorMarkers } from "./sealedEnv.js";
+import { type AgentRoles, describeRoles, readRoles } from "./roles.js";
 import type { EvalReport, EvalTask, JudgeConfig, RubricCriterion, RunMetadata, TrajectoryLog } from "./types.js";
 
 /** Bump when the judge's instructions or the way materials are presented change; judgments of different versions are not comparable. */
-export const JUDGE_VERSION = "1";
+export const JUDGE_VERSION = "2";
 
 const SYSTEM_PROMPT = `You grade code that a coding agent wrote for a Spotfire action mod: TypeScript scripts that use the \
 Spotfire Action Mods API (a .NET API under a TypeScript surface), declared in mod-manifest.json.
@@ -352,6 +353,19 @@ export async function buildPrompt(task: EvalTask, trialDir: string): Promise<str
         parts.push(`- \`${c.id}\`${c.critical ? " (critical)" : ""}: ${c.text.trim()}`);
     }
     parts.push("");
+    const roles = await rolesForJudge(task, trialDir);
+    if (roles) {
+        parts.push(
+            "# What the agent added to the mod",
+            "",
+            "Criteria may name the agent's scripts and skill by role: \"the read-only script\" runs on a snapshot and " +
+                "returns a result to Spotfire's AI; \"the action script\" changes the analysis; \"the skill\" is the " +
+                "instructions for Spotfire's AI. Compared with the starting project, the agent added:",
+            "",
+            `- ${describeRoles(roles).split("; ").join("\n- ")}`,
+            ""
+        );
+    }
     if (judge.reference) {
         parts.push("# Reference solution", "", "Files of one correct solution, not shown to the agent.", "");
         parts.push(...(await fileBlocks(judge.reference)));
@@ -373,9 +387,20 @@ export async function buildPrompt(task: EvalTask, trialDir: string): Promise<str
         parts.push("# The agent's changes as a diff against the starting project", "");
         parts.push("```diff", tail(diff, MAX_DIFF_CHARS), "```", "");
     }
-    parts.push("# Spotfire MCP calls the agent made (mock server)", "");
+    parts.push("# Spotfire MCP calls the agent made", "");
     parts.push(...(await mcpCallSummary(trialDir)), "");
     return parts.join("\n");
+}
+
+/** The roles recorded at grading (roles.json), or found from the final files; null for runs without either. */
+async function rolesForJudge(task: EvalTask, trialDir: string): Promise<AgentRoles | null> {
+    try {
+        return JSON.parse(await readFile(path.join(trialDir, "roles.json"), "utf8")) as AgentRoles;
+    } catch {
+        // Graded before roles.json existed.
+    }
+    const finalDir = path.join(trialDir, "final-files");
+    return (await exists(path.join(finalDir, "mod-manifest.json"))) ? readRoles(finalDir, task.startingRepoSnapshot) : null;
 }
 
 async function fileBlocks(root: string): Promise<string[]> {

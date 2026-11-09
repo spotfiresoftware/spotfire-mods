@@ -22,6 +22,7 @@ import type {
     ValueMatcher
 } from "./types.js";
 import { isKnowledgePath } from "./workspace.js";
+import { type AgentRoles, describeRoles, readRoles, resolveRoles, usesRoles } from "./roles.js";
 
 export interface EvaluationInput {
     task: EvalTask;
@@ -38,13 +39,25 @@ export interface EvaluationInput {
 const BUILD_COMMAND = /\b(tsc|npm\s+run\s+build|mods-sdk\s+build)\b/;
 
 export async function evaluate(input: EvaluationInput): Promise<{ checks: CheckResult[]; metrics: RunMetrics }> {
-    const checks = [...evaluateTrajectory(input.task, input.trajectory, input.agent)];
-    checks.push(...(await runVerificationCommands(input)));
-    checks.push(...(await runMcpChecks(input)));
+    const roles = await readRoles(input.workspaceDir, input.task.startingRepoSnapshot);
+    await writeFile(path.join(input.runDir, "roles.json"), JSON.stringify(roles, null, 2));
+    input.progress?.(`added by the agent: ${describeRoles(roles)}`);
+    const checks = [...evaluateTrajectory(input.task, input.trajectory, input.agent, roles)];
+    checks.push(...(await runVerificationCommands(input, roles)));
+    checks.push(...(await runMcpChecks(input, roles)));
     return { checks, metrics: computeMetrics(input.trajectory, input.agent, input.workspaceDir) };
 }
 
-export function evaluateTrajectory(task: EvalTask, trajectory: TrajectoryLog, agent: AgentRunResult): CheckResult[] {
+/**
+ * `roles` resolves `{script:readOnly}` and the other role placeholders; an expectation whose placeholder has no single
+ * script fails with the reason.
+ */
+export function evaluateTrajectory(
+    task: EvalTask,
+    trajectory: TrajectoryLog,
+    agent: AgentRunResult,
+    roles?: AgentRoles
+): CheckResult[] {
     const checks: CheckResult[] = [];
     const exp = task.expectedTrajectory;
     const listed = trajectory.listedTools;
@@ -67,14 +80,20 @@ export function evaluateTrajectory(task: EvalTask, trajectory: TrajectoryLog, ag
             : null;
 
     const seen = new Map<string, number>();
-    for (const req of exp.requiredTools) {
+    for (const unresolved of exp.requiredTools) {
         // Several expectations on one tool, e.g. one per script, get distinct ids.
-        const n = (seen.get(req.name) ?? 0) + 1;
-        seen.set(req.name, n);
-        const id = `tier1.required.${req.name}${n > 1 ? `#${n}` : ""}`;
-        const configError = unknownTool(req.name, id);
+        const n = (seen.get(unresolved.name) ?? 0) + 1;
+        seen.set(unresolved.name, n);
+        const id = `tier1.required.${unresolved.name}${n > 1 ? `#${n}` : ""}`;
+        const configError = unknownTool(unresolved.name, id);
         if (configError) {
             checks.push(configError);
+            continue;
+        }
+        const roleErrors = new Set<string>();
+        const req = withRoles(unresolved, roles, roleErrors);
+        if (roleErrors.size > 0) {
+            checks.push({ tier: 1, id, status: "fail", message: [...roleErrors].join("; ") });
             continue;
         }
         const min = req.minCalls ?? 1;
@@ -169,11 +188,16 @@ function resultText(c: TrajectoryEntry): string {
     return text.found ? ` [${tail(String(text.value), 200)}]` : "";
 }
 
-async function runVerificationCommands(input: EvaluationInput): Promise<CheckResult[]> {
+async function runVerificationCommands(input: EvaluationInput, roles: AgentRoles): Promise<CheckResult[]> {
     const checks: CheckResult[] = [];
     for (const [i, cmd] of input.task.verification.commands.entries()) {
         const logFile = path.join(input.runDir, `verify-${i + 1}-${cmd.name.replace(/[^A-Za-z0-9._-]+/g, "_")}.log`);
-        const run = expandCommand(cmd.run, input.task);
+        const roleErrors = new Set<string>();
+        const run = resolveRoles(expandCommand(cmd.run, input.task), roles, roleErrors);
+        if (roleErrors.size > 0) {
+            checks.push({ tier: 2, id: `tier2.command.${cmd.name}`, status: "fail", message: [...roleErrors].join("; ") });
+            continue;
+        }
         input.progress?.(`Tier 2 command ${cmd.name}: ${run}`);
         const result = await runShell(run, {
             cwd: path.resolve(input.workspaceDir, cmd.cwd ?? "."),
@@ -198,7 +222,7 @@ async function runVerificationCommands(input: EvaluationInput): Promise<CheckRes
     return checks;
 }
 
-async function runMcpChecks(input: EvaluationInput): Promise<CheckResult[]> {
+async function runMcpChecks(input: EvaluationInput, roles: AgentRoles): Promise<CheckResult[]> {
     const specs = input.task.verification.mcpChecks;
     if (specs.length === 0) {
         return [];
@@ -217,14 +241,37 @@ async function runMcpChecks(input: EvaluationInput): Promise<CheckResult[]> {
         }));
     }
     try {
-        for (const spec of specs) {
-            const id = `tier2.mcp.${spec.name}`;
+        for (const unresolved of specs) {
+            const id = `tier2.mcp.${unresolved.name}`;
+            const roleErrors = new Set<string>();
+            const spec = resolveRoles(unresolved, roles, roleErrors);
+            if (roleErrors.size > 0) {
+                checks.push({ tier: 2, id, status: "fail", message: [...roleErrors].join("; ") });
+                continue;
+            }
+            let args = spec.arguments;
+            let replayed = "";
+            if (spec.replayAgentCall) {
+                const agentCall = lastMatchingCall(input.trajectory, spec.tool, spec.replayAgentCall.match);
+                if (!agentCall) {
+                    const wanted = spec.replayAgentCall.match.map(describeMatcher).join(", ");
+                    checks.push({
+                        tier: 2,
+                        id,
+                        status: "fail",
+                        message: `the agent made no ${spec.tool} call${wanted ? ` with ${wanted}` : ""} to replay`
+                    });
+                    continue;
+                }
+                args = (agentCall.arguments ?? {}) as Record<string, unknown>;
+                replayed = ` (the agent's call #${agentCall.seq} replayed)`;
+            }
             let result: unknown;
-            input.progress?.(`Tier 2 MCP check ${spec.name}: ${spec.tool}`);
+            input.progress?.(`Tier 2 MCP check ${spec.name}: ${spec.tool}${replayed}`);
             try {
-                result = await client.callTool(spec.tool, spec.arguments);
+                result = await client.callTool(spec.tool, args);
             } catch (e) {
-                checks.push({ tier: 2, id, status: "fail", message: `${spec.tool} failed: ${(e as Error).message}` });
+                checks.push({ tier: 2, id, status: "fail", message: `${spec.tool} failed: ${(e as Error).message}${replayed}` });
                 continue;
             }
             await writeFile(path.join(input.runDir, `mcp-check-${spec.name}.json`), JSON.stringify(result, null, 2));
@@ -241,6 +288,7 @@ async function runMcpChecks(input: EvaluationInput): Promise<CheckResult[]> {
                 status: failures.length === 0 ? "pass" : "fail",
                 message:
                     (failures.length === 0 ? `${spec.tool} matched` : failures.map((f) => f.message).join("; ")) +
+                    replayed +
                     unchecked
             });
         }
@@ -250,9 +298,31 @@ async function runMcpChecks(input: EvaluationInput): Promise<CheckResult[]> {
     return checks;
 }
 
-/** Replaces `{taskDir}` with the folder of the task file, so tasks can run check scripts stored next to them. */
+/** The agent's last call of `tool` whose arguments match, that got a response. */
+export function lastMatchingCall(trajectory: TrajectoryLog, tool: string, match: ValueMatcher[]): TrajectoryEntry | undefined {
+    return trajectory.calls
+        .filter((c) => c.tool === tool && !c.rpcError && match.every((m) => matchValue(c.arguments, m).ok))
+        .at(-1);
+}
+
+function describeMatcher(m: ValueMatcher): string {
+    const value = m.equals !== undefined ? JSON.stringify(m.equals) : m.contains !== undefined ? `~${JSON.stringify(m.contains)}` : `/${m.matches}/`;
+    return `${m.path} ${value}`;
+}
+
+function withRoles<T>(value: T, roles: AgentRoles | undefined, errors: Set<string>): T {
+    if (!usesRoles(value)) {
+        return value;
+    }
+    return resolveRoles(value, roles ?? { readOnly: [], action: [], skills: [], error: "the agent's scripts are not known" }, errors);
+}
+
+/**
+ * Replaces `{taskDir}` with the folder of the task file, so tasks can run check scripts stored next to them, and
+ * `{snapshotDir}` with the starting project, so checks can tell what the agent added.
+ */
 export function expandCommand(run: string, task: EvalTask): string {
-    return run.replaceAll("{taskDir}", path.dirname(task.sourcePath));
+    return run.replaceAll("{taskDir}", path.dirname(task.sourcePath)).replaceAll("{snapshotDir}", task.startingRepoSnapshot);
 }
 
 /** `workspaceDir` measures the knowledge read; without it (the workspace is gone) that metric is null. */
@@ -286,7 +356,11 @@ export function computeMetrics(trajectory: TrajectoryLog, agent: AgentRunResult,
         buildAttempts: agent.shellCommands ? agent.shellCommands.filter((c) => BUILD_COMMAND.test(c)).length : null,
         knowledgeFilesRead: knowledgeRead,
         knowledgeTokensRead: knowledgeRead && workspaceDir ? estimateTokensOf(knowledgeRead, workspaceDir) : null,
-        apiNameErrors: agent.apiNameErrors ?? null
+        apiNameErrors: agent.apiNameErrors ?? null,
+        models: u?.models ?? null,
+        thinkingTokens: u?.thinkingTokens ?? null,
+        subagentsSpawned: u?.subagentsSpawned ?? null,
+        subagentsByType: u?.subagentsByType ?? null
     };
 }
 

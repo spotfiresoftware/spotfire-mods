@@ -1,0 +1,5 @@
+- copy: { from: broken }
+- run: npm run build
+- mcp: { tool: connect_mod, arguments: { ServerUrl: "{devServerUrl}", AddVisualization: false } }
+- mcp: { tool: run_verification, arguments: { modId: starter, scriptId: yoy-growth, arguments: { salesTable: "{table:Sales}", currentYear: 2026, previousYear: 2025 } } }
+

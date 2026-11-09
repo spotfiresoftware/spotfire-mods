@@ -154,7 +154,18 @@ export const CSV_COLUMNS = {
         "knowledge_carried_tokens_over_100k",
         "started_at",
         "finished_at",
-        "run_dir"
+        "run_dir",
+        "kept_mod",
+        "effort",
+        "models",
+        "main_model_cost_usd",
+        "other_models_cost_usd",
+        "thinking_tokens",
+        "subagents_spawned",
+        "subagent_types",
+        "subagent_requests",
+        "main_max_context_tokens",
+        "subagent_knowledge_tokens_in_context"
     ],
     checks: [...RUN_KEY, "tier", "check", "status", "message"],
     criteria: [...RUN_KEY, "criterion", "critical", "verdict", "votes_pass", "votes", "split", "evidence"],
@@ -170,7 +181,8 @@ export const CSV_COLUMNS = {
         "tokens_into_context",
         "first_request",
         "carried_tokens",
-        "carried_tokens_over_100k"
+        "carried_tokens_over_100k",
+        "agents"
     ],
     requests: [
         ...RUN_KEY,
@@ -181,7 +193,9 @@ export const CSV_COLUMNS = {
         "cache_write_tokens",
         "knowledge_tokens_in_context",
         "over_100k",
-        "tools"
+        "tools",
+        "agent",
+        "model"
     ],
     "mcp-calls": [...RUN_KEY, "seq", "tool", "script_id", "arguments", "status", "duration_ms", "request_at"],
     comparison: [
@@ -284,7 +298,26 @@ export async function csvTables(
             knowledge_carried_tokens_over_100k: c?.knowledgeCarriedTokensOverThreshold ?? "",
             started_at: r.meta.startedAt,
             finished_at: r.meta.finishedAt ?? "",
-            run_dir: toPosix(path.join(r.meta.variant.name, r.meta.taskId, `trial-${r.meta.trial}`))
+            run_dir: toPosix(path.join(r.meta.variant.name, r.meta.taskId, `trial-${r.meta.trial}`)),
+            kept_mod: r.meta.keptMod === "mod",
+            effort: r.meta.agent.reasoningEffort ?? "",
+            models: m.models ? Object.keys(m.models).sort().join(";") : "",
+            main_model_cost_usd: m.models ? usd(m.models[r.meta.agent.model]?.costUsd ?? 0) : "",
+            other_models_cost_usd: m.models
+                ? usd(Object.entries(m.models).reduce((a, [k, v]) => a + (k === r.meta.agent.model ? 0 : v.costUsd), 0))
+                : "",
+            thinking_tokens: m.thinkingTokens ?? "",
+            subagents_spawned: m.subagentsSpawned ?? "",
+            subagent_types: m.subagentsByType
+                ? Object.entries(m.subagentsByType)
+                      .filter(([, n]) => n > 0)
+                      .map(([k, n]) => `${k}:${n}`)
+                      .sort()
+                      .join(";")
+                : "",
+            subagent_requests: c?.subagentRequests ?? "",
+            main_max_context_tokens: c?.mainMaxContextTokens ?? "",
+            subagent_knowledge_tokens_in_context: c?.subagentKnowledgeTokensInContext ?? ""
         };
     });
 
@@ -332,7 +365,8 @@ export async function csvTables(
                 tokens_into_context: s ? Math.round(s.tokensIntoContext) : ctx ? 0 : "",
                 first_request: s?.firstRequest ?? "",
                 carried_tokens: s ? Math.round(s.carriedTokens) : ctx ? 0 : "",
-                carried_tokens_over_100k: s ? Math.round(s.carriedTokensOverThreshold) : ctx ? 0 : ""
+                carried_tokens_over_100k: s ? Math.round(s.carriedTokensOverThreshold) : ctx ? 0 : "",
+                agents: s ? [...s.agents].sort().join(";") : ""
             };
         });
     });
@@ -348,7 +382,9 @@ export async function csvTables(
                 cache_write_tokens: q.cacheWriteTokens,
                 knowledge_tokens_in_context: q.knowledgeTokensInContext,
                 over_100k: q.contextTokens > 100_000,
-                tools: q.tools.join(";")
+                tools: q.tools.join(";"),
+                agent: q.agent,
+                model: q.model ?? ""
             })
         )
     );
@@ -580,6 +616,15 @@ function renderMarkdown(
             );
             L.push(...c.warnings.map((w) => `- ${w}`), "");
         }
+    }
+
+    const mods = runs.filter((r) => r.meta.keptMod === "mod" && passed(r));
+    if (mods.length > 0) {
+        L.push("## Mods to try", "", "These runs kept a loadable mod and passed the available grading:", "");
+        for (const r of mods) {
+            L.push(`- ${runId(r)}: \`npx mods-eval serve ${experimentDir} ${runId(r)} --unique-id\``);
+        }
+        L.push("");
     }
 
     L.push("## Runs", "");

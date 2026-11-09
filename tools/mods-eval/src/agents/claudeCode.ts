@@ -11,7 +11,7 @@ import path from "node:path";
 import { workspaceRelative } from "../fsUtil.js";
 import { runProcess } from "../proc.js";
 import { envVarNames } from "../sealedEnv.js";
-import type { AgentRunResult, AgentUsage, IsolationCheck } from "../types.js";
+import type { AgentRunResult, AgentSessionInfo, AgentUsage, IsolationCheck, ModelUsage } from "../types.js";
 import { resolveCliBin } from "./cliBin.js";
 import { filesReadByShell } from "./shellReads.js";
 import { MCP_SERVER_NAME, type AgentAdapter, type AgentRunContext, type PreflightResult } from "./types.js";
@@ -145,6 +145,7 @@ export class ClaudeCodeAdapter implements AgentAdapter {
             searches: parsed.searches,
             shellCommands: parsed.shellCommands,
             transcriptPath,
+            session: parsed.session,
             isolationChecks: parsed.checks,
             infraErrors
         };
@@ -169,8 +170,16 @@ export class ClaudeCodeAdapter implements AgentAdapter {
             "--mcp-config",
             this.mcpConfigPath(ctx),
             "--permission-mode",
-            ctx.agent.permissionMode ?? "bypassPermissions"
+            ctx.agent.permissionMode ?? "bypassPermissions",
+            // Subagents' messages carry parent_tool_use_id, so their reads and context are attributed to them.
+            "--forward-subagent-text"
         ];
+        if (ctx.agent.reasoningEffort) {
+            args.push("--effort", ctx.agent.reasoningEffort);
+        }
+        if (ctx.agent.disallowedTools && ctx.agent.disallowedTools.length > 0) {
+            args.push("--disallowedTools", ctx.agent.disallowedTools.join(","));
+        }
         if (ctx.agent.settingsFile) {
             args.push("--settings", ctx.agent.settingsFile);
         }
@@ -197,6 +206,7 @@ export interface ParsedTranscript {
     apiError: string | null;
     /** Distinct "no such member" compiler errors in the agent's tool results. */
     apiNameErrors: number;
+    session: AgentSessionInfo | null;
 }
 
 /** Compiler errors that mean a name does not exist: a member, an export, or a namespace member. */
@@ -319,6 +329,7 @@ export function parseClaudeStream(
         shellCommands,
         checks: claudeIsolationChecks(init, pinnedModel, expectedKeySource),
         apiNameErrors: nameErrors.size,
+        session: init ? sessionInfo(init) : null,
         apiError:
             result?.is_error === true && (result.terminal_reason === "api_error" || result.api_error_status != null)
                 ? `${String(result.result ?? "API error")}${
@@ -331,6 +342,23 @@ export function parseClaudeStream(
 function claudeUsage(result: Record<string, unknown>): AgentUsage {
     const usage = (result.usage ?? {}) as Record<string, unknown>;
     const num = (o: Record<string, unknown>, k: string) => (typeof o[k] === "number" ? (o[k] as number) : null);
+    let models: Record<string, ModelUsage> | null = null;
+    if (result.modelUsage && typeof result.modelUsage === "object") {
+        models = {};
+        for (const [model, raw] of Object.entries(result.modelUsage as Record<string, Record<string, unknown>>)) {
+            models[model] = {
+                inputTokens: num(raw, "inputTokens") ?? 0,
+                outputTokens: num(raw, "outputTokens") ?? 0,
+                cacheReadTokens: num(raw, "cacheReadInputTokens") ?? 0,
+                cacheCreationTokens: num(raw, "cacheCreationInputTokens") ?? 0,
+                thinkingTokens: num(raw, "thinkingTokens") ?? 0,
+                costUsd: num(raw, "costUSD") ?? 0
+            };
+        }
+    }
+    const details = (usage.output_tokens_details ?? {}) as Record<string, unknown>;
+    const stats = (result.subagent_stats ?? null) as Record<string, unknown> | null;
+    const byType = stats && stats.by_type && typeof stats.by_type === "object" ? (stats.by_type as Record<string, unknown>) : null;
     return {
         inputTokens: num(usage, "input_tokens"),
         outputTokens: num(usage, "output_tokens"),
@@ -338,7 +366,42 @@ function claudeUsage(result: Record<string, unknown>): AgentUsage {
         cacheCreationTokens: num(usage, "cache_creation_input_tokens"),
         costUsd: num(result, "total_cost_usd"),
         aiUnits: null,
-        turns: num(result, "num_turns")
+        turns: num(result, "num_turns"),
+        models,
+        thinkingTokens: models
+            ? Object.values(models).reduce((a, m) => a + m.thinkingTokens, 0)
+            : num(details, "thinking_tokens"),
+        subagentsSpawned: stats ? num(stats, "spawned") : null,
+        subagentsByType: byType
+            ? Object.fromEntries(Object.entries(byType).map(([k, v]) => [k, subagentCount(v)]))
+            : null
+    };
+}
+
+/** `subagent_stats.by_type` values: a count, or an object with one. */
+function subagentCount(v: unknown): number {
+    if (typeof v === "number") {
+        return v;
+    }
+    if (v && typeof v === "object") {
+        const o = v as Record<string, unknown>;
+        for (const k of ["spawned", "count", "started", "completed"]) {
+            if (typeof o[k] === "number") {
+                return o[k] as number;
+            }
+        }
+    }
+    return 0;
+}
+
+function sessionInfo(init: Record<string, unknown>): AgentSessionInfo {
+    const names = (v: unknown) =>
+        (Array.isArray(v) ? v : []).map((x) => (typeof x === "string" ? x : String((x as { name?: unknown })?.name ?? JSON.stringify(x))));
+    return {
+        model: typeof init.model === "string" ? init.model : null,
+        agents: names(init.agents),
+        skills: names(init.skills),
+        tools: names(init.tools)
     };
 }
 

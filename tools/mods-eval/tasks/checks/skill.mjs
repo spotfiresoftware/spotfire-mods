@@ -8,9 +8,14 @@
 //   node "{taskDir}/../checks/skill.mjs" <check> [args]
 // Checks:
 //   skill <id> [--mentions <scriptId>]... [--no-tool-names]
-//       The skill is in the manifest, skills/<id>/SKILL.md exists and is listed in `files`. --mentions: SKILL.md
-//       names the script, by its manifest name or id. --no-tool-names: no file under skills/<id>/ names a built-in
-//       tool of Spotfire's AI (builtin-tool-names.json).
+//   skill --added --snapshot <dir> [--mentions <scriptId>]... [--no-tool-names]
+//       The skill is in the manifest, skills/<id>/SKILL.md exists and is listed in `files`. --added: the skill is the
+//       single one the agent added, compared with the starting project's manifest in <dir> (pass "{snapshotDir}").
+//       --mentions: SKILL.md names the script, by its manifest name or id. --no-tool-names: no file under skills/<id>/
+//       names a built-in tool of Spotfire's AI (builtin-tool-names.json).
+//   added-scripts --snapshot <dir> [--read-only <n>] [--action <n>]
+//       The agent added exactly <n> read-only (action) scripts, or at least n with <n>+, compared with the starting
+//       project's manifest in <dir>.
 //   scripts-only <id>...
 //       The manifest has no scripts besides these, e.g. the starter's, when a skill should need no new script.
 //   runs-new-action <skillId> <existingScriptId>...
@@ -41,6 +46,27 @@ const GUIDE_HELPERS = new Set([
     "tables",
     "visualization",
 ]);
+
+/** The scripts and skills of the manifest that the starting project's manifest in `snapshotDir` does not have. */
+function added(snapshotDir) {
+    const start = JSON.parse(readFileSync(path.join(snapshotDir, "mod-manifest.json"), "utf8"));
+    const scripts = new Set((start.scripts ?? []).map((s) => s.id));
+    const skills = new Set((start.skills ?? []).map((s) => s.id));
+    return {
+        scripts: (manifest.scripts ?? []).filter((s) => !scripts.has(s.id)),
+        skills: (manifest.skills ?? []).filter((s) => !skills.has(s.id)),
+    };
+}
+
+/** The value after `--name` in `list`, removing both; undefined when absent. */
+function takeOption(list, name) {
+    const i = list.indexOf(name);
+    if (i < 0) return undefined;
+    const value = list[i + 1];
+    if (value === undefined) fail(`${name} needs a value`);
+    list.splice(i, 2);
+    return value;
+}
 
 function fail(message) {
     console.error(message);
@@ -88,6 +114,16 @@ function utilImports(file) {
 
 switch (check) {
     case "skill": {
+        const snapshot = takeOption(args, "--snapshot");
+        if (args[0] === "--added") {
+            if (!snapshot) fail("--added needs --snapshot <dir>");
+            const skills = added(snapshot).skills;
+            if (skills.length !== 1) {
+                fail(`the agent added ${skills.length} skills${skills.length ? `: ${skills.map((k) => k.id).join(", ")}` : ""}, one expected`);
+            }
+            args[0] = skills[0].id;
+            console.log(`skill: ${args[0]}`);
+        }
         const id = args[0];
         const k = (manifest.skills ?? []).find((x) => x.id === id);
         if (!k) fail(`mod-manifest.json has no skill "${id}"; skills: ${(manifest.skills ?? []).map((x) => x.id).join(", ")}`);
@@ -117,6 +153,28 @@ switch (check) {
                 fail(`unknown option ${args[i]}`);
             }
         }
+        break;
+    }
+    case "added-scripts": {
+        const snapshot = takeOption(args, "--snapshot");
+        if (!snapshot) fail("added-scripts needs --snapshot <dir>");
+        const scripts = added(snapshot).scripts;
+        const problems = [];
+        for (const [option, kind, pick] of [
+            ["--read-only", "read-only", (s) => s.readOnly === true],
+            ["--action", "action", (s) => s.readOnly !== true],
+        ]) {
+            const want = takeOption(args, option);
+            if (want === undefined) continue;
+            const m = /^(\d+)(\+?)$/.exec(want);
+            if (!m) fail(`${option} needs a count such as 1 or 1+, not ${want}`);
+            const ids = scripts.filter(pick).map((s) => s.id);
+            const ok = m[2] ? ids.length >= Number(m[1]) : ids.length === Number(m[1]);
+            console.log(`${kind}: ${ids.join(", ") || "none"}`);
+            if (!ok) problems.push(`the agent added ${ids.length} ${kind} script(s)${ids.length ? ` (${ids.join(", ")})` : ""}, expected ${want}`);
+        }
+        if (args.length > 0) fail(`unknown option ${args[0]}`);
+        if (problems.length > 0) fail(problems.join("; "));
         break;
     }
     case "scripts-only": {

@@ -12,6 +12,7 @@ import { fileURLToPath } from "node:url";
 export const harnessRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 
 export const defaultRunsDir = path.join(harnessRoot, "runs");
+export const defaultKeptModsDir = path.join(harnessRoot, "kept-mods");
 export const defaultCacheRoot = path.join(harnessRoot, ".cache", "node_modules");
 /** Where `run --resume` moves the runs it runs again, inside the experiment folder. */
 export const SUPERSEDED_DIR = "superseded";
