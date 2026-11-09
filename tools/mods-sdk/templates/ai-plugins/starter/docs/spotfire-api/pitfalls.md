@@ -20,14 +20,15 @@ const firstVisual = Array.from(page.Visuals)[0];
 
 ## Indexers are `Item.get` and `Item.set`
 
-A C# indexer, `collection[key]`, is the `Item` property. `get` returns `null` when the key does not
-exist:
+A C# indexer, `collection[key]`, is the `Item` property. For a key that does not exist, `get`
+**throws**, e.g. "The column 'Sales' does not exist in the collection" (verified in Spotfire 74.0
+for `Columns` and `Tables`). Check first with `Contains`, or use `TryGetValue` (below):
 
 ```ts
-const sales = table.Columns.Item.get("Sales");
-if (!sales) {
+if (!table.Columns.Contains("Sales")) {
     return { error: "The table has no column named Sales." };
 }
+const sales = table.Columns.Item.get("Sales")!;
 ```
 
 ## `out` parameters need `OutParam`
