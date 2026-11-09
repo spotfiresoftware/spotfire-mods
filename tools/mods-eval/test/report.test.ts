@@ -88,6 +88,7 @@ test("writes report.md and CSV tables for an experiment with two variants", asyn
                 "checks.csv",
                 "criteria.csv",
                 "knowledge-reads.csv",
+                "requests.csv",
                 "mcp-calls.csv",
                 "comparison.csv"
             ]
@@ -141,7 +142,28 @@ test("writes report.md and CSV tables for an experiment with two variants", asyn
 test("every CSV row has exactly the declared columns", async () => {
     const dir = await tempDir();
     try {
-        await writeExperiment(dir, experimentRuns(), ["base", "cand"]);
+        const runs0 = experimentRuns();
+        const cand = runs0.find((r) => runId(r) === "cand/t1/trial-1")!;
+        cand.meta.workspaceDir = path.join(dir, "ws");
+        await writeExperiment(dir, runs0, ["base", "cand"]);
+        // A Claude Code transcript gives the run its requests and the knowledge each one carried.
+        const read = (id: string, file: string) =>
+            JSON.stringify({
+                type: "assistant",
+                message: {
+                    id,
+                    usage: { input_tokens: 1, cache_read_input_tokens: 150_000 },
+                    content: [{ type: "tool_use", id: `t-${id}`, name: "Read", input: { file_path: path.join(dir, "ws", file) } }]
+                }
+            });
+        await writeFile(
+            path.join(dir, "cand", "t1", "trial-1", "agent-stdout.jsonl"),
+            [
+                read("m1", "docs/a.md"),
+                JSON.stringify({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: "t-m1", content: "x".repeat(40) }] } }),
+                read("m2", "src/x.ts")
+            ].join("\n")
+        );
         await writeFile(
             path.join(dir, "cand", "t1", "trial-1", "trajectory.json"),
             JSON.stringify({
@@ -163,6 +185,20 @@ test("every CSV row has exactly the declared columns", async () => {
         const report = await writeExperimentReport({ experimentDir: dir });
         const tables = await csvTables(dir, runs, report.comparisons);
         assert.equal(tables["mcp-calls"][0]!.status, "no-response");
+        assert.deepEqual(
+            tables.requests.map((r) => [r.run_id, r.request, r.context_tokens, r.knowledge_tokens_in_context, r.over_100k]),
+            [
+                ["cand/t1/trial-1", 1, 150_001, 0, true],
+                ["cand/t1/trial-1", 2, 150_001, 10, true]
+            ]
+        );
+        const candRun = tables.runs.find((r) => r.run_id === "cand/t1/trial-1")!;
+        assert.equal(candRun.requests_over_100k, 2);
+        assert.equal(candRun.knowledge_carried_tokens_over_100k, 10);
+        assert.equal(tables.runs.find((r) => r.run_id === "base/t1/trial-1")!.requests, "");
+        const aRead = tables["knowledge-reads"].find((r) => r.run_id === "cand/t1/trial-1" && r.file === "docs/a.md")!;
+        assert.equal(aRead.tokens_into_context, 10);
+        assert.equal(aRead.existed_at_start, true);
         for (const [name, rows] of Object.entries(tables) as [keyof typeof CSV_COLUMNS, Record<string, unknown>[]][]) {
             assert.ok(rows.length > 0, `${name} has rows`);
             for (const row of rows) {

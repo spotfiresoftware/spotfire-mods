@@ -7,6 +7,12 @@
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { compareRuns, loadRuns, type Comparison, type LoadedRun, type VariantStats } from "./compare.js";
+import {
+    parseClaudeContext,
+    summarizeContext,
+    summarizeKnowledgeTargets,
+    type ContextUsage
+} from "./contextUsage.js";
 import { exists, toPosix } from "./fsUtil.js";
 import { ValidationError } from "./parser.js";
 import type { TrajectoryLog } from "./types.js";
@@ -137,13 +143,46 @@ export const CSV_COLUMNS = {
         "targets_read",
         "knowledge_tokens_read",
         "api_name_errors",
+        "requests",
+        "max_context_tokens",
+        "requests_over_100k",
+        "first_request_over_100k",
+        "prompt_tokens",
+        "prompt_tokens_over_100k",
+        "knowledge_tokens_in_context",
+        "knowledge_carried_tokens",
+        "knowledge_carried_tokens_over_100k",
         "started_at",
         "finished_at",
         "run_dir"
     ],
     checks: [...RUN_KEY, "tier", "check", "status", "message"],
     criteria: [...RUN_KEY, "criterion", "critical", "verdict", "votes_pass", "votes", "split", "evidence"],
-    "knowledge-reads": [...RUN_KEY, "file", "folder", "is_target"],
+    "knowledge-reads": [
+        ...RUN_KEY,
+        "file",
+        "folder",
+        "is_target",
+        "existed_at_start",
+        "reads",
+        "via",
+        "partial_reads",
+        "tokens_into_context",
+        "first_request",
+        "carried_tokens",
+        "carried_tokens_over_100k"
+    ],
+    requests: [
+        ...RUN_KEY,
+        "request",
+        "context_tokens",
+        "input_tokens",
+        "cache_read_tokens",
+        "cache_write_tokens",
+        "knowledge_tokens_in_context",
+        "over_100k",
+        "tools"
+    ],
     "mcp-calls": [...RUN_KEY, "seq", "tool", "script_id", "arguments", "status", "duration_ms", "request_at"],
     comparison: [
         "experiment",
@@ -193,8 +232,18 @@ export async function csvTables(
         trial: r.meta.trial
     });
 
+    const contexts = new Map<LoadedRun, ContextUsage>();
+    for (const r of runs) {
+        const usage = await loadContextUsage(experimentDir, r);
+        if (usage) {
+            contexts.set(r, usage);
+        }
+    }
+
     const runRows = runs.map((r): Row => {
         const m = r.report.metrics;
+        const ctx = contexts.get(r);
+        const c = ctx ? summarizeContext(ctx) : null;
         const targets = r.report.targets.map((t) => t.split("#")[0]!);
         const reads = m.knowledgeFilesRead;
         return {
@@ -224,6 +273,15 @@ export async function csvTables(
             targets_read: reads && targets.length ? reads.filter((f) => targets.includes(f)).length : "",
             knowledge_tokens_read: m.knowledgeTokensRead ?? "",
             api_name_errors: m.apiNameErrors ?? "",
+            requests: c?.requests ?? "",
+            max_context_tokens: c?.maxContextTokens ?? "",
+            requests_over_100k: c?.requestsOverThreshold ?? "",
+            first_request_over_100k: c?.firstRequestOverThreshold ?? "",
+            prompt_tokens: c?.promptTokens ?? "",
+            prompt_tokens_over_100k: c?.promptTokensOverThreshold ?? "",
+            knowledge_tokens_in_context: c?.knowledgeTokensInContext ?? "",
+            knowledge_carried_tokens: c?.knowledgeCarriedTokens ?? "",
+            knowledge_carried_tokens_over_100k: c?.knowledgeCarriedTokensOverThreshold ?? "",
             started_at: r.meta.startedAt,
             finished_at: r.meta.finishedAt ?? "",
             run_dir: toPosix(path.join(r.meta.variant.name, r.meta.taskId, `trial-${r.meta.trial}`))
@@ -255,13 +313,45 @@ export async function csvTables(
 
     const readRows = runs.flatMap((r) => {
         const targets = r.report.targets.map((t) => t.split("#")[0]!);
-        return (r.report.metrics.knowledgeFilesRead ?? []).map((file): Row => ({
-            ...base(r),
-            file,
-            folder: path.posix.dirname(file),
-            is_target: targets.includes(file)
-        }));
+        const ctx = contexts.get(r);
+        const perTarget = ctx ? summarizeKnowledgeTargets(ctx) : new Map();
+        // The files the run read (report.json), plus the folders it searched or listed, from the transcript.
+        const files = [...new Set([...(r.report.metrics.knowledgeFilesRead ?? []), ...perTarget.keys()])].sort();
+        const starting = r.meta.fingerprint ? Object.keys(r.meta.fingerprint.files) : null;
+        return files.map((file): Row => {
+            const s = perTarget.get(file);
+            return {
+                ...base(r),
+                file,
+                folder: path.posix.dirname(file),
+                is_target: targets.includes(file),
+                existed_at_start: starting ? starting.some((f) => f === file || f.startsWith(file + "/")) : "",
+                reads: s?.reads ?? (ctx ? 0 : ""),
+                via: s ? [...s.via].sort().join(";") : "",
+                partial_reads: s?.partialReads ?? (ctx ? 0 : ""),
+                tokens_into_context: s ? Math.round(s.tokensIntoContext) : ctx ? 0 : "",
+                first_request: s?.firstRequest ?? "",
+                carried_tokens: s ? Math.round(s.carriedTokens) : ctx ? 0 : "",
+                carried_tokens_over_100k: s ? Math.round(s.carriedTokensOverThreshold) : ctx ? 0 : ""
+            };
+        });
     });
+
+    const requestRows = runs.flatMap((r) =>
+        (contexts.get(r)?.requests ?? []).map(
+            (q): Row => ({
+                ...base(r),
+                request: q.index,
+                context_tokens: q.contextTokens,
+                input_tokens: q.inputTokens,
+                cache_read_tokens: q.cacheReadTokens,
+                cache_write_tokens: q.cacheWriteTokens,
+                knowledge_tokens_in_context: q.knowledgeTokensInContext,
+                over_100k: q.contextTokens > 100_000,
+                tools: q.tools.join(";")
+            })
+        )
+    );
 
     const mcpRows: Row[] = [];
     for (const r of runs) {
@@ -334,9 +424,23 @@ export async function csvTables(
         checks: checkRows,
         criteria: criteriaRows,
         "knowledge-reads": readRows,
+        requests: requestRows,
         "mcp-calls": mcpRows,
         comparison: comparisonRows
     };
+}
+
+/** The run's context, request by request, from its Claude Code transcript; null for other agents. */
+async function loadContextUsage(experimentDir: string, r: LoadedRun): Promise<ContextUsage | null> {
+    if (r.meta.agent.adapter !== "claude-code") {
+        return null;
+    }
+    const file = path.join(experimentDir, r.meta.variant.name, r.meta.taskId, `trial-${r.meta.trial}`, "agent-stdout.jsonl");
+    if (!(await exists(file))) {
+        return null;
+    }
+    const startingFiles = r.meta.fingerprint ? new Set(Object.keys(r.meta.fingerprint.files)) : undefined;
+    return parseClaudeContext(await readFile(file, "utf8"), r.meta.workspaceDir, startingFiles);
 }
 
 const rate = (s: VariantStats) => (s.trials === 0 ? "" : Math.round((s.passes / s.trials) * 1000) / 1000);
@@ -527,7 +631,9 @@ function renderMarkdown(
         runs: "one row per run: outcome, judge outcome, metrics",
         checks: "one row per Tier 1 and Tier 2 check of each run",
         criteria: "one row per judge criterion of each run, with the evidence",
-        "knowledge-reads": "one row per knowledge file each run read, and whether it is a target",
+        "knowledge-reads":
+            "one row per knowledge file or folder each run read: whether it is a target, how much of it entered the context, and how often it was sent again",
+        requests: "one row per model request of each run: its context size and how much of it was knowledge",
         "mcp-calls": "one row per MCP call of each run",
         comparison: "one row per task and baseline–candidate pair"
     };

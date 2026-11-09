@@ -307,21 +307,40 @@ npx mods-eval report runs/<experiment> [--baseline <variant>] [--force]
 
 | Table | One row per | Columns besides the run's |
 | --- | --- | --- |
-| `runs.csv` | run | `outcome` (Tiers 1–2), `judge_outcome`, `passed` (both), failed checks and critical criteria, isolation, agent and model, `duration_s`, turns, tokens, `cost_usd`, `judge_cost_usd`, MCP calls, build attempts, knowledge files and targets read, `knowledge_tokens_read`, `api_name_errors`, start and finish times, `run_dir` |
+| `runs.csv` | run | `outcome` (Tiers 1–2), `judge_outcome`, `passed` (both), failed checks and critical criteria, isolation, agent and model, `duration_s`, turns, tokens, `cost_usd`, `judge_cost_usd`, MCP calls, build attempts, knowledge files and targets read, `knowledge_tokens_read`, `api_name_errors`, context figures (below), start and finish times, `run_dir` |
 | `checks.csv` | Tier 1 and Tier 2 check | `tier`, `check`, `status`, `message` |
 | `criteria.csv` | judge criterion | `criterion`, `critical`, `verdict`, `votes_pass`, `votes`, `split`, `evidence` |
-| `knowledge-reads.csv` | knowledge file a run read | `file`, `folder`, `is_target` |
+| `knowledge-reads.csv` | knowledge file or folder a run read | `file`, `folder`, `is_target`, `existed_at_start`, and how it entered the context (below) |
+| `requests.csv` | model request | `request` (1, 2, …), `context_tokens` (input + cache read + cache write), its parts, `knowledge_tokens_in_context`, `over_100k`, `tools` (the tools the reply called) |
 | `mcp-calls.csv` | MCP tool call | `seq`, `tool`, `script_id`, `arguments` (JSON), `status`, `duration_ms`, `request_at` |
 | `comparison.csv` | task and baseline–candidate pair | `baseline`, `candidate`, `task`, `kind`, `delta`, passes, trials and pass rate of each, Tiers 1–2 and judge passes, trials reading targets, and the medians of tokens, duration, knowledge tokens read and API name errors; `comparable` is `false` when the pair was refused |
 
+**Context and knowledge.** The context figures come from the Claude Code transcript (`agent-stdout.jsonl`), so they are empty for other agents. They show how far each run's context grew, and how much of it was knowledge. That matters for cost: Claude Code prices a whole Haiku 5.5 request at five times the base rates once its prompt exceeds 100,000 tokens (its price table's long-prompt tier; other models have no such step). Knowledge stays in the context once read, and is sent again with every later request.
+
+- **`runs.csv`:**
+    - `requests`, `max_context_tokens`, `requests_over_100k`, `first_request_over_100k`;
+    - `prompt_tokens` and `prompt_tokens_over_100k`: the context tokens of all requests, and of those over 100k;
+    - `knowledge_tokens_in_context`: estimated tokens of knowledge that entered the context through tool results;
+    - `knowledge_carried_tokens` and `…_over_100k`: that knowledge counted once per later request that sent it again, over all requests or those over 100k.
+- **`knowledge-reads.csv`:**
+    - `reads` and `via` (the tools that read it);
+    - `partial_reads`: a line range, `head`, `grep`, a listing;
+    - `tokens_into_context`, `first_request`, `carried_tokens` and `carried_tokens_over_100k`.
+- **How knowledge is attributed:**
+    - A tool result counts as knowledge when the call reads or searches an agent-visible path that existed when the run started. Files the agent wrote itself, such as its own `SKILL.md`, are not knowledge; their rows have `existed_at_start` `false`.
+    - Tokens are characters / 4, split evenly when one command read several files.
+    - The rows come from the files in `report.json` plus the folders the agent searched or listed.
+
 The files are UTF-8 with a byte order mark and CRLF line ends; line breaks inside values become spaces. Every table has its header even without rows, e.g. `criteria.csv` before judging, so a Spotfire analysis built on them can reload any experiment.
 
-**In Spotfire:** add the tables (*Files and data*, CSV), and relate `checks`, `criteria`, `knowledge-reads` and `mcp-calls` to `runs` on `run_id`. Marking runs then drills down to their checks, criteria, the files they read and their MCP calls. For example:
+**In Spotfire:** add the tables (*Files and data*, CSV), and relate `checks`, `criteria`, `knowledge-reads`, `requests` and `mcp-calls` to `runs` on `run_id`. Marking runs then drills down to their checks, criteria, the files they read and their MCP calls. For example:
 
 - a bar chart of `passed` by `task`, colored by `variant`, for the comparison at a glance;
 - a heat map of `criteria` with `criterion` against `variant`, colored by the share of `pass` verdicts, for what the knowledge fixed or broke;
 - a scatter plot of `knowledge_tokens_read` against `api_name_errors` in `runs`, for whether more knowledge led to fewer made-up API names;
 - `knowledge-reads` by `folder` and `variant`, for what each variant's agent actually read.
+- a line chart of `requests` with `context_tokens` against `request`, one line per run, colored by `variant`, with a reference line at 100,000, for when each run's context crossed into the long-prompt price;
+- a scatter plot of `knowledge_carried_tokens_over_100k` against `cost_usd` in `runs`, for how much of the cost the knowledge carried.
 
 To compare experiments, append the tables of several experiments: the `experiment` column keeps them apart.
 
