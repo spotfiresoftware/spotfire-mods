@@ -10,7 +10,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { evaluateTrajectory, expandCommand, lastMatchingCall } from "../src/evaluator.js";
+import { evaluateTrajectory, expandCommand, lastMatchingCall, replayArguments } from "../src/evaluator.js";
 import { loadTask } from "../src/parser.js";
 import { describeRoles, readRoles, resolveRoles, rolesOf } from "../src/roles.js";
 import type { AgentRunResult, EvalTask, TrajectoryEntry, TrajectoryLog } from "../src/types.js";
@@ -38,7 +38,9 @@ test("roles are the scripts and skills the agent added, by kind and sorted by id
     assert.deepEqual(rolesOf(FINAL, START), {
         readOnly: ["margin-check"],
         action: ["a-add-chart", "z-add-page"],
-        skills: ["margins"]
+        skills: ["margins"],
+        assertion: [],
+        scripts: ["describe-table", "add-calculated-column", "margin-check", "z-add-page", "a-add-chart"]
     });
     assert.equal(
         describeRoles(rolesOf(FINAL, START)),
@@ -224,6 +226,8 @@ test("skill.mjs finds the scripts and the skill the agent added", async () => {
     await writeFile(path.join(ws, "skills", "margins", "SKILL.md"), "Run margin-check.");
 
     assert.equal(runCheck(ws, "added-scripts", "--snapshot", snap, "--read-only", "1", "--action", "2+").code, 0);
+    assert.equal(runCheck(ws, "added-scripts", "--snapshot", snap, "--ignore", "a-add-chart", "--action", "1").code, 0);
+    assert.equal(runCheck(ws, "added-scripts", "--snapshot", snap, "--ignore", "", "--action", "2").code, 0);
     const wrong = runCheck(ws, "added-scripts", "--snapshot", snap, "--read-only", "2", "--action", "1");
     assert.equal(wrong.code, 1);
     assert.match(wrong.out, /added 1 read-only script\(s\) \(margin-check\), expected 2; the agent added 2 action script\(s\)/);
@@ -234,4 +238,31 @@ test("skill.mjs finds the scripts and the skill the agent added", async () => {
     const none = runCheck(snap, "skill", "--added", "--snapshot", snap);
     assert.equal(none.code, 1);
     assert.match(none.out, /added 0 skills, one expected/);
+});
+
+test("a script used only as an assertion in run_verification is the agent's test, not a role", () => {
+    const calls = [
+        { arguments: { scriptId: "z-add-page", assertionScriptId: "a-add-chart" } },
+        { arguments: { scriptId: "margin-check" } }
+    ];
+    const roles = rolesOf(FINAL, START, calls);
+    assert.deepEqual(roles.action, ["z-add-page"]);
+    assert.deepEqual(roles.assertion, ["a-add-chart"]);
+    assert.equal(resolveRoles("{script:action}|{assertionScripts}", roles), "z-add-page|a-add-chart");
+    assert.match(describeRoles(roles), /assertion scripts \(its own tests\): a-add-chart/);
+    // Run as a script too: then it is a role.
+    assert.deepEqual(rolesOf(FINAL, START, [...calls, { arguments: { scriptId: "a-add-chart" } }]).assertion, []);
+    assert.equal(resolveRoles("[{assertionScripts}]", rolesOf(FINAL, START)), "[]");
+});
+
+test("the replay drops render and an assertion script the final mod no longer has", () => {
+    const roles = rolesOf(FINAL, START);
+    assert.deepEqual(
+        replayArguments({ scriptId: "z-add-page", render: true, assertionScriptId: "gone", assertionArguments: {} }, roles),
+        { scriptId: "z-add-page" }
+    );
+    assert.deepEqual(
+        replayArguments({ scriptId: "z-add-page", assertionScriptId: "a-add-chart", assertionArguments: { n: 1 } }, roles),
+        { scriptId: "z-add-page", assertionScriptId: "a-add-chart", assertionArguments: { n: 1 } }
+    );
 });

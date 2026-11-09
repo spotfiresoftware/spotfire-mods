@@ -297,3 +297,20 @@ test("copilot telemetry: usage from the top-level agent span, reads from view ca
     assert.equal(empty.fileReads, null, "no telemetry means reads are unknown, not empty");
     assert.equal(isolationStatus(empty.checks), "unverified");
 });
+
+test("claude stream: a second turn adds its tokens and turns; cost is the session's", () => {
+    const result = (turns: number, out: number, cost: number) =>
+        JSON.stringify({
+            type: "result",
+            num_turns: turns,
+            total_cost_usd: cost,
+            usage: { input_tokens: 1, output_tokens: out, cache_read_input_tokens: 10, cache_creation_input_tokens: 5 },
+            modelUsage: { "claude-x": { inputTokens: 2, outputTokens: out, costUSD: cost } }
+        });
+    const parsed = parseClaudeStream([result(30, 7000, 0.28), result(1, 100, 0.43)].join("\n"), "/ws", "claude-x");
+    assert.equal(parsed.usage!.turns, 31);
+    assert.equal(parsed.usage!.outputTokens, 7100);
+    assert.equal(parsed.usage!.cacheReadTokens, 20);
+    assert.equal(parsed.usage!.costUsd, 0.43);
+    assert.equal(parsed.usage!.models!["claude-x"]!.costUsd, 0.43);
+});

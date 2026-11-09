@@ -191,7 +191,10 @@ export class ClaudeCodeAdapter implements AgentAdapter {
             ...ctx.sealed.env,
             ...claudeLogin().env,
             CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1",
-            DISABLE_AUTOUPDATER: "1"
+            DISABLE_AUTOUPDATER: "1",
+            // In print mode Claude Code waits for the agent's background tasks (e.g. a dev server it started) before
+            // it exits, by default for minutes; stop them 30 s after the last turn instead.
+            CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS: "30000"
         };
     }
 }
@@ -277,6 +280,7 @@ export function parseClaudeStream(
     const nameErrors = new Set<string>();
     let init: Record<string, unknown> | null = null;
     let result: Record<string, unknown> | null = null;
+    const results: Record<string, unknown>[] = [];
 
     for (const line of text.split(/\r?\n/)) {
         if (!line.trim()) {
@@ -292,6 +296,7 @@ export function parseClaudeStream(
             init = event;
         } else if (event.type === "result") {
             result = event;
+            results.push(event);
         } else if (event.type === "user") {
             const content = (event.message as { content?: unknown })?.content;
             for (const block of Array.isArray(content) ? content : []) {
@@ -323,7 +328,7 @@ export function parseClaudeStream(
         }
     }
     return {
-        usage: result ? claudeUsage(result) : null,
+        usage: result ? sessionUsage(results) : null,
         fileReads: [...fileReads].sort(),
         searches,
         shellCommands,
@@ -336,6 +341,32 @@ export function parseClaudeStream(
                       result.api_error_status != null ? ` (HTTP ${String(result.api_error_status)})` : ""
                   }`
                 : null
+    };
+}
+
+/**
+ * A session can have several result events: a background task that finishes after the agent's reply starts another
+ * turn. Cost and per-model usage are cumulative over the session, so they come from the last event; token usage and
+ * turns are per turn, so they are added up.
+ */
+function sessionUsage(results: Record<string, unknown>[]): AgentUsage {
+    const last = claudeUsage(results[results.length - 1]!);
+    if (results.length === 1) {
+        return last;
+    }
+    const all = results.map(claudeUsage);
+    const sum = (k: "inputTokens" | "outputTokens" | "cacheReadTokens" | "cacheCreationTokens" | "turns") =>
+        all.some((u) => u[k] !== null) ? all.reduce((a, u) => a + (u[k] ?? 0), 0) : null;
+    return {
+        ...last,
+        inputTokens: sum("inputTokens"),
+        outputTokens: sum("outputTokens"),
+        cacheReadTokens: sum("cacheReadTokens"),
+        cacheCreationTokens: sum("cacheCreationTokens"),
+        turns: sum("turns"),
+        subagentsSpawned: all.some((u) => u.subagentsSpawned != null)
+            ? Math.max(...all.map((u) => u.subagentsSpawned ?? 0))
+            : null
     };
 }
 

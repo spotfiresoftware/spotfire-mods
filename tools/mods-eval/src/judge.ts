@@ -400,7 +400,16 @@ async function rolesForJudge(task: EvalTask, trialDir: string): Promise<AgentRol
         // Graded before roles.json existed.
     }
     const finalDir = path.join(trialDir, "final-files");
-    return (await exists(path.join(finalDir, "mod-manifest.json"))) ? readRoles(finalDir, task.startingRepoSnapshot) : null;
+    if (!(await exists(path.join(finalDir, "mod-manifest.json")))) {
+        return null;
+    }
+    let calls: TrajectoryLog["calls"] = [];
+    try {
+        calls = (JSON.parse(await readFile(path.join(trialDir, "trajectory.json"), "utf8")) as TrajectoryLog).calls;
+    } catch {
+        // No trajectory: assertion scripts count as action scripts.
+    }
+    return readRoles(finalDir, task.startingRepoSnapshot, calls.filter((c) => c.tool === "run_verification"));
 }
 
 async function fileBlocks(root: string): Promise<string[]> {

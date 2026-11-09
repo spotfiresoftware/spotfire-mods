@@ -13,9 +13,10 @@
 //       single one the agent added, compared with the starting project's manifest in <dir> (pass "{snapshotDir}").
 //       --mentions: SKILL.md names the script, by its manifest name or id. --no-tool-names: no file under skills/<id>/
 //       names a built-in tool of Spotfire's AI (builtin-tool-names.json).
-//   added-scripts --snapshot <dir> [--read-only <n>] [--action <n>]
+//   added-scripts --snapshot <dir> [--read-only <n>] [--action <n>] [--ignore <id,id>]
 //       The agent added exactly <n> read-only (action) scripts, or at least n with <n>+, compared with the starting
-//       project's manifest in <dir>.
+//       project's manifest in <dir>. --ignore: scripts not to count, e.g. "{assertionScripts}", the scripts the agent
+//       added only to test another one.
 //   scripts-only <id>...
 //       The manifest has no scripts besides these, e.g. the starter's, when a skill should need no new script.
 //   runs-new-action <skillId> <existingScriptId>...
@@ -158,7 +159,9 @@ switch (check) {
     case "added-scripts": {
         const snapshot = takeOption(args, "--snapshot");
         if (!snapshot) fail("added-scripts needs --snapshot <dir>");
-        const scripts = added(snapshot).scripts;
+        const ignored = (takeOption(args, "--ignore") ?? "").split(",").filter(Boolean);
+        const scripts = added(snapshot).scripts.filter((s) => !ignored.includes(s.id));
+        if (ignored.length > 0) console.log(`ignored (the agent's assertion scripts): ${ignored.join(", ")}`);
         const problems = [];
         for (const [option, kind, pick] of [
             ["--read-only", "read-only", (s) => s.readOnly === true],

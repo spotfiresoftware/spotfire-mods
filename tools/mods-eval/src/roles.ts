@@ -12,12 +12,20 @@ import path from "node:path";
  * name the agent's scripts and skill by role, never by id, so the prompt does not have to give ids:
  * - `{script:readOnly}`, `{script:action}`: the single read-only or action script the agent added;
  * - `{script:readOnly:N}`, `{script:action:N}`: the Nth (from 1) of those, sorted by id;
- * - `{skill}`, `{skill:N}`: the single skill the agent added, or the Nth.
+ * - `{skill}`, `{skill:N}`: the single skill the agent added, or the Nth;
+ * - `{assertionScripts}`: the agent's assertion scripts, comma-separated (possibly empty).
+ *
+ * An assertion script is a script the agent added and passed to `run_verification` only as `assertionScriptId`, never
+ * as `scriptId`: a test of its own, not one of the roles.
  */
 export interface AgentRoles {
     readOnly: string[];
     action: string[];
     skills: string[];
+    /** Scripts the agent added only to check another script in `run_verification`; not in readOnly or action. */
+    assertion?: string[];
+    /** Every script id in the agent's final manifest. */
+    scripts?: string[];
     /** Why the roles are unknown, e.g. the manifest is not valid JSON; then every role placeholder fails. */
     error?: string;
 }
@@ -27,24 +35,52 @@ interface ManifestLike {
     skills?: { id?: unknown }[];
 }
 
-const ROLE = /\{(script:(?:readOnly|action)(?::\d+)?|skill(?::\d+)?)\}/g;
+const ROLE = /\{(script:(?:readOnly|action)(?::\d+)?|skill(?::\d+)?|assertionScripts)\}/g;
 
-export function rolesOf(final: ManifestLike, start: ManifestLike): AgentRoles {
+/** The agent's `run_verification` arguments, from the trajectory. */
+export interface VerificationCall {
+    arguments: unknown;
+}
+
+/** Scripts named as `assertionScriptId` in the calls and never as `scriptId`. */
+export function assertionScriptsOf(calls: VerificationCall[]): Set<string> {
+    const asScript = new Set<string>();
+    const asAssertion = new Set<string>();
+    for (const c of calls) {
+        const a = (c.arguments ?? {}) as Record<string, unknown>;
+        if (typeof a.scriptId === "string") {
+            asScript.add(a.scriptId);
+        }
+        if (typeof a.assertionScriptId === "string") {
+            asAssertion.add(a.assertionScriptId);
+        }
+    }
+    return new Set([...asAssertion].filter((id) => !asScript.has(id)));
+}
+
+export function rolesOf(final: ManifestLike, start: ManifestLike, verificationCalls: VerificationCall[] = []): AgentRoles {
     const ids = (xs: { id?: unknown }[] | undefined) => (Array.isArray(xs) ? xs : []).map((x) => x?.id).filter((x): x is string => typeof x === "string");
     const startScripts = new Set(ids(start.scripts));
     const startSkills = new Set(ids(start.skills));
-    const added = (Array.isArray(final.scripts) ? final.scripts : []).filter(
-        (s) => typeof s?.id === "string" && !startScripts.has(s.id)
-    );
+    const assertions = assertionScriptsOf(verificationCalls);
+    const all = (Array.isArray(final.scripts) ? final.scripts : []).filter((s) => typeof s?.id === "string");
+    const added = all.filter((s) => !startScripts.has(s.id as string));
+    const roles = added.filter((s) => !assertions.has(s.id as string));
     return {
-        readOnly: added.filter((s) => s.readOnly === true).map((s) => s.id as string).sort(),
-        action: added.filter((s) => s.readOnly !== true).map((s) => s.id as string).sort(),
-        skills: ids(final.skills).filter((id) => !startSkills.has(id)).sort()
+        readOnly: roles.filter((s) => s.readOnly === true).map((s) => s.id as string).sort(),
+        action: roles.filter((s) => s.readOnly !== true).map((s) => s.id as string).sort(),
+        skills: ids(final.skills).filter((id) => !startSkills.has(id)).sort(),
+        assertion: added.filter((s) => assertions.has(s.id as string)).map((s) => s.id as string).sort(),
+        scripts: all.map((s) => s.id as string)
     };
 }
 
 /** The roles from the workspace's (or final files') mod-manifest.json against the starting project's. */
-export async function readRoles(finalDir: string, snapshotDir: string): Promise<AgentRoles> {
+export async function readRoles(
+    finalDir: string,
+    snapshotDir: string,
+    verificationCalls: VerificationCall[] = []
+): Promise<AgentRoles> {
     let start: ManifestLike;
     try {
         start = JSON.parse(await readFile(path.join(snapshotDir, "mod-manifest.json"), "utf8"));
@@ -52,7 +88,7 @@ export async function readRoles(finalDir: string, snapshotDir: string): Promise<
         start = {};
     }
     try {
-        return rolesOf(JSON.parse(await readFile(path.join(finalDir, "mod-manifest.json"), "utf8")), start);
+        return rolesOf(JSON.parse(await readFile(path.join(finalDir, "mod-manifest.json"), "utf8")), start, verificationCalls);
     } catch (e) {
         return { readOnly: [], action: [], skills: [], error: `cannot read the agent's mod-manifest.json: ${(e as Error).message}` };
     }
@@ -70,6 +106,9 @@ function describe(kind: string, ids: string[]): string {
 export function resolveRole(key: string, roles: AgentRoles): { id: string } | { error: string } {
     if (roles.error) {
         return { error: roles.error };
+    }
+    if (key === "assertionScripts") {
+        return { id: (roles.assertion ?? []).join(",") };
     }
     const [head, second, third] = key.split(":");
     const [ids, kind, index] =
@@ -121,6 +160,7 @@ export function describeRoles(roles: AgentRoles): string {
     }
     const list = (ids: string[]) => (ids.length === 0 ? "none" : ids.join(", "));
     return (
-        `read-only scripts: ${list(roles.readOnly)}; action scripts: ${list(roles.action)}; skills: ${list(roles.skills)}`
+        `read-only scripts: ${list(roles.readOnly)}; action scripts: ${list(roles.action)}; skills: ${list(roles.skills)}` +
+        ((roles.assertion ?? []).length > 0 ? `; assertion scripts (its own tests): ${roles.assertion!.join(", ")}` : "")
     );
 }

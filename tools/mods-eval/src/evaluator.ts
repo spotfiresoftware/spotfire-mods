@@ -39,7 +39,11 @@ export interface EvaluationInput {
 const BUILD_COMMAND = /\b(tsc|npm\s+run\s+build|mods-sdk\s+build)\b/;
 
 export async function evaluate(input: EvaluationInput): Promise<{ checks: CheckResult[]; metrics: RunMetrics }> {
-    const roles = await readRoles(input.workspaceDir, input.task.startingRepoSnapshot);
+    const roles = await readRoles(
+        input.workspaceDir,
+        input.task.startingRepoSnapshot,
+        input.trajectory.calls.filter((c) => c.tool === "run_verification")
+    );
     await writeFile(path.join(input.runDir, "roles.json"), JSON.stringify(roles, null, 2));
     input.progress?.(`added by the agent: ${describeRoles(roles)}`);
     const checks = [...evaluateTrajectory(input.task, input.trajectory, input.agent, roles)];
@@ -263,7 +267,7 @@ async function runMcpChecks(input: EvaluationInput, roles: AgentRoles): Promise<
                     });
                     continue;
                 }
-                args = (agentCall.arguments ?? {}) as Record<string, unknown>;
+                args = replayArguments(agentCall.arguments, roles);
                 replayed = ` (the agent's call #${agentCall.seq} replayed)`;
             }
             let result: unknown;
@@ -296,6 +300,21 @@ async function runMcpChecks(input: EvaluationInput, roles: AgentRoles): Promise<
         await client.close();
     }
     return checks;
+}
+
+/**
+ * The arguments of the agent's call, for the replay: without `render` (an image the check doesn't read), and without
+ * an assertion script that is no longer in the agent's mod, e.g. one it removed when it finished.
+ */
+export function replayArguments(raw: unknown, roles: AgentRoles): Record<string, unknown> {
+    const args = { ...((raw ?? {}) as Record<string, unknown>) };
+    delete args.render;
+    const assertion = args.assertionScriptId;
+    if (typeof assertion === "string" && roles.scripts && !roles.scripts.includes(assertion)) {
+        delete args.assertionScriptId;
+        delete args.assertionArguments;
+    }
+    return args;
 }
 
 /** The agent's last call of `tool` whose arguments match, that got a response. */
