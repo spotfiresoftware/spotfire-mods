@@ -167,7 +167,9 @@ export const CSV_COLUMNS = {
         "main_max_context_tokens",
         "subagent_knowledge_tokens_in_context",
         "regraded_checks",
-        "outcome_before_regrade"
+        "outcome_before_regrade",
+        "api_dts_lookups",
+        "api_dts_tokens_in_context"
     ],
     checks: [...RUN_KEY, "tier", "check", "status", "message", "regraded", "status_before_regrade"],
     criteria: [...RUN_KEY, "criterion", "critical", "verdict", "votes_pass", "votes", "split", "evidence"],
@@ -199,6 +201,7 @@ export const CSV_COLUMNS = {
         "agent",
         "model"
     ],
+    "api-lookups": [...RUN_KEY, "request", "agent", "tool", "target", "query", "command", "partial", "tokens_into_context"],
     "mcp-calls": [...RUN_KEY, "seq", "tool", "script_id", "arguments", "status", "duration_ms", "request_at"],
     comparison: [
         "experiment",
@@ -321,7 +324,9 @@ export async function csvTables(
             main_max_context_tokens: c?.mainMaxContextTokens ?? "",
             subagent_knowledge_tokens_in_context: c?.subagentKnowledgeTokensInContext ?? "",
             regraded_checks: r.report.regraded ? r.report.regraded.changed.length : "",
-            outcome_before_regrade: r.report.regraded ? r.report.regraded.outcomeBefore ?? "" : ""
+            outcome_before_regrade: r.report.regraded ? r.report.regraded.outcomeBefore ?? "" : "",
+            api_dts_lookups: c?.apiLookups ?? "",
+            api_dts_tokens_in_context: c?.apiTokensInContext ?? ""
         };
     });
 
@@ -470,6 +475,21 @@ export async function csvTables(
         criteria: criteriaRows,
         "knowledge-reads": readRows,
         requests: requestRows,
+        "api-lookups": runs.flatMap((r) =>
+            (contexts.get(r)?.apiLookups ?? []).map(
+                (l): Row => ({
+                    ...base(r),
+                    request: l.requestIndex,
+                    agent: l.agent,
+                    tool: l.tool,
+                    target: l.target,
+                    query: l.query,
+                    command: l.command,
+                    partial: l.partial,
+                    tokens_into_context: l.tokens
+                })
+            )
+        ),
         "mcp-calls": mcpRows,
         comparison: comparisonRows
     };

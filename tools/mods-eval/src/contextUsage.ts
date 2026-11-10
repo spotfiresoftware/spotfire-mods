@@ -53,7 +53,29 @@ export interface KnowledgeContextRead {
 export interface ContextUsage {
     requests: ContextRequest[];
     reads: KnowledgeContextRead[];
+    /** Tool calls that read or searched the API declarations (`@spotfire/mods-api`'s `.d.ts` files). */
+    apiLookups: ApiLookup[];
 }
+
+/** A tool call that read or searched the API declarations: what the docs left the agent to look up. */
+export interface ApiLookup {
+    agent: string;
+    /** The request whose reply made the call. */
+    requestIndex: number;
+    tool: string;
+    /** The declaration file, workspace-relative, e.g. `node_modules/@spotfire/mods-api/action-mods/api.d.ts`. */
+    target: string;
+    /** What was looked up: the search patterns and line ranges, e.g. `class DataValueCursor; lines 255-270`. */
+    query: string;
+    /** For a shell command, the command; empty for the other tools. */
+    command: string;
+    partial: boolean;
+    /** Estimated tokens of the result (characters / 4). */
+    tokens: number;
+}
+
+/** The declaration files of the mods API; agents reach them as `node_modules/@spotfire/mods-api/...`. */
+const API_DECLARATIONS = /(?:^|[\\/"'\s])((?:[^\s"']*[\\/])?node_modules[\\/]@spotfire[\\/]mods-api(?:[\\/][^\s"'|;&)]*)?|[^\s"'|;&)]*api\.d\.ts)/;
 
 const PARTIAL_SHELL = /\b(head|tail|sed|grep|rg|awk|ls|dir|find|wc|Select-String|Select-Object|findstr)\b/i;
 
@@ -154,12 +176,102 @@ export function parseClaudeContext(text: string, workspaceDir: string, startingF
             reads.push({ target, agent: call.agent, tool: call.name, requestIndex: call.requestIndex, tokens, partial });
         }
     }
+    const apiLookups: ApiLookup[] = [];
+    for (const { id, chars } of results) {
+        const call = calls.get(id);
+        const lookup = call ? apiLookupOf(call.name, call.input, workspaceDir) : null;
+        if (call && lookup) {
+            apiLookups.push({ agent: call.agent, requestIndex: call.requestIndex, tool: call.name, ...lookup, tokens: Math.ceil(chars / 4) });
+        }
+    }
     for (const req of requests) {
         req.knowledgeTokensInContext = Math.round(
             reads.filter((r) => r.agent === req.agent && r.requestIndex < req.index).reduce((a, r) => a + r.tokens, 0)
         );
     }
-    return { requests, reads };
+    return { requests, reads, apiLookups };
+}
+
+/** Whether a tool call reads or searches the API declarations, and what it looked up. */
+export function apiLookupOf(
+    tool: string,
+    input: Record<string, unknown>,
+    workspaceDir: string
+): { target: string; query: string; command: string; partial: boolean } | null {
+    const str = (k: string) => (typeof input[k] === "string" ? (input[k] as string) : null);
+    const rel = (p: string) => {
+        const t = workspaceRelative(p.replace(/^["']|["']$/g, ""), workspaceDir).replace(/\\/g, "/");
+        // Git Bash paths (/c/...) are not recognised as the workspace; the package path is what matters.
+        const i = t.indexOf("node_modules/@spotfire/mods-api");
+        return i > 0 ? t.slice(i) : t;
+    };
+    if (tool === "Read" && str("file_path")) {
+        const target = rel(str("file_path")!);
+        if (!isApiDeclaration(target)) {
+            return null;
+        }
+        const ranged = input.offset !== undefined || input.limit !== undefined;
+        const from = typeof input.offset === "number" ? input.offset : 1;
+        return {
+            target,
+            query: ranged ? `lines ${from}${typeof input.limit === "number" ? `-${from + input.limit - 1}` : "-"}` : "",
+            command: "",
+            partial: ranged
+        };
+    }
+    if (tool === "Grep" || tool === "Glob") {
+        const where = str("path") ?? str("glob") ?? "";
+        const target = where ? rel(where) : "";
+        if (!isApiDeclaration(target) && !isApiDeclaration(str("glob") ?? "")) {
+            return null;
+        }
+        return { target, query: str("pattern") ?? "", command: "", partial: true };
+    }
+    if ((tool === "Bash" || tool === "PowerShell") && str("command")) {
+        const command = str("command")!;
+        const m = API_DECLARATIONS.exec(command);
+        if (!m) {
+            return null;
+        }
+        const oneLine = command.replace(/\s+/g, " ").trim();
+        return {
+            target: rel(m[1]!.replace(/^[A-Za-z_]\w*=/, "")),
+            query: shellQuery(command) || oneLine.replace(/^cd \S+ && /, ""),
+            command: oneLine,
+            partial: PARTIAL_SHELL.test(command)
+        };
+    }
+    return null;
+}
+
+const QUOTED = String.raw`"((?:[^"\\]|\\.)*)"|'([^']*)'`;
+const SEARCH = new RegExp(
+    String.raw`\b(?:grep|egrep|rg|findstr)\b((?:\s+-[A-Za-z]+(?:\s+\d+)?)*)\s+(?:${QUOTED}|([^\s|;&)]+))|Select-String\b[^|;]*?-Pattern\s+(?:${QUOTED}|([^\s|;&)]+))`,
+    "g"
+);
+const LINES = /\bsed\s+-n\s+["']?(\d+),(\d+)p/g;
+
+/** The search patterns and line ranges of a shell command, in order, e.g. `class Marking; lines 100-140`. */
+export function shellQuery(command: string): string {
+    const found: { at: number; text: string }[] = [];
+    for (const m of command.matchAll(SEARCH)) {
+        const pattern = m[2] ?? m[3] ?? m[4] ?? m[5] ?? m[6] ?? m[7];
+        if (pattern !== undefined && !/^-/.test(pattern)) {
+            found.push({ at: m.index!, text: pattern });
+        }
+    }
+    for (const m of command.matchAll(LINES)) {
+        found.push({ at: m.index!, text: `lines ${m[1]}-${m[2]}` });
+    }
+    return found
+        .sort((a, b) => a.at - b.at)
+        .map((f) => f.text)
+        .join("; ");
+}
+
+function isApiDeclaration(p: string): boolean {
+    const n = p.replace(/\\/g, "/");
+    return /(^|\/)node_modules\/@spotfire\/mods-api(\/|$)/.test(n) || /(^|\/)api\.d\.ts$/.test(n);
 }
 
 function existedAtStart(target: string, startingFiles: ReadonlySet<string>): boolean {
@@ -246,7 +358,9 @@ export function summarizeContext(usage: ContextUsage, threshold = LONG_PROMPT_TO
         promptTokensOverThreshold: sum(over, (r) => r.contextTokens),
         knowledgeTokensInContext: Math.round(usage.reads.reduce((a, r) => a + r.tokens, 0)),
         knowledgeCarriedTokens: sum(usage.requests, (r) => r.knowledgeTokensInContext),
-        knowledgeCarriedTokensOverThreshold: sum(over, (r) => r.knowledgeTokensInContext)
+        knowledgeCarriedTokensOverThreshold: sum(over, (r) => r.knowledgeTokensInContext),
+        apiLookups: usage.apiLookups.length,
+        apiTokensInContext: usage.apiLookups.reduce((a, l) => a + l.tokens, 0)
     };
 }
 

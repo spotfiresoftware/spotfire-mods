@@ -75,8 +75,8 @@ Regrade:
 Report options:
   --baseline <variant>       Compare every other variant against this one (default: the first variant)
   --force                    Compare runs even when their setups differ
-  Writes <experiment-dir>/report/report.md and CSV tables (runs, checks, criteria, knowledge-reads,
-  mcp-calls, comparison) keyed by run_id, for loading into Spotfire.
+  Writes <experiment-dir>/report/report.md and CSV tables (runs, checks, criteria, knowledge-reads, requests,
+  api-lookups, mcp-calls, comparison) keyed by run_id, for loading into Spotfire.
 Environment:
   SPOTFIRE_MCP_TOKEN    Developer token for the Spotfire MCP server (added by the proxy)
   ANTHROPIC_API_KEY     For --agent claude-code

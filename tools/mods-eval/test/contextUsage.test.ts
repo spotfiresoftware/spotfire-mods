@@ -8,7 +8,9 @@ import assert from "node:assert/strict";
 import path from "node:path";
 import { test } from "node:test";
 import {
+    apiLookupOf,
     knowledgeTargets,
+    shellQuery,
     parseClaudeContext,
     summarizeContext,
     summarizeKnowledgeTargets
@@ -76,6 +78,8 @@ test("summarizes context size, requests over 100k and carried knowledge, per run
         mainMaxContextTokens: 110_000,
         subagentKnowledgeTokensInContext: 0,
         maxContextTokens: 110_000,
+        apiLookups: 0,
+        apiTokensInContext: 0,
         requestsOverThreshold: 1,
         firstRequestOverThreshold: 2,
         promptTokens: 113_015,
@@ -161,4 +165,58 @@ test("separates subagents' requests and knowledge from the main session", () => 
     const perTarget = summarizeKnowledgeTargets(usage).get("docs/a.md")!;
     assert.equal(perTarget.carriedTokens, 1000);
     assert.deepEqual([...perTarget.agents], ["Explore:task0001"]);
+});
+
+test("API declaration lookups: reads, searches and shell commands, with what was looked up", () => {
+    const api = "node_modules/@spotfire/mods-api/action-mods/api.d.ts";
+    assert.deepEqual(apiLookupOf("Read", { file_path: abs(api), offset: 100, limit: 50 }, WS), {
+        target: api,
+        query: "lines 100-149",
+        command: "",
+        partial: true
+    });
+    assert.deepEqual(apiLookupOf("Read", { file_path: abs(api) }, WS), { target: api, query: "", command: "", partial: false });
+    assert.deepEqual(apiLookupOf("Grep", { pattern: "LimitingMarkingsEmpty", path: abs("node_modules/@spotfire/mods-api") }, WS), {
+        target: "node_modules/@spotfire/mods-api",
+        query: "LimitingMarkingsEmpty",
+        command: "",
+        partial: true
+    });
+    assert.deepEqual(apiLookupOf("Bash", { command: `cd C:/ws && A=${api}; sed -n 100,140p $A; grep -nE "class (Marking|Page)" $A | head -20` }, WS), {
+        target: api,
+        query: "lines 100-140; class (Marking|Page)",
+        command: `cd C:/ws && A=${api}; sed -n 100,140p $A; grep -nE "class (Marking|Page)" $A | head -20`,
+        partial: true
+    });
+    assert.equal(apiLookupOf("Bash", { command: `grep -n X /c/mods-eval/t-1/ws/${api}` }, WS)!.target, api);
+    // No pattern to extract: the command without its leading cd.
+    assert.equal(apiLookupOf("Bash", { command: `cd C:/ws && wc -l ${api}` }, WS)!.query, `wc -l ${api}`);
+    assert.equal(apiLookupOf("Read", { file_path: abs("docs/spotfire-api/pitfalls.md") }, WS), null);
+    assert.equal(apiLookupOf("Grep", { pattern: "x", path: abs("src") }, WS), null);
+    assert.equal(apiLookupOf("Bash", { command: "npm run build" }, WS), null);
+
+    const transcript = [
+        assistant("m1", { input_tokens: 100 }, [
+            { type: "tool_use", id: "a1", name: "Grep", input: { pattern: "AddCalculatedColumn", path: abs(api) } },
+            { type: "tool_use", id: "a2", name: "Read", input: { file_path: abs("docs/spotfire-api/pitfalls.md") } }
+        ]),
+        toolResult("a1", "y".repeat(800)),
+        toolResult("a2", "x".repeat(40))
+    ].join("\n");
+    const usage = parseClaudeContext(transcript, WS, STARTING);
+    assert.deepEqual(
+        usage.apiLookups.map((l) => [l.agent, l.requestIndex, l.tool, l.target, l.query, l.partial, l.tokens]),
+        [["main", 1, "Grep", api, "AddCalculatedColumn", true, 200]]
+    );
+    const summary = summarizeContext(usage);
+    assert.equal(summary.apiLookups, 1);
+    assert.equal(summary.apiTokensInContext, 200);
+});
+
+test("shell query: grep, rg, findstr and Select-String patterns, sed line ranges, in order", () => {
+    assert.equal(shellQuery(`grep -n -A 5 'get Title' x.d.ts`), "get Title");
+    assert.equal(shellQuery(`rg "Is(Date|Time)" x; sed -n '10,20p' x`), "Is(Date|Time); lines 10-20");
+    assert.equal(shellQuery(`Select-String -Path x -Pattern "HtmlTextArea" | Select -First 5`), "HtmlTextArea");
+    assert.equal(shellQuery(`grep -c DataValueCursor x`), "DataValueCursor");
+    assert.equal(shellQuery(`npm run build`), "");
 });

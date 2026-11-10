@@ -309,11 +309,12 @@ npx mods-eval report runs/<experiment> [--baseline <variant>] [--force]
 
 | Table | One row per | Columns besides the run's |
 | --- | --- | --- |
-| `runs.csv` | run | `outcome` (Tiers 1–2), `judge_outcome`, `passed` (both), failed checks and critical criteria, isolation, agent and model, `duration_s`, turns, tokens, `cost_usd`, `judge_cost_usd`, MCP calls, build attempts, knowledge files and targets read, `knowledge_tokens_read`, `api_name_errors`, context figures (below), start and finish times, `run_dir`, `kept_mod`; the agent's setup and subagents (below); `regraded_checks` and `outcome_before_regrade` after a [regrade](#fixing-a-task-after-a-run-regrade) |
+| `runs.csv` | run | `outcome` (Tiers 1–2), `judge_outcome`, `passed` (both), failed checks and critical criteria, isolation, agent and model, `duration_s`, turns, tokens, `cost_usd`, `judge_cost_usd`, MCP calls, build attempts, knowledge files and targets read, `knowledge_tokens_read`, `api_name_errors`, context figures (below), start and finish times, `run_dir`, `kept_mod`; the agent's setup and subagents (below); `regraded_checks` and `outcome_before_regrade` after a [regrade](#fixing-a-task-after-a-run-regrade); `api_dts_lookups` and `api_dts_tokens_in_context` (below) |
 | `checks.csv` | Tier 1 and Tier 2 check | `tier`, `check`, `status`, `message`, `regraded` and `status_before_regrade` |
 | `criteria.csv` | judge criterion | `criterion`, `critical`, `verdict`, `votes_pass`, `votes`, `split`, `evidence` |
 | `knowledge-reads.csv` | knowledge file or folder a run read | `file`, `folder`, `is_target`, `existed_at_start`, how it entered the context (below), `agents` (the sessions that read it) |
 | `requests.csv` | model request | `request` (1, 2, …), `context_tokens` (input + cache read + cache write), its parts, `knowledge_tokens_in_context`, `over_100k`, `tools` (the tools the reply called), `agent` (`main`, or the subagent: `<type>:<id>`), `model` |
+| `api-lookups.csv` | tool call that read or searched the API declarations | `request`, `agent`, `tool`, `target` (e.g. `node_modules/@spotfire/mods-api/action-mods/api.d.ts`), `query` (the search pattern, the line range read, or the shell command), `partial`, `tokens_into_context` |
 | `mcp-calls.csv` | MCP tool call | `seq`, `tool`, `script_id`, `arguments` (JSON), `status`, `duration_ms`, `request_at` |
 | `comparison.csv` | task and baseline–candidate pair | `baseline`, `candidate`, `task`, `kind`, `delta`, passes, trials and pass rate of each, Tiers 1–2 and judge passes, trials reading targets, and the medians of tokens, duration, knowledge tokens read and API name errors; `comparable` is `false` when the pair was refused |
 
@@ -335,7 +336,7 @@ npx mods-eval report runs/<experiment> [--baseline <variant>] [--force]
 
 The files are UTF-8 with a byte order mark and CRLF line ends; line breaks inside values become spaces. Every table has its header even without rows, e.g. `criteria.csv` before judging, so a Spotfire analysis built on them can reload any experiment.
 
-**In Spotfire:** add the tables (*Files and data*, CSV), and relate `checks`, `criteria`, `knowledge-reads`, `requests` and `mcp-calls` to `runs` on `run_id`. Marking runs then drills down to their checks, criteria, the files they read and their MCP calls. For example:
+**In Spotfire:** add the tables (*Files and data*, CSV), and relate `checks`, `criteria`, `knowledge-reads`, `requests`, `api-lookups` and `mcp-calls` to `runs` on `run_id`. Marking runs then drills down to their checks, criteria, the files they read and their MCP calls. For example:
 
 - a bar chart of `passed` by `task`, colored by `variant`, for the comparison at a glance;
 - a heat map of `criteria` with `criterion` against `variant`, colored by the share of `pass` verdicts, for what the knowledge fixed or broke;
@@ -353,6 +354,8 @@ The files are UTF-8 with a byte order mark and CRLF line ends; line breaks insid
 - `subagent_requests`, `main_max_context_tokens`, `subagent_knowledge_tokens_in_context`: from the transcript. Each subagent has a context of its own, so knowledge it reads counts in its requests, not the main session's. Claude Code writes subagents' messages to the transcript only with `--forward-subagent-text`, which the harness always passes.
 
 `run.json` records what the session offered (`agentSession`: its subagent types, skills, including a variant's `.claude/skills/`, and tools), and `report.json` the usage per model (`metrics.models`). A project skill that the agent loads with Claude Code's `Skill` tool counts as reading `.claude/skills/<name>/SKILL.md`.
+
+**API lookups.** The API declarations (`node_modules/@spotfire/mods-api/`, 62,000 lines in `action-mods/api.d.ts`) are not knowledge the variant provides, so `knowledge-reads.csv` leaves them out. `api-lookups.csv` lists each tool call that read or searched them, from the transcript: a `Read` (with the line range), a `Grep` or `Glob` in that folder (with the pattern), or a shell command that names it. Its `query` column shows what the docs left the agent to look up, e.g. `LimitingMarkingsEmpty`. In `runs.csv`, `api_dts_lookups` counts those calls and `api_dts_tokens_in_context` the tokens their results added.
 
 To compare experiments, append the tables of several experiments: the `experiment` column keeps them apart.
 

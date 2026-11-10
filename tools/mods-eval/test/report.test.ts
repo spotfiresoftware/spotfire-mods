@@ -89,6 +89,7 @@ test("writes report.md and CSV tables for an experiment with two variants", asyn
                 "criteria.csv",
                 "knowledge-reads.csv",
                 "requests.csv",
+                "api-lookups.csv",
                 "mcp-calls.csv",
                 "comparison.csv"
             ]
@@ -161,7 +162,8 @@ test("every CSV row has exactly the declared columns", async () => {
             [
                 read("m1", "docs/a.md"),
                 JSON.stringify({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: "t-m1", content: "x".repeat(40) }] } }),
-                read("m2", "src/x.ts")
+                read("m2", "node_modules/@spotfire/mods-api/action-mods/api.d.ts"),
+                JSON.stringify({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: "t-m2", content: "y".repeat(80) }] } })
             ].join("\n")
         );
         await writeFile(
@@ -185,6 +187,13 @@ test("every CSV row has exactly the declared columns", async () => {
         const report = await writeExperimentReport({ experimentDir: dir });
         const tables = await csvTables(dir, runs, report.comparisons);
         assert.equal(tables["mcp-calls"][0]!.status, "no-response");
+        assert.deepEqual(
+            tables["api-lookups"].map((r) => [r.run_id, r.request, r.tool, r.target, r.partial, r.tokens_into_context]),
+            [["cand/t1/trial-1", 2, "Read", "node_modules/@spotfire/mods-api/action-mods/api.d.ts", false, 20]]
+        );
+        const candRow = tables.runs.find((r) => r.run_id === "cand/t1/trial-1")!;
+        assert.equal(candRow.api_dts_lookups, 1);
+        assert.equal(candRow.api_dts_tokens_in_context, 20);
         assert.deepEqual(
             tables.requests.map((r) => [r.run_id, r.request, r.context_tokens, r.knowledge_tokens_in_context, r.over_100k]),
             [
