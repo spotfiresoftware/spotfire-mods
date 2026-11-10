@@ -282,7 +282,12 @@ function parseMcpCheck(v: Validator, at: string, raw: unknown): McpCheck {
             name: v.string(`${at}.name`, o?.name) ?? "",
             tool,
             arguments: {},
-            replayAgentCall: { match: parseMatchers(v, `${at}.replayAgentCall.match`, replay.match) },
+            replayAgentCall: {
+                match: parseMatchers(v, `${at}.replayAgentCall.match`, replay.match),
+                ...(replay.which === undefined
+                    ? {}
+                    : { which: v.oneOf(`${at}.replayAgentCall.which`, replay.which, ["last", "any"] as const) })
+            },
             expect: parseMatchers(v, `${at}.expect`, o?.expect),
             expectLive: parseMatchers(v, `${at}.expectLive`, o?.expectLive)
         };

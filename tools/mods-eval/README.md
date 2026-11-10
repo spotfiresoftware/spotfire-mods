@@ -672,6 +672,7 @@ verification:                           # Tier 2: the result
 - **`tasks/checks/skill.mjs`** checks skills and what the agent added; see its header. `added-scripts --snapshot "{snapshotDir}" --read-only 1 --action 0` counts the scripts the agent added by kind (`1+` for at least one), and `skill --added --snapshot "{snapshotDir}"` checks the single skill it added.
 - **`mcpChecks`** call a tool after the agent finishes, in order, directly against Spotfire (or the mock), and match the result with `expect`. They check the end state, independent of what the agent did. The knowledge tasks use two: `connect_mod` loads the agent's mod from `{devServerUrl}`, and `run_verification` runs its script with the task's arguments, so a script the agent never verified, or verified with other arguments, is still executed.
     - **`replayAgentCall`** instead of `arguments` calls the tool again with the arguments of the agent's last call of it that matches, and got a response. Use it when the prompt leaves the inputs to the agent, e.g. its own threshold or table: the check then sees what the agent's script does with what the agent chose. The check's message names the replayed call.
+      `which: any` replays the agent's distinct matching calls, newest first and at most five, and passes on the first whose result matches: agents often end with an edge case on purpose (a year without sales, a threshold no product falls below), and the last call then says nothing about the figures. The default, `which: last`, replays only the last.
 
       ```yaml
       - name: figures
@@ -683,6 +684,24 @@ verification:                           # Tier 2: the result
       ```
     - `expectLive` lists matchers that need a Spotfire that executes scripts, such as figures in a read-only script's `json.Script.Result`. They are checked live and skipped against the mock, which says so in the check's message.
     - The mock also implements `read_skill` for the skills of connected mods, which the skill tasks use to check that Spotfire loads a `SKILL.md`. The proxy keeps it from agents.
+
+### Fixing a task after a run: `regrade`
+
+When a run shows that a check was wrong (too strict a number format, a script count that rejects a sound design), fix the task file and grade the finished runs again instead of running the agents again:
+
+```powershell
+npx mods-eval regrade runs/<experiment> [--variant <v>] [--task <id>]
+npx mods-eval judge runs/<experiment> --task <id> --rejudge   # if a rubric changed
+npx mods-eval report runs/<experiment> --baseline <variant>
+```
+
+The workspaces are gone, so `regrade` works from what each run recorded, and only for the checks whose definition differs from the run's copy of the task (`inputs/tasks/`); the others keep their results.
+
+- A changed **command** runs on a copy of the agent's final files (`final-files/`): enough for checks of the manifest, skills and sources, not for a build.
+- A changed **MCP check** matches the result saved at grading (`mcp-check-<name>.json`). With `replayAgentCall`, the agent's other calls are matched against the results the agent got at the time, which may predate its last edits; the check's message says which.
+- A check whose tool or arguments changed can't be graded offline; it becomes an error.
+
+`report.json` gets `regraded` (each changed check, before and after, and how), the original is kept as `report.before-regrade.json`, and the report lists the regraded checks. A changed prompt stops the regrade: the agent was asked something else.
 
 ### Tier 3: `judge`
 

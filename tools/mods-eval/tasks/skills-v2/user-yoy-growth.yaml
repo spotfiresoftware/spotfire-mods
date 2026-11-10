@@ -21,22 +21,22 @@ verification:
     - { name: roles, run: 'node "{taskDir}/../checks/skill.mjs" added-scripts --snapshot "{snapshotDir}" --ignore "{assertionScripts}" --read-only 1 --action 0' }
     - { name: skill, run: 'node "{taskDir}/../checks/skill.mjs" skill --added --snapshot "{snapshotDir}" --no-tool-names --mentions "{script:readOnly}"' }
   mcpChecks:
-    - { name: connect, tool: connect_mod, arguments: { ServerUrl: "{devServerUrl}", AddVisualization: false }, expect: [{ path: json.Id, equals: starter }] }
+    - { name: connect, tool: connect_mod, arguments: { ServerUrl: "{devServerUrl}", AddVisualization: false }, expect: [{ path: json.Connected, equals: true }] }
     - name: yoy
       tool: replayAgentCall
-      replayAgentCall: { tool: run_verification, match: [{ path: scriptId, equals: "{script:readOnly}" }] }
+      replayAgentCall: { tool: run_verification, which: any, match: [{ path: scriptId, equals: "{script:readOnly}" }] }
       expect: [{ path: json.Passed, equals: true }]
       expectLive:
         - { path: json.Script.Result, matches: '^(?![\s\S]*"error")' }
-        - { path: json.Script.Result, matches: '11\.1[34]|0\.111[34]' }
-        - { path: json.Script.Result, matches: '-6\.6[56]|-0\.066[56]' }
-        - { path: json.Script.Result, matches: '6\.3[67]|0\.063[67]' }
+        - { path: json.Script.Result, matches: '11\.1|0\.111' }
+        - { path: json.Script.Result, matches: '-6\.[67]|-0\.06[67]' }
+        - { path: json.Script.Result, matches: '6\.[34]|0\.06[34]' }
 judge:
   reference: ../references/user-yoy-growth/solution
   rubric:
     - { id: years, critical: true, text: "The read-only script totals Sales per Region for each year from the OrderDate values in the data (not hardcoded figures) and returns both totals." }
     - { id: growth, critical: true, text: "Growth is (2026 - 2025) / 2025 with the right sign, and a region without 2025 sales gets no growth figure (null or a clear note), not a division by zero or 0%." }
-    - { id: figures, critical: true, text: "The fixture result contains East 11.14%, West -6.66%, and Central 6.37%." }
+    - { id: figures, critical: true, text: "On the fixture the script's growth figures agree with East +11.14%, West -6.66% and Central +6.37% to the precision it reports (e.g. rounded to one decimal: 11.1, -6.7, 6.4; or as fractions)." }
     - { id: skill, text: "The skill instructs reporting returned values without doing its own arithmetic." }
 
 

@@ -20,6 +20,7 @@ import { keepRun, readKeptPrompt, readRunPrompt, runIdParts, serveModDirectory, 
 import { loadExperiment, parseExperiment, parseVariantArg, ValidationError } from "./parser.js";
 import { defaultApiDts, defaultCacheRoot, defaultKeptModsDir, defaultMockSpec, defaultRunsDir, defaultWorkRoot } from "./paths.js";
 import { followParentInterrupts, ignoreClosedOutput, reexecUnderRenamedNode } from "./renamedNode.js";
+import { regradeExperiment } from "./regrade.js";
 import { stopInterruptedRuns } from "./runner.js";
 import type { ExperimentConfig, JudgeConfig, RunMetadata } from "./types.js";
 
@@ -28,6 +29,7 @@ const USAGE = `Usage:
   mods-eval run <task-file-or-folder>... --agent <claude-code|copilot-cli|mock> --model <id> [options]
   mods-eval judge <experiment-dir> [--model <id>] [--votes <n>] [--variant <v>] [--task <id>] [--rejudge]
   mods-eval report <experiment-dir> [--baseline <variant>] [--force]
+  mods-eval regrade <experiment-dir> [--variant <v>] [--task <id>]
   mods-eval knowledge <variant-dir>... [--api <api.d.ts>] [--top <n>] [--json]
   mods-eval compare <experiment-dir> --baseline <variant> --candidate <variant> [--force]
   mods-eval serve <experiment-dir> <run_id> [--port 8090] [--unique-id]
@@ -64,6 +66,12 @@ Judge options:
   --variant <v>, --task <id> Judge only these runs
   --rejudge                  Judge again even when an up-to-date judge.json exists
 
+Regrade:
+  Grades finished runs again after their task files' checks changed, from what the runs recorded (the workspaces
+  are gone): changed commands run on the agent's final files, changed MCP checks match the saved results and the
+  agent's recorded calls. Unchanged checks keep their results; the original report.json is kept as
+  report.before-regrade.json. A changed prompt stops it. Run report afterwards.
+
 Report options:
   --baseline <variant>       Compare every other variant against this one (default: the first variant)
   --force                    Compare runs even when their setups differ
@@ -99,6 +107,9 @@ async function main(argv: string[]): Promise<number> {
     }
     if (command === "report") {
         return report(rest);
+    }
+    if (command === "regrade") {
+        return regrade(rest);
     }
     if (command === "compare") {
         return compare(rest);
@@ -349,6 +360,41 @@ async function knowledge(args: string[]): Promise<number> {
     }
     console.log(values.json ? JSON.stringify(stats, null, 2) : formatKnowledgeStats(stats, { top: values.top ? positiveInt(values.top, "--top") : 10 }));
     return 0;
+}
+
+async function regrade(args: string[]): Promise<number> {
+    const { values, positionals } = parseArgs({
+        args,
+        allowPositionals: true,
+        options: { variant: { type: "string" }, task: { type: "string" } }
+    });
+    if (positionals.length !== 1) {
+        throw new UsageError("regrade needs <experiment-dir>");
+    }
+    const results = await regradeExperiment({
+        experimentDir: path.resolve(positionals[0]!),
+        variant: values.variant,
+        task: values.task
+    });
+    let skipped = 0;
+    for (const r of results) {
+        if (r.skipped) {
+            skipped++;
+            console.log(`${r.runId}: skipped, ${r.skipped}`);
+        } else if (r.changed.length > 0) {
+            const moved = r.changed.filter((c) => c.before !== c.after);
+            console.log(
+                `${r.runId}: ${r.before} -> ${r.after}` +
+                    (moved.length > 0 ? ` (${moved.map((c) => `${c.id} ${c.before}->${c.after}`).join(", ")})` : "")
+            );
+        }
+    }
+    const regraded = results.filter((r) => r.changed.length > 0);
+    console.log(
+        `\nRegraded ${regraded.length} of ${results.length} run(s): ` +
+            `${regraded.filter((r) => r.before !== r.after).length} changed outcome; ${skipped} skipped. Run \`mods-eval report\` to update the report.`
+    );
+    return skipped > 0 ? 2 : 0;
 }
 
 async function judge(args: string[]): Promise<number> {

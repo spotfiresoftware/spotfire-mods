@@ -15,6 +15,7 @@ import type {
     AgentRunResult,
     CheckResult,
     EvalTask,
+    McpCheck,
     Outcome,
     RunMetrics,
     TrajectoryEntry,
@@ -253,48 +254,47 @@ async function runMcpChecks(input: EvaluationInput, roles: AgentRoles): Promise<
                 checks.push({ tier: 2, id, status: "fail", message: [...roleErrors].join("; ") });
                 continue;
             }
-            let args = spec.arguments;
-            let replayed = "";
-            if (spec.replayAgentCall) {
-                const agentCall = lastMatchingCall(input.trajectory, spec.tool, spec.replayAgentCall.match);
-                if (!agentCall) {
-                    const wanted = spec.replayAgentCall.match.map(describeMatcher).join(", ");
-                    checks.push({
-                        tier: 2,
-                        id,
-                        status: "fail",
-                        message: `the agent made no ${spec.tool} call${wanted ? ` with ${wanted}` : ""} to replay`
-                    });
-                    continue;
-                }
-                args = replayArguments(agentCall.arguments, roles);
-                replayed = ` (the agent's call #${agentCall.seq} replayed)`;
-            }
-            let result: unknown;
-            input.progress?.(`Tier 2 MCP check ${spec.name}: ${spec.tool}${replayed}`);
-            try {
-                result = await client.callTool(spec.tool, args);
-            } catch (e) {
-                checks.push({ tier: 2, id, status: "fail", message: `${spec.tool} failed: ${(e as Error).message}${replayed}` });
-                continue;
-            }
-            await writeFile(path.join(input.runDir, `mcp-check-${spec.name}.json`), JSON.stringify(result, null, 2));
             const live = spec.expectLive ?? [];
             const matchers = input.upstream.mock ? spec.expect : [...spec.expect, ...live];
-            const failures = matchers.map((m) => matchValue(result, m)).filter((r) => !r.ok);
             const unchecked =
                 input.upstream.mock && live.length > 0
                     ? ` (${live.length} live-only matcher(s) not checked against the mock)`
                     : "";
-            checks.push({
-                tier: 2,
-                id,
-                status: failures.length === 0 ? "pass" : "fail",
-                message:
-                    (failures.length === 0 ? `${spec.tool} matched` : failures.map((f) => f.message).join("; ")) +
-                    replayed +
-                    unchecked
-            });
+            // Each attempt is one set of arguments: the task's, or a call of the agent's to replay.
+            let attempts: { args: Record<string, unknown>; label: string }[] = [{ args: spec.arguments, label: "" }];
+            if (spec.replayAgentCall) {
+                const agentCalls = replayCandidates(input.trajectory, spec, roles);
+                if (agentCalls.length === 0) {
+                    checks.push({ tier: 2, id, status: "fail", message: noReplayMessage(spec) });
+                    continue;
+                }
+                attempts = agentCalls.map((c) => ({ args: c.args, label: ` (the agent's call #${c.seq} replayed)` }));
+            }
+            let outcome: { status: "pass" | "fail"; message: string } | null = null;
+            for (const attempt of attempts) {
+                let result: unknown;
+                input.progress?.(`Tier 2 MCP check ${spec.name}: ${spec.tool}${attempt.label}`);
+                try {
+                    result = await client.callTool(spec.tool, attempt.args);
+                } catch (e) {
+                    outcome = { status: "fail", message: `${spec.tool} failed: ${(e as Error).message}${attempt.label}` };
+                    continue;
+                }
+                const matched = matchResult(result, matchers);
+                // The passing result, or the newest one when none passes.
+                if (matched.ok || outcome === null) {
+                    await writeFile(path.join(input.runDir, `mcp-check-${spec.name}.json`), JSON.stringify(result, null, 2));
+                }
+                const tried = attempts.length > 1 ? `; ${attempts.length} of the agent's calls tried` : "";
+                outcome = {
+                    status: matched.ok ? "pass" : "fail",
+                    message: (matched.ok ? `${spec.tool} matched` : matched.message) + attempt.label + (matched.ok ? "" : tried) + unchecked
+                };
+                if (matched.ok) {
+                    break;
+                }
+            }
+            checks.push({ tier: 2, id, ...outcome! });
         }
     } finally {
         await client.close();
@@ -315,6 +315,49 @@ export function replayArguments(raw: unknown, roles: AgentRoles): Record<string,
         delete args.assertionArguments;
     }
     return args;
+}
+
+/** How many of the agent's calls `which: any` replays at most, newest first. */
+export const MAX_REPLAYS = 5;
+
+/**
+ * The agent's calls to replay for a check: the last one that matches, or with `which: any` up to MAX_REPLAYS of them
+ * with distinct arguments, newest first.
+ */
+export function replayCandidates(
+    trajectory: TrajectoryLog,
+    spec: McpCheck,
+    roles: AgentRoles
+): { seq: number; args: Record<string, unknown>; call: TrajectoryEntry }[] {
+    const replay = spec.replayAgentCall!;
+    const calls = trajectory.calls
+        .filter((c) => c.tool === spec.tool && !c.rpcError && replay.match.every((m) => matchValue(c.arguments, m).ok))
+        .reverse();
+    const out: { seq: number; args: Record<string, unknown>; call: TrajectoryEntry }[] = [];
+    const seen = new Set<string>();
+    for (const c of calls) {
+        const args = replayArguments(c.arguments, roles);
+        const key = JSON.stringify(args);
+        if (seen.has(key)) {
+            continue;
+        }
+        seen.add(key);
+        out.push({ seq: c.seq, args, call: c });
+        if (replay.which !== "any" || out.length >= MAX_REPLAYS) {
+            break;
+        }
+    }
+    return out;
+}
+
+export function noReplayMessage(spec: McpCheck): string {
+    const wanted = spec.replayAgentCall!.match.map(describeMatcher).join(", ");
+    return `the agent made no ${spec.tool} call${wanted ? ` with ${wanted}` : ""} to replay`;
+}
+
+export function matchResult(result: unknown, matchers: ValueMatcher[]): { ok: boolean; message: string } {
+    const failures = matchers.map((m) => matchValue(result, m)).filter((r) => !r.ok);
+    return { ok: failures.length === 0, message: failures.map((f) => f.message).join("; ") };
 }
 
 /** The agent's last call of `tool` whose arguments match, that got a response. */

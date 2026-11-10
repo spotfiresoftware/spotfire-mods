@@ -25,14 +25,15 @@ The prompts give no ids, so the checks find the agent's parts by role (see "Role
 
 - **Tier 1:** the agent verified its own script, `run_verification` of `{script:readOnly}` or `{script:action}`
   passing on its last call.
-- **Tier 2 commands:** build, `tsc`; the agent added exactly the expected kind of script
-  (`skill.mjs added-scripts`); it added one skill, which names that script and no built-in tool
+- **Tier 2 commands:** build, `tsc`; the read-only tasks need one read-only script and no action script, the action
+  tasks one action script and any number of read-only ones (`skill.mjs added-scripts`, the agent's own assertion
+  scripts not counted); it added one skill, which names that script and no built-in tool
   (`skill.mjs skill --added`). `user-order-bands` also requires the chart's `ColorAxis.Expression`: the API has one
   way to color by a column.
-- **Tier 2 MCP checks (live):** the mod loads, and the agent's last verification call of its script is run again
-  (`replayAgentCall`) and must pass. For the read-only tasks, the result must hold the fixture figures, in percent or
-  as a fraction; since the call is the agent's own, the threshold in `user-margin-check` is the agent's, and the check
-  only asks for Phone's margin.
+- **Tier 2 MCP checks (live):** the mod loads (under any id), and the agent's verification calls of its script are run
+  again (`replayAgentCall`, `which: any`: its five most recent distinct calls, newest first) until one passes. For the
+  read-only tasks, the result must hold the fixture figures to one decimal, in percent or as a fraction. The calls are
+  the agent's own, so the threshold in `user-margin-check` is the agent's, and the check only asks for Phone's margin.
 - **Tier 3, the judge:** what static checks can't see: weighted margins, shortfalls, null handling, the property in
   the expression, rerun safety, the marking roles and the empty message, band boundaries and order.
 
@@ -57,3 +58,14 @@ re-implementing the fixture generator's random numbers (seed 20261106); the fixt
 - Action scripts are checked live only for running without an error: `run_verification` rolls back, and the harness
   cannot add its own assertion script to the agent's mod. What they build is the judge's to check.
 - No fixture region lacks 2025 sales, so `user-yoy-growth`'s "no made-up growth" is checked in the code only.
+
+## Fixed after the first run (skills-v2-20261109)
+
+The first run graded correct work as failed; the checks were fixed and its runs regraded with `mods-eval regrade`, and
+`user-yoy-growth` judged again:
+
+- Agents round growth to one decimal (11.1, -6.7, 6.4); the check and the judge's `figures` criterion asked for two.
+- Agents end with an edge case on purpose (no sales last year, a threshold of 150% or one nothing falls below); the
+  replay took only the last call. Now `which: any`.
+- Agents of the action tasks add a read-only script that reads back what they built; `--read-only 0` rejected it.
+- A few agents renamed the mod; the connect check asked for the id `starter`.

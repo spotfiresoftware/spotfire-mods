@@ -627,6 +627,30 @@ function renderMarkdown(
         L.push("");
     }
 
+    const regraded = runs.filter((r) => r.report.regraded);
+    if (regraded.length > 0) {
+        const byCheck = new Map<string, { runs: number; changed: number }>();
+        for (const r of regraded) {
+            for (const c of r.report.regraded!.changed) {
+                const s = byCheck.get(c.id) ?? { runs: 0, changed: 0 };
+                s.runs++;
+                s.changed += c.before !== c.after ? 1 : 0;
+                byCheck.set(c.id, s);
+            }
+        }
+        L.push(
+            "## Regraded",
+            "",
+            `${regraded.length} run(s) were graded again with \`mods-eval regrade\` after their task files' checks changed, ` +
+                "from what the runs recorded; their `report.json` lists the checks, and `report.before-regrade.json` keeps the original.",
+            ""
+        );
+        for (const [id, s] of [...byCheck].sort()) {
+            L.push(`- \`${id}\`: ${s.runs} run(s), ${s.changed} changed status`);
+        }
+        L.push("");
+    }
+
     L.push("## Runs", "");
     L.push(
         "| Task | Variant | Trial | Outcome | Judge | Duration | Turns | Tokens | Cost | Knowledge read | API name errors |"

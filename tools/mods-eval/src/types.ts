@@ -57,7 +57,11 @@ export interface McpCheck {
      * call of it that matches, e.g. its last `run_verification` of `{script:readOnly}`, so the check sees the result of
      * the agent's script on the agent's own inputs.
      */
-    replayAgentCall?: { match: ValueMatcher[] };
+    replayAgentCall?: {
+        match: ValueMatcher[];
+        /** `last` (default): the agent's last matching call. `any`: passes if one of its recent calls matches. */
+        which?: "last" | "any";
+    };
     expect: ValueMatcher[];
     /** Matchers that need a Spotfire that executes the scripts, e.g. on a script's Result; not checked against the mock. */
     expectLive?: ValueMatcher[];
@@ -385,4 +389,6 @@ export interface EvalReport {
     outcome: Outcome;
     checks: CheckResult[];
     metrics: RunMetrics;
+    /** Set by `mods-eval regrade`: the checks graded again after the task file changed. */
+    regraded?: { at: string; changed: { id: string; before: string; after: string; how: string }[]; taskSha256: string };
 }

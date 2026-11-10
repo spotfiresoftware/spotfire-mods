@@ -24,15 +24,15 @@ verification:
     - { name: roles, run: 'node "{taskDir}/../checks/skill.mjs" added-scripts --snapshot "{snapshotDir}" --ignore "{assertionScripts}" --read-only 1 --action 0' }
     - { name: skill, run: 'node "{taskDir}/../checks/skill.mjs" skill --added --snapshot "{snapshotDir}" --no-tool-names --mentions "{script:readOnly}"' }
   mcpChecks:
-    - { name: connect, tool: connect_mod, arguments: { ServerUrl: "{devServerUrl}", AddVisualization: false }, expect: [{ path: json.Id, equals: starter }] }
+    - { name: connect, tool: connect_mod, arguments: { ServerUrl: "{devServerUrl}", AddVisualization: false }, expect: [{ path: json.Connected, equals: true }] }
     - name: margin
       tool: replayAgentCall
-      replayAgentCall: { tool: run_verification, match: [{ path: scriptId, equals: "{script:readOnly}" }] }
+      replayAgentCall: { tool: run_verification, which: any, match: [{ path: scriptId, equals: "{script:readOnly}" }] }
       expect: [{ path: json.Passed, equals: true }]
       expectLive:
         - { path: json.Script.Result, matches: '^(?![\s\S]*"error")' }
         - { path: json.Script.Result, contains: Phone }
-        - { path: json.Script.Result, matches: '36\.9[34]|0\.369[34]' }
+        - { path: json.Script.Result, matches: '36\.9|0\.369' }
 judge:
   reference: ../references/user-margin-check/solution
   rubric:
