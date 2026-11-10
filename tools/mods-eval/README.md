@@ -309,8 +309,8 @@ npx mods-eval report runs/<experiment> [--baseline <variant>] [--force]
 
 | Table | One row per | Columns besides the run's |
 | --- | --- | --- |
-| `runs.csv` | run | `outcome` (Tiers 1–2), `judge_outcome`, `passed` (both), failed checks and critical criteria, isolation, agent and model, `duration_s`, turns, tokens, `cost_usd`, `judge_cost_usd`, MCP calls, build attempts, knowledge files and targets read, `knowledge_tokens_read`, `api_name_errors`, context figures (below), start and finish times, `run_dir`, `kept_mod`; the agent's setup and subagents (below) |
-| `checks.csv` | Tier 1 and Tier 2 check | `tier`, `check`, `status`, `message` |
+| `runs.csv` | run | `outcome` (Tiers 1–2), `judge_outcome`, `passed` (both), failed checks and critical criteria, isolation, agent and model, `duration_s`, turns, tokens, `cost_usd`, `judge_cost_usd`, MCP calls, build attempts, knowledge files and targets read, `knowledge_tokens_read`, `api_name_errors`, context figures (below), start and finish times, `run_dir`, `kept_mod`; the agent's setup and subagents (below); `regraded_checks` and `outcome_before_regrade` after a [regrade](#fixing-a-task-after-a-run-regrade) |
+| `checks.csv` | Tier 1 and Tier 2 check | `tier`, `check`, `status`, `message`, `regraded` and `status_before_regrade` |
 | `criteria.csv` | judge criterion | `criterion`, `critical`, `verdict`, `votes_pass`, `votes`, `split`, `evidence` |
 | `knowledge-reads.csv` | knowledge file or folder a run read | `file`, `folder`, `is_target`, `existed_at_start`, how it entered the context (below), `agents` (the sessions that read it) |
 | `requests.csv` | model request | `request` (1, 2, …), `context_tokens` (input + cache read + cache write), its parts, `knowledge_tokens_in_context`, `over_100k`, `tools` (the tools the reply called), `agent` (`main`, or the subagent: `<type>:<id>`), `model` |

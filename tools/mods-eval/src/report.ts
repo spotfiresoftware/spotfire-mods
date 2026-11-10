@@ -165,9 +165,11 @@ export const CSV_COLUMNS = {
         "subagent_types",
         "subagent_requests",
         "main_max_context_tokens",
-        "subagent_knowledge_tokens_in_context"
+        "subagent_knowledge_tokens_in_context",
+        "regraded_checks",
+        "outcome_before_regrade"
     ],
-    checks: [...RUN_KEY, "tier", "check", "status", "message"],
+    checks: [...RUN_KEY, "tier", "check", "status", "message", "regraded", "status_before_regrade"],
     criteria: [...RUN_KEY, "criterion", "critical", "verdict", "votes_pass", "votes", "split", "evidence"],
     "knowledge-reads": [
         ...RUN_KEY,
@@ -317,18 +319,25 @@ export async function csvTables(
                 : "",
             subagent_requests: c?.subagentRequests ?? "",
             main_max_context_tokens: c?.mainMaxContextTokens ?? "",
-            subagent_knowledge_tokens_in_context: c?.subagentKnowledgeTokensInContext ?? ""
+            subagent_knowledge_tokens_in_context: c?.subagentKnowledgeTokensInContext ?? "",
+            regraded_checks: r.report.regraded ? r.report.regraded.changed.length : "",
+            outcome_before_regrade: r.report.regraded ? r.report.regraded.outcomeBefore ?? "" : ""
         };
     });
 
     const checkRows = runs.flatMap((r) =>
-        r.report.checks.map((c): Row => ({
-            ...base(r),
-            tier: c.tier,
-            check: c.id,
-            status: c.status,
-            message: c.message
-        }))
+        r.report.checks.map((c): Row => {
+            const regraded = r.report.regraded?.changed.find((x) => x.id === c.id);
+            return {
+                ...base(r),
+                tier: c.tier,
+                check: c.id,
+                status: c.status,
+                message: c.message,
+                regraded: regraded !== undefined,
+                status_before_regrade: regraded?.before ?? ""
+            };
+        })
     );
 
     const criteriaRows = runs.flatMap((r) =>

@@ -33,6 +33,8 @@ export interface RegradeInfo {
     /** The check ids graded again, and how. */
     changed: { id: string; before: string; after: string; how: string }[];
     taskSha256: string;
+    /** The Tier 1–2 outcome when the run was graded. */
+    outcomeBefore: string;
 }
 
 export interface RegradeOptions {
@@ -196,7 +198,12 @@ async function regradeTrial(opts: RegradeOptions, dir: string, meta: RunMetadata
         if (!(await exists(originalFile))) {
             await writeFile(originalFile, JSON.stringify(original, null, 2));
         }
-        const regraded: RegradeInfo = { at: new Date().toISOString(), changed, taskSha256: task.sourceSha256 };
+        const regraded: RegradeInfo = {
+            at: new Date().toISOString(),
+            changed,
+            taskSha256: task.sourceSha256,
+            outcomeBefore: original.outcome
+        };
         await writeFile(path.join(dir, "report.json"), JSON.stringify({ ...original, outcome, checks, regraded }, null, 2));
     }
     return { runId, before: original.outcome, after: outcome, changed };

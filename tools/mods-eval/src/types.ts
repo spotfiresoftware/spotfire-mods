@@ -390,5 +390,11 @@ export interface EvalReport {
     checks: CheckResult[];
     metrics: RunMetrics;
     /** Set by `mods-eval regrade`: the checks graded again after the task file changed. */
-    regraded?: { at: string; changed: { id: string; before: string; after: string; how: string }[]; taskSha256: string };
+    regraded?: {
+        at: string;
+        changed: { id: string; before: string; after: string; how: string }[];
+        taskSha256: string;
+        /** The Tier 1–2 outcome when the run was graded. */
+        outcomeBefore?: Outcome;
+    };
 }
