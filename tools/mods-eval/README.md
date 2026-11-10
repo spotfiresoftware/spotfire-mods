@@ -309,11 +309,11 @@ npx mods-eval report runs/<experiment> [--baseline <variant>] [--force]
 
 | Table | One row per | Columns besides the run's |
 | --- | --- | --- |
-| `runs.csv` | run | `outcome` (Tiers 1–2), `judge_outcome`, `passed` (both), failed checks and critical criteria, isolation, agent and model, `duration_s`, turns, tokens, `cost_usd`, `judge_cost_usd`, MCP calls, build attempts, knowledge files and targets read, `knowledge_tokens_read`, `api_name_errors`, context figures (below), start and finish times, `run_dir`, `kept_mod`; the agent's setup and subagents (below); `regraded_checks` and `outcome_before_regrade` after a [regrade](#fixing-a-task-after-a-run-regrade); `api_dts_lookups` and `api_dts_tokens_in_context` (below) |
+| `runs.csv` | run | `outcome` (Tiers 1–2), `judge_outcome`, `passed` (both), failed checks and critical criteria, isolation, agent and model, `duration_s`, turns, tokens, `cost_usd`, `judge_cost_usd`, MCP calls, build attempts, knowledge files and targets read, `knowledge_tokens_read`, `api_name_errors`, context figures and cost by source (below), start and finish times, `run_dir`, `kept_mod`; the agent's setup and subagents (below); `regraded_checks` and `outcome_before_regrade` after a [regrade](#fixing-a-task-after-a-run-regrade); `api_dts_lookups` and `api_dts_tokens_in_context` (below) |
 | `checks.csv` | Tier 1 and Tier 2 check | `tier`, `check`, `status`, `message`, `regraded` and `status_before_regrade` |
 | `criteria.csv` | judge criterion | `criterion`, `critical`, `verdict`, `votes_pass`, `votes`, `split`, `evidence` |
 | `knowledge-reads.csv` | knowledge file or folder a run read | `file`, `folder`, `is_target`, `existed_at_start`, how it entered the context (below), `agents` (the sessions that read it) |
-| `requests.csv` | model request | `request` (1, 2, …), `context_tokens` (input + cache read + cache write), its parts, `knowledge_tokens_in_context`, `over_100k`, `tools` (the tools the reply called), `agent` (`main`, or the subagent: `<type>:<id>`), `model` |
+| `requests.csv` | model request | `request` (1, 2, …), `context_tokens` (input + cache read + cache write), its parts, `knowledge_tokens_in_context`, `over_100k`, `tools` (the tools the reply called), `agent` (`main`, or the subagent: `<type>:<id>`), `model`; the context by source (below): `start_tokens`, `api_tokens_in_context`, `tool_definition_tokens`, `spotfire_tokens`, `shell_tokens`, `own_file_tokens`, `agent_output_tokens`, `other_tokens`; `input_cost_usd` |
 | `api-lookups.csv` | tool call that read or searched the API declarations | `request`, `agent`, `tool`, `target` (e.g. `node_modules/@spotfire/mods-api/action-mods/api.d.ts`), `query` (the search pattern, the line range read, or the shell command), `partial`, `tokens_into_context` |
 | `mcp-calls.csv` | MCP tool call | `seq`, `tool`, `script_id`, `arguments` (JSON), `status`, `duration_ms`, `request_at` |
 | `comparison.csv` | task and baseline–candidate pair | `baseline`, `candidate`, `task`, `kind`, `delta`, passes, trials and pass rate of each, Tiers 1–2 and judge passes, trials reading targets, and the medians of tokens, duration, knowledge tokens read and API name errors; `comparable` is `false` when the pair was refused |
@@ -323,16 +323,32 @@ npx mods-eval report runs/<experiment> [--baseline <variant>] [--force]
 - **`runs.csv`:**
     - `requests`, `max_context_tokens`, `requests_over_100k`, `first_request_over_100k`;
     - `prompt_tokens` and `prompt_tokens_over_100k`: the context tokens of all requests, and of those over 100k;
-    - `knowledge_tokens_in_context`: estimated tokens of knowledge that entered the context through tool results;
+    - `knowledge_tokens_in_context`: tokens of knowledge that entered the context: files read or searched, and project skills loaded;
     - `knowledge_carried_tokens` and `…_over_100k`: that knowledge counted once per later request that sent it again, over all requests or those over 100k.
 - **`knowledge-reads.csv`:**
     - `reads` and `via` (the tools that read it);
     - `partial_reads`: a line range, `head`, `grep`, a listing;
     - `tokens_into_context`, `first_request`, `carried_tokens` and `carried_tokens_over_100k`.
 - **How knowledge is attributed:**
-    - A tool result counts as knowledge when the call reads or searches an agent-visible path that existed when the run started. Files the agent wrote itself, such as its own `SKILL.md`, are not knowledge; their rows have `existed_at_start` `false`.
-    - Tokens are characters / 4, split evenly when one command read several files.
+    - A tool result counts as knowledge when the call reads or searches an agent-visible path that existed when the run started. Files the agent wrote itself, such as its own `SKILL.md`, are not knowledge; their rows have `existed_at_start` `false`. A project skill counts when it is loaded: Claude Code injects its `SKILL.md` as text after the `Skill` tool's result.
     - The rows come from the files in `report.json` plus the folders the agent searched or listed.
+
+**Where the context came from.** The size of each request's context is the API's (input + cache read + cache write). What filled it is attributed step by step: the growth from one request of a session to its next is shared by what entered in between, in proportion to estimated sizes (characters / 4; images width × height / 750; about 700 tokens per tool definition that ToolSearch loads). So the tokens of a source are measured, not estimated, though a step's split between its sources is. Claude Code numbers the lines of a file it reads, and markdown and code take more tokens than characters / 4, so a file's tokens are often 1.5× that estimate. When the context shrinks (Claude Code cleared old tool results), every source but the start shrinks in proportion. The sources:
+
+| Source | What |
+| --- | --- |
+| start | The first request's context, carried in every request: Claude Code's system prompt and tool definitions, the task prompt, and the project's instruction files |
+| instructions | The part of the start that the instruction files (`CLAUDE.md`, `AGENTS.md`, `.claude/`, e.g. the project skills' descriptions) added: the start minus the start of a run of the same task in the same experiment without them (`instructions_tokens`; empty without such a run) |
+| knowledge | Knowledge files read or searched, project skills loaded |
+| api | The API declarations read or searched (`api-lookups.csv`) |
+| tool definitions | Tool definitions loaded on demand by ToolSearch, e.g. the Spotfire MCP tools |
+| spotfire | Spotfire MCP results, rendered images included |
+| shell | Other shell output: builds, listings |
+| own files | Other files read, searched or written: the agent's sources, the manifest |
+| agent context | The agent's own messages and tool inputs (the code it wrote), sent back with later requests |
+| other | Other tools, built-in skills, reminders |
+
+**Cost by source** (`runs.csv`, Claude Code runs with known model prices). Each request's input cost, at Claude Code's list prices (cache reads, 5-minute and 1-hour writes, uncached input; Haiku 5.5's long-prompt tier), is shared by the sources in proportion to their tokens in it. Output is the rest of `cost_usd`, split by `thinking_tokens`. The columns add up to `cost_usd`: `cost_start_usd` (the start without the instructions), `cost_instructions_usd`, `cost_knowledge_usd`, `cost_api_usd`, `cost_tool_definitions_usd`, `cost_spotfire_usd`, `cost_shell_usd`, `cost_own_files_usd`, `cost_agent_context_usd`, `cost_other_usd`, `cost_output_usd` and `cost_thinking_usd`. Knowledge's whole cost is `cost_instructions_usd` + `cost_knowledge_usd`.
 
 The files are UTF-8 with a byte order mark and CRLF line ends; line breaks inside values become spaces. Every table has its header even without rows, e.g. `criteria.csv` before judging, so a Spotfire analysis built on them can reload any experiment.
 
@@ -343,7 +359,8 @@ The files are UTF-8 with a byte order mark and CRLF line ends; line breaks insid
 - a scatter plot of `knowledge_tokens_read` against `api_name_errors` in `runs`, for whether more knowledge led to fewer made-up API names;
 - `knowledge-reads` by `folder` and `variant`, for what each variant's agent actually read.
 - a line chart of `requests` with `context_tokens` against `request`, one line per run, colored by `variant`, with a reference line at 100,000, for when each run's context crossed into the long-prompt price;
-- a scatter plot of `knowledge_carried_tokens_over_100k` against `cost_usd` in `runs`, for how much of the cost the knowledge carried.
+- a scatter plot of `knowledge_carried_tokens_over_100k` against `cost_usd` in `runs`, for how much of the cost the knowledge carried;
+- a stacked bar chart of the `cost_*_usd` columns by `variant`, for what each variant's cost paid for.
 
 **The agent's setup and subagents** (Claude Code; empty for other agents):
 
@@ -355,7 +372,7 @@ The files are UTF-8 with a byte order mark and CRLF line ends; line breaks insid
 
 `run.json` records what the session offered (`agentSession`: its subagent types, skills, including a variant's `.claude/skills/`, and tools), and `report.json` the usage per model (`metrics.models`). A project skill that the agent loads with Claude Code's `Skill` tool counts as reading `.claude/skills/<name>/SKILL.md`.
 
-**API lookups.** The API declarations (`node_modules/@spotfire/mods-api/`, 62,000 lines in `action-mods/api.d.ts`) are not knowledge the variant provides, so `knowledge-reads.csv` leaves them out. `api-lookups.csv` lists each tool call that read or searched them, from the transcript: a `Read` (with the line range), a `Grep` or `Glob` in that folder (with the pattern), or a shell command that names it. Its `query` column shows what the docs left the agent to look up, e.g. `LimitingMarkingsEmpty`. In `runs.csv`, `api_dts_lookups` counts those calls and `api_dts_tokens_in_context` the tokens their results added.
+**API lookups.** The API declarations (`node_modules/@spotfire/mods-api/`, 62,000 lines in `action-mods/api.d.ts`) are not knowledge the variant provides, so `knowledge-reads.csv` leaves them out. `api-lookups.csv` lists each tool call that read or searched them, from the transcript: a `Read` (with the line range), a `Grep` or `Glob` in that folder (with the pattern), or a shell command that names it. Its `query` column shows what the docs left the agent to look up, e.g. `LimitingMarkingsEmpty`. In `runs.csv`, `api_dts_lookups` counts those calls and `api_dts_tokens_in_context` the tokens their results added; a call that read both knowledge and the declarations shares its result between them.
 
 To compare experiments, append the tables of several experiments: the `experiment` column keeps them apart.
 

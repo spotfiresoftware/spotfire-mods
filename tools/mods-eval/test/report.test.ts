@@ -146,24 +146,44 @@ test("every CSV row has exactly the declared columns", async () => {
         const runs0 = experimentRuns();
         const cand = runs0.find((r) => runId(r) === "cand/t1/trial-1")!;
         cand.meta.workspaceDir = path.join(dir, "ws");
+        // The candidate has instruction files (AGENTS.md); a baseline run of the same task has none, and starts with
+        // 10,000 tokens less.
+        cand.meta.fingerprint = { files: { "AGENTS.md": "h", "docs/a.md": "h" }, aggregate: "" };
+        const plain = runs0.find((r) => runId(r) === "base/t1/trial-1")!;
+        plain.meta.fingerprint = { files: { "README.md": "h" }, aggregate: "" };
+        // Input at Sonnet 5.5 prices ($2 input, $0.10 cache read per million): 0.015002 + 0.015102 + 0.015302.
+        const inputUsd = 0.045406;
+        Object.assign(cand.report.metrics, { costUsd: inputUsd + 0.5, outputTokens: 1_000, thinkingTokens: 200 });
         await writeExperiment(dir, runs0, ["base", "cand"]);
+        await writeFile(
+            path.join(dir, "base", "t1", "trial-1", "agent-stdout.jsonl"),
+            JSON.stringify({ type: "assistant", message: { id: "p1", model: "claude-sonnet-5-5", usage: { input_tokens: 140_001 }, content: [] } })
+        );
         // A Claude Code transcript gives the run its requests and the knowledge each one carried.
-        const read = (id: string, file: string) =>
+        const input = (file: string) => ({ file_path: path.join(dir, "ws", file) });
+        const read = (id: string, file: string | null, context: number) =>
             JSON.stringify({
                 type: "assistant",
                 message: {
                     id,
-                    usage: { input_tokens: 1, cache_read_input_tokens: 150_000 },
-                    content: [{ type: "tool_use", id: `t-${id}`, name: "Read", input: { file_path: path.join(dir, "ws", file) } }]
+                    model: "claude-sonnet-5-5",
+                    usage: { input_tokens: 1, cache_read_input_tokens: context - 1 },
+                    content: file ? [{ type: "tool_use", id: `t-${id}`, name: "Read", input: input(file) }] : []
                 }
             });
+        const API = "node_modules/@spotfire/mods-api/action-mods/api.d.ts";
+        // Each step's growth is shared by what entered, by estimated size: a.md (10) with its Read call, then the
+        // API declarations (20) with theirs.
+        const k = Math.round((1_000 * 10) / (10 + JSON.stringify(input("docs/a.md")).length / 4));
+        const api = Math.round((2_000 * 20) / (20 + JSON.stringify(input(API)).length / 4));
         await writeFile(
             path.join(dir, "cand", "t1", "trial-1", "agent-stdout.jsonl"),
             [
-                read("m1", "docs/a.md"),
+                read("m1", "docs/a.md", 150_001),
                 JSON.stringify({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: "t-m1", content: "x".repeat(40) }] } }),
-                read("m2", "node_modules/@spotfire/mods-api/action-mods/api.d.ts"),
-                JSON.stringify({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: "t-m2", content: "y".repeat(80) }] } })
+                read("m2", API, 151_001),
+                JSON.stringify({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: "t-m2", content: "y".repeat(80) }] } }),
+                read("m3", null, 153_001)
             ].join("\n")
         );
         await writeFile(
@@ -189,24 +209,39 @@ test("every CSV row has exactly the declared columns", async () => {
         assert.equal(tables["mcp-calls"][0]!.status, "no-response");
         assert.deepEqual(
             tables["api-lookups"].map((r) => [r.run_id, r.request, r.tool, r.target, r.partial, r.tokens_into_context]),
-            [["cand/t1/trial-1", 2, "Read", "node_modules/@spotfire/mods-api/action-mods/api.d.ts", false, 20]]
+            [["cand/t1/trial-1", 2, "Read", API, false, api]]
         );
         const candRow = tables.runs.find((r) => r.run_id === "cand/t1/trial-1")!;
         assert.equal(candRow.api_dts_lookups, 1);
-        assert.equal(candRow.api_dts_tokens_in_context, 20);
+        assert.equal(candRow.api_dts_tokens_in_context, api);
         assert.deepEqual(
-            tables.requests.map((r) => [r.run_id, r.request, r.context_tokens, r.knowledge_tokens_in_context, r.over_100k]),
+            tables.requests
+                .filter((r) => r.run_id === "cand/t1/trial-1")
+                .map((r) => [r.run_id, r.request, r.context_tokens, r.knowledge_tokens_in_context, r.api_tokens_in_context, r.start_tokens, r.over_100k]),
             [
-                ["cand/t1/trial-1", 1, 150_001, 0, true],
-                ["cand/t1/trial-1", 2, 150_001, 10, true]
+                ["cand/t1/trial-1", 1, 150_001, 0, 0, 150_001, true],
+                ["cand/t1/trial-1", 2, 151_001, k, 0, 150_001, true],
+                ["cand/t1/trial-1", 3, 153_001, k, api, 150_001, true]
             ]
         );
-        const candRun = tables.runs.find((r) => r.run_id === "cand/t1/trial-1")!;
-        assert.equal(candRun.requests_over_100k, 2);
-        assert.equal(candRun.knowledge_carried_tokens_over_100k, 10);
-        assert.equal(tables.runs.find((r) => r.run_id === "base/t1/trial-1")!.requests, "");
+        assert.equal(candRow.requests_over_100k, 3);
+        assert.equal(candRow.knowledge_carried_tokens_over_100k, 2 * k);
+        assert.equal(candRow.start_tokens, 150_001);
+        // The cost by source adds up to the agent's cost; output is what the input does not explain.
+        const costCols = Object.keys(candRow).filter((c) => /^cost_.*_usd$/.test(c) && c !== "judge_cost_usd" && c !== "cost_usd");
+        const parts = costCols.reduce((a, c) => a + (candRow[c] as number), 0);
+        assert.ok(Math.abs(parts - (candRow.cost_usd as number)) < 1e-5, `${parts} vs ${candRow.cost_usd}`);
+        assert.ok(Math.abs((candRow.cost_output_usd as number) - 0.4) < 1e-5);
+        assert.ok(Math.abs((candRow.cost_thinking_usd as number) - 0.1) < 1e-5);
+        assert.equal(candRow.instructions_tokens, 10_000);
+        const startCost = (candRow.cost_start_usd as number) + (candRow.cost_instructions_usd as number);
+        assert.ok(Math.abs((candRow.cost_instructions_usd as number) - (startCost * 10_000) / 150_001) < 1e-5);
+        assert.ok((candRow.cost_knowledge_usd as number) > 0 && (candRow.cost_api_usd as number) > 0);
+        const plainRow = tables.runs.find((r) => r.run_id === "base/t1/trial-1")!;
+        assert.equal(plainRow.requests, 1);
+        assert.equal(plainRow.instructions_tokens, 0);
         const aRead = tables["knowledge-reads"].find((r) => r.run_id === "cand/t1/trial-1" && r.file === "docs/a.md")!;
-        assert.equal(aRead.tokens_into_context, 10);
+        assert.equal(aRead.tokens_into_context, k);
         assert.equal(aRead.existed_at_start, true);
         for (const [name, rows] of Object.entries(tables) as [keyof typeof CSV_COLUMNS, Record<string, unknown>[]][]) {
             assert.ok(rows.length > 0, `${name} has rows`);

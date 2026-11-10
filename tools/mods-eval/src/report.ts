@@ -8,6 +8,7 @@ import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { compareRuns, loadRuns, type Comparison, type LoadedRun, type VariantStats } from "./compare.js";
 import {
+    CONTEXT_CATEGORIES,
     parseClaudeContext,
     summarizeContext,
     summarizeKnowledgeTargets,
@@ -115,6 +116,39 @@ type Row = Record<string, string | number | boolean | null | undefined>;
 
 const RUN_KEY = ["experiment", "run_id", "task", "kind", "variant", "trial"] as const;
 
+/**
+ * The agent's cost (cost_usd) by where it went; they add up to cost_usd. Input cost goes to what the context held,
+ * in proportion to its tokens in each request; output is the rest of cost_usd, split by thinking tokens.
+ */
+const COST_COLUMNS = [
+    "cost_start_usd",
+    "cost_instructions_usd",
+    "cost_knowledge_usd",
+    "cost_api_usd",
+    "cost_tool_definitions_usd",
+    "cost_spotfire_usd",
+    "cost_shell_usd",
+    "cost_own_files_usd",
+    "cost_agent_context_usd",
+    "cost_other_usd",
+    "cost_output_usd",
+    "cost_thinking_usd"
+] as const;
+
+const CATEGORY_COST_COLUMN = {
+    knowledge: "cost_knowledge_usd",
+    api: "cost_api_usd",
+    toolDefinitions: "cost_tool_definitions_usd",
+    spotfire: "cost_spotfire_usd",
+    shell: "cost_shell_usd",
+    ownFiles: "cost_own_files_usd",
+    agentOutput: "cost_agent_context_usd",
+    other: "cost_other_usd"
+} as const;
+
+/** Files of the project that Claude Code puts into the first request's context. */
+const INSTRUCTION_FILE = /^(AGENTS\.md|CLAUDE\.md|CLAUDE\.local\.md|\.claude\/)/;
+
 /** Columns of each CSV table, so that a table without rows still has its header. */
 export const CSV_COLUMNS = {
     runs: [
@@ -169,7 +203,10 @@ export const CSV_COLUMNS = {
         "regraded_checks",
         "outcome_before_regrade",
         "api_dts_lookups",
-        "api_dts_tokens_in_context"
+        "api_dts_tokens_in_context",
+        ...COST_COLUMNS,
+        "start_tokens",
+        "instructions_tokens"
     ],
     checks: [...RUN_KEY, "tier", "check", "status", "message", "regraded", "status_before_regrade"],
     criteria: [...RUN_KEY, "criterion", "critical", "verdict", "votes_pass", "votes", "split", "evidence"],
@@ -199,7 +236,16 @@ export const CSV_COLUMNS = {
         "over_100k",
         "tools",
         "agent",
-        "model"
+        "model",
+        "start_tokens",
+        "api_tokens_in_context",
+        "tool_definition_tokens",
+        "spotfire_tokens",
+        "shell_tokens",
+        "own_file_tokens",
+        "agent_output_tokens",
+        "other_tokens",
+        "input_cost_usd"
     ],
     "api-lookups": [...RUN_KEY, "request", "agent", "tool", "target", "query", "command", "partial", "tokens_into_context"],
     "mcp-calls": [...RUN_KEY, "seq", "tool", "script_id", "arguments", "status", "duration_ms", "request_at"],
@@ -259,10 +305,54 @@ export async function csvTables(
         }
     }
 
+    const summaries = new Map(runs.map((r) => [r, contexts.has(r) ? summarizeContext(contexts.get(r)!) : null]));
+    // The start of a run without instruction files (CLAUDE.md, AGENTS.md, .claude/) on the same task: the rest of a
+    // run's start is what its instruction files added.
+    const plainStart = new Map<string, number>();
+    for (const task of new Set(runs.map((r) => r.meta.taskId))) {
+        const starts = runs
+            .filter(
+                (r) =>
+                    r.meta.taskId === task &&
+                    r.meta.fingerprint &&
+                    !Object.keys(r.meta.fingerprint.files).some((f) => INSTRUCTION_FILE.test(f)) &&
+                    summaries.get(r)
+            )
+            .map((r) => summaries.get(r)!.startTokens)
+            .sort((a, b) => a - b);
+        if (starts.length > 0) {
+            plainStart.set(task, starts[Math.floor(starts.length / 2)]!);
+        }
+    }
+    const costs = (r: LoadedRun): Row => {
+        const c = summaries.get(r);
+        const m = r.report.metrics;
+        const empty = Object.fromEntries([...COST_COLUMNS, "start_tokens", "instructions_tokens"].map((k) => [k, ""]));
+        if (!c) {
+            return empty;
+        }
+        const plain = plainStart.get(r.meta.taskId);
+        const instructions = plain === undefined ? null : Math.max(0, c.startTokens - plain);
+        const row: Row = { ...empty, start_tokens: c.startTokens, instructions_tokens: instructions ?? "" };
+        if (!c.costBySource || c.inputCostUsd === null || m.costUsd === null) {
+            return row;
+        }
+        const share = instructions !== null && c.startTokens > 0 ? instructions / c.startTokens : 0;
+        row.cost_start_usd = usd(c.costBySource.start * (1 - share));
+        row.cost_instructions_usd = instructions === null ? "" : usd(c.costBySource.start * share);
+        for (const cat of CONTEXT_CATEGORIES) {
+            row[CATEGORY_COST_COLUMN[cat]] = usd(c.costBySource[cat]);
+        }
+        const output = Math.max(0, m.costUsd - c.inputCostUsd);
+        const thinking = m.outputTokens && m.thinkingTokens ? Math.min(1, m.thinkingTokens / m.outputTokens) : 0;
+        row.cost_output_usd = usd(output * (1 - thinking));
+        row.cost_thinking_usd = usd(output * thinking);
+        return row;
+    };
+
     const runRows = runs.map((r): Row => {
         const m = r.report.metrics;
-        const ctx = contexts.get(r);
-        const c = ctx ? summarizeContext(ctx) : null;
+        const c = summaries.get(r) ?? null;
         const targets = r.report.targets.map((t) => t.split("#")[0]!);
         const reads = m.knowledgeFilesRead;
         return {
@@ -326,7 +416,8 @@ export async function csvTables(
             regraded_checks: r.report.regraded ? r.report.regraded.changed.length : "",
             outcome_before_regrade: r.report.regraded ? r.report.regraded.outcomeBefore ?? "" : "",
             api_dts_lookups: c?.apiLookups ?? "",
-            api_dts_tokens_in_context: c?.apiTokensInContext ?? ""
+            api_dts_tokens_in_context: c?.apiTokensInContext ?? "",
+            ...costs(r)
         };
     });
 
@@ -398,7 +489,16 @@ export async function csvTables(
                 over_100k: q.contextTokens > 100_000,
                 tools: q.tools.join(";"),
                 agent: q.agent,
-                model: q.model ?? ""
+                model: q.model ?? "",
+                start_tokens: q.startTokens,
+                api_tokens_in_context: Math.round(q.categoryTokens.api),
+                tool_definition_tokens: Math.round(q.categoryTokens.toolDefinitions),
+                spotfire_tokens: Math.round(q.categoryTokens.spotfire),
+                shell_tokens: Math.round(q.categoryTokens.shell),
+                own_file_tokens: Math.round(q.categoryTokens.ownFiles),
+                agent_output_tokens: Math.round(q.categoryTokens.agentOutput),
+                other_tokens: Math.round(q.categoryTokens.other),
+                input_cost_usd: q.inputCostUsd === null ? "" : usd(q.inputCostUsd)
             })
         )
     );
