@@ -104,7 +104,8 @@ No other variable reaches the agent. In particular, `ANTHROPIC_MODEL` and any te
 - **Use a model ID your project serves,** e.g. `claude-opus-5-5` or `claude-sonnet-4-5@20250929`. Older models need the `@<date>` suffix. Set it in the experiment's `agent.model`, or with `--model` for ad-hoc runs.
 - **No fallback model.** The harness turns off Claude Code's fallback to another model when Vertex refuses the pinned one, so a refused model fails the run instead of silently changing what is measured.
 - **Exact comparison.** The isolation check compares the model the session used with the pinned ID exactly.
-- **Subagents** (Explore, Plan, general-purpose) run on their own default models, e.g. Explore on Haiku; the check pins only the main session's model, and `report.json` records each model's usage. Both models must be enabled in your Vertex project.
+- **Subagents** (Explore, Plan, general-purpose) run on their own default models (Explore inherited Sonnet 5.5 here); the check pins only the main session's model, and `report.json` records each model's usage, subagents included. Any model they use must be enabled in your Vertex project.
+- **No background tasks.** The harness sets `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1`: a subagent runs in the foreground and returns its report in the same turn (in print mode, a background subagent outlived the agent's turn and was cut off), and Bash has no `run_in_background`, so a server the agent starts can't keep the session open. Leftover processes are killed with the workspace.
 - **Effort and tools.** `agent.reasoningEffort` sets Claude Code's `--effort` (`low` … `max`; thinking is adaptive and on by default), and `agent.disallowedTools` its `--disallowedTools`, e.g. `[WebSearch, WebFetch]` to keep the agent off the web.
 
 ### 4. Run

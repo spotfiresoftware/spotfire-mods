@@ -192,8 +192,12 @@ export class ClaudeCodeAdapter implements AgentAdapter {
             ...claudeLogin().env,
             CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1",
             DISABLE_AUTOUPDATER: "1",
-            // In print mode Claude Code waits for the agent's background tasks (e.g. a dev server it started) before
-            // it exits, by default for minutes; stop them 30 s after the last turn instead.
+            // No background tasks: a subagent then runs in the foreground and returns its report in the same turn
+            // (in the background, Claude Code ran it while the agent ended its turn to wait, and the session ended
+            // without it), and Bash has no run_in_background, so a dev server the agent starts can't hold the
+            // session open. Leftover processes are killed with the workspace.
+            CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1",
+            // Should a background task remain anyway, stop it 30 s after the last turn instead of waiting minutes.
             CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS: "30000"
         };
     }

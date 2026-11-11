@@ -1,4 +1,4 @@
-# Smoke test of skills-v3.yaml: the three new tasks on v4, one trial; keeps every mod.
+# Smoke test of skills-v3.yaml: the three new tasks on v4, one trial; keeps every mod. Report with --baseline\n# insight-skills-v4-2026-11-11 (the only variant).
 name: skills-v3-smoke-tasks
 tasks:
   - ../tasks/skills-v3
