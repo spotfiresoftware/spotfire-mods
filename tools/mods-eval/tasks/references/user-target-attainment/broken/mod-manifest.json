@@ -1,0 +1,94 @@
+{
+    "apiVersion": "2.8",
+    "version": "1.0",
+    "type": "action",
+    "name": "Starter",
+    "id": "starter",
+    "description": "Checks a data table for columns with many empty values, and lists the incomplete rows on a page.",
+    "capabilities": [
+        "AI"
+    ],
+    "icon": "icon.svg",
+    "files": [
+        "skills/data-completeness/SKILL.md",
+        "skills/target-attainment/SKILL.md"
+    ],
+    "skills": [
+        {
+            "id": "data-completeness",
+            "name": "Data completeness",
+            "description": "Finds the columns of a data table with more empty values than a limit, and on request adds a page that lists the incomplete rows. Use it when the user asks whether data is complete, which columns have missing values, or whether the data can be trusted."
+        },
+        {
+            "id": "target-attainment",
+            "name": "Target attainment",
+            "description": "Compares each region's sales for a year with its target: attainment in percent and the gap. Use it when the user asks how regions are doing against their targets, which regions are behind, or by how much."
+        }
+    ],
+    "scripts": [
+        {
+            "id": "check-completeness",
+            "name": "Check completeness",
+            "description": "Counts the empty values of each column of a data table, in the rows the active filtering lets through. Returns the number of rows checked, the columns whose share of empty values is above the limit, most empty first, with the number and percentage of empty values, and the number of rows with an empty value in any of those columns.",
+            "file": "build/tools/check-completeness.js",
+            "readOnly": true,
+            "visibility": "internal",
+            "parameters": [
+                {
+                    "name": "dataTable",
+                    "type": "DataTable",
+                    "description": "The data table to check."
+                },
+                {
+                    "name": "limit",
+                    "type": "Real",
+                    "description": "The percentage of empty values, from 0 to 100, above which a column is reported, e.g. 5."
+                }
+            ]
+        },
+        {
+            "id": "add-incomplete-rows-page",
+            "name": "Add incomplete rows page",
+            "description": "Adds the page 'Incomplete rows: <table>', or updates it if it exists, with a table of the rows that have an empty value in a column above the limit, as Check completeness reports them with the same arguments. The page follows the active filtering. Returns the page title and the columns.",
+            "file": "build/actions/add-incomplete-rows-page.js",
+            "visibility": "internal",
+            "parameters": [
+                {
+                    "name": "dataTable",
+                    "type": "DataTable",
+                    "description": "The data table to list the incomplete rows of."
+                },
+                {
+                    "name": "limit",
+                    "type": "Real",
+                    "description": "The same limit as for Check completeness: the percentage of empty values above which a column counts as incomplete."
+                }
+            ]
+        },
+        {
+            "id": "target-attainment",
+            "name": "Target attainment",
+            "description": "For one year, totals each region's sales and compares them with the region's target from a targets table. Returns, per region, the sales, the target, the attainment in percent and the gap (sales minus target); a region without a target has target, attainment and gap null and a note. Also returns the totals over the regions that have a target.",
+            "file": "build/tools/target-attainment.js",
+            "readOnly": true,
+            "visibility": "internal",
+            "parameters": [
+                {
+                    "name": "salesTable",
+                    "type": "DataTable",
+                    "description": "The table with one row per order: Region, OrderDate and Sales."
+                },
+                {
+                    "name": "targetsTable",
+                    "type": "DataTable",
+                    "description": "The table with one row per region: Region and Target."
+                },
+                {
+                    "name": "year",
+                    "type": "Integer",
+                    "description": "The year whose sales count, e.g. 2026."
+                }
+            ]
+        }
+    ]
+}

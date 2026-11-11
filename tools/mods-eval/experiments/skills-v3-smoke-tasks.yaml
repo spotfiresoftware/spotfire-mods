@@ -1,0 +1,28 @@
+# Smoke test of skills-v3.yaml: the three new tasks on v4, one trial; keeps every mod.
+name: skills-v3-smoke-tasks
+tasks:
+  - ../tasks/skills-v3
+variants:
+  - name: insight-skills-v4-2026-11-11
+    dir: ../variants/insight-skills-v4-2026-11-11
+    include: [docs, AGENTS.md, CLAUDE.md, .claude]
+trials: 1
+agent:
+  adapter: claude-code
+  # Pin the exact model id; the init event check fails the run if the main session uses another model. Subagents may
+  # use other models; report.json records the usage of each.
+  model: claude-sonnet-5-5
+  # Sonnet 5.5's default effort, pinned so that a change of default does not change the runs.
+  reasoningEffort: medium
+  disallowedTools: [WebSearch, WebFetch]
+  settingsFile: claude-settings.json
+keepMods: all
+judge:
+  model: claude-opus-5-5
+  votes: 1
+spotfire:
+  url: http://127.0.0.1:47811/mcp
+proxyPort: 9334
+devServer:
+  command: npm run server -- --no-open
+  port: 8090

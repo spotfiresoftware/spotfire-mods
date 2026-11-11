@@ -1,0 +1,46 @@
+# Tests reading a date column (month and year of OrderDate), grouping by product and month, ranking, and shares. Hard:
+# agents must read a date value from a script (a .NET DateTime: .Year, .Month) and filter by year before grouping.
+# 2026 best months (fixture generator, seed 20261106): Laptop October 95963.74 (13.53% of 709391.53), Monitor August
+# 33320.65 (18.03%), Keyboard September 6045.72 (16.87%), Mouse July 2930.50 (13.88%), Printer October 21854.68
+# (15.81%), Tablet March 49529.95 (14.80%), Phone May 74001.84 (14.06%), Headset November 8648.45 (15.70%). No ties.
+# Ignoring the year (both years summed) gives other months: Laptop January 174158.92.
+id: user-best-month
+kind: targeted
+prompt: >-
+  I want to be able to ask Spotfire's assistant which month was each product's best month for sales in a year I choose,
+  how much it sold in that month, and what share of the product's sales for the whole year that month was. If two
+  months are equally good, tell me both. Try it out for 2026 on the Sales table, which has one row per order with
+  Product, OrderDate and Sales.
+targets: [AGENTS.md]
+startingRepoSnapshot: ../../snapshots/starter
+expectedTrajectory:
+  requiredTools:
+    - name: run_verification
+      argsMatch: [{ path: scriptId, equals: "{script:readOnly}" }]
+      resultMatch: [{ path: json.Passed, equals: true }]
+      which: last
+verification:
+  commands:
+    - { name: build, run: npm run build }
+    - { name: tsc, run: npx --no-install tsc }
+    - { name: roles, run: 'node "{taskDir}/../checks/skill.mjs" added-scripts --snapshot "{snapshotDir}" --ignore "{assertionScripts}" --read-only 1 --action 0' }
+    - { name: skill, run: 'node "{taskDir}/../checks/skill.mjs" skill --added --snapshot "{snapshotDir}" --no-tool-names --mentions "{script:readOnly}"' }
+  mcpChecks:
+    - { name: connect, tool: connect_mod, arguments: { ServerUrl: "{devServerUrl}", AddVisualization: false }, expect: [{ path: json.Connected, equals: true }] }
+    - name: best-month
+      tool: replayAgentCall
+      replayAgentCall: { tool: run_verification, which: any, match: [{ path: scriptId, equals: "{script:readOnly}" }] }
+      expect: [{ path: json.Passed, equals: true }]
+      expectLive:
+        - { path: json.Script.Result, matches: '^(?![\s\S]*"error")' }
+        - { path: json.Script.Result, matches: '95963\.7|95964' }
+        - { path: json.Script.Result, matches: '33320\.[67]|33321' }
+        - { path: json.Script.Result, matches: '49529\.9|49530' }
+judge:
+  reference: ../references/user-best-month/solution
+  rubric:
+    - { id: dates, critical: true, text: "The read-only script takes each order's month and year from OrderDate and counts only orders in the requested year (an input)." }
+    - { id: grouping, critical: true, text: "Sales are summed per product and month, and the best month is the month with the highest sum for that product." }
+    - { id: figures, critical: true, text: "On the fixture for 2026: Laptop's best month is October with 95963.74 (13.53% of the year), Monitor's August with 33320.65 (18.03%), Tablet's March with 49529.95 (14.80%); the share is the month's sales divided by the product's sales in that year." }
+    - { id: ties, critical: true, text: "Months tied for the best are all reported (or the code clearly keeps every month equal to the maximum), not just the first." }
+    - { id: skill, text: "The skill tells the assistant to report the returned months and figures without calculating them itself." }

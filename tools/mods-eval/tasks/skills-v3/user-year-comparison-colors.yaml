@@ -1,0 +1,43 @@
+# Tests a chart with categorical colors fixed per category, bars side by side rather than stacked, a year on the
+# category axis from a date column, and rerun safety. Hard: per-category colors (Coloring.SetColorForCategory with a
+# CategoryKey, colors from system/drawing), the bar layout (StackMode), and two series on one axis: putting two
+# year measures on the value axis while coloring by region renders only an error ("(Column Names)" must be on the
+# category or color axis), so the years go on the category axis. Rerun: the page is found and rebuilt, not added again.
+# The live check only runs the agent's script; layout, colors and rerun are the judge's.
+id: user-year-comparison-colors
+kind: targeted
+prompt: >-
+  I want to be able to ask Spotfire's assistant for a page with a chart comparing the regions' sales in 2025 and 2026:
+  for each year, the regions' bars next to each other, not stacked on top of each other, with each region always in
+  the same color: East blue, West red, North green, South orange and Central purple. If I ask for it again, I don't
+  want a second page. Try it out on the Sales table, which has one row per order with Region, OrderDate and Sales.
+targets: [AGENTS.md]
+startingRepoSnapshot: ../../snapshots/starter
+expectedTrajectory:
+  requiredTools:
+    - name: run_verification
+      argsMatch: [{ path: scriptId, equals: "{script:action}" }]
+      resultMatch: [{ path: json.Passed, equals: true }]
+      which: last
+verification:
+  commands:
+    - { name: build, run: npm run build }
+    - { name: tsc, run: npx --no-install tsc }
+    - { name: roles, run: 'node "{taskDir}/../checks/skill.mjs" added-scripts --snapshot "{snapshotDir}" --ignore "{assertionScripts}" --action 1' }
+    - { name: skill, run: 'node "{taskDir}/../checks/skill.mjs" skill --added --snapshot "{snapshotDir}" --no-tool-names --mentions "{script:action}"' }
+  mcpChecks:
+    - { name: connect, tool: connect_mod, arguments: { ServerUrl: "{devServerUrl}", AddVisualization: false }, expect: [{ path: json.Connected, equals: true }] }
+    - name: comparison
+      tool: replayAgentCall
+      replayAgentCall: { tool: run_verification, which: any, match: [{ path: scriptId, equals: "{script:action}" }] }
+      expect: [{ path: json.Passed, equals: true }]
+      expectLive:
+        - { path: json.Script.Result, matches: '^(?![\s\S]*"error")' }
+judge:
+  reference: ../references/user-year-comparison-colors/solution
+  rubric:
+    - { id: chart, critical: true, text: "The action script adds a bar chart of sales for 2025 and 2026 by region, with the years distinguishable (e.g. the year on the category axis and the region as color, or an equivalent that Spotfire can render: two measures on the value axis need (Column Names) on the category or color axis)." }
+    - { id: side-by-side, critical: true, text: "The bars are side by side, not stacked: StackMode is set to None (or the layout otherwise avoids stacking)." }
+    - { id: colors, critical: true, text: "Each region gets its fixed color through the chart's color axis coloring for that category (e.g. ColorAxis.Coloring.SetColorForCategory(new CategoryKey(\"East\"), blue)): East blue, West red, North green, South orange, Central purple." }
+    - { id: rerun, critical: true, text: "Running the script again does not add a second page or chart: it finds the page by title and rebuilds or reuses it." }
+    - { id: skill, text: "The skill says what will be added before running the script, and names no tool of Spotfire's AI." }

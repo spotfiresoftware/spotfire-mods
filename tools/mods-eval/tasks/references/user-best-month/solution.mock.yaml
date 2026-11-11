@@ -1,0 +1,4 @@
+- copy: { from: solution }
+- run: npm run build
+- mcp: { tool: connect_mod, arguments: { ServerUrl: "{devServerUrl}", AddVisualization: false } }
+- mcp: { tool: run_verification, arguments: { modId: starter, scriptId: best-month, arguments: { salesTable: "{table:Sales}", year: 2026 } } }

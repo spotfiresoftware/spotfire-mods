@@ -9,6 +9,7 @@ import path from "node:path";
 import { compareRuns, loadRuns, type Comparison, type LoadedRun, type VariantStats } from "./compare.js";
 import {
     CONTEXT_CATEGORIES,
+    MAIN_AGENT,
     parseClaudeContext,
     summarizeContext,
     summarizeKnowledgeTargets,
@@ -146,6 +147,13 @@ const CATEGORY_COST_COLUMN = {
     other: "cost_other_usd"
 } as const;
 
+/** Folder listings and searches of knowledge folders: tool calls whose knowledge target is a folder, not a file. */
+function listings(ctx: ContextUsage, r: LoadedRun): number {
+    const files = r.meta.fingerprint ? new Set(Object.keys(r.meta.fingerprint.files)) : null;
+    const isFolder = (t: string) => (files ? !files.has(t) : !/\.[A-Za-z0-9]+$/.test(t));
+    return new Set(ctx.reads.filter((x) => isFolder(x.target)).map((x) => `${x.requestIndex}\u0000${x.tool}\u0000${x.target}`)).size;
+}
+
 /** Files of the project that Claude Code puts into the first request's context. */
 const INSTRUCTION_FILE = /^(AGENTS\.md|CLAUDE\.md|CLAUDE\.local\.md|\.claude\/)/;
 
@@ -206,7 +214,9 @@ export const CSV_COLUMNS = {
         "api_dts_tokens_in_context",
         ...COST_COLUMNS,
         "start_tokens",
-        "instructions_tokens"
+        "instructions_tokens",
+        "knowledge_listings",
+        "subagent_input_cost_usd"
     ],
     checks: [...RUN_KEY, "tier", "check", "status", "message", "regraded", "status_before_regrade"],
     criteria: [...RUN_KEY, "criterion", "critical", "verdict", "votes_pass", "votes", "split", "evidence"],
@@ -276,6 +286,18 @@ export const CSV_COLUMNS = {
         "candidate_median_knowledge_tokens_read",
         "baseline_median_api_name_errors",
         "candidate_median_api_name_errors",
+        "baseline_mean_cost_usd",
+        "candidate_mean_cost_usd",
+        "baseline_median_cost_usd",
+        "candidate_median_cost_usd",
+        "baseline_mean_knowledge_cost_usd",
+        "candidate_mean_knowledge_cost_usd",
+        "baseline_mean_api_dts_lookups",
+        "candidate_mean_api_dts_lookups",
+        "baseline_mean_api_name_errors",
+        "candidate_mean_api_name_errors",
+        "baseline_mean_knowledge_listings",
+        "candidate_mean_knowledge_listings",
         "comparable"
     ]
 } as const satisfies Record<string, readonly string[]>;
@@ -353,6 +375,7 @@ export async function csvTables(
     const runRows = runs.map((r): Row => {
         const m = r.report.metrics;
         const c = summaries.get(r) ?? null;
+        const ctx = contexts.get(r);
         const targets = r.report.targets.map((t) => t.split("#")[0]!);
         const reads = m.knowledgeFilesRead;
         return {
@@ -417,7 +440,11 @@ export async function csvTables(
             outcome_before_regrade: r.report.regraded ? r.report.regraded.outcomeBefore ?? "" : "",
             api_dts_lookups: c?.apiLookups ?? "",
             api_dts_tokens_in_context: c?.apiTokensInContext ?? "",
-            ...costs(r)
+            ...costs(r),
+            knowledge_listings: ctx ? listings(ctx, r) : "",
+            subagent_input_cost_usd: ctx && ctx.requests.every((q) => q.inputCostUsd !== null)
+                ? usd(ctx.requests.filter((q) => q.agent !== MAIN_AGENT).reduce((a, q) => a + q.inputCostUsd!, 0))
+                : ""
         };
     });
 
@@ -537,6 +564,28 @@ export async function csvTables(
         }
     }
 
+    // Per task and variant: means over its runs of the runs.csv figures, for the comparison.
+    const stats = new Map<string, Row[]>();
+    for (const row of runRows) {
+        const key = `${row.variant}\u0000${row.task}`;
+        stats.set(key, [...(stats.get(key) ?? []), row]);
+    }
+    const agg = (variant: string, task: string, f: (row: Row) => unknown, how: "mean" | "median" = "mean"): number | "" => {
+        const xs = (stats.get(`${variant}\u0000${task}`) ?? []).map(f).filter((x): x is number => typeof x === "number");
+        if (xs.length === 0) {
+            return "";
+        }
+        if (how === "median") {
+            const s = [...xs].sort((a, b) => a - b);
+            const m = Math.floor(s.length / 2);
+            return usd(s.length % 2 ? s[m]! : (s[m - 1]! + s[m]!) / 2);
+        }
+        return usd(xs.reduce((a, b) => a + b, 0) / xs.length);
+    };
+    const knowledgeCost = (row: Row) =>
+        typeof row.cost_knowledge_usd === "number"
+            ? row.cost_knowledge_usd + (typeof row.cost_instructions_usd === "number" ? row.cost_instructions_usd : 0)
+            : "";
     const comparisonRows = comparisons.flatMap((c) =>
         c.tasks.map((t): Row => ({
             experiment,
@@ -565,6 +614,18 @@ export async function csvTables(
             candidate_median_knowledge_tokens_read: t.candidate.medians.knowledgeTokensRead ?? "",
             baseline_median_api_name_errors: t.baseline.medians.apiNameErrors ?? "",
             candidate_median_api_name_errors: t.candidate.medians.apiNameErrors ?? "",
+            baseline_mean_cost_usd: agg(c.baseline, t.taskId, (r) => r.cost_usd),
+            candidate_mean_cost_usd: agg(c.candidate, t.taskId, (r) => r.cost_usd),
+            baseline_median_cost_usd: agg(c.baseline, t.taskId, (r) => r.cost_usd, "median"),
+            candidate_median_cost_usd: agg(c.candidate, t.taskId, (r) => r.cost_usd, "median"),
+            baseline_mean_knowledge_cost_usd: agg(c.baseline, t.taskId, knowledgeCost),
+            candidate_mean_knowledge_cost_usd: agg(c.candidate, t.taskId, knowledgeCost),
+            baseline_mean_api_dts_lookups: agg(c.baseline, t.taskId, (r) => r.api_dts_lookups),
+            candidate_mean_api_dts_lookups: agg(c.candidate, t.taskId, (r) => r.api_dts_lookups),
+            baseline_mean_api_name_errors: agg(c.baseline, t.taskId, (r) => r.api_name_errors),
+            candidate_mean_api_name_errors: agg(c.candidate, t.taskId, (r) => r.api_name_errors),
+            baseline_mean_knowledge_listings: agg(c.baseline, t.taskId, (r) => r.knowledge_listings),
+            candidate_mean_knowledge_listings: agg(c.candidate, t.taskId, (r) => r.knowledge_listings),
             comparable: !c.refused
         }))
     );
@@ -696,9 +757,9 @@ function renderMarkdown(
             }
             L.push(`### ${kind === "targeted" ? "Targeted" : "Control"} tasks`, "");
             L.push(
-                "| Task | Baseline | Candidate | Delta | Tiers 1–2 | Judge | Read targets | Knowledge read (tokens) | API name errors | Tokens (median) |"
+                "| Task | Baseline | Candidate | Delta | Tiers 1–2 | Judge | Read targets | Knowledge read (tokens) | API name errors | Tokens (median) | Cost (mean) |"
             );
-            L.push("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |");
+            L.push("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |");
             for (const t of rows) {
                 const b = t.baseline;
                 const d = t.candidate;
@@ -709,7 +770,8 @@ function renderMarkdown(
                         `${b.trialsReadingTargets ?? "–"} → ${d.trialsReadingTargets ?? "–"} | ` +
                         `${num(b.medians.knowledgeTokensRead)} → ${num(d.medians.knowledgeTokensRead)} | ` +
                         `${num(b.medians.apiNameErrors)} → ${num(d.medians.apiNameErrors)} | ` +
-                        `${num(b.medians.totalTokens)} → ${num(d.medians.totalTokens)} |`
+                        `${num(b.medians.totalTokens)} → ${num(d.medians.totalTokens)} | ` +
+                        `${meanCost(runs, c.baseline, t.taskId)} → ${meanCost(runs, c.candidate, t.taskId)} |`
                 );
             }
             L.push("");
@@ -856,6 +918,15 @@ function sum(values: (number | null)[]): number {
 
 function minIso(values: string[]): string {
     return values.filter(Boolean).sort()[0]?.replace("T", " ").slice(0, 16) ?? "–";
+}
+
+/** Mean agent cost per run of a variant on a task, e.g. "$0.45"; "–" when unknown. */
+function meanCost(runs: LoadedRun[], variant: string, task: string): string {
+    const xs = runs
+        .filter((r) => r.meta.variant.name === variant && r.meta.taskId === task)
+        .map((r) => r.report.metrics.costUsd)
+        .filter((x): x is number => typeof x === "number");
+    return xs.length === 0 ? "–" : `$${(xs.reduce((a, b) => a + b, 0) / xs.length).toFixed(2)}`;
 }
 
 function num(v: number | null | undefined): string {

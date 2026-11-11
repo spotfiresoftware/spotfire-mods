@@ -237,6 +237,13 @@ test("every CSV row has exactly the declared columns", async () => {
         const startCost = (candRow.cost_start_usd as number) + (candRow.cost_instructions_usd as number);
         assert.ok(Math.abs((candRow.cost_instructions_usd as number) - (startCost * 10_000) / 150_001) < 1e-5);
         assert.ok((candRow.cost_knowledge_usd as number) > 0 && (candRow.cost_api_usd as number) > 0);
+        assert.equal(candRow.knowledge_listings, 0);
+        assert.equal(candRow.subagent_input_cost_usd, 0);
+        // The comparison's means are over the runs that have the figure: one candidate run of t1 has a cost.
+        const t1 = tables.comparison.find((r) => r.task === "t1")!;
+        assert.ok(Math.abs((t1.candidate_mean_cost_usd as number) - (inputUsd + 0.5)) < 1e-6);
+        assert.equal(t1.baseline_mean_cost_usd, "");
+        assert.equal(t1.candidate_mean_api_dts_lookups, 1);
         const plainRow = tables.runs.find((r) => r.run_id === "base/t1/trial-1")!;
         assert.equal(plainRow.requests, 1);
         assert.equal(plainRow.instructions_tokens, 0);

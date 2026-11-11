@@ -59,7 +59,7 @@ export async function regradeExperiment(opts: RegradeOptions): Promise<RegradeRe
     const results: RegradeResult[] = [];
     const tasks = new Map<string, EvalTask>();
     for (const variant of await subdirs(opts.experimentDir)) {
-        if (["inputs", "report", "snapshot", SUPERSEDED_DIR].includes(variant) || (opts.variant && variant !== opts.variant)) {
+        if (["inputs", "report", SUPERSEDED_DIR].includes(variant) || (opts.variant && variant !== opts.variant)) {
             continue;
         }
         for (const taskId of await subdirs(path.join(opts.experimentDir, variant))) {
