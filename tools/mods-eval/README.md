@@ -300,7 +300,7 @@ The summary also gives the share of candidate trials that read a changed knowled
 ### The report and the CSV tables
 
 ```sh
-npx mods-eval report runs/<experiment> [--baseline <variant>] [--force]
+npx mods-eval report runs/<experiment> [--baseline <variant>] [--force] [--start-reference <experiment>]...
 ```
 
 `report` (or `run --report`) compares every other variant with the baseline, with the same rules as `compare`, and writes `runs/<experiment>/report/`:
@@ -339,7 +339,7 @@ npx mods-eval report runs/<experiment> [--baseline <variant>] [--force]
 | Source | What |
 | --- | --- |
 | start | The first request's context, carried in every request: Claude Code's system prompt and tool definitions, the task prompt, and the project's instruction files |
-| instructions | The part of the start that the instruction files (`CLAUDE.md`, `AGENTS.md`, `.claude/`, e.g. the project skills' descriptions) added: the start minus the start of a run of the same task in the same experiment without them (`instructions_tokens`; empty without such a run) |
+| instructions | The part of the start that the instruction files (`CLAUDE.md`, `AGENTS.md`, `.claude/`, e.g. the project skills' descriptions) added: the start minus the median start of runs of the same task without them (`instructions_tokens`). Such runs come from the experiment itself, or, when it has none (every variant has instruction files), from the experiments passed with `report --start-reference`, using only their runs with the same model and agent CLI version. Run a variant without instruction files once per task for that, e.g. `experiments/skills-v3-start-reference.yaml`, on the same Spotfire: its server instructions are part of the start, and the mock's differ. The option is saved as `start-reference.json` in the experiment folder and reused by later reports. Without any such run, `instructions_tokens` and `cost_instructions_usd` are empty, the instructions' cost is in `cost_start_usd`, and `report.md` says so |
 | knowledge | Knowledge files read or searched, project skills loaded |
 | api | The API declarations read or searched (`api-lookups.csv`) |
 | tool definitions | Tool definitions loaded on demand by ToolSearch, e.g. the Spotfire MCP tools |
@@ -349,7 +349,7 @@ npx mods-eval report runs/<experiment> [--baseline <variant>] [--force]
 | agent context | The agent's own messages and tool inputs (the code it wrote), sent back with later requests |
 | other | Other tools, built-in skills, reminders |
 
-**Cost by source** (`runs.csv`, Claude Code runs with known model prices). Each request's input cost, at Claude Code's list prices (cache reads, 5-minute and 1-hour writes, uncached input; Haiku 5.5's long-prompt tier), is shared by the sources in proportion to their tokens in it. Output is the rest of `cost_usd`, split by `thinking_tokens`. The columns add up to `cost_usd`: `cost_start_usd` (the start without the instructions), `cost_instructions_usd`, `cost_knowledge_usd`, `cost_api_usd`, `cost_tool_definitions_usd`, `cost_spotfire_usd`, `cost_shell_usd`, `cost_own_files_usd`, `cost_agent_context_usd`, `cost_other_usd`, `cost_output_usd` and `cost_thinking_usd`. Knowledge's whole cost is `cost_instructions_usd` + `cost_knowledge_usd`.
+**Cost by source** (`runs.csv`, Claude Code runs with known model prices). Each request's input cost, at Claude Code's list prices (cache reads, 5-minute and 1-hour writes, uncached input; Haiku 5.5's long-prompt tier), is shared by the sources in proportion to their tokens in it. Output is the rest of `cost_usd`, split by `thinking_tokens`. The columns add up to `cost_usd`: `cost_start_usd` (the start without the instructions; the whole start when `instructions_tokens` is empty), `cost_instructions_usd`, `cost_knowledge_usd`, `cost_api_usd`, `cost_tool_definitions_usd`, `cost_spotfire_usd`, `cost_shell_usd`, `cost_own_files_usd`, `cost_agent_context_usd`, `cost_other_usd`, `cost_output_usd` and `cost_thinking_usd`. Knowledge's whole cost is `cost_instructions_usd` + `cost_knowledge_usd`.
 
 The files are UTF-8 with a byte order mark and CRLF line ends; line breaks inside values become spaces. Every table has its header even without rows, e.g. `criteria.csv` before judging, so a Spotfire analysis built on them can reload any experiment.
 

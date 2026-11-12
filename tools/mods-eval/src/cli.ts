@@ -28,7 +28,7 @@ const USAGE = `Usage:
   mods-eval run --config <experiment.yaml> [--judge] [--report] [options]
   mods-eval run <task-file-or-folder>... --agent <claude-code|copilot-cli|mock> --model <id> [options]
   mods-eval judge <experiment-dir> [--model <id>] [--votes <n>] [--variant <v>] [--task <id>] [--rejudge]
-  mods-eval report <experiment-dir> [--baseline <variant>] [--force]
+  mods-eval report <experiment-dir> [--baseline <variant>] [--force] [--start-reference <experiment-dir>]...
   mods-eval regrade <experiment-dir> [--variant <v>] [--task <id>] [--commands <name,...>]
   mods-eval knowledge <variant-dir>... [--api <api.d.ts>] [--top <n>] [--json]
   mods-eval compare <experiment-dir> --baseline <variant> --candidate <variant> [--force]
@@ -76,6 +76,10 @@ Regrade:
 Report options:
   --baseline <variant>       Compare every other variant against this one (default: the first variant)
   --force                    Compare runs even when their setups differ
+  --start-reference <dir>    An experiment with runs without instruction files (e.g. a minimal variant run once per
+                             task for calibration): their start, on the same task, model and CLI version, is the start
+                             without instructions where this experiment has no such run, for instructions_tokens and
+                             cost_instructions_usd. Repeatable; saved as start-reference.json and reused by later reports.
   Writes <experiment-dir>/report/report.md and CSV tables (runs, checks, criteria, knowledge-reads, requests,
   api-lookups, mcp-calls, comparison) keyed by run_id, for loading into Spotfire.
 Environment:
@@ -470,8 +474,16 @@ async function judgeAndPrint(
 }
 
 /** Writes the Markdown report and CSV tables, and prints each comparison. */
-async function reportAndPrint(experimentDir: string, opts: { baseline?: string; force?: boolean }): Promise<Comparison[]> {
-    const report = await writeExperimentReport({ experimentDir, baseline: opts.baseline, force: opts.force });
+async function reportAndPrint(
+    experimentDir: string,
+    opts: { baseline?: string; force?: boolean; startReference?: string[] }
+): Promise<Comparison[]> {
+    const report = await writeExperimentReport({
+        experimentDir,
+        baseline: opts.baseline,
+        force: opts.force,
+        startReference: opts.startReference
+    });
     for (const c of report.comparisons) {
         console.log(formatComparison(c));
     }
@@ -488,12 +500,20 @@ async function report(args: string[]): Promise<number> {
     const { values, positionals } = parseArgs({
         args,
         allowPositionals: true,
-        options: { baseline: { type: "string" }, force: { type: "boolean", default: false } }
+        options: {
+            baseline: { type: "string" },
+            force: { type: "boolean", default: false },
+            "start-reference": { type: "string", multiple: true }
+        }
     });
     if (positionals.length !== 1) {
         throw new UsageError("report needs <experiment-dir>");
     }
-    const comparisons = await reportAndPrint(path.resolve(positionals[0]!), { baseline: values.baseline, force: values.force });
+    const comparisons = await reportAndPrint(path.resolve(positionals[0]!), {
+        baseline: values.baseline,
+        force: values.force,
+        startReference: values["start-reference"]
+    });
     return comparisons.some((c) => c.refused) ? 2 : 0;
 }
 

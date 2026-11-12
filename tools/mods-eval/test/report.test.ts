@@ -302,3 +302,51 @@ test("an experiment with one variant gets a report without comparisons", async (
         await rm(dir, { recursive: true, force: true });
     }
 });
+
+test("takes the start without instructions from a reference experiment when the experiment has none", async () => {
+    const dir = await tempDir();
+    const ref = await tempDir();
+    const start = (context: number) =>
+        JSON.stringify({ type: "assistant", message: { id: "a1", model: "claude-sonnet-5-5", usage: { input_tokens: context }, content: [] } });
+    try {
+        // The experiment: both variants have instruction files, so no run gives the start without them.
+        const runs = experimentRuns().filter((r) => r.meta.taskId === "t1");
+        await writeExperiment(dir, runs, ["base", "cand"]);
+        await writeFile(path.join(dir, "cand", "t1", "trial-1", "agent-stdout.jsonl"), start(25_000));
+        let report = await writeExperimentReport({ experimentDir: dir });
+        let row = (await csvRows(dir)).find((r) => r.run_id === "cand/t1/trial-1")!;
+        assert.equal(row.start_tokens, "25000");
+        assert.equal(row.instructions_tokens, "");
+        assert.match(report.markdown, /No start without instructions for t1/);
+
+        // The reference: one run without instruction files on t1 (start 19,000), and one with another CLI version.
+        const plain = fakeRun({ task: "t1", variant: "minimal", trial: 1, outcome: "fail", files: { "README.md": "h" } });
+        const other = fakeRun({ task: "t1", variant: "minimal", trial: 2, outcome: "fail", files: { "README.md": "h" } });
+        other.meta.agent.cliVersion = "2";
+        await writeExperiment(ref, [plain, other], ["minimal"]);
+        await writeFile(path.join(ref, "minimal", "t1", "trial-1", "agent-stdout.jsonl"), start(19_000));
+        await writeFile(path.join(ref, "minimal", "t1", "trial-2", "agent-stdout.jsonl"), start(1_000));
+        report = await writeExperimentReport({ experimentDir: dir, startReference: [ref] });
+        row = (await csvRows(dir)).find((r) => r.run_id === "cand/t1/trial-1")!;
+        assert.equal(row.instructions_tokens, "6000");
+        assert.match(report.markdown, /Start without instructions from `[^`]+` for 1 task\(s\): t1; runs with another model or CLI version ignored \(m 2\)/);
+        assert.doesNotMatch(report.markdown, /No start without instructions/);
+
+        // Saved with the experiment: a later report without the option uses it too.
+        const saved = JSON.parse(await readFile(path.join(dir, "start-reference.json"), "utf8")) as { experiments: string[] };
+        assert.equal(saved.experiments.length, 1);
+        await writeExperimentReport({ experimentDir: dir });
+        row = (await csvRows(dir)).find((r) => r.run_id === "cand/t1/trial-1")!;
+        assert.equal(row.instructions_tokens, "6000");
+    } finally {
+        await rm(dir, { recursive: true, force: true });
+        await rm(ref, { recursive: true, force: true });
+    }
+});
+
+/** The rows of report/runs.csv, by column name. */
+async function csvRows(dir: string): Promise<Record<string, string>[]> {
+    const [header, ...lines] = (await readFile(path.join(dir, "report", "runs.csv"), "utf8")).replace(/^\uFEFF/, "").trim().split("\r\n");
+    const names = header!.split(",");
+    return lines.map((l) => Object.fromEntries(l.split(",").map((v, i) => [names[i], v])));
+}

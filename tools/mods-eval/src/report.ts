@@ -26,7 +26,21 @@ export interface ReportOptions {
     baseline?: string;
     /** Compare even when the runs differ in ways that make them incomparable; the report says so. */
     force?: boolean;
+    /**
+     * Experiment folders whose runs without instruction files (e.g. a minimal variant run once for calibration) give
+     * the start without instructions for tasks that have no such run in this experiment. Saved in the experiment
+     * folder as start-reference.json, which later reports read when this is not given.
+     */
+    startReference?: string[];
 }
+
+/** Experiment folders with instruction-free runs, and their runs, for the start without instructions. */
+export interface StartReference {
+    dir: string;
+    runs: LoadedRun[];
+}
+
+export const START_REFERENCE_FILE = "start-reference.json";
 
 export interface ExperimentReport {
     dir: string;
@@ -64,18 +78,56 @@ export async function writeExperimentReport(opts: ReportOptions): Promise<Experi
 
     const dir = path.join(experimentDir, "report");
     await mkdir(dir, { recursive: true });
-    const tables = await csvTables(experimentDir, runs, comparisons);
+    const references = await loadStartReferences(experimentDir, opts.startReference);
+    const notes: string[] = [];
+    const tables = await csvTables(experimentDir, runs, comparisons, { references, notes });
     const files: string[] = [];
     for (const [name, rows] of Object.entries(tables) as [TableName, Row[]][]) {
         const file = path.join(dir, `${name}.csv`);
         await writeFile(file, toCsv(rows, CSV_COLUMNS[name]));
         files.push(file);
     }
-    const markdown = renderMarkdown(experimentDir, runs, variants, baseline, comparisons, Object.keys(tables));
+    const markdown = renderMarkdown(experimentDir, runs, variants, baseline, comparisons, Object.keys(tables), notes);
     const md = path.join(dir, "report.md");
     await writeFile(md, markdown);
     files.unshift(md);
     return { dir, markdown, files, comparisons };
+}
+
+/**
+ * The start references given, saved to start-reference.json (paths relative to the experiment folder); or, when none
+ * are given, those saved earlier. Each reference keeps only its runs without instruction files.
+ */
+async function loadStartReferences(experimentDir: string, given: string[] | undefined): Promise<StartReference[]> {
+    const file = path.join(experimentDir, START_REFERENCE_FILE);
+    let dirs: string[];
+    if (given && given.length > 0) {
+        dirs = given.map((d) => path.resolve(d));
+        const saved = { experiments: dirs.map((d) => toPosix(path.relative(experimentDir, d))) };
+        await writeFile(file, JSON.stringify(saved, null, 2) + "\n");
+    } else if (await exists(file)) {
+        const saved = JSON.parse(await readFile(file, "utf8")) as { experiments?: string[] };
+        dirs = (saved.experiments ?? []).map((d) => path.resolve(experimentDir, d));
+    } else {
+        return [];
+    }
+    const references: StartReference[] = [];
+    for (const dir of dirs) {
+        if (!(await exists(dir))) {
+            throw new ValidationError(file, [`start reference ${dir} does not exist`]);
+        }
+        const runs: LoadedRun[] = [];
+        for (const v of await variantOrder(dir)) {
+            runs.push(...(await loadRuns(dir, v)).filter(withoutInstructions));
+        }
+        references.push({ dir, runs });
+    }
+    return references;
+}
+
+/** A run whose workspace had no instruction files: no CLAUDE.md, AGENTS.md or .claude/. */
+function withoutInstructions(r: LoadedRun): boolean {
+    return !!r.meta.fingerprint && !Object.keys(r.meta.fingerprint.files).some((f) => INSTRUCTION_FILE.test(f));
 }
 
 /** Variant folders in the order the experiment file lists them, when recorded; otherwise alphabetical. */
@@ -307,7 +359,8 @@ type TableName = keyof typeof CSV_COLUMNS;
 export async function csvTables(
     experimentDir: string,
     runs: LoadedRun[],
-    comparisons: Comparison[]
+    comparisons: Comparison[],
+    opts: { references?: StartReference[]; notes?: string[] } = {}
 ): Promise<Record<TableName, Row[]>> {
     const experiment = path.basename(experimentDir);
     const base = (r: LoadedRun): Row => ({
@@ -329,22 +382,56 @@ export async function csvTables(
 
     const summaries = new Map(runs.map((r) => [r, contexts.has(r) ? summarizeContext(contexts.get(r)!) : null]));
     // The start of a run without instruction files (CLAUDE.md, AGENTS.md, .claude/) on the same task: the rest of a
-    // run's start is what its instruction files added.
+    // run's start is what its instruction files added. Runs of this experiment first; otherwise the start
+    // references' runs with the same model and agent CLI version.
+    const median = (xs: number[]) => xs.sort((a, b) => a - b)[Math.floor(xs.length / 2)]!;
     const plainStart = new Map<string, number>();
     for (const task of new Set(runs.map((r) => r.meta.taskId))) {
         const starts = runs
-            .filter(
-                (r) =>
-                    r.meta.taskId === task &&
-                    r.meta.fingerprint &&
-                    !Object.keys(r.meta.fingerprint.files).some((f) => INSTRUCTION_FILE.test(f)) &&
-                    summaries.get(r)
-            )
-            .map((r) => summaries.get(r)!.startTokens)
-            .sort((a, b) => a - b);
+            .filter((r) => r.meta.taskId === task && withoutInstructions(r) && summaries.get(r))
+            .map((r) => summaries.get(r)!.startTokens);
         if (starts.length > 0) {
-            plainStart.set(task, starts[Math.floor(starts.length / 2)]!);
+            plainStart.set(task, median(starts));
         }
+    }
+    const setup = (r: LoadedRun) => `${r.meta.agent.model} ${r.meta.agent.cliVersion ?? "?"}`;
+    for (const ref of opts.references ?? []) {
+        const used: string[] = [];
+        const mismatched = new Set<string>();
+        for (const task of new Set(runs.map((r) => r.meta.taskId))) {
+            if (plainStart.has(task)) {
+                continue;
+            }
+            const setups = new Set(runs.filter((r) => r.meta.taskId === task).map(setup));
+            const starts: number[] = [];
+            for (const r of ref.runs.filter((x) => x.meta.taskId === task)) {
+                if (!setups.has(setup(r))) {
+                    mismatched.add(setup(r));
+                    continue;
+                }
+                const usage = await loadContextUsage(ref.dir, r);
+                if (usage) {
+                    starts.push(summarizeContext(usage).startTokens);
+                }
+            }
+            if (starts.length > 0) {
+                plainStart.set(task, median(starts));
+                used.push(task);
+            }
+        }
+        const name = toPosix(path.relative(experimentDir, ref.dir));
+        opts.notes?.push(
+            `Start without instructions from \`${name}\` for ${used.length} task(s)${used.length ? `: ${used.join(", ")}` : ""}` +
+                (mismatched.size ? `; runs with another model or CLI version ignored (${[...mismatched].join("; ")})` : "")
+        );
+    }
+    const missing = [...new Set(runs.map((r) => r.meta.taskId))].filter((t) => !plainStart.has(t));
+    if (missing.length > 0) {
+        opts.notes?.push(
+            `No start without instructions for ${missing.join(", ")}: instructions_tokens and cost_instructions_usd are ` +
+                "empty and the instructions' cost is in cost_start_usd. Run a variant without instruction files once and " +
+                "pass its experiment with report --start-reference."
+        );
     }
     const costs = (r: LoadedRun): Row => {
         const c = summaries.get(r);
@@ -698,7 +785,8 @@ function renderMarkdown(
     variants: string[],
     baseline: string,
     comparisons: Comparison[],
-    csvNames: string[]
+    csvNames: string[],
+    notes: string[] = []
 ): string {
     const L: string[] = [];
     const first = runs[0]!;
@@ -731,6 +819,9 @@ function renderMarkdown(
     L.push(`| Started | ${minIso(runs.map((r) => r.meta.startedAt))} |`);
     L.push(`| Cost | about $${cost.toFixed(2)} (agents${judged.length ? " and judge" : ""}) |`);
     L.push("");
+    if (notes.length > 0) {
+        L.push(...notes.flatMap((n, i) => (i > 0 ? [">", `> ${n}`] : [`> ${n}`])), "");
+    }
 
     for (const c of comparisons) {
         L.push(`## ${c.baseline} → ${c.candidate}`, "");

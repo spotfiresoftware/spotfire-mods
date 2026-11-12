@@ -1,0 +1,32 @@
+# Calibration for the cost by source: the minimal variant (no AGENTS.md, CLAUDE.md, docs or .claude/), once per task
+# of skills-v3, with skills-v3's agent and Spotfire setup. Its opening context is the start without instructions, so
+# the skills-v3 report can split instructions_tokens and cost_instructions_usd out of the start:
+#   npx mods-eval run --config experiments/skills-v3-start-reference.yaml --experiment skills-v3-start-reference --allow-managed-settings
+#   npx mods-eval report runs/skills-v3-20261111 --baseline insight-skills-v3-2026-11-09 --start-reference runs/skills-v3-start-reference
+# Only the opening context is used: outcomes are not judged. The reference applies to runs with the same model and
+# Claude Code version (2.1.318), and needs live Spotfire of the same build (74.0.22602.4642): Spotfire's MCP server
+# instructions are part of the opening context, and the mock's differ.
+# 8 tasks x 1 variant x 1 trial = 8 runs.
+name: skills-v3-start-reference
+tasks:
+  - ../tasks/skills-v2
+  - ../tasks/skills-v3
+variants:
+  - name: minimal-2026-11-08
+    dir: ../variants/minimal-2026-11-08
+    include: []
+    remove: [AGENTS.md, CLAUDE.md, docs]
+trials: 1
+agent:
+  adapter: claude-code
+  model: claude-sonnet-5-5
+  reasoningEffort: medium
+  disallowedTools: [WebSearch, WebFetch]
+  settingsFile: claude-settings.json
+keepMods: none
+spotfire:
+  url: http://127.0.0.1:47811/mcp
+proxyPort: 9334
+devServer:
+  command: npm run server -- --no-open
+  port: 8090
