@@ -31,3 +31,7 @@ proxyPort: 9334
 devServer:
   command: npm run server -- --no-open
   port: 8090
+# When every variant has instruction files (AGENTS.md, CLAUDE.md, .claude/), name a calibration experiment: a variant
+# without them, run once per task on the same setup. run --report takes the start without instructions from it, for
+# instructions_tokens and cost_instructions_usd (see report --start-reference). The folder must exist.
+# startReference: [../runs/<calibration-experiment>]

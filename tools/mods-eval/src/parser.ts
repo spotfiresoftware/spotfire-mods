@@ -97,9 +97,15 @@ export async function parseExperiment(
         passThroughEnv: v.stringArray("passThroughEnv", o?.passThroughEnv, true) ?? [],
         judge: parseJudgeConfig(v, "judge", o?.judge),
         keepMods: o?.keepMods === undefined ? "passing" : v.oneOf("keepMods", o.keepMods, ["all", "passing", "none"] as const) ?? "passing",
+        startReference: (v.stringArray("startReference", o?.startReference, true) ?? []).map((d) => path.resolve(base, d)),
         sourcePath: ctx.source?.path ?? null,
         sourceSha256: ctx.source?.sha256 ?? null
     };
+    for (const [i, dir] of config.startReference!.entries()) {
+        if (!(await isDirectory(dir))) {
+            v.error(`startReference[${i}]`, `folder not found: ${dir}; run the calibration experiment first`);
+        }
+    }
     for (const [i, entry] of (v.stringArray("tasks", o?.tasks) ?? []).entries()) {
         const p = path.resolve(base, entry);
         const files = await expandTaskPath(p);

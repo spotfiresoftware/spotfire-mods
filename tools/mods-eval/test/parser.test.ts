@@ -224,6 +224,21 @@ judge: { model: claude-judge, votes: 3 }
     });
 });
 
+test("resolves startReference against the experiment folder and requires it to exist", async () => {
+    const dir = await tempDir();
+    await mkdir(path.join(dir, "runs", "calibration"), { recursive: true });
+    const yaml = (refs: string) => `name: exp\ntasks: []\nvariants: [{ name: v, dir: . }]\nagent: { adapter: mock }\nstartReference: ${refs}\n`;
+    await writeFile(path.join(dir, "exp.yaml"), yaml("[runs/calibration]"));
+    const config = await loadExperiment(path.join(dir, "exp.yaml"));
+    assert.deepEqual(config.startReference, [path.join(dir, "runs", "calibration")]);
+
+    await writeFile(path.join(dir, "missing.yaml"), yaml("[runs/nope]"));
+    await assert.rejects(loadExperiment(path.join(dir, "missing.yaml")), (e: unknown) => {
+        assert.match((e as ValidationError).errors.join("\n"), /startReference\[0\]: folder not found: .*nope; run the calibration experiment first/);
+        return true;
+    });
+});
+
 test("rejects an unpinned model and a variant path outside its folder", async () => {
     const dir = await tempDir();
     await writeFile(

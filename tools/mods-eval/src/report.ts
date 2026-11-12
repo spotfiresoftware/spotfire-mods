@@ -383,7 +383,7 @@ export async function csvTables(
     const summaries = new Map(runs.map((r) => [r, contexts.has(r) ? summarizeContext(contexts.get(r)!) : null]));
     // The start of a run without instruction files (CLAUDE.md, AGENTS.md, .claude/) on the same task: the rest of a
     // run's start is what its instruction files added. Runs of this experiment first; otherwise the start
-    // references' runs with the same model and agent CLI version.
+    // references' runs with the same setup (model, agent CLI, Spotfire build and tools, disallowed tools).
     const median = (xs: number[]) => xs.sort((a, b) => a - b)[Math.floor(xs.length / 2)]!;
     const plainStart = new Map<string, number>();
     for (const task of new Set(runs.map((r) => r.meta.taskId))) {
@@ -394,7 +394,23 @@ export async function csvTables(
             plainStart.set(task, median(starts));
         }
     }
-    const setup = (r: LoadedRun) => `${r.meta.agent.model} ${r.meta.agent.cliVersion ?? "?"}`;
+    // Everything that shapes the start besides the task and the instructions: the model and agent CLI (system prompt,
+    // tool definitions, disallowed tools), and Spotfire (its server instructions and the tools the agent may use).
+    const setup = (r: LoadedRun) => {
+        const a = r.meta.agent;
+        const s = r.meta.spotfire;
+        const argv = r.meta.argv ?? [];
+        const at = argv.indexOf("--disallowedTools");
+        const disallowed = at >= 0 ? (argv[at + 1] ?? "") : "";
+        const spotfire = !s
+            ? "no Spotfire"
+            : s.mode === "live"
+              ? `Spotfire ${s.serverVersion ?? "?"}`
+              : `mock Spotfire ${path.basename(s.specFile)} ${s.specSha256.slice(0, 8)}`;
+        const tools = s?.agentTools ? [...s.agentTools].sort().join(",") : "?";
+        const label = `${a.model}, CLI ${a.cliVersion ?? "?"}, ${spotfire}`;
+        return { key: [label, tools, disallowed].join("|"), label };
+    };
     for (const ref of opts.references ?? []) {
         const used: string[] = [];
         const mismatched = new Set<string>();
@@ -402,11 +418,13 @@ export async function csvTables(
             if (plainStart.has(task)) {
                 continue;
             }
-            const setups = new Set(runs.filter((r) => r.meta.taskId === task).map(setup));
+            const setups = new Set(runs.filter((r) => r.meta.taskId === task).map((r) => setup(r).key));
+            const labels = new Set(runs.filter((r) => r.meta.taskId === task).map((r) => setup(r).label));
             const starts: number[] = [];
             for (const r of ref.runs.filter((x) => x.meta.taskId === task)) {
-                if (!setups.has(setup(r))) {
-                    mismatched.add(setup(r));
+                if (!setups.has(setup(r).key)) {
+                    const { label } = setup(r);
+                    mismatched.add(labels.has(label) ? `${label} with other Spotfire or disallowed tools` : label);
                     continue;
                 }
                 const usage = await loadContextUsage(ref.dir, r);
@@ -422,7 +440,7 @@ export async function csvTables(
         const name = toPosix(path.relative(experimentDir, ref.dir));
         opts.notes?.push(
             `Start without instructions from \`${name}\` for ${used.length} task(s)${used.length ? `: ${used.join(", ")}` : ""}` +
-                (mismatched.size ? `; runs with another model or CLI version ignored (${[...mismatched].join("; ")})` : "")
+                (mismatched.size ? `; its runs with another setup ignored (${[...mismatched].join("; ")})` : "")
         );
     }
     const missing = [...new Set(runs.map((r) => r.meta.taskId))].filter((t) => !plainStart.has(t));

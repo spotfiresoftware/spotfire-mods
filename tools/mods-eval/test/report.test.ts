@@ -311,6 +311,10 @@ test("takes the start without instructions from a reference experiment when the 
     try {
         // The experiment: both variants have instruction files, so no run gives the start without them.
         const runs = experimentRuns().filter((r) => r.meta.taskId === "t1");
+        const live = (version: string) => ({ mode: "live" as const, url: "u", serverVersion: version, agentTools: ["a", "b"] });
+        for (const r of runs) {
+            r.meta.spotfire = live("74.0");
+        }
         await writeExperiment(dir, runs, ["base", "cand"]);
         await writeFile(path.join(dir, "cand", "t1", "trial-1", "agent-stdout.jsonl"), start(25_000));
         let report = await writeExperimentReport({ experimentDir: dir });
@@ -319,17 +323,29 @@ test("takes the start without instructions from a reference experiment when the 
         assert.equal(row.instructions_tokens, "");
         assert.match(report.markdown, /No start without instructions for t1/);
 
-        // The reference: one run without instruction files on t1 (start 19,000), and one with another CLI version.
+        // The reference: one run without instruction files on t1 (start 19,000), one with another CLI version, one
+        // on another Spotfire build, and one that may use other Spotfire tools.
         const plain = fakeRun({ task: "t1", variant: "minimal", trial: 1, outcome: "fail", files: { "README.md": "h" } });
         const other = fakeRun({ task: "t1", variant: "minimal", trial: 2, outcome: "fail", files: { "README.md": "h" } });
+        const build = fakeRun({ task: "t1", variant: "minimal", trial: 3, outcome: "fail", files: { "README.md": "h" } });
+        const tools = fakeRun({ task: "t1", variant: "minimal", trial: 4, outcome: "fail", files: { "README.md": "h" } });
+        plain.meta.spotfire = live("74.0");
+        other.meta.spotfire = live("74.0");
         other.meta.agent.cliVersion = "2";
-        await writeExperiment(ref, [plain, other], ["minimal"]);
+        build.meta.spotfire = live("75.0");
+        tools.meta.spotfire = { ...live("74.0"), agentTools: ["a"] };
+        await writeExperiment(ref, [plain, other, build, tools], ["minimal"]);
         await writeFile(path.join(ref, "minimal", "t1", "trial-1", "agent-stdout.jsonl"), start(19_000));
-        await writeFile(path.join(ref, "minimal", "t1", "trial-2", "agent-stdout.jsonl"), start(1_000));
+        for (const trial of [2, 3, 4]) {
+            await writeFile(path.join(ref, "minimal", "t1", `trial-${trial}`, "agent-stdout.jsonl"), start(1_000));
+        }
         report = await writeExperimentReport({ experimentDir: dir, startReference: [ref] });
         row = (await csvRows(dir)).find((r) => r.run_id === "cand/t1/trial-1")!;
         assert.equal(row.instructions_tokens, "6000");
-        assert.match(report.markdown, /Start without instructions from `[^`]+` for 1 task\(s\): t1; runs with another model or CLI version ignored \(m 2\)/);
+        assert.match(
+            report.markdown,
+            /Start without instructions from `[^`]+` for 1 task\(s\): t1; its runs with another setup ignored \(m, CLI 2, Spotfire 74\.0; m, CLI 1, Spotfire 75\.0; m, CLI 1, Spotfire 74\.0 with other Spotfire or disallowed tools\)/
+        );
         assert.doesNotMatch(report.markdown, /No start without instructions/);
 
         // Saved with the experiment: a later report without the option uses it too.

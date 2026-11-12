@@ -77,9 +77,11 @@ Report options:
   --baseline <variant>       Compare every other variant against this one (default: the first variant)
   --force                    Compare runs even when their setups differ
   --start-reference <dir>    An experiment with runs without instruction files (e.g. a minimal variant run once per
-                             task for calibration): their start, on the same task, model and CLI version, is the start
-                             without instructions where this experiment has no such run, for instructions_tokens and
-                             cost_instructions_usd. Repeatable; saved as start-reference.json and reused by later reports.
+                             task for calibration): their start, on the same task and setup (model, CLI version,
+                             Spotfire build and tools, disallowed tools), is the start without instructions where this
+                             experiment has no such run, for instructions_tokens and cost_instructions_usd. Repeatable;
+                             saved as start-reference.json and reused by later reports. run --report uses the
+                             experiment file's startReference.
   Writes <experiment-dir>/report/report.md and CSV tables (runs, checks, criteria, knowledge-reads, requests,
   api-lookups, mcp-calls, comparison) keyed by run_id, for loading into Spotfire.
 Environment:
@@ -265,7 +267,7 @@ async function run(args: string[]): Promise<number> {
         }
     }
     if (values.report) {
-        await reportAndPrint(summary.experimentDir, { baseline: values.baseline });
+        await reportAndPrint(summary.experimentDir, { baseline: values.baseline, startReference: config.startReference });
     }
     return code;
 }

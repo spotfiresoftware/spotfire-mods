@@ -174,6 +174,11 @@ export interface ExperimentConfig {
     judge: JudgeConfig | null;
     /** Which built mods to retain under each run directory. */
     keepMods?: KeepMods;
+    /**
+     * Absolute paths of experiment folders with runs without instruction files (a calibration), for the start
+     * without instructions in `run --report`: see `report --start-reference`.
+     */
+    startReference?: string[];
     sourcePath: string | null;
     sourceSha256: string | null;
 }

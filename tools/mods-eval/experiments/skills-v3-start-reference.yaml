@@ -3,9 +3,10 @@
 # the skills-v3 report can split instructions_tokens and cost_instructions_usd out of the start:
 #   npx mods-eval run --config experiments/skills-v3-start-reference.yaml --experiment skills-v3-start-reference --allow-managed-settings
 #   npx mods-eval report runs/skills-v3-20261111 --baseline insight-skills-v3-2026-11-09 --start-reference runs/skills-v3-start-reference
-# Only the opening context is used: outcomes are not judged. The reference applies to runs with the same model and
-# Claude Code version (2.1.318), and needs live Spotfire of the same build (74.0.22602.4642): Spotfire's MCP server
-# instructions are part of the opening context, and the mock's differ.
+# (or, for an experiment not yet run, name it in that experiment's file: startReference: [../runs/skills-v3-start-reference])
+# Only the opening context is used: outcomes are not judged. The reference applies to runs with the same setup: model,
+# Claude Code version (2.1.318), live Spotfire build (74.0.22602.4642: its MCP server instructions are part of the
+# opening context, and the mock's differ), the Spotfire tools the agent may use, and disallowed tools.
 # 8 tasks x 1 variant x 1 trial = 8 runs.
 name: skills-v3-start-reference
 tasks:
