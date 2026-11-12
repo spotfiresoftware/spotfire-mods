@@ -5,6 +5,23 @@ the API being .NET under a TypeScript surface. Based on the
 [action mods FAQ](https://spotfiresoftware.github.io/spotfire-mods/docs/action-mods/faq/).
 Add new pitfalls here when you find them.
 
+## Names that don't exist
+
+Agents keep guessing these. Each guess fails to compile (`error TS2339` or `TS2551`); the right code, copy-ready, is in
+the guide linked.
+
+| Guess | Use | Code |
+| --- | --- | --- |
+| `DataValueCursor.Create(col).CurrentValue` | a typed cursor (`CreateNumeric`, `CreateFormatted`, `CreateTime`) and `CurrentValue`, or the generic cursor's `CurrentDataValue.ValidValue` | [reading-data-values](guides/dataflow/reading-data-values.md) |
+| `cursor.HasValue` | `cursor.IsCurrentValueValid` | same |
+| `dateTime.getFullYear()`, a JS `Date` | a .NET `System.DateTime`: `.Year`, `.Month`, `.Day` | same |
+| `DataType.IsDate`, `IsDateTime`, `IsDateOrDateTime` | `dataType === DataType.Date` (or `DataType.DateTime`), `dataType.IsTime`, `dataType.IsNumeric` | same |
+| `chart.Colorings`, a `CategoryKey` from `spotfire/dxp/data` | `chart.ColorAxis.Coloring.SetColorForCategory(new CategoryKey(...), Color.FromArgb(...))`, `CategoryKey` from `spotfire/dxp/application/visuals`, `Color` from `system/drawing` | [bar-chart-colors-and-layout](guides/visualizations/bar-chart-colors-and-layout.md) |
+| `BarLayout`, `SideBySide`, `ClusteredBars` | `chart.StackMode = StackMode.None` (side by side), `StackMode.Stack` | same |
+| `chart.CategoryAxis`, `chart.ValueAxis`, `chart.Id` | `chart.XAxis`, `chart.YAxis`, `chart.Visual?.Id` | same |
+| `document.Properties.SetProperty`, `GetProperty` | `document.Properties.Set(name, value)`, `.Get(name)`, once the property is registered | [document properties](guides/action/document-properties.md) |
+| `IsNull`, `Coalesce` in an expression | `SN(value, fallback)`, `If([x] Is Null, ...)` | [expression language](expression-language.md) |
+
 ## .NET collections are not JavaScript arrays
 
 Collections such as `DataColumnCollection`, `PageCollection` or `VisualCollection` can be iterated,

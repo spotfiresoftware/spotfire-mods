@@ -4,29 +4,9 @@ title: Portfolio Composition (Treemap / Pie / Stacked-Bar Choice)
 ---
 # Pattern: Portfolio Composition (Treemap / Pie / Stacked-Bar Choice)
 
-## When to use
+## Rules
 
-Apply this pattern when the BRS mentions:
-
-- "Portfolio composition" / "how is the total split"
-- "Market share by segment / product / region"
-- "Which N items cover 80 % of the total" (Pareto composition)
-- "Revenue / spend / count breakdown by category"
-- "Share of total by group"
-- "Proportion of the whole" (single-total decomposition)
-
-The symptom that should make you reach for this pattern: the mod
-defaults to a pie chart on any composition BRS regardless of
-cardinality, or a bar chart when the reader really needs to see the
-share-of-whole rather than the ranking.
-
-## API touch-points
-
-- Chart-creation scaffolding (applies to treemap, pie, or bar) → [snippets/action.md § Creating Visualizations](../spotfire-api/guides/action/creating-visualizations.md)
-- When composition is over time (composition trend) → use 100 %-stacked bar or stacked area via [`time-series.md`](time-series.md)
-- Coloring the composition segments → governed by the coloring rule the analysis already uses on the categorical column; see the `coloring-rules` feature
-
-## Key considerations
+The key considerations of this pattern; the sections below explain them.
 
 Design-level only.
 
@@ -57,3 +37,25 @@ Design-level only.
   "how did the mix change over time", use a 100 %-stacked area or
   100 %-stacked bar with a time X-axis — that's a
   [`time-series.md`](time-series.md) variant, not this pattern.
+
+## When to use
+
+Apply this pattern when the BRS mentions:
+
+- "Portfolio composition" / "how is the total split"
+- "Market share by segment / product / region"
+- "Which N items cover 80 % of the total" (Pareto composition)
+- "Revenue / spend / count breakdown by category"
+- "Share of total by group"
+- "Proportion of the whole" (single-total decomposition)
+
+The symptom that should make you reach for this pattern: the mod
+defaults to a pie chart on any composition BRS regardless of
+cardinality, or a bar chart when the reader really needs to see the
+share-of-whole rather than the ranking.
+
+## API touch-points
+
+- Chart-creation scaffolding (applies to treemap, pie, or bar) → [snippets/action.md § Creating Visualizations](../spotfire-api/guides/action/creating-visualizations.md)
+- When composition is over time (composition trend) → use 100 %-stacked bar or stacked area via [`time-series.md`](time-series.md)
+- Coloring the composition segments → governed by the coloring rule the analysis already uses on the categorical column; see the `coloring-rules` feature

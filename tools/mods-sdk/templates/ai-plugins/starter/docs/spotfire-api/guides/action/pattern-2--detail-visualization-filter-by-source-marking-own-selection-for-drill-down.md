@@ -6,6 +6,14 @@ version: "1.0.0"
 
 ## Pattern 2 — Detail visualization (filter by source marking, own selection for drill-down)
 
+### Rules
+
+- The source chart marks: `source.Data.MarkingReference = sourceMarking`.
+- The detail is limited by that marking: `detail.Data.Filterings.Add(sourceMarking)` (once: `ensureFilteringMarking`), and marks in a marking of its own: a different `detail.Data.MarkingReference`.
+- Say what to do when nothing is marked: `Data.LimitingMarkingsEmptyBehavior = LimitingMarkingsEmptyBehavior.ShowMessage` (the enum is in `Spotfire.Dxp.Data`) and `Data.LimitingMarkingsEmptyMessage = "Mark ... in <chart> to see ..."`.
+- Look markings up before adding them (`ensureMarking`), so a rerun adds none.
+
+
 > **Design-level pattern:** see [`brs-to-tdd/patterns/marking-roles-and-re-marking.md`](../../../design-patterns/marking-roles-and-re-marking.md) for why the detail visual's **reader** marking (`Filterings`) and **writer** marking (`MarkingReference`) must differ, and for the re-mark control a cohort needs because a marking is transient state (Section 1.4 re-mark artefact, Section 5 per-visual roles).
 
 Use when the new visual is a **drill-down** of the source — it should show only what the user marked on the source, and the user should be able to mark a *sub-set* of those rows independently.

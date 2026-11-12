@@ -43,7 +43,8 @@ Visualizations, pages, layout, markings, filters, bookmarks, document properties
 - [CombinationChart (Line + Bar)](action/combinationchart-line--bar.md)
 - [Coordinating Markings Across Visualizations](action/coordinating-markings-across-visualizations.md)
 - [Creating Visualizations](action/creating-visualizations.md)
-- [Document Properties](action/document-properties.md)
+- [Document Properties](action/document-properties.md) (split by topic in `action/document-properties/`)
+- [Text Areas for Document Properties (what scripts can and cannot add)](action/text-area-property-controls.md)
 - [Error Handling Pattern](action/error-handling-pattern.md)
 - [Filters and Filtering Schemes](action/filters-and-filtering-schemes.md)
 - [Histogram (BinByEvenDistribution)](action/histogram-binbyevendistribution.md)
@@ -71,6 +72,7 @@ Visualizations, pages, layout, markings, filters, bookmarks, document properties
 
 Changing and deriving data tables: calculated columns, transformations, joins, relations, reading dates, and the two ways to change a data table.
 
+- [Reading Data Values in a Script: cursors, dates, types, two tables](dataflow/reading-data-values.md)
 - [Basic DataFlow Structure](dataflow/basic-dataflow-structure.md)
 - [Best Practices](dataflow/best-practices.md)
 - [DataTable mutations: two paths](dataflow/datatable-mutations-two-paths.md)
@@ -174,6 +176,7 @@ Searching, reading and saving Spotfire library items (needs the LibraryRead or L
 
 Configuring each visualization type: histograms and binning, sort order, KPI charts, heat maps, maps and their layers, reference lines and overlays, number formatting, page layout.
 
+- [Bar Charts: a fixed color per category, side by side or stacked, several measures](visualizations/bar-chart-colors-and-layout.md)
 - [Binning Functions (BarChart as histogram, BinByDateTime for time aggregation)](visualizations/binning-functions-barchart-as-histogram-binbydatetime-for-time-aggregation.md)
 - [Categorical sort order — `DataColumn.Properties.SetCustomSortOrder`](visualizations/categorical-sort-order--datacolumnpropertiessetcustomsortorder.md)
 - [Cross-table overlays — `AddColumnValuesLine`](visualizations/cross-table-overlays--addcolumnvaluesline.md)

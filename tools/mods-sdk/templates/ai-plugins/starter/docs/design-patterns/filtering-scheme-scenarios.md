@@ -4,33 +4,9 @@ title: Multi-Scheme Filtering for Scenario / Comparison Views
 ---
 # Pattern: Multi-Scheme Filtering for Scenario / Comparison Views
 
-## When to use
+## Rules
 
-Apply this pattern when the BRS mentions:
-
-- "Compare filtered vs unfiltered on the same page"
-- "Scenario A vs scenario B side by side"
-- "Drill-down page whose filters shouldn't affect the summary"
-- "What-if analysis" with independent parameter sets
-- "Baseline view against an adjusted view"
-- Any layout where two visualisations must respect DIFFERENT
-  filter states for the same underlying data table
-
-The symptom that should make you reach for this pattern: the mod
-tries to duplicate the DataTable to get two independent filter
-states, or wires up shadow calculated columns to mask filter
-effects — because the analysis wasn't set up with multiple filtering
-schemes.
-
-## API touch-points
-
-- Idempotent scheme creation + per-visualisation subscription → [snippets/action.md § Filters and Filtering Schemes](../spotfire-api/guides/action/filters-and-filtering-schemes.md)
-- Generic visualisation-add scaffolding (per-viz scheme wiring is
-  part of the standard `applyVizContext` idiom) → [snippets/action.md § Creating Visualizations](../spotfire-api/guides/action/creating-visualizations.md)
-- When each scheme lives on its own page → governed by [`multi-page-analysis.md`](multi-page-analysis.md)
-- When markings need to bridge scheme boundaries → governed by [`marking-dashboard.md`](marking-dashboard.md)
-
-## Key considerations
+The key considerations of this pattern; the sections below explain them.
 
 Design-level only.
 
@@ -69,3 +45,29 @@ Design-level only.
   load method decides where rows live in the first place. Pick the
   right axis — schemes are for user-facing filter UX, not for
   managing data volume.
+
+## When to use
+
+Apply this pattern when the BRS mentions:
+
+- "Compare filtered vs unfiltered on the same page"
+- "Scenario A vs scenario B side by side"
+- "Drill-down page whose filters shouldn't affect the summary"
+- "What-if analysis" with independent parameter sets
+- "Baseline view against an adjusted view"
+- Any layout where two visualisations must respect DIFFERENT
+  filter states for the same underlying data table
+
+The symptom that should make you reach for this pattern: the mod
+tries to duplicate the DataTable to get two independent filter
+states, or wires up shadow calculated columns to mask filter
+effects — because the analysis wasn't set up with multiple filtering
+schemes.
+
+## API touch-points
+
+- Idempotent scheme creation + per-visualisation subscription → [snippets/action.md § Filters and Filtering Schemes](../spotfire-api/guides/action/filters-and-filtering-schemes.md)
+- Generic visualisation-add scaffolding (per-viz scheme wiring is
+  part of the standard `applyVizContext` idiom) → [snippets/action.md § Creating Visualizations](../spotfire-api/guides/action/creating-visualizations.md)
+- When each scheme lives on its own page → governed by [`multi-page-analysis.md`](multi-page-analysis.md)
+- When markings need to bridge scheme boundaries → governed by [`marking-dashboard.md`](marking-dashboard.md)

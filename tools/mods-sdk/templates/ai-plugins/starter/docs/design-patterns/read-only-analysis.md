@@ -24,40 +24,9 @@ industries: []
 ---
 # Pattern: Read-Only Analysis Script with a Shared Builder
 
-## When to use
+## Rules
 
-Apply this pattern whenever a skill needs a **computed figure**: a total per
-entity, a gap to target, a rate, a ranking, the entities that fail a test. In
-the insight-agent model this was the insight phase. Here it is a read-only
-script that the skill runs, which returns the figures to Spotfire's AI.
-
-Add the second half, an action script that **materialises the same
-computation**, when the user should also see or audit the figures in the
-analysis: a table of the per-entity results, a chart of it, flags joined onto
-the source table.
-
-## Why a read-only script
-
-- **Deterministic.** The same data gives the same figures every time, computed by
-  code anyone can review. The model's own arithmetic, or a figure read off a
-  chart, is neither.
-- **Always available.** It changes nothing, so it runs without confirmation and
-  even when the AI may not edit the analysis.
-- **Safe to run on every turn.** It runs on a snapshot of the document, so the
-  skill can run it again after the user changes a filter or a threshold.
-
-## Structure
-
-| Part | Holds |
-| --- | --- |
-| **`src/utils/<domain>.ts`** | `build<Metric>Flow(opts)`, returning a `DataFlowBuilder`: the only definition of the computation. A deterministic table name derived from the inputs (`marginTableName(opts)`), the computed column names and the join keys, as exports. An input check that returns the problem as text. |
-| **Read-only script** (`src/scripts/tools/`) | Checks the inputs, runs the flow (`buildAndExecuteFlow`), and returns a compact, rounded result: the entities that matter, counts and totals. |
-| **Action script** (`src/scripts/actions/`), optional | Checks the same inputs, adds the same flow as a table (`getOrCreateSupportingTable`, which reuses the table when it exists), relates it to the source (`ensureRelation`), and adds the visualizations. |
-| **Skill** | Runs the read-only script, quotes its result, and runs the action script, with the same parameter values, when the user wants it shown. |
-
-The worked code is in [sharing-a-builder-between-read-only-and-action-scripts.md](../spotfire-api/guides/dataflow/sharing-a-builder-between-read-only-and-action-scripts.md).
-
-## Key considerations
+The key considerations of this pattern; the sections below explain them.
 
 - **Share the builder, not the built `DataFlow`.** The read-only script runs on a
   snapshot, the action script on the live document; each builds its own flow
@@ -93,3 +62,36 @@ The worked code is in [sharing-a-builder-between-read-only-and-action-scripts.md
   returns its `Result`. Check the figures against values you know. It runs an
   action script in a transaction it rolls back. A read-only assertion script can
   check what the action script added.
+
+## When to use
+
+Apply this pattern whenever a skill needs a **computed figure**: a total per
+entity, a gap to target, a rate, a ranking, the entities that fail a test. In
+the insight-agent model this was the insight phase. Here it is a read-only
+script that the skill runs, which returns the figures to Spotfire's AI.
+
+Add the second half, an action script that **materialises the same
+computation**, when the user should also see or audit the figures in the
+analysis: a table of the per-entity results, a chart of it, flags joined onto
+the source table.
+
+## Why a read-only script
+
+- **Deterministic.** The same data gives the same figures every time, computed by
+  code anyone can review. The model's own arithmetic, or a figure read off a
+  chart, is neither.
+- **Always available.** It changes nothing, so it runs without confirmation and
+  even when the AI may not edit the analysis.
+- **Safe to run on every turn.** It runs on a snapshot of the document, so the
+  skill can run it again after the user changes a filter or a threshold.
+
+## Structure
+
+| Part | Holds |
+| --- | --- |
+| **`src/utils/<domain>.ts`** | `build<Metric>Flow(opts)`, returning a `DataFlowBuilder`: the only definition of the computation. A deterministic table name derived from the inputs (`marginTableName(opts)`), the computed column names and the join keys, as exports. An input check that returns the problem as text. |
+| **Read-only script** (`src/scripts/tools/`) | Checks the inputs, runs the flow (`buildAndExecuteFlow`), and returns a compact, rounded result: the entities that matter, counts and totals. |
+| **Action script** (`src/scripts/actions/`), optional | Checks the same inputs, adds the same flow as a table (`getOrCreateSupportingTable`, which reuses the table when it exists), relates it to the source (`ensureRelation`), and adds the visualizations. |
+| **Skill** | Runs the read-only script, quotes its result, and runs the action script, with the same parameter values, when the user wants it shown. |
+
+The worked code is in [sharing-a-builder-between-read-only-and-action-scripts.md](../spotfire-api/guides/dataflow/sharing-a-builder-between-read-only-and-action-scripts.md).

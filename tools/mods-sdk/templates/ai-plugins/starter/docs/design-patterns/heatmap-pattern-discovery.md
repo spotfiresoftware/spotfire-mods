@@ -4,33 +4,9 @@ title: Heat Map for Two-Dimensional Pattern Discovery
 ---
 # Pattern: Heat Map for Two-Dimensional Pattern Discovery
 
-## When to use
+## Rules
 
-Apply this pattern when the BRS mentions:
-
-- "Correlation matrix" (columns vs columns, cell = correlation)
-- "Activity / occupancy heat map" (row = entity, column = time slot,
-  cell = activity level)
-- "Which categories co-occur" / "co-expression pattern"
-- "Reorder rows / columns by similarity" (clustering-driven layout)
-- "Two-dimensional pattern across many entities" (row × column ≥ ~50
-  cells where individual bar-per-cell doesn't fit)
-- "Weekly / hourly schedule occupancy" (day-of-week × hour-of-day)
-
-The symptom that should make you reach for this pattern: an
-attempted cross-table with a numeric measure per cell that
-overwhelms the reader with digits, or a scatter-plot / bar-chart
-matrix that can't render the row × column density without
-crushing the smaller cells.
-
-## API touch-points
-
-- Heat map construction (`Visuals.AddNew<HeatMap>()` + measure-axis + coloring) → [snippets/visualizations.md § HeatMap — cell measure (Z) and palette](../spotfire-api/guides/visualizations/heatmap--cell-measure-z-and-palette.md)
-- Row / column dendrograms and their normalisation → [snippets/visualizations.md § HeatMap dendrograms and clustering](../spotfire-api/guides/visualizations/heatmap--cell-measure-z-and-palette.md#heatmap-dendrograms-and-clustering)
-- Generic visualisation-add scaffolding → [snippets/action.md § Creating Visualizations](../spotfire-api/guides/action/creating-visualizations.md)
-- Coloring-rule design (gradient vs thresholded, palette choice) → governed by the `coloring-rules` product-feature; add a dedicated snippet section when a mod needs to install a custom threshold palette
-
-## Key considerations
+The key considerations of this pattern; the sections below explain them.
 
 Design-level only.
 
@@ -66,3 +42,29 @@ Design-level only.
   coloring rule on the cell-values axis — the numbers stay, the
   colour adds a heat map-like overlay. Heat maps are for
   pattern-only reading where the numbers themselves aren't needed.
+
+## When to use
+
+Apply this pattern when the BRS mentions:
+
+- "Correlation matrix" (columns vs columns, cell = correlation)
+- "Activity / occupancy heat map" (row = entity, column = time slot,
+  cell = activity level)
+- "Which categories co-occur" / "co-expression pattern"
+- "Reorder rows / columns by similarity" (clustering-driven layout)
+- "Two-dimensional pattern across many entities" (row × column ≥ ~50
+  cells where individual bar-per-cell doesn't fit)
+- "Weekly / hourly schedule occupancy" (day-of-week × hour-of-day)
+
+The symptom that should make you reach for this pattern: an
+attempted cross-table with a numeric measure per cell that
+overwhelms the reader with digits, or a scatter-plot / bar-chart
+matrix that can't render the row × column density without
+crushing the smaller cells.
+
+## API touch-points
+
+- Heat map construction (`Visuals.AddNew<HeatMap>()` + measure-axis + coloring) → [snippets/visualizations.md § HeatMap — cell measure (Z) and palette](../spotfire-api/guides/visualizations/heatmap--cell-measure-z-and-palette.md)
+- Row / column dendrograms and their normalisation → [snippets/visualizations.md § HeatMap dendrograms and clustering](../spotfire-api/guides/visualizations/heatmap--cell-measure-z-and-palette.md#heatmap-dendrograms-and-clustering)
+- Generic visualisation-add scaffolding → [snippets/action.md § Creating Visualizations](../spotfire-api/guides/action/creating-visualizations.md)
+- Coloring-rule design (gradient vs thresholded, palette choice) → governed by the `coloring-rules` product-feature; add a dedicated snippet section when a mod needs to install a custom threshold palette

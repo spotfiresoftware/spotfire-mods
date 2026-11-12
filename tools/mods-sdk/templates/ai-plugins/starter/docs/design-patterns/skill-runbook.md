@@ -18,6 +18,22 @@ industries: []
 ---
 # Pattern: Skill Runbook Driving Scripts and Built-In Capabilities
 
+## Rules
+
+The key considerations of this pattern; the sections below explain them.
+
+- **A skill has no code, so no fallback.** If a workflow must run to completion
+  under every condition, put the sequence in an action script and let the skill
+  run that.
+- **Marking state can't be probed without changing it.** A read-only script can
+  read the marked rows, since it gets the document. Prefer that to asking the AI
+  to reason about the marking.
+- **The mod is the unit of trust.** The user trusts the mod as a whole, skill and
+  scripts. Untrusted, the skill doesn't load.
+- **The user can specialise a shipped skill.** Spotfire's AI can save a variation
+  of a skill into a mod inside the analysis. Design the shipped skill around
+  scripts with parameters, so that a variation changes the runbook, not the code.
+
 ## When to use
 
 Apply this pattern whenever the request is a **workflow** rather than a single
@@ -91,20 +107,6 @@ result.
   them with that skill's instructions. They don't clutter the Actions flyout.
 - Script and parameter `description`s say what each returns and when to use it.
   The skill names the script; the descriptions tell the AI how to call it.
-
-## Key considerations
-
-- **A skill has no code, so no fallback.** If a workflow must run to completion
-  under every condition, put the sequence in an action script and let the skill
-  run that.
-- **Marking state can't be probed without changing it.** A read-only script can
-  read the marked rows, since it gets the document. Prefer that to asking the AI
-  to reason about the marking.
-- **The mod is the unit of trust.** The user trusts the mod as a whole, skill and
-  scripts. Untrusted, the skill doesn't load.
-- **The user can specialise a shipped skill.** Spotfire's AI can save a variation
-  of a skill into a mod inside the analysis. Design the shipped skill around
-  scripts with parameters, so that a variation changes the runbook, not the code.
 
 ## Worked example
 

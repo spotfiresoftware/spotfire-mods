@@ -4,32 +4,9 @@ title: Distribution Comparison Across Groups
 ---
 # Pattern: Distribution Comparison Across Groups
 
-## When to use
+## Rules
 
-Apply this pattern when the BRS mentions:
-
-- "Compare the distribution of X across categories" — one distribution
-  per category, side by side
-- "Quartile analysis" / "IQR" / "spread by group"
-- "Detect outliers by category" (not "detect outliers" — a scatter
-  plot handles that when the split is missing)
-- "Is the shape different across cohorts" / "does one group have a
-  long tail"
-- "Non-parametric comparison" / "test if these groups are the same"
-
-The symptom that should make you reach for this pattern: an
-attempted bar-chart-with-Avg summary or a stacked histogram that
-collapses information the BRS explicitly asked for — the reader
-can't tell if two groups have the same mean-but-different-spread,
-or if one group has a bimodal shape.
-
-## API touch-points
-
-- Box plot creation (`Visuals.AddNew<BoxPlot>()` + per-box statistic configuration) → [snippets/action.md § Creating Visualizations](../spotfire-api/guides/action/creating-visualizations.md)
-- Adding a violin overlay (kernel-density curve) — no dedicated snippet yet; add one when scripting a violin plot for the first time. Meanwhile the box-plot construction snippet covers the base case.
-- Number formatting on the Y axis → governed by [`visualization-number-formatting.md`](visualization-number-formatting.md)
-
-## Key considerations
+The key considerations of this pattern; the sections below explain them.
 
 Design-level only.
 
@@ -57,3 +34,28 @@ Design-level only.
   overlay pattern applies when the reference is a curve or spec
   band; distribution-comparison uses scalar reference *points* per
   box.
+
+## When to use
+
+Apply this pattern when the BRS mentions:
+
+- "Compare the distribution of X across categories" — one distribution
+  per category, side by side
+- "Quartile analysis" / "IQR" / "spread by group"
+- "Detect outliers by category" (not "detect outliers" — a scatter
+  plot handles that when the split is missing)
+- "Is the shape different across cohorts" / "does one group have a
+  long tail"
+- "Non-parametric comparison" / "test if these groups are the same"
+
+The symptom that should make you reach for this pattern: an
+attempted bar-chart-with-Avg summary or a stacked histogram that
+collapses information the BRS explicitly asked for — the reader
+can't tell if two groups have the same mean-but-different-spread,
+or if one group has a bimodal shape.
+
+## API touch-points
+
+- Box plot creation (`Visuals.AddNew<BoxPlot>()` + per-box statistic configuration) → [snippets/action.md § Creating Visualizations](../spotfire-api/guides/action/creating-visualizations.md)
+- Adding a violin overlay (kernel-density curve) — no dedicated snippet yet; add one when scripting a violin plot for the first time. Meanwhile the box-plot construction snippet covers the base case.
+- Number formatting on the Y axis → governed by [`visualization-number-formatting.md`](visualization-number-formatting.md)

@@ -17,6 +17,29 @@ industries: []
 ---
 # Pattern: Built-In Capability, Read-Only Script or Action Script
 
+## Rules
+
+The key considerations of this pattern; the sections below explain them.
+
+- **Don't wrap a built-in in a script.** An action script that only sets one axis
+  expression, or a read-only script that only lists the columns of a table, adds
+  code to maintain and does what Spotfire's AI already does. The starter's
+  *Describe table* script is an example to copy the structure of, not a reason to
+  write one per table.
+- **Don't do a script's job with built-ins.** Five built-in edits in a row build a
+  dashboard that differs a little on every run, can't be undone in one step, and
+  can't be verified before it runs. That is an action script.
+- **Read-only scripts are the skill's measuring instruments.** Give each one a
+  clear question ("the gap to target per region"), parameters for everything that
+  varies (the table, the columns, the threshold), and a compact result the skill
+  can quote: see [read-only-analysis.md](read-only-analysis.md).
+- **Editing can be off.** Read-only scripts and the inspecting capabilities still
+  work then; action scripts and built-in edits don't. A skill whose analysis is in
+  read-only scripts still answers the question.
+- **Insight agents** (`agents[]`) are the older way to package analysis and
+  recommendations. A skill with read-only and action scripts replaces them. Build
+  an agent only on explicit request.
+
 ## When to use
 
 Apply this pattern **first**, for every step of a skill and for every script you
@@ -76,24 +99,3 @@ Ask these in order; the first "yes" decides.
 
 When in doubt between the two, prefer the action script for anything the skill will
 do again on every run. Prefer the built-in for one-off adjustments.
-
-## Key considerations
-
-- **Don't wrap a built-in in a script.** An action script that only sets one axis
-  expression, or a read-only script that only lists the columns of a table, adds
-  code to maintain and does what Spotfire's AI already does. The starter's
-  *Describe table* script is an example to copy the structure of, not a reason to
-  write one per table.
-- **Don't do a script's job with built-ins.** Five built-in edits in a row build a
-  dashboard that differs a little on every run, can't be undone in one step, and
-  can't be verified before it runs. That is an action script.
-- **Read-only scripts are the skill's measuring instruments.** Give each one a
-  clear question ("the gap to target per region"), parameters for everything that
-  varies (the table, the columns, the threshold), and a compact result the skill
-  can quote: see [read-only-analysis.md](read-only-analysis.md).
-- **Editing can be off.** Read-only scripts and the inspecting capabilities still
-  work then; action scripts and built-in edits don't. A skill whose analysis is in
-  read-only scripts still answers the question.
-- **Insight agents** (`agents[]`) are the older way to package analysis and
-  recommendations. A skill with read-only and action scripts replaces them. Build
-  an agent only on explicit request.

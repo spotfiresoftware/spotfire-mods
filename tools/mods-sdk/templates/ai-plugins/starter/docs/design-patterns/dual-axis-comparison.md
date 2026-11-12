@@ -4,30 +4,9 @@ title: Dual-Axis Comparison (Combination Chart)
 ---
 # Pattern: Dual-Axis Comparison (Combination Chart)
 
-## When to use
+## Rules
 
-Apply this pattern when the BRS mentions:
-
-- "Volume and rate on the same chart" (bars for count, line for rate)
-- "Actual with a target / forecast line" where the target is a series
-  (not a single constant reference line)
-- "Count and percentage together"
-- "Two measures that live on incompatible scales"
-- "Amount with a smoothed trend line" (raw bars + moving average)
-
-The symptom that should make you reach for this pattern: a plain
-`BarChart` with two comma-joined Y-axis measures forces both onto a
-single shared Y scale, so any measure whose magnitude differs by
-more than ~10× crushes the smaller series into invisibility.
-
-## API touch-points
-
-- Combination chart construction with per-series type → [snippets/action.md § CombinationChart (Line + Bar)](../spotfire-api/guides/action/combinationchart-line--bar.md)
-- Generic visualisation-add scaffolding → [snippets/action.md § Creating Visualizations](../spotfire-api/guides/action/creating-visualizations.md)
-- Number formatting per axis (currency on bars, percentage on line) → governed by [`visualization-number-formatting.md`](visualization-number-formatting.md)
-- When the "target line" is a constant reference rather than a data-driven series → use a reference line via [`reference-overlay.md`](reference-overlay.md) on a plain bar chart instead
-
-## Key considerations
+The key considerations of this pattern; the sections below explain them.
 
 Design-level only.
 
@@ -57,3 +36,26 @@ Design-level only.
   when the second measure is a per-period bar (e.g., volume by
   month with a rolling-average line), not when it's a constant
   reference.
+
+## When to use
+
+Apply this pattern when the BRS mentions:
+
+- "Volume and rate on the same chart" (bars for count, line for rate)
+- "Actual with a target / forecast line" where the target is a series
+  (not a single constant reference line)
+- "Count and percentage together"
+- "Two measures that live on incompatible scales"
+- "Amount with a smoothed trend line" (raw bars + moving average)
+
+The symptom that should make you reach for this pattern: a plain
+`BarChart` with two comma-joined Y-axis measures forces both onto a
+single shared Y scale, so any measure whose magnitude differs by
+more than ~10× crushes the smaller series into invisibility.
+
+## API touch-points
+
+- Combination chart construction with per-series type → [snippets/action.md § CombinationChart (Line + Bar)](../spotfire-api/guides/action/combinationchart-line--bar.md)
+- Generic visualisation-add scaffolding → [snippets/action.md § Creating Visualizations](../spotfire-api/guides/action/creating-visualizations.md)
+- Number formatting per axis (currency on bars, percentage on line) → governed by [`visualization-number-formatting.md`](visualization-number-formatting.md)
+- When the "target line" is a constant reference rather than a data-driven series → use a reference line via [`reference-overlay.md`](reference-overlay.md) on a plain bar chart instead

@@ -4,30 +4,9 @@ title: Multi-Page Analysis Structure
 ---
 # Pattern: Multi-Page Analysis Structure
 
-## When to use
+## Rules
 
-Apply this pattern when the BRS mentions:
-
-- "Summary page + detail page" / "overview + drill-down"
-- "Scenario A and Scenario B on separate pages"
-- "Guided flow with steps: 1) filter, 2) inspect, 3) act"
-- "The drill-down page should not affect the summary page's filters"
-- Any mod that adds a new page rather than overlaying visualisations
-  onto whatever page is active
-
-The symptom that should make you reach for this pattern: the mod
-either dumps every visualisation onto the currently active page
-(breaking the analyst's layout), or creates a duplicate page on
-re-run (because there's no idempotent lookup).
-
-## API touch-points
-
-- Idempotent page lookup / creation → [snippets/action.md § Page Management](../spotfire-api/guides/action/page-management.md)
-- Layout choice (`TileMode` for symmetric grids, `LayoutDefinition` when reading order matters) → [snippets/visualizations.md § Page Layout — LayoutDefinition](../spotfire-api/guides/visualizations/page-layout--layoutdefinition.md)
-- Every page-adding action must be idempotent on re-run → [snippets/action.md § Idempotent Recommendation-Phase Helpers](../spotfire-api/guides/action/idempotent-recommendation-phase-helpers.md)
-- Coordinated-view rules between pages → governed by [`marking-dashboard.md`](marking-dashboard.md)
-
-## Key considerations
+The key considerations of this pattern; the sections below explain them.
 
 Design-level only.
 
@@ -56,3 +35,26 @@ Design-level only.
   the mod adds. If the customer analysis already runs a different
   navigation mode, the mod should NOT change it — flag the
   incompatibility in Section 1.4 and let the analyst decide.
+
+## When to use
+
+Apply this pattern when the BRS mentions:
+
+- "Summary page + detail page" / "overview + drill-down"
+- "Scenario A and Scenario B on separate pages"
+- "Guided flow with steps: 1) filter, 2) inspect, 3) act"
+- "The drill-down page should not affect the summary page's filters"
+- Any mod that adds a new page rather than overlaying visualisations
+  onto whatever page is active
+
+The symptom that should make you reach for this pattern: the mod
+either dumps every visualisation onto the currently active page
+(breaking the analyst's layout), or creates a duplicate page on
+re-run (because there's no idempotent lookup).
+
+## API touch-points
+
+- Idempotent page lookup / creation → [snippets/action.md § Page Management](../spotfire-api/guides/action/page-management.md)
+- Layout choice (`TileMode` for symmetric grids, `LayoutDefinition` when reading order matters) → [snippets/visualizations.md § Page Layout — LayoutDefinition](../spotfire-api/guides/visualizations/page-layout--layoutdefinition.md)
+- Every page-adding action must be idempotent on re-run → [snippets/action.md § Idempotent Recommendation-Phase Helpers](../spotfire-api/guides/action/idempotent-recommendation-phase-helpers.md)
+- Coordinated-view rules between pages → governed by [`marking-dashboard.md`](marking-dashboard.md)

@@ -4,6 +4,46 @@ title: Bundled Numerical Utility
 ---
 # Pattern: Bundled Numerical Utility
 
+## Rules
+
+The key considerations of this pattern; the sections below explain them.
+
+Design-level only.
+
+- **This is also the persistence path for derived rows.** The chat
+  orchestrator has no tool that keeps a query result as a data table
+  (`create_table_from_query` was retired), adds a calculated column, or
+  sets a document property. A forecast table, a scenario table or a
+  ranked result therefore always reaches the analysis through an
+  accepted action script — which is why the script must run the same
+  utility (or receive its output) rather than a second implementation.
+- **One implementation, not two.** The whole point of the pattern is that
+  the finding and the materialised action share a source of truth. Two
+  copies drift; developers mutate one and forget the other, and the
+  engineer loses trust when the card and the resulting page disagree.
+- **Prefer bundling over a data function *when the utility is small and
+  synchronous*.** A ten-line Levenberg–Marquardt or a hundred-line DBSCAN
+  belongs in `src/utils/`; the mod stays self-contained and the utility
+  runs on the agent thread. A hundred-thousand-line ML pipeline belongs
+  in a Python data function called through a bootstrap card — see
+  `bootstrap-recommendation.md`.
+- **Seed every stochastic step.** Random-restart optimisers, DBSCAN
+  initial seeds, k-means centroids — all must be seeded deterministically
+  so the card the engineer sees now matches the accepted card's output
+  next Monday. The seed is part of the utility's contract, not a hidden
+  constant.
+- **Cite the utility's numeric contract in the card text.** When the
+  agent reports "fitted Arps b = 0.4, Di = 0.02/mo, BIC = 421", the card
+  text is the audit trail. The engineer can re-run the utility offline
+  and reproduce the numbers. Opaque outputs discredit the whole flow.
+- **Utility APIs should take plain data, not context.** The utility
+  should be callable from a unit test without a Spotfire session. Any
+  utility that needs `context.Document` is not a bundled numerical
+  utility — it's an agent helper, and belongs in the agent module.
+- **Version the utility with the mod, not independently.** A utility
+  update is a behaviour change; ship it under a new mod version, not a
+  hotfix that silently changes outputs for analyses already in the field.
+
 ## When to use
 
 Apply this pattern when the mod's insight agent and its accepted action
@@ -46,41 +86,3 @@ both import the same utility.
   `portfolio-scan-agent.md`.
 - Card ranking and text that must agree with the utility's outputs →
   `actionable-recommendations.md`.
-
-## Key considerations
-
-Design-level only.
-
-- **This is also the persistence path for derived rows.** The chat
-  orchestrator has no tool that keeps a query result as a data table
-  (`create_table_from_query` was retired), adds a calculated column, or
-  sets a document property. A forecast table, a scenario table or a
-  ranked result therefore always reaches the analysis through an
-  accepted action script — which is why the script must run the same
-  utility (or receive its output) rather than a second implementation.
-- **One implementation, not two.** The whole point of the pattern is that
-  the finding and the materialised action share a source of truth. Two
-  copies drift; developers mutate one and forget the other, and the
-  engineer loses trust when the card and the resulting page disagree.
-- **Prefer bundling over a data function *when the utility is small and
-  synchronous*.** A ten-line Levenberg–Marquardt or a hundred-line DBSCAN
-  belongs in `src/utils/`; the mod stays self-contained and the utility
-  runs on the agent thread. A hundred-thousand-line ML pipeline belongs
-  in a Python data function called through a bootstrap card — see
-  `bootstrap-recommendation.md`.
-- **Seed every stochastic step.** Random-restart optimisers, DBSCAN
-  initial seeds, k-means centroids — all must be seeded deterministically
-  so the card the engineer sees now matches the accepted card's output
-  next Monday. The seed is part of the utility's contract, not a hidden
-  constant.
-- **Cite the utility's numeric contract in the card text.** When the
-  agent reports "fitted Arps b = 0.4, Di = 0.02/mo, BIC = 421", the card
-  text is the audit trail. The engineer can re-run the utility offline
-  and reproduce the numbers. Opaque outputs discredit the whole flow.
-- **Utility APIs should take plain data, not context.** The utility
-  should be callable from a unit test without a Spotfire session. Any
-  utility that needs `context.Document` is not a bundled numerical
-  utility — it's an agent helper, and belongs in the agent module.
-- **Version the utility with the mod, not independently.** A utility
-  update is a behaviour change; ship it under a new mod version, not a
-  hotfix that silently changes outputs for analyses already in the field.

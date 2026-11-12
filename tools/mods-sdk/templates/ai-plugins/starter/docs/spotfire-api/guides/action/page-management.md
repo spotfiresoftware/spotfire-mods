@@ -6,6 +6,13 @@ version: "1.0.0"
 
 ## Page Management
 
+### Rules
+
+- Find a page by title: `Array.from(document.Pages).find((p) => p.Title === title)`; `document.Pages.Remove(page)`, `document.Pages.AddNew(title)`.
+- A script that owns a page rebuilds it on every run (`addOrFindPage` + `clearPageVisuals` in `utils/page.ts`), so a rerun adds nothing.
+- `document.ActivePageReference` can be null: check it.
+
+
 Create, navigate, and find pages in the document.
 
 `ActivePageReference` is nullable — always null-check before use.

@@ -4,35 +4,9 @@ title: Bookmark-Driven Guided Flow
 ---
 # Pattern: Bookmark-Driven Guided Flow
 
-## When to use
+## Rules
 
-Apply this pattern when the BRS mentions:
-
-- "Reset to defaults" button that clears filters and returns to a
-  known baseline
-- "Guided flow" — each named step advances the user with a
-  pre-configured filter / marking / page state
-- "Scenario switcher" buttons (Baseline / Optimistic / Pessimistic)
-  that swap filter values or property values
-- "Save this exact view" so the user can share or return to it
-- Any button in a text area whose job is to move the analysis into
-  a specific state
-
-The symptom that should make you reach for this pattern: the mod
-tries to reproduce the "reset" or "scenario switch" effect via
-ad-hoc script logic (setting filters directly, mutating properties
-in a loop), which drifts as the analysis evolves and needs
-maintenance every time a filter is added.
-
-## API touch-points
-
-- Bookmark capture / apply / update API surface with idempotent seed helper → [snippets/action.md § Bookmarks](../spotfire-api/guides/action/bookmarks.md)
-- Text-area authoring for action buttons (the trigger surface for `apply-bookmark`) → [snippets/action.md § Creating Visualizations](../spotfire-api/guides/action/creating-visualizations.md) (add-a-text-area coverage; the button-authoring is dialog-driven)
-- Idempotent setup — capture the seed bookmark only once → [snippets/action.md § Idempotent Recommendation-Phase Helpers](../spotfire-api/guides/action/idempotent-recommendation-phase-helpers.md)
-- When the flow toggles a numeric assumption rather than a filter, the mechanism is a document property, not a bookmark → governed by [`editable-document-property.md`](editable-document-property.md)
-- When the flow needs each step on its own page → [`multi-page-analysis.md`](multi-page-analysis.md)
-
-## Key considerations
+The key considerations of this pattern; the sections below explain them.
 
 Design-level only.
 
@@ -65,3 +39,31 @@ Design-level only.
   deployments, but adds a library dependency the mod's install
   flow must handle. Default to analysis-scoped unless the BRS
   explicitly asks for library scope.
+
+## When to use
+
+Apply this pattern when the BRS mentions:
+
+- "Reset to defaults" button that clears filters and returns to a
+  known baseline
+- "Guided flow" — each named step advances the user with a
+  pre-configured filter / marking / page state
+- "Scenario switcher" buttons (Baseline / Optimistic / Pessimistic)
+  that swap filter values or property values
+- "Save this exact view" so the user can share or return to it
+- Any button in a text area whose job is to move the analysis into
+  a specific state
+
+The symptom that should make you reach for this pattern: the mod
+tries to reproduce the "reset" or "scenario switch" effect via
+ad-hoc script logic (setting filters directly, mutating properties
+in a loop), which drifts as the analysis evolves and needs
+maintenance every time a filter is added.
+
+## API touch-points
+
+- Bookmark capture / apply / update API surface with idempotent seed helper → [snippets/action.md § Bookmarks](../spotfire-api/guides/action/bookmarks.md)
+- Text-area authoring for action buttons (the trigger surface for `apply-bookmark`) → [snippets/action.md § Creating Visualizations](../spotfire-api/guides/action/creating-visualizations.md) (add-a-text-area coverage; the button-authoring is dialog-driven)
+- Idempotent setup — capture the seed bookmark only once → [snippets/action.md § Idempotent Recommendation-Phase Helpers](../spotfire-api/guides/action/idempotent-recommendation-phase-helpers.md)
+- When the flow toggles a numeric assumption rather than a filter, the mechanism is a document property, not a bookmark → governed by [`editable-document-property.md`](editable-document-property.md)
+- When the flow needs each step on its own page → [`multi-page-analysis.md`](multi-page-analysis.md)

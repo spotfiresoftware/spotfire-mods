@@ -6,6 +6,14 @@ version: "1.0.0"
 
 ## Creating Visualizations
 
+### Rules
+
+- `page.Visuals.AddNew(BarChart)` (the class, imported from `spotfire/dxp/application/visuals`) returns the typed chart.
+- Set `Data.DataTableReference` before `AutoConfigure()` and before the axes.
+- Axes are `XAxis`, `YAxis`, `ColorAxis`: categorical `<[Column]>`, continuous `[Column]` or an aggregation.
+- Bar colors and layout: `../visualizations/bar-chart-colors-and-layout.md`.
+
+
 Add visualizations to the document.
 
 ```typescript

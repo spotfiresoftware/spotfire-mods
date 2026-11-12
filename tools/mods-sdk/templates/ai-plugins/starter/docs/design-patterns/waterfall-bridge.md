@@ -4,31 +4,9 @@ title: Waterfall Bridge Chart for Contribution Analysis
 ---
 # Pattern: Waterfall Bridge Chart for Contribution Analysis
 
-## When to use
+## Rules
 
-Apply this pattern when the BRS mentions:
-
-- "P & L walk" / "revenue walk" / "cost walk"
-- "Variance bridge" / "budget-to-actual bridge"
-- "Start-to-end contribution breakdown" — starting value, deltas,
-  ending value
-- "Reconcile A to B step by step" — which factors drive the gap
-- "What changed between period 1 and period 2"
-- "Which factors drove the difference"
-
-The symptom that should make you reach for this pattern: an
-attempted stacked bar chart or per-factor bar chart that leaves the
-reader piecing together additive and subtractive contributions in
-their head, or a table of deltas that doesn't reveal the running
-total's trajectory.
-
-## API touch-points
-
-- Waterfall construction — subtotal flagging + running-total colouring → [snippets/visualizations.md § Waterfall chart — subtotals and running-total colouring](../spotfire-api/guides/visualizations/waterfall-chart--subtotals-and-running-total-colouring.md)
-- Generic visualisation-add scaffolding → [snippets/action.md § Creating Visualizations](../spotfire-api/guides/action/creating-visualizations.md)
-- Contribution ordering / callout → governed by `actionable-recommendations.md` for the "largest delta" callout in the card
-
-## Key considerations
+The key considerations of this pattern; the sections below explain them.
 
 Design-level only.
 
@@ -62,3 +40,27 @@ Design-level only.
   [`time-series.md`](time-series.md) line chart with an
   `AllPrevious` OVER expression. Waterfall earns its place
   specifically for the *positive-negative-anchored* narrative.
+
+## When to use
+
+Apply this pattern when the BRS mentions:
+
+- "P & L walk" / "revenue walk" / "cost walk"
+- "Variance bridge" / "budget-to-actual bridge"
+- "Start-to-end contribution breakdown" — starting value, deltas,
+  ending value
+- "Reconcile A to B step by step" — which factors drive the gap
+- "What changed between period 1 and period 2"
+- "Which factors drove the difference"
+
+The symptom that should make you reach for this pattern: an
+attempted stacked bar chart or per-factor bar chart that leaves the
+reader piecing together additive and subtractive contributions in
+their head, or a table of deltas that doesn't reveal the running
+total's trajectory.
+
+## API touch-points
+
+- Waterfall construction — subtotal flagging + running-total colouring → [snippets/visualizations.md § Waterfall chart — subtotals and running-total colouring](../spotfire-api/guides/visualizations/waterfall-chart--subtotals-and-running-total-colouring.md)
+- Generic visualisation-add scaffolding → [snippets/action.md § Creating Visualizations](../spotfire-api/guides/action/creating-visualizations.md)
+- Contribution ordering / callout → governed by `actionable-recommendations.md` for the "largest delta" callout in the card

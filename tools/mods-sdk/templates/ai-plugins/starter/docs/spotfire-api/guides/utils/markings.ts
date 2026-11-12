@@ -95,8 +95,9 @@ export function findMarking(
  * Returns *formatted* strings (`DataValueCursor.CreateFormatted`), which is
  * the right default for the key-column case that motivates this helper —
  * matching an entity id against downstream text. For raw numerics, use
- * `DataValueCursor.Create(column)` and its typed `CurrentValue` in the loop
- * instead.
+ * `DataValueCursor.CreateNumeric(column)` and its `CurrentValue` instead (the
+ * generic `DataValueCursor.Create(column)` has no `CurrentValue`: it has
+ * `CurrentDataValue.ValidValue`). See `../dataflow/reading-data-values.md`.
  */
 export function readMarkedColumnValues(
     table: Spotfire.Dxp.Data.DataTable,
