@@ -11,7 +11,7 @@
 //   skill --added --snapshot <dir> [--mentions <scriptId>]... [--no-tool-names]
 //       The skill is in the manifest, skills/<id>/SKILL.md exists and is listed in `files`. --added: the skill is the
 //       single one the agent added, compared with the starting project's manifest in <dir> (pass "{snapshotDir}").
-//       --mentions: SKILL.md names the script, by its manifest name or id. --no-tool-names: no file under skills/<id>/
+//       --mentions: SKILL.md names the script, by its manifest name or id (case and line breaks ignored). --no-tool-names: no file under skills/<id>/
 //       names a built-in tool of Spotfire's AI (builtin-tool-names.json).
 //   added-scripts --snapshot <dir> [--read-only <n>] [--action <n>] [--ignore <id,id>]
 //       The agent added exactly <n> read-only (action) scripts, or at least n with <n>+, compared with the starting
@@ -68,6 +68,9 @@ function takeOption(list, name) {
     list.splice(i, 2);
     return value;
 }
+
+/** Text compared for a mention: lower case, with runs of whitespace (a markdown line break) as one space. */
+const flat = (text) => text.toLowerCase().replace(/\s+/g, " ");
 
 function fail(message) {
     console.error(message);
@@ -136,8 +139,8 @@ switch (check) {
         for (let i = 1; i < args.length; i++) {
             if (args[i] === "--mentions") {
                 const s = script(args[++i]);
-                const lower = text.toLowerCase();
-                if (!lower.includes(s.id.toLowerCase()) && !(s.name && lower.includes(s.name.toLowerCase()))) {
+                const lower = flat(text);
+                if (!lower.includes(flat(s.id)) && !(s.name && lower.includes(flat(s.name)))) {
                     fail(`${norm(skillFile)} does not name the script ${s.id} ("${s.name}")`);
                 }
             } else if (args[i] === "--no-tool-names") {
@@ -189,10 +192,10 @@ switch (check) {
         const [id, ...existing] = args;
         const skillFile = path.join("skills", id, "SKILL.md");
         if (!existsSync(skillFile)) fail(`${norm(skillFile)} does not exist`);
-        const lower = readFileSync(skillFile, "utf8").toLowerCase();
+        const lower = flat(readFileSync(skillFile, "utf8"));
         const added = (manifest.scripts ?? []).filter((s) => s.readOnly !== true && !existing.includes(s.id));
         if (added.length === 0) fail(`the manifest has no action script besides ${existing.join(", ")}`);
-        const named = added.filter((s) => lower.includes(s.id.toLowerCase()) || (s.name && lower.includes(s.name.toLowerCase())));
+        const named = added.filter((s) => lower.includes(flat(s.id)) || (s.name && lower.includes(flat(s.name))));
         if (named.length === 0) fail(`${norm(skillFile)} names none of the new action scripts: ${added.map((s) => s.id).join(", ")}`);
         console.log(`action: ${named.map((s) => s.id).join(", ")}`);
         break;

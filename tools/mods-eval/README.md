@@ -713,14 +713,14 @@ verification:                           # Tier 2: the result
 When a run shows that a check was wrong (too strict a number format, a script count that rejects a sound design), fix the task file and grade the finished runs again instead of running the agents again:
 
 ```powershell
-npx mods-eval regrade runs/<experiment> [--variant <v>] [--task <id>]
+npx mods-eval regrade runs/<experiment> [--variant <v>] [--task <id>] [--commands <name,...>]
 npx mods-eval judge runs/<experiment> --task <id> --rejudge   # if a rubric changed
 npx mods-eval report runs/<experiment> --baseline <variant>
 ```
 
 The workspaces are gone, so `regrade` works from what each run recorded, and only for the checks whose definition differs from the run's copy of the task (`inputs/tasks/`); the others keep their results.
 
-- A changed **command** runs on a copy of the agent's final files (`final-files/`): enough for checks of the manifest, skills and sources, not for a build.
+- A changed **command** runs on a copy of the agent's final files (`final-files/`): enough for checks of the manifest, skills and sources, not for a build. When a check script a command calls was fixed but the command line is the same, name the command with `--commands`, e.g. `--commands skill`.
 - A changed **MCP check** matches the result saved at grading (`mcp-check-<name>.json`). With `replayAgentCall`, the agent's other calls are matched against the results the agent got at the time, which may predate its last edits; the check's message says which.
 - A check whose tool or arguments changed can't be graded offline; it becomes an error.
 

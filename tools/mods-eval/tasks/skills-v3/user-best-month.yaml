@@ -41,6 +41,6 @@ judge:
   rubric:
     - { id: dates, critical: true, text: "The read-only script takes each order's month and year from OrderDate and counts only orders in the requested year (an input)." }
     - { id: grouping, critical: true, text: "Sales are summed per product and month, and the best month is the month with the highest sum for that product." }
-    - { id: figures, critical: true, text: "On the fixture for 2026: Laptop's best month is October with 95963.74 (13.53% of the year), Monitor's August with 33320.65 (18.03%), Tablet's March with 49529.95 (14.80%); the share is the month's sales divided by the product's sales in that year." }
+    - { id: figures, critical: true, text: "On the fixture for 2026, to the precision the script reports (e.g. shares rounded to one decimal: 13.5%): Laptop's best month is October with 95963.74 (13.53% of the year), Monitor's August with 33320.65 (18.03%), Tablet's March with 49529.95 (14.80%); the share is the month's sales divided by the product's sales in that year." }
     - { id: ties, critical: true, text: "Months tied for the best are all reported (or the code clearly keeps every month equal to the maximum), not just the first." }
     - { id: skill, text: "The skill tells the assistant to report the returned months and figures without calculating them itself." }

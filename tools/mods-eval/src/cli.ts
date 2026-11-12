@@ -29,7 +29,7 @@ const USAGE = `Usage:
   mods-eval run <task-file-or-folder>... --agent <claude-code|copilot-cli|mock> --model <id> [options]
   mods-eval judge <experiment-dir> [--model <id>] [--votes <n>] [--variant <v>] [--task <id>] [--rejudge]
   mods-eval report <experiment-dir> [--baseline <variant>] [--force]
-  mods-eval regrade <experiment-dir> [--variant <v>] [--task <id>]
+  mods-eval regrade <experiment-dir> [--variant <v>] [--task <id>] [--commands <name,...>]
   mods-eval knowledge <variant-dir>... [--api <api.d.ts>] [--top <n>] [--json]
   mods-eval compare <experiment-dir> --baseline <variant> --candidate <variant> [--force]
   mods-eval serve <experiment-dir> <run_id> [--port 8090] [--unique-id]
@@ -70,7 +70,8 @@ Regrade:
   Grades finished runs again after their task files' checks changed, from what the runs recorded (the workspaces
   are gone): changed commands run on the agent's final files, changed MCP checks match the saved results and the
   agent's recorded calls. Unchanged checks keep their results; the original report.json is kept as
-  report.before-regrade.json. A changed prompt stops it. Run report afterwards.
+  report.before-regrade.json. A changed prompt stops it. --commands names commands to run again although their
+  definition is unchanged, e.g. after a check script they call was fixed. Run report afterwards.
 
 Report options:
   --baseline <variant>       Compare every other variant against this one (default: the first variant)
@@ -366,7 +367,7 @@ async function regrade(args: string[]): Promise<number> {
     const { values, positionals } = parseArgs({
         args,
         allowPositionals: true,
-        options: { variant: { type: "string" }, task: { type: "string" } }
+        options: { variant: { type: "string" }, task: { type: "string" }, commands: { type: "string" } }
     });
     if (positionals.length !== 1) {
         throw new UsageError("regrade needs <experiment-dir>");
@@ -374,7 +375,8 @@ async function regrade(args: string[]): Promise<number> {
     const results = await regradeExperiment({
         experimentDir: path.resolve(positionals[0]!),
         variant: values.variant,
-        task: values.task
+        task: values.task,
+        commands: values.commands ? values.commands.split(",").map((c) => c.trim()).filter(Boolean) : undefined
     });
     let skipped = 0;
     for (const r of results) {

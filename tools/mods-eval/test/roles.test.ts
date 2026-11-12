@@ -235,6 +235,13 @@ test("skill.mjs finds the scripts and the skill the agent added", async () => {
     const skill = runCheck(ws, "skill", "--added", "--snapshot", snap, "--mentions", "margin-check");
     assert.equal(skill.code, 0, skill.out);
     assert.match(skill.out, /skill: margins/);
+    // A name wrapped across lines in the markdown still counts as named.
+    await writeFile(
+        path.join(ws, "mod-manifest.json"),
+        JSON.stringify({ ...FINAL, scripts: [...START.scripts, { id: "add-page", name: "Add region sales comparison page" }], files: ["skills/margins/SKILL.md"] })
+    );
+    await writeFile(path.join(ws, "skills", "margins", "SKILL.md"), "Run **Add region sales\r\ncomparison page** now.");
+    assert.equal(runCheck(ws, "skill", "margins", "--mentions", "add-page").code, 0);
     const none = runCheck(snap, "skill", "--added", "--snapshot", snap);
     assert.equal(none.code, 1);
     assert.match(none.out, /added 0 skills, one expected/);

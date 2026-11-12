@@ -36,3 +36,10 @@ References in `tasks/references/user-*/{solution,broken}`.
 | `user-target-attainment` | pass | pass | drops the regions without a target | live figures (`Central` missing) |
 | `user-best-month` | pass | pass | ignores the year (sums both years) | live figures |
 | `user-year-comparison-colors` | pass | pass | stacks the bars, adds a page every run | the judge (`side-by-side`, `rerun`) |
+
+## Fixed after the first run (skills-v3-20261111)
+
+- `user-best-month` and `user-target-attainment`: the `figures` criterion accepts the precision the script reports
+  (e.g. 13.5% for 13.53%); one run had failed for rounding to one decimal.
+- All tasks: `skill.mjs --mentions` ignores line breaks; agents wrap a script's name across markdown lines, and 11 runs
+  had failed for it. Applied with `mods-eval regrade --commands skill` and a re-judge.

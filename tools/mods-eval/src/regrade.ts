@@ -41,6 +41,8 @@ export interface RegradeOptions {
     experimentDir: string;
     variant?: string;
     task?: string;
+    /** Commands to run again even though their definition is unchanged, e.g. after a check script they run changed. */
+    commands?: string[];
     env?: NodeJS.ProcessEnv;
     progress?: (message: string) => void;
 }
@@ -117,13 +119,19 @@ async function regradeTrial(opts: RegradeOptions, dir: string, meta: RunMetadata
 
     const oldCommands = new Map((archived.verification?.commands ?? []).map((c) => [c.name, c.run]));
     for (const cmd of task.verification.commands) {
-        if (oldCommands.get(cmd.name) === cmd.run) {
+        const forced = opts.commands?.includes(cmd.name) ?? false;
+        if (oldCommands.get(cmd.name) === cmd.run && !forced) {
             continue;
         }
         const id = `tier2.command.${cmd.name}`;
         const r = await runOnFinalFiles(dir, task, cmd.run, cmd.cwd, roles, opts.env);
         const ok = r.exitCode === (cmd.expectExitCode ?? 0);
-        replace(id, ok ? "pass" : "fail", ok ? `exit ${r.exitCode}` : `exit ${r.exitCode}: ${tail(r.output, 1500)}`, "the command run on the agent's final files");
+        replace(
+            id,
+            ok ? "pass" : "fail",
+            ok ? `exit ${r.exitCode}` : `exit ${r.exitCode}: ${tail(r.output, 1500)}`,
+            forced ? "the command run again on the agent's final files (--commands)" : "the command run on the agent's final files"
+        );
     }
 
     const oldChecks = new Map((archived.verification?.mcpChecks ?? []).map((c) => [c.name, c]));

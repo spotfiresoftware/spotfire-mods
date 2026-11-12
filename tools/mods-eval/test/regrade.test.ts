@@ -148,6 +148,16 @@ test("regrade grades only the changed checks again, from the recorded results", 
     assert.equal(again!.changed.length, 3);
 });
 
+test("regrade runs an unchanged command again when named in --commands", async () => {
+    const { exp, trial } = await experiment();
+    const [r] = await regradeExperiment({ experimentDir: exp, commands: ["same"] });
+    const same = r!.changed.find((c) => c.id === "tier2.command.same")!;
+    assert.deepEqual([same.before, same.after], ["fail", "pass"]);
+    assert.match(same.how, /--commands/);
+    const report = JSON.parse(await readFile(path.join(trial, "report.json"), "utf8"));
+    assert.equal(report.outcome, "pass");
+});
+
 test("regrade refuses a run whose task prompt changed", async () => {
     const { exp } = await experiment("Ask for something else.");
     const [r] = await regradeExperiment({ experimentDir: exp });

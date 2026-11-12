@@ -43,6 +43,6 @@ judge:
   rubric:
     - { id: join, critical: true, text: "The read-only script reads the targets from the targets table given to it (not hardcoded) and matches them to the regions' sales by region." }
     - { id: year, critical: true, text: "Only sales whose OrderDate falls in the requested year count; the year is an input." }
-    - { id: figures, critical: true, text: "Attainment is sales / target (as a percentage or fraction) and the gap is sales minus target (or the shortfall, clearly labelled); on the fixture for 2026, West is 88.78% with a gap of -42626.89 and East 121.13%." }
+    - { id: figures, critical: true, text: "Attainment is sales / target (as a percentage or fraction) and the gap is sales minus target (or the shortfall, clearly labelled); on the fixture for 2026, to the precision the script reports (e.g. rounded to one decimal: 88.8%), West is 88.78% with a gap of -42626.89 and East 121.13%." }
     - { id: missing, critical: true, text: "A region with sales but no target (Central on the fixture) is in the result, marked as having no target; it is not dropped and not given 0%, an empty target treated as 0, or a division error." }
     - { id: skill, text: "The skill tells the assistant to report the returned figures without calculating them itself, and to say which regions have no target." }
