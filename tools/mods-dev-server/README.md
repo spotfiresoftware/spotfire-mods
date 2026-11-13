@@ -31,6 +31,9 @@ modsDevServer.start({root: "./dist"});
 
 ## MCP relay connectivity spike
 
+See [the relay design and delivery plan](MCP-RELAY-DESIGN.md) for verified scope,
+production tool dispatch, compatibility requirements and remaining decisions.
+
 The experimental `mods-dev-server-mcp` entrypoint reserves stdout for MCP JSON-RPC
 and sends all server diagnostics to stderr. The existing CLI, HTTP endpoints and
 live-reload protocol are unchanged.
