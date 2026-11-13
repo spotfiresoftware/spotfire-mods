@@ -1,6 +1,14 @@
 # Mods development server and MCP relay
 
-Status: transport spike verified on 2026-11-13; production integration proposed.
+Status: transport spike verified on 2026-11-13; direct-tool routing implemented
+and automatically tested; real tools verified in rebuilt Analyst, with Web
+Player real-tool validation pending.
+
+The shared document-view tool service is implemented in
+[Extract document-view tools from the AI webview (`6cf10e2`)](https://github.com/spotfire-engineering/sf-engr-dxp/commit/6cf10e224273876293a39515e1e84c7a33bbd83d).
+See the [document-scoped tool-access decision](https://github.com/spotfire-engineering/sf-engr-dxp/blob/dev/AnalystMCP/src/Web.Controls/Ai/DOCUMENT-TOOL-SERVICE-DECISION.md)
+for the implemented boundary and remaining policy questions. This extraction
+does not itself route production tools through the relay.
 
 ## What the spike established
 
@@ -28,8 +36,9 @@ Neither is the proposed production tool API.
 Automated checks cover stdio isolation, correlation, pairing/origin rejection,
 timeouts, backend errors, disconnect/no replay and legacy serving/reload.
 The backend is simulated in those tests; the live probes are separate evidence.
-HTTPS, a remote Web Player worker, browser permission variations, large results,
-production permissions and production tool execution are **not yet proven**.
+The later direct-tool evidence is recorded below. HTTPS, a remote Web Player
+worker, browser permission variations, large results, production permissions
+and live Web Player tool execution are **not yet proven**.
 
 Spike implementation:
 - DXP: `dev/AnalystMCP`, commit `be8bc73d0ee`.
@@ -56,8 +65,11 @@ Spike implementation:
 | Browser frontend | Outgoing socket, authenticated backend forwarding, connection status, browser-side mod downloads | An alternate tool implementation or authority to bypass backend checks |
 | Document-scoped C# | Catalogue, instructions, validation, authorization, execution, prompts and result conversion | A worker-global "current document" or a new inbound listener |
 
-Today, `AiWebView.CreateLocalMcpTools`, `BuildLocalMcpTools` and instruction
-composition live in the AI webview, and registration is Desktop-only.
+`DocumentToolService` now owns the shared direct-tool construction, catalogue
+and document-view execution context. The root document webview owns its lifetime;
+it does not depend on the AI panel being visible. Existing AI Insights licensing
+and assistant initialization are unchanged. The AI webview retains its
+assistant-specific contributions and Desktop-only HTTP registration.
 `LocalMcpToolSource` already supplies impersonation, document-view association,
 snapshot reads and progress cancellation. `LocalMcpServer` supplies MCP schema
 and result conversion, progress and client elicitation. Extract/reuse these
@@ -67,14 +79,75 @@ Source seams: [spike adapter](mcp.js), [tool construction][tool-construction],
 [execution context][tool-source], [MCP conversion/dispatch][mcp-server] and
 [current local mod downloads][mod-tools].
 
-Move the minimum tool construction/context needed into a per-document service
-shared by the AI panel and external adapters. Its lifetime must not depend on
-the panel being visible. Expose assistant-only features only when their actual
+Reuse this service from the relay rather than moving or duplicating the tools
+again. Expose assistant-only features only when their actual
 services are available, without manufacturing an AI conversation for direct
 tool calls. Preserve existing export-data/export-image, editing, trust and
 license checks on every execution, not just discovery.
 
 ## End-to-end tool calling
+
+### First routing slice
+
+The current integration adds `tools/list`, `tools/call` and an instructions
+resource at `spotfire-relay://document/instructions`. C# supplies the descriptors,
+guide and results through `DocumentToolService`; Node keeps only the diagnostic
+`relay_probe` tool locally.
+
+Protocol version 2 assigns a fresh attachment generation. Short typed-webview
+submissions execute on a fresh worker thread; completions use typed events.
+The typed argument is named `attachmentId`: `generation` is reserved for the
+typed-webview transport's numeric counter. Socket envelopes retain `generation`.
+Cancellation bypasses ordinary execution. Disconnect ends the attachment,
+cancels its current request and never replays it. Only one ordinary backend
+request runs at a time; concurrent requests fail explicitly as busy.
+
+Discovery notifications cover pairing, disconnection, preference changes and
+tool-call completion. Lists and calls rebuild the currently permitted catalogue.
+The source excludes assistant/navigation tools and all legacy local-mod tools:
+worker-side localhost downloads are not a valid Web Player mod-loading path.
+Existing HTTP MCP and terminal development-server behavior remain unchanged.
+
+Limits are 64 KiB per request, 4 MiB per backend result, 16 pending transport
+requests and 4096 unique requests per attachment before explicit reconnection.
+The socket limit is 8 MiB. `--timeout` remains 10 seconds by default, configurable
+up to 60 seconds. Cancellation, timeout or oversized-result errors can leave a
+mutation's outcome unknown: inspect the document before retrying.
+
+MCP progress and elicitation forwarding, browser-mediated mod tools and inspector
+tunneling are not part of this slice. No confirmation is auto-accepted; tools
+retain their existing backend prompt/trust behavior. Rebuilt-client validation
+is separate from the earlier live diagnostic-probe evidence.
+
+Automated tests exercise real C# discovery, reads and a page-title mutation,
+permission withdrawal, cancellation/busy handling and duplicate-request refusal.
+Transport tests cover instructions, text/image/structured content and tool
+errors, stale generations, disconnect/no replay and the exact 64 KiB boundary.
+Existing HTTP MCP and normal dev-server serving/reload tests still pass.
+
+### Rebuilt Analyst evidence (2026-11-13)
+
+The actual Node MCP stdio client paired through the Mods development UI, without
+a manifest, an opened AI panel or model setup. It discovered 23 document tools
+plus `relay_probe`; C# identified the client as `DesktopClient`.
+`get_current_context` returned the active page and `search_document_entities`
+found the disposable one-row `relay-spike` table. Both calls returned
+`isError: false`. The instructions resource returned 21,707 characters.
+The test client then closed its relay, ending the connection without replay.
+
+This live check caught a typed-envelope naming collision that the isolated
+transport tests could not detect. A regression test reproduces the original
+failure through the real typed-webview invocation path and passes after the fix.
+The final relevant Web test selection passes 47 tests on net48 and 46 with one
+expected skip on net10.0. HTTP MCP tests pass 13 per framework, browser-relay
+tests pass 13, and the full mods dev-server suite passes 38.
+
+Web Player real-tool verification remains pending: a running Worker Host locks
+module files needed for rebuilt-worker deployment. It was left running.
+The earlier `WebClient` probes establish transport only; they are not evidence
+that these real-tool calls have run in Web Player.
+
+### Target contract, including follow-up capabilities
 
 Use a versioned relay envelope, not arbitrary access to webview methods. Node
 terminates MCP; the private relay carries an explicit allowlist of operations.
@@ -187,12 +260,10 @@ binding and explicit busy-port failure.
   Player and changing Analyst local ports. A secret grants pairing, not rights.
 - Production administrator policy for external-agent tool access and any
   difference from existing Ask Spotfire/external export permissions.
-- Instruction delivery to MCP clients that initialize before attachment:
-  catalogue notifications alone do not update initialization instructions.
-  Use a discoverable guide/context resource or supported prompt, and validate
-  actual IDE behavior rather than relying on refreshed initialization text.
-- Timeouts, payload limits and large-image delivery based on measured results,
-  not the spike's 16 KB socket/10-second timeout.
+- Validate the guide resource in actual IDE use: catalogue notifications alone
+  do not update initialization instructions or prove an agent reads the guide.
+- Validate the first slice's conservative payload/time limits and large-image
+  delivery against real analyses before settling production defaults.
 - Exact concurrency classification for long-running agent and prompt tools.
 - Mixed-manifest schema, signing/trust scope, partial reload and compatibility
   saves. Do not let these delay the first real document tool.
@@ -200,7 +271,7 @@ binding and explicit busy-port failure.
 Inspector tunneling, analysis switching and multiple targets are outside v1.
 The spike demonstrates transport feasibility, not production readiness.
 
-[tool-construction]: https://github.com/spotfire-engineering/sf-engr-dxp/blob/be8bc73d0ee/src/Web.Controls/Ai/AiWebView.cs#L2580
-[tool-source]: https://github.com/spotfire-engineering/sf-engr-dxp/blob/be8bc73d0ee/src/Web.Controls/Ai/LocalMcp/LocalMcpToolSource.cs
+[tool-construction]: https://github.com/spotfire-engineering/sf-engr-dxp/blob/6cf10e224273876293a39515e1e84c7a33bbd83d/src/Web.Controls/Ai/DocumentToolService.cs
+[tool-source]: https://github.com/spotfire-engineering/sf-engr-dxp/blob/6cf10e224273876293a39515e1e84c7a33bbd83d/src/Web.Controls/Ai/LocalMcp/LocalMcpToolSource.cs
 [mcp-server]: https://github.com/spotfire-engineering/sf-engr-dxp/blob/be8bc73d0ee/src/Framework/Ai/Mcp/LocalServer/LocalMcpServer.cs#L775
 [mod-tools]: https://github.com/spotfire-engineering/sf-engr-dxp/blob/be8bc73d0ee/src/Web.Controls/Ai/LocalMcp/LocalMcpModTools.cs#L116

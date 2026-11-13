@@ -12,6 +12,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { Client } = require("@modelcontextprotocol/sdk/client/index.js");
 const { StdioClientTransport } = require("@modelcontextprotocol/sdk/client/stdio.js");
+const { ToolListChangedNotificationSchema } = require("@modelcontextprotocol/sdk/types.js");
 const { WebSocket } = require("ws");
 
 describe("MCP relay spike", function () {
@@ -67,18 +68,18 @@ describe("MCP relay spike", function () {
         assert.deepEqual(protocolErrors.map(error => error.message), []);
     });
 
-    async function attach(key = connection.hash.slice("#key=".length)) {
+    async function attach(key = connection.hash.slice("#key=".length), version = 1) {
         const socket = new WebSocket(`ws://${connection.host}/mcp-relay`, { origin: "http://localhost" });
         sockets.push(socket);
         await once(socket, "open");
         const reply = once(socket, "message");
-        socket.send(JSON.stringify({ type: "attach", version: 1, key }));
+        socket.send(JSON.stringify({ type: "attach", version, key }));
         return { socket, reply };
     }
 
     it("initializes without a manifest but refuses to fabricate a backend response", async () => {
         const listed = await client.listResources();
-        assert.equal(listed.resources[0].uri, uri);
+        assert.ok(listed.resources.some(resource => resource.uri === uri));
         await assert.rejects(client.readResource({ uri }), /No Spotfire analysis is connected/);
         assert.match(diagnostics, /Could not find a mod-manifest/);
     });
@@ -86,12 +87,14 @@ describe("MCP relay spike", function () {
     it("discovers the diagnostic tool and resource without templates", async () => {
         assert.deepEqual(await client.listResourceTemplates(), { resourceTemplates: [] });
         assert.deepEqual((await client.listTools()).tools.map(tool => tool.name), ["relay_probe"]);
-        assert.equal((await client.listResources()).resources[0].uri, uri);
+        assert.deepEqual((await client.listResources()).resources.map(resource => resource.uri), [
+            "spotfire-relay://document/instructions", uri
+        ]);
     });
 
     it("requires a real backend response for the diagnostic tool", async () => {
         await assert.rejects(client.callTool({ name: "relay_probe" }), /No Spotfire analysis is connected/);
-        await assert.rejects(client.callTool({ name: "unknown" }), /Expected relay_probe/);
+        await assert.rejects(client.callTool({ name: "unknown" }), /No Spotfire analysis is connected/);
         await assert.rejects(client.callTool({ name: "relay_probe", arguments: { nonce: "caller-supplied" } }), /no arguments/);
         const { socket, reply } = await attach();
         await reply;
@@ -109,6 +112,122 @@ describe("MCP relay spike", function () {
         const failed = assert.rejects(client.callTool({ name: "relay_probe" }), /backend unavailable/);
         const next = JSON.parse((await failedRequest)[0].toString());
         socket.send(JSON.stringify({ type: "error", id: next.id, error: "backend unavailable" }));
+        await failed;
+    });
+
+    it("routes live discovery, instructions and complete MCP tool results after version 2 pairing", async () => {
+        const changes = [];
+        client.setNotificationHandler(ToolListChangedNotificationSchema, notification => changes.push(notification));
+        const { socket, reply } = await attach(undefined, 2);
+        const attachment = JSON.parse((await reply)[0].toString());
+        assert.equal(attachment.version, 2);
+        assert.equal(typeof attachment.generation, "string");
+        const tools = [{
+            name: "read_document", description: "Read this view",
+            inputSchema: { type: "object", properties: { page: { type: "string" } } },
+            annotations: { readOnlyHint: true, destructiveHint: false }
+        }];
+        const requests = [];
+        const result = {
+            content: [
+                { type: "text", text: "Backend detail" },
+                { type: "image", data: "iVBORw0KGgo=", mimeType: "image/png" }
+            ],
+            structuredContent: { document: "paired-view" },
+            isError: true
+        };
+        socket.on("message", data => {
+            const message = JSON.parse(data.toString());
+            requests.push(message);
+            assert.equal(message.generation, attachment.generation);
+            const response = message.method === "tools/list" ? { tools }
+                : message.method === "instructions/read" ? { instructions: "Real document guide" } : result;
+            socket.send(JSON.stringify({
+                type: "result", id: message.id, generation: attachment.generation, result: response
+            }));
+        });
+        socket.send(JSON.stringify({ type: "toolsChanged", generation: attachment.generation }));
+        assert.deepEqual((await client.listTools()).tools, [...tools, {
+            name: "relay_probe",
+            description: "Diagnostic spike only: send a nonce through the paired Spotfire browser to C# and return its receipt. Does not modify the analysis.",
+            inputSchema: { type: "object", properties: {}, additionalProperties: false },
+            annotations: { readOnlyHint: true, destructiveHint: false }
+        }]);
+        const guide = await client.readResource({ uri: "spotfire-relay://document/instructions" });
+        assert.equal(guide.contents[0].text, "Real document guide");
+        const params = { name: "read_document", arguments: { page: "selected" } };
+        assert.deepEqual(await client.callTool(params), result);
+        assert.deepEqual(requests.map(request => request.method), ["tools/list", "instructions/read", "tools/call"]);
+        assert.deepEqual(requests[2].params, params);
+        assert.equal(new Set(requests.map(request => request.id)).size, 3);
+        socket.close();
+        await once(socket, "close");
+        assert.deepEqual((await client.listTools()).tools.map(tool => tool.name), ["relay_probe"]);
+        assert.ok(changes.length >= 3, "Pairing, catalogue invalidation and calls must notify MCP discovery.");
+    });
+
+    it("propagates timeouts as cancellation and does not apply a late result to the next call", async () => {
+        const { socket, reply } = await attach(undefined, 2);
+        const { generation } = JSON.parse((await reply)[0].toString());
+        const incoming = once(socket, "message");
+        const timedOut = assert.rejects(client.callTool({ name: "write_document" }), /timed out.*unknown/);
+        const first = JSON.parse((await incoming)[0].toString());
+        const cancelled = once(socket, "message");
+        await timedOut;
+        assert.deepEqual(JSON.parse((await cancelled)[0].toString()), { type: "cancel", generation, id: first.id });
+        socket.send(JSON.stringify({ type: "result", generation, id: first.id, result: { content: [{ type: "text", text: "late" }] } }));
+
+        const next = once(socket, "message");
+        const call = client.callTool({ name: "read_document" });
+        const second = JSON.parse((await next)[0].toString());
+        assert.notEqual(second.id, first.id);
+        const result = { content: [{ type: "text", text: "current" }], isError: false };
+        socket.send(JSON.stringify({ type: "result", generation, id: second.id, result }));
+        assert.deepEqual(await call, result);
+    });
+
+    it("forwards MCP cancellation independently of an unfinished tool call", async () => {
+        const { socket, reply } = await attach(undefined, 2);
+        const { generation } = JSON.parse((await reply)[0].toString());
+        const controller = new AbortController();
+        const incoming = once(socket, "message");
+        const result = assert.rejects(
+            client.callTool({ name: "write_document" }, undefined, { signal: controller.signal }), /abort|cancel/i);
+        const request = JSON.parse((await incoming)[0].toString());
+        const cancelled = once(socket, "message");
+        controller.abort();
+        await result;
+        assert.deepEqual(JSON.parse((await cancelled)[0].toString()), { type: "cancel", generation, id: request.id });
+    });
+
+    it("accepts exactly 64 KiB and rejects one additional byte before forwarding work", async () => {
+        const { socket, reply } = await attach(undefined, 2);
+        const { generation } = JSON.parse((await reply)[0].toString());
+        const received = [];
+        socket.on("message", data => {
+            received.push(data.length);
+            const request = JSON.parse(data.toString());
+            socket.send(JSON.stringify({ type: "result", generation, id: request.id, result: { content: [] } }));
+        });
+        const empty = { name: "write_document", arguments: { text: "" } };
+        const overhead = Buffer.byteLength(JSON.stringify({
+            type: "request", generation, id: "0".repeat(36), method: "tools/call", params: empty
+        }));
+        const length = 64 * 1024 - overhead;
+        await client.callTool({ name: "write_document", arguments: { text: "x".repeat(length) } });
+        await assert.rejects(client.callTool({ name: "write_document", arguments: { text: "x".repeat(length + 1) } }), /64 KiB/);
+        assert.deepEqual(received, [64 * 1024]);
+    });
+
+    it("fails rather than accepting a response from a previous attachment", async () => {
+        const { socket, reply } = await attach(undefined, 2);
+        await reply;
+        const incoming = once(socket, "message");
+        const failed = assert.rejects(client.callTool({ name: "read_document" }), /disconnected.*unknown/);
+        const request = JSON.parse((await incoming)[0].toString());
+        const closed = once(socket, "close");
+        socket.send(JSON.stringify({ type: "result", id: request.id, generation: "old", result: { content: [] } }));
+        assert.equal((await closed)[0], 1008);
         await failed;
     });
 

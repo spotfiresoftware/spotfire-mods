@@ -29,7 +29,7 @@ const modsDevServer = require("@spotfire/mods-dev-server");
 modsDevServer.start({root: "./dist"});
 ```
 
-## MCP relay connectivity spike
+## Experimental MCP document relay
 
 See [the relay design and delivery plan](MCP-RELAY-DESIGN.md) for verified scope,
 production tool dispatch, compatibility requirements and remaining decisions.
@@ -37,8 +37,14 @@ production tool dispatch, compatibility requirements and remaining decisions.
 The experimental `mods-dev-server-mcp` entrypoint reserves stdout for MCP JSON-RPC
 and sends all server diagnostics to stderr. The existing CLI, HTTP endpoints and
 live-reload protocol are unchanged.
-Startup discovery exposes the diagnostic resource and `relay_probe` tool, with
-no resource templates. Both operations use the same backend round trip.
+Startup discovery exposes the diagnostic resource, `relay_probe` tool and a
+document-guide resource, with no resource templates. After pairing a rebuilt
+Spotfire client using protocol version 2, tool discovery also lists that
+document view's direct C# tools. Read `spotfire-relay://document/instructions`
+after pairing for the guide. Version 1 clients remain diagnostic-only.
+Direct tools require no AI conversation; existing license and permission gates
+still apply. Analysis navigation, assistant delegation and local mod-download
+tools are excluded from this first routing slice.
 
 Configure VS Code to run it as a **stdio** MCP server, for example:
 
@@ -63,6 +69,11 @@ Repeat it to allow additional origins; wildcards are not supported. An Analyst
 embedded browser may use a different local port. Optional `--port` defaults to
 8090; `--timeout` defaults to 10000 milliseconds. A busy port fails startup
 rather than silently moving the relay.
+
+For slower tools, set `--timeout 60000` (the maximum). Only one backend operation
+runs at a time; concurrent calls fail as busy. Requests are limited to 64 KiB
+and backend results to 4 MiB. Disconnect and timeout request cooperative
+cancellation, not rollback; check a mutation's outcome before retrying.
 
 If the MCP host hides stderr, add `--connection-file <absolute-path>` to write
 the pairing URL to a local text file. Use a private directory **outside** the

@@ -15,11 +15,12 @@ const path = require("node:path");
 const { parseArgs } = require("node:util");
 const { Server } = require("@modelcontextprotocol/sdk/server/index.js");
 const { StdioServerTransport } = require("@modelcontextprotocol/sdk/server/stdio.js");
-const { ListResourcesRequestSchema, ListResourceTemplatesRequestSchema, ListToolsRequestSchema, CallToolRequestSchema, ReadResourceRequestSchema, McpError, ErrorCode } = require("@modelcontextprotocol/sdk/types.js");
+const { ListResourcesRequestSchema, ListResourceTemplatesRequestSchema, ListToolsRequestSchema, ListToolsResultSchema, CallToolRequestSchema, CallToolResultSchema, ReadResourceRequestSchema, McpError, ErrorCode } = require("@modelcontextprotocol/sdk/types.js");
 const { WebSocketServer, WebSocket } = require("ws");
 const devServer = require("./server");
 
 const resourceUri = "spotfire-relay://spike/probe";
+const guideUri = "spotfire-relay://document/instructions";
 const logger = new Console({ stdout: process.stderr, stderr: process.stderr });
 
 async function main() {
@@ -53,16 +54,23 @@ async function main() {
         root: values.root, port, host: "127.0.0.1", open: false,
         retryPort: false, logger
     });
-    const sockets = new WebSocketServer({ noServer: true, maxPayload: 16 * 1024 });
+    const sockets = new WebSocketServer({ noServer: true, maxPayload: 8 * 1024 * 1024 });
     /** @type {import("ws").WebSocket | undefined} */
     let target;
-    /** @type {Map<string, {socket: import("ws").WebSocket, resolve: (value: string) => void, reject: (error: Error) => void, timer: NodeJS.Timeout}>} */
+    /** @type {string | undefined} */
+    let generation;
+    /** @type {Map<string, {socket: import("ws").WebSocket, generation?: string, method?: string, resolve: (value: unknown) => void, reject: (error: Error) => void, timer: NodeJS.Timeout}>} */
     const pending = new Map();
     const mcp = new Server(
         { name: "spotfire-mods-relay-spike", version: "0.1.0" },
-        { capabilities: { resources: {}, tools: {} } }
+        { capabilities: { resources: {}, tools: { listChanged: true } } }
     );
     let stopping = false;
+
+    function toolsChanged() {
+        void mcp.notification({ method: "notifications/tools/list_changed" })
+            .catch(error => logger.error("Could not notify tool discovery:", error.message));
+    }
 
     /** @param {string} message */
     function failPending(message) {
@@ -111,7 +119,9 @@ async function main() {
             clearTimeout(authenticationTimer);
             if (target === socket) {
                 target = undefined;
-                failPending("Spotfire disconnected; probe outcome is unknown.");
+                generation = undefined;
+                failPending("Spotfire disconnected; request outcome is unknown. Do not retry mutations automatically.");
+                toolsChanged();
                 logger.log("Spotfire relay disconnected.");
             }
         });
@@ -130,7 +140,7 @@ async function main() {
             if (!authenticated) {
                 const supplied = typeof message.key === "string" ? Buffer.from(message.key) : Buffer.alloc(0);
                 const expected = Buffer.from(key);
-                if (message.type !== "attach" || message.version !== 1
+                if (message.type !== "attach" || ![1, 2].includes(message.version)
                     || supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) {
                     socket.close(1008, "Pairing refused.");
                     return;
@@ -142,48 +152,80 @@ async function main() {
                 authenticated = true;
                 clearTimeout(authenticationTimer);
                 target = socket;
-                socket.send(JSON.stringify({ type: "attached", version: 1 }));
+                generation = message.version === 2 ? randomUUID() : undefined;
+                socket.send(JSON.stringify({ type: "attached", version: message.version, generation }));
+                toolsChanged();
                 logger.log("Spotfire relay connected.");
+                return;
+            }
+            if (message.type === "toolsChanged" && generation && message.generation === generation) {
+                toolsChanged();
                 return;
             }
             const call = pending.get(message.id);
             if (!call || call.socket !== socket) {
                 return;
             }
+            if (call.generation !== undefined && message.generation !== call.generation) {
+                socket.close(1008, "Stale relay attachment.");
+                return;
+            }
             clearTimeout(call.timer);
             pending.delete(message.id);
             if (message.type === "error") {
-                call.reject(new Error(typeof message.error === "string" ? message.error : "C# probe failed."));
-            } else if (message.type === "result"
+                call.reject(new Error(typeof message.error === "string" ? message.error : "C# relay request failed."));
+            } else if (call.method && message.type === "result"
+                && message.result && typeof message.result === "object") {
+                call.resolve(message.result);
+            } else if (!call.method && message.type === "result"
                 && message.result?.nonce === message.id
                 && typeof message.result.clientType === "string"
                 && typeof message.result.documentViewId === "string"
                 && typeof message.result.receivedAt === "string") {
                 logger.log("C# probe completed: %s", message.id);
-                call.resolve(JSON.stringify(message.result));
+                call.resolve(message.result);
             } else {
-                call.reject(new Error("Invalid C# probe response."));
+                call.reject(new Error("Invalid C# relay response."));
+            }
+            if (call.method === "tools/call") {
+                toolsChanged();
             }
         });
     });
 
     mcp.setRequestHandler(ListResourceTemplatesRequestSchema, async () => ({ resourceTemplates: [] }));
-    mcp.setRequestHandler(ListToolsRequestSchema, async () => ({
-        tools: [{
+    mcp.setRequestHandler(ListToolsRequestSchema, async (_request, extra) => {
+        const documentTools = generation
+            ? ListToolsResultSchema.parse(await forward("tools/list", {}, extra.signal)).tools : [];
+        if (documentTools.some(tool => tool.name === "relay_probe")) {
+            throw new McpError(ErrorCode.InternalError, "Document catalogue uses the reserved relay_probe name.");
+        }
+        return { tools: [...documentTools, {
             name: "relay_probe",
             description: "Diagnostic spike only: send a nonce through the paired Spotfire browser to C# and return its receipt. Does not modify the analysis.",
             inputSchema: { type: "object", properties: {}, additionalProperties: false },
             annotations: { readOnlyHint: true, destructiveHint: false }
-        }]
-    }));
+        }] };
+    });
     mcp.setRequestHandler(ListResourcesRequestSchema, async () => ({
         resources: [{
+            uri: guideUri, name: "Spotfire document tool guide",
+            description: "Read after pairing for the attached document's tool instructions and context.",
+            mimeType: "text/plain"
+        }, {
             uri: resourceUri, name: "Spotfire relay probe",
             description: "Spike only: round trip through the browser to the C# backend.",
             mimeType: "application/json"
         }]
     }));
     mcp.setRequestHandler(ReadResourceRequestSchema, async (request, extra) => {
+        if (request.params.uri === guideUri) {
+            const result = await forward("instructions/read", {}, extra.signal);
+            if (!result || typeof result !== "object" || !("instructions" in result) || typeof result.instructions !== "string") {
+                throw new McpError(ErrorCode.InternalError, "Invalid document instructions.");
+            }
+            return { contents: [{ uri: guideUri, mimeType: "text/plain", text: result.instructions }] };
+        }
         if (request.params.uri !== resourceUri) {
             throw new McpError(ErrorCode.InvalidParams, "Unknown relay resource.");
         }
@@ -191,7 +233,10 @@ async function main() {
         return { contents: [{ uri: resourceUri, mimeType: "application/json", text }] };
     });
     mcp.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
-        if (request.params.name !== "relay_probe" || Object.keys(request.params.arguments || {}).length !== 0) {
+        if (request.params.name !== "relay_probe") {
+            return CallToolResultSchema.parse(await forward("tools/call", request.params, extra.signal));
+        }
+        if (Object.keys(request.params.arguments || {}).length !== 0) {
             throw new McpError(ErrorCode.InvalidParams, "Expected relay_probe with no arguments.");
         }
         const text = await probe(extra.signal);
@@ -200,29 +245,58 @@ async function main() {
 
     /** @param {AbortSignal} signal */
     async function probe(signal) {
+        return JSON.stringify(await forward(undefined, {}, signal));
+    }
+
+    /**
+     * @param {string | undefined} method
+     * @param {Record<string, unknown>} params
+     * @param {AbortSignal} signal
+     * @returns {Promise<unknown>}
+     */
+    async function forward(method, params, signal) {
         const socket = target;
         if (!socket || socket.readyState !== WebSocket.OPEN) {
             throw new McpError(ErrorCode.InternalError, "No Spotfire analysis is connected.");
         }
+        if (method && !generation) {
+            throw new McpError(ErrorCode.InternalError, "Reconnect Spotfire using relay protocol version 2 for document tools.");
+        }
+        if (signal.aborted) {
+            throw new McpError(ErrorCode.InternalError, "Relay request already cancelled.");
+        }
         if (pending.size >= 16) {
-            throw new McpError(ErrorCode.InternalError, "Too many pending probes.");
+            throw new McpError(ErrorCode.InternalError, "Too many pending relay requests.");
         }
         const nonce = randomUUID();
+        const attachment = method ? generation : undefined;
+        const message = JSON.stringify(method
+            ? { type: "request", generation: attachment, id: nonce, method, params }
+            : { type: "probe", id: nonce, nonce });
+        if (Buffer.byteLength(message) > 64 * 1024) {
+            throw new McpError(ErrorCode.InvalidParams, "Relay request exceeds 64 KiB.");
+        }
         /** @type {() => void} */
         let abort;
         return await new Promise((resolve, reject) => {
             /** @param {string} message */
             const finishWithError = message => {
+                if (!pending.has(nonce)) {
+                    return;
+                }
                 clearTimeout(pending.get(nonce)?.timer);
                 pending.delete(nonce);
+                if (attachment && socket.readyState === WebSocket.OPEN) {
+                    socket.send(JSON.stringify({ type: "cancel", generation: attachment, id: nonce }));
+                }
                 reject(new Error(message));
             };
-            const timer = setTimeout(() => finishWithError("C# relay probe timed out."), timeout);
-            abort = () => finishWithError("Relay probe cancelled.");
-            pending.set(nonce, { socket, resolve, reject, timer });
+            const timer = setTimeout(() => finishWithError("C# relay request timed out; mutation outcome is unknown. Do not retry automatically."), timeout);
+            abort = () => finishWithError("Relay request cancelled; mutation outcome must be checked before retrying.");
+            pending.set(nonce, { socket, generation: attachment, method, resolve, reject, timer });
             signal.addEventListener("abort", abort, { once: true });
-            logger.log("Relaying probe: %s", nonce);
-            socket.send(JSON.stringify({ type: "probe", id: nonce, nonce }), error => {
+            logger.log("Relaying %s: %s", method || "probe", nonce);
+            socket.send(message, error => {
                 if (error) {
                     finishWithError("Could not send relay probe.");
                 }
