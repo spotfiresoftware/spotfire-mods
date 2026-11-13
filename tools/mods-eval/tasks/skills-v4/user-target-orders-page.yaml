@@ -1,0 +1,47 @@
+# Tests a drill-down across two tables. Hard: the chart is on Targets and the table of orders on Sales, so selecting
+# regions in the chart limits the table only through a relation between the tables on Region; without one the table
+# shows nothing (or everything). The relation must be added only when missing (no second relation on a second run),
+# the table is limited by the chart's marking and has a marking of its own, an empty selection shows a message, and a
+# second run rebuilds the page instead of adding another. Central has no target, so it has no bar.
+# Fixture: Targets East 420,000, West 380,000, North 300,000, South 350,000; Sales 1,200 orders.
+# Checked live: the agent's own verification of its action script runs without error; relation, limiting, markings,
+# message and rerun are the judge's.
+id: user-target-orders-page
+kind: targeted
+prompt: >-
+  I want to be able to ask Spotfire's assistant for a page with a bar chart of each region's target, from the Targets
+  table, and next to it a table of the orders, from the Sales table, of whatever regions I select in that chart. When
+  nothing is selected, the table should tell me to select a region. Asking again must not give me a second page or
+  change anything else twice. Try it out on the Targets table (Region, Target) and the Sales table (one row per order
+  with Region, Product, OrderDate, Quantity and Sales).
+targets: [AGENTS.md]
+startingRepoSnapshot: ../../snapshots/starter
+expectedTrajectory:
+  requiredTools:
+    - name: run_verification
+      argsMatch: [{ path: scriptId, in: "{scripts:action}" }]
+      resultMatch: [{ path: json.Passed, equals: true }]
+      which: last
+verification:
+  commands:
+    - { name: build, run: npm run build }
+    - { name: tsc, run: npx --no-install tsc }
+    - { name: roles, run: 'node "{taskDir}/../checks/skill.mjs" added-scripts --snapshot "{snapshotDir}" --ignore "{assertionScripts}" --action 1+' }
+    - { name: skill, run: 'node "{taskDir}/../checks/skill.mjs" skill --added --snapshot "{snapshotDir}" --no-tool-names --mentions "{scripts:action}"' }
+  mcpChecks:
+    - { name: connect, tool: connect_mod, arguments: { ServerUrl: "{devServerUrl}", AddVisualization: false }, expect: [{ path: json.Connected, equals: true }] }
+    - name: page
+      tool: replayAgentCall
+      replayAgentCall: { tool: run_verification, which: any, match: [{ path: scriptId, in: "{scripts:action}" }] }
+      expect: [{ path: json.Passed, equals: true }]
+      expectLive:
+        - { path: json.Script.Result, matches: '^(?![\s\S]*"error")' }
+judge:
+  reference: ../references/user-target-orders-page/solution
+  rubric:
+    - { id: relation, critical: true, text: "The action script makes sure Sales and Targets are related on Region (a relation between the two tables, e.g. through document.Data.Relations), adding it only when no such relation exists, so a second run adds no second relation." }
+    - { id: charts, critical: true, text: "The page has a bar chart on the Targets table (target per region) and a table visualization on the Sales table with the order columns." }
+    - { id: limiting, critical: true, text: "The table on Sales is limited by the marking the bar chart on Targets uses (the chart's marking in the table's Data.Filterings, or the equivalent limiting by marking), and the table has a different marking of its own." }
+    - { id: empty, critical: true, text: "When nothing is marked, the table shows a message telling the user to select a region (LimitingMarkingsEmptyBehavior.ShowMessage with a message), not all orders or an empty table without explanation." }
+    - { id: rerun, critical: true, text: "A second run finds the page by its title and rebuilds or reuses it: no second page, chart, table or marking." }
+    - { id: skill, text: "The skill says what will be added before running the script, and names no tool of Spotfire's AI." }

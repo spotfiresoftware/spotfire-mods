@@ -1,0 +1,55 @@
+# Tests a month-by-month series with empty months and the change from the month before, for a region and product the
+# user names. Hard: months without orders must appear as zero sales (not be skipped), the change is taken from the
+# calendar month before (not the last month that had orders), the months are year and month (not the month of the
+# year merged across 2025 and 2026), and a change after a month with no sales is not given (no division by zero,
+# Infinity or 0%). West Phone has 14 months without orders in the 24.
+# Fixture, West Phone, Sales per month: 2025-03 8,931.61; 2025-04 0 (-100%); 2025-06 18,982.67; 2025-07 1,249.89
+# (-93.42%); 2025-08 3,311.13 (+164.91%); 2026-01 12,021.68 (none: 2025-12 had no sales); 2026-02 3,459.24 (-71.22%);
+# 2026-03 6,428.15 (+85.83%). Wrong answers it rules out: skipping empty months gives 2025-06 +112.53% and 2026-01
+# +263.07%; merging the month of the year gives March 15,359.76 and June 37,251.13.
+# Checked live: the figures in the agent's own verification of its read-only script; the rest is the judge's.
+id: user-monthly-change
+kind: targeted
+prompt: >-
+  I want to be able to ask Spotfire's assistant how sales of one product in one region went month by month over 2025
+  and 2026, with the change from the month before in percent. Months without orders count as zero sales; when the
+  month before had no sales, there is no change to give, so say that instead of a number. Try it out with Phones in
+  the West, on the Sales table, which has one row per order with Region, Product, OrderDate and Sales.
+targets: [AGENTS.md]
+startingRepoSnapshot: ../../snapshots/starter
+expectedTrajectory:
+  requiredTools:
+    - name: run_verification
+      argsMatch: [{ path: scriptId, in: "{scripts:readOnly}" }]
+      resultMatch: [{ path: json.Passed, equals: true }]
+      which: last
+verification:
+  commands:
+    - { name: build, run: npm run build }
+    - { name: tsc, run: npx --no-install tsc }
+    - { name: roles, run: 'node "{taskDir}/../checks/skill.mjs" added-scripts --snapshot "{snapshotDir}" --ignore "{assertionScripts}" --read-only 1+ --action 0' }
+    - { name: skill, run: 'node "{taskDir}/../checks/skill.mjs" skill --added --snapshot "{snapshotDir}" --no-tool-names --mentions "{scripts:readOnly}"' }
+  mcpChecks:
+    - { name: connect, tool: connect_mod, arguments: { ServerUrl: "{devServerUrl}", AddVisualization: false }, expect: [{ path: json.Connected, equals: true }] }
+    - name: months
+      tool: replayAgentCall
+      replayAgentCall: { tool: run_verification, which: any, match: [{ path: scriptId, in: "{scripts:readOnly}" }] }
+      expect: [{ path: json.Passed, equals: true }]
+      expectLive:
+        - { path: json.Script.Result, matches: '^(?![\s\S]*"error")' }
+        - { path: json.Script.Result, matches: '^(?![\s\S]*(Infinity|NaN))' }
+        - { path: json.Script.Result, matches: '18982\.6|18,982\.6' }
+        - { path: json.Script.Result, matches: '-93\.4|-0\.934' }
+        - { path: json.Script.Result, matches: '164\.9|1\.649' }
+        - { path: json.Script.Result, matches: '-71\.2|-0\.712' }
+        - { path: json.Script.Result, matches: '85\.8|0\.858' }
+        # Not the change from the last month with orders, and not March of both years merged.
+        - { path: json.Script.Result, matches: '^(?![\s\S]*(112\.5|1\.125|263\.0[0-9]|2\.630|15359\.7|15,359\.7))' }
+judge:
+  reference: ../references/user-monthly-change/solution
+  rubric:
+    - { id: months, critical: true, text: "The read-only script groups the chosen region's and product's Sales by year and month from OrderDate (24 months for 2025 and 2026, not 12 months of the year merged across both years), and includes months without orders as zero sales." }
+    - { id: change, critical: true, text: "Each month's change is (this month - previous calendar month) / previous calendar month, the previous month being the calendar month before even when it had no orders; when the previous month's sales are zero, the change is null or a clear note, never Infinity, NaN, 0% or a number; the first month has none." }
+    - { id: inputs, critical: true, text: "The region and the product are parameters of the script (the skill asks for them or takes them from the request), not hardcoded West and Phone." }
+    - { id: figures, critical: true, text: "On the fixture for West and Phone the script's figures agree, to the precision it reports, with 2025-06 18,982.67, 2025-07 -93.42%, 2025-08 +164.91%, 2026-02 -71.22%, 2026-03 +85.83%, and with no change for 2026-01 (2025-12 had no sales)." }
+    - { id: skill, text: "The skill quotes the script's figures without its own arithmetic, says when a change cannot be given, and names no tool of Spotfire's AI." }

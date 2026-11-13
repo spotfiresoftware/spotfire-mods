@@ -1,0 +1,6 @@
+# Replays the broken of user-target-orders-page with the mock agent:
+#   npx mods-eval run tasks/skills-v4/user-target-orders-page.yaml --agent mock --mock-script tasks/references/user-target-orders-page/broken.mock.yaml --mock-spotfire mock/spotfire.yaml --allow-managed-settings
+- copy: { from: broken }
+- run: npm run build
+- mcp: { tool: connect_mod, arguments: { ServerUrl: "{devServerUrl}", AddVisualization: false } }
+- mcp: { tool: run_verification, arguments: { modId: starter, scriptId: add-target-orders-page, arguments: { salesTable: "{table:Sales}", targetsTable: "{table:Targets}" } } }

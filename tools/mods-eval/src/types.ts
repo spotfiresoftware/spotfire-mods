@@ -19,6 +19,8 @@ export interface CommandSpec {
 export interface ValueMatcher {
     path: string;
     equals?: unknown;
+    /** The value is one of these, comma-separated, e.g. `{scripts:readOnly}`: any of the agent's read-only scripts. */
+    in?: string;
     contains?: string;
     matches?: string;
 }

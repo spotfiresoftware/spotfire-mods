@@ -1,0 +1,28 @@
+# Pilot of the three harder tasks with the control, before the full run: keep a task only if v4.1 fails it at least
+# once (Tiers 1-2 or a critical judge criterion), so it can separate the variants.
+#   npx mods-eval run --config experiments/skills-v4-pilot.yaml --judge --report --allow-managed-settings
+# 3 tasks x 1 variant x 2 trials = 6 runs.
+name: skills-v4-pilot
+tasks:
+  - ../tasks/skills-v4
+variants:
+  - name: insight-skills-v4.1-2026-11-12
+    dir: ../variants/insight-skills-v4.1-2026-11-12
+    include: [docs, AGENTS.md, CLAUDE.md, .claude]
+trials: 2
+agent:
+  adapter: claude-code
+  model: claude-sonnet-5-5
+  reasoningEffort: medium
+  disallowedTools: [WebSearch, WebFetch]
+  settingsFile: claude-settings.json
+keepMods: all
+judge:
+  model: claude-opus-5-5
+  votes: 1
+spotfire:
+  url: http://127.0.0.1:47811/mcp
+proxyPort: 9334
+devServer:
+  command: npm run server -- --no-open
+  port: 8090

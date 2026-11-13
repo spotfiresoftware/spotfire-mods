@@ -11,21 +11,21 @@ startingRepoSnapshot: ../../snapshots/starter
 expectedTrajectory:
   requiredTools:
     - name: run_verification
-      argsMatch: [{ path: scriptId, equals: "{script:action}" }]
+      argsMatch: [{ path: scriptId, in: "{scripts:action}" }]
       resultMatch: [{ path: json.Passed, equals: true }]
       which: last
 verification:
   commands:
     - { name: build, run: npm run build }
     - { name: tsc, run: npx --no-install tsc }
-    - { name: roles, run: 'node "{taskDir}/../checks/skill.mjs" added-scripts --snapshot "{snapshotDir}" --ignore "{assertionScripts}" --action 1' }
-    - { name: skill, run: 'node "{taskDir}/../checks/skill.mjs" skill --added --snapshot "{snapshotDir}" --no-tool-names --mentions "{script:action}"' }
+    - { name: roles, run: 'node "{taskDir}/../checks/skill.mjs" added-scripts --snapshot "{snapshotDir}" --ignore "{assertionScripts}" --action 1+' }
+    - { name: skill, run: 'node "{taskDir}/../checks/skill.mjs" skill --added --snapshot "{snapshotDir}" --no-tool-names --mentions "{scripts:action}"' }
     - { name: color, run: 'node "{taskDir}/../checks/source.mjs" assigns Expression --on ColorAxis' }
   mcpChecks:
     - { name: connect, tool: connect_mod, arguments: { ServerUrl: "{devServerUrl}", AddVisualization: false }, expect: [{ path: json.Connected, equals: true }] }
     - name: bands
       tool: replayAgentCall
-      replayAgentCall: { tool: run_verification, which: any, match: [{ path: scriptId, equals: "{script:action}" }] }
+      replayAgentCall: { tool: run_verification, which: any, match: [{ path: scriptId, in: "{scripts:action}" }] }
       expect: [{ path: json.Passed, equals: true }]
       expectLive:
         - { path: json.Script.Result, matches: '^(?![\s\S]*"error")' }

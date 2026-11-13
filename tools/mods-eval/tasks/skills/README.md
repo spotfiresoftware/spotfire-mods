@@ -3,8 +3,9 @@
 Tasks that ask for a **skill**, not a script. They measure what the knowledge says about building with skills today:
 - **Calculation stays in scripts.** A skill quotes figures that read-only scripts compute; it never asks Spotfire's AI
   to compute them.
-- **Single edits need no script.** A change the user names is a skill step that uses Spotfire's built-in
-  capabilities.
+- **Single edits are action scripts too** (since 2026-11-12, insight-skills-v5: script first). A change the user
+  names is made by an action script the skill runs, not by Spotfire's built-in capabilities, which change between
+  Spotfire versions. Until 2026-11-12, skill-highlight-region measured the opposite rule: no script.
 - **Coordinated changes are action scripts**, which the skill runs after saying what will change.
 - **One computation, one definition.** A read-only script and an action script that compute the same thing share it.
 - **No tool names in `SKILL.md`.** Names and schemas of Spotfire's tools change between versions.
@@ -25,7 +26,7 @@ Run them with `experiments/skills.yaml`, which compares four variants:
 | --- | --- | --- |
 | [skill-target-review](skill-target-review.yaml) | A skill that says which regions are behind their 2026 target, with a read-only script | The script's result lacks West's 2026 gap (-42,626.89), e.g. because it ignores the year; the skill adds an action script or names a tool; the judge finds the AI asked to compute |
 | [skill-gap-table](skill-gap-table.yaml) | The same, plus an action script that adds the gaps as a table that must agree | The two scripts share no module under `src/utils/`; either script fails or returns an error; the judge finds no reuse of the table, or no confirmation |
-| [skill-highlight-region](skill-highlight-region.yaml) | A skill that colors one region's bar | The mod adds a script; the skill names a tool |
+| [skill-highlight-region](skill-highlight-region.yaml) | A skill that colors one region's bar | The mod adds no action script that the skill names (the skill has the AI set the colors itself); the skill names a tool; the judge finds the colors hardcoded or the AI told to edit |
 | [skill-region-overview](skill-region-overview.yaml) | A skill that adds a page of two linked charts | No action script that the skill names, i.e. the skill has the AI build the page edit by edit (guards against over-applying the built-in rule) |
 
 ## Checks
@@ -55,7 +56,7 @@ Each task has a solution and a broken reference in `../references/<task>/`, with
 | --- | --- | --- | --- |
 | skill-target-review | pass | pass, incl. the gap matchers | `skill` (a tool name) and `gap-2026` (year ignored, live) |
 | skill-gap-table | pass | pass; a read-only assertion showed the table's West gap -42,626.89 and the relation | `shared-builder` (a copy of the computation) |
-| skill-highlight-region | pass | pass | `no-new-script` |
+| skill-highlight-region | pass (flipped, 2026-11-12) | pass (connect, skill loads); the script is not replayed (the fixture has no chart), but run on a bar chart of Sales by region it colored West orange and the rest gray | `roles` and `skill` (no action script: the AI sets the colors itself) |
 | skill-region-overview | pass | pass (the build below) | `action-script` (no script, edit by edit) |
 
 The live runs used Spotfire Analyst 74.0 built from sf-engr-dxp `dev/AnalystMCP` **without `98d2a5c`**: a local

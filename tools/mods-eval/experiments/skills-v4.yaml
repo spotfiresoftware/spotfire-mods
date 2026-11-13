@@ -1,0 +1,57 @@
+# v5 (script first) against v4.1, and reading by a Haiku subagent against reading directly: 6 kept tasks and three
+# harder tasks (tasks/skills-v4), on Claude Code with Sonnet 5.5 (medium effort, subagents available, no web tools).
+# Success criteria, set before the run, are in the plan and checked with scripts/analyze-experiment.mjs:
+#   npx mods-eval run --config experiments/skills-v4-start-reference.yaml --experiment skills-v4-start-reference --allow-managed-settings
+#   npx mods-eval run --config experiments/skills-v4.yaml --judge --report --baseline insight-skills-v4.1-2026-11-12 --allow-managed-settings
+#   node scripts/analyze-experiment.mjs runs/<experiment> --baseline insight-skills-v4.1-2026-11-12 \
+#       --candidate insight-skills-v5-2026-11-12 --profile script-first --target-task skill-highlight-region \
+#       --hard-tasks user-monthly-change,user-top-products-ties,user-target-orders-page
+#   node scripts/analyze-experiment.mjs runs/<experiment> --baseline insight-skills-v5-2026-11-12 \
+#       --candidate insight-skills-v5-haiku-delegate-2026-11-12 --profile delegate
+#
+# Live Spotfire: build local/analystmcp-without-98d2a5c (74.0.22602.4642), the fixture analysis open (only Sales and
+# Targets; the harness refuses any other). Snapshot rebuilt from the committed template on 2026-11-12.
+# 9 tasks x 3 variants x 5 trials = 135 runs.
+name: skills-v4
+tasks:
+  - ../tasks/skills-v2/user-drilldown-page.yaml
+  - ../tasks/skills-v2/user-order-bands.yaml
+  - ../tasks/skills-v2/user-what-if.yaml
+  - ../tasks/skills-v2/user-yoy-growth.yaml
+  - ../tasks/skills-v3/user-year-comparison-colors.yaml
+  - ../tasks/skills/skill-highlight-region.yaml
+  - ../tasks/skills-v4
+variants:
+  # The control: v4 (won skills-v3) with the starter's file names corrected; the template's knowledge. See its VARIANT.md.
+  - name: insight-skills-v4.1-2026-11-12
+    dir: ../variants/insight-skills-v4.1-2026-11-12
+    include: [docs, AGENTS.md, CLAUDE.md, .claude]
+  # v4.1 with script first and a note on the starter's example. See its VARIANT.md.
+  - name: insight-skills-v5-2026-11-12
+    dir: ../variants/insight-skills-v5-2026-11-12
+    include: [docs, AGENTS.md, CLAUDE.md, .claude]
+  # v5, and a doc-reader subagent on Haiku reads the guides when three or more apply. See its VARIANT.md.
+  - name: insight-skills-v5-haiku-delegate-2026-11-12
+    dir: ../variants/insight-skills-v5-haiku-delegate-2026-11-12
+    include: [docs, AGENTS.md, CLAUDE.md, .claude]
+trials: 5
+agent:
+  adapter: claude-code
+  # Pin the exact model id; the init event check fails the run if the main session uses another model. Subagents may
+  # use other models; report.json records the usage of each.
+  model: claude-sonnet-5-5
+  reasoningEffort: medium
+  disallowedTools: [WebSearch, WebFetch]
+  settingsFile: claude-settings.json
+keepMods: passing
+judge:
+  model: claude-opus-5-5
+  votes: 1
+spotfire:
+  url: http://127.0.0.1:47811/mcp
+proxyPort: 9334
+devServer:
+  command: npm run server -- --no-open
+  port: 8090
+# The minimal variant once per task on the same setup, for instructions_tokens and cost_instructions_usd.
+startReference: [../runs/skills-v4-start-reference]

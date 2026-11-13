@@ -461,6 +461,9 @@ export function matchValue(root: unknown, m: ValueMatcher): { ok: boolean; messa
     if (m.equals !== undefined && !isDeepStrictEqual(value, m.equals)) {
         return { ok: false, message: `${m.path}: expected ${JSON.stringify(m.equals)}, got ${tail(text, 200)}` };
     }
+    if (m.in !== undefined && !m.in.split(",").includes(text)) {
+        return { ok: false, message: `${m.path}: expected one of ${m.in}, got ${tail(text, 200)}` };
+    }
     if (m.contains !== undefined && !text.includes(m.contains)) {
         return { ok: false, message: `${m.path}: does not contain ${JSON.stringify(m.contains)}` };
     }

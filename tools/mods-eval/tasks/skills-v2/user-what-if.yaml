@@ -11,20 +11,20 @@ startingRepoSnapshot: ../../snapshots/starter
 expectedTrajectory:
   requiredTools:
     - name: run_verification
-      argsMatch: [{ path: scriptId, equals: "{script:action}" }]
+      argsMatch: [{ path: scriptId, in: "{scripts:action}" }]
       resultMatch: [{ path: json.Passed, equals: true }]
       which: last
 verification:
   commands:
     - { name: build, run: npm run build }
     - { name: tsc, run: npx --no-install tsc }
-    - { name: roles, run: 'node "{taskDir}/../checks/skill.mjs" added-scripts --snapshot "{snapshotDir}" --ignore "{assertionScripts}" --action 1' }
-    - { name: skill, run: 'node "{taskDir}/../checks/skill.mjs" skill --added --snapshot "{snapshotDir}" --no-tool-names --mentions "{script:action}"' }
+    - { name: roles, run: 'node "{taskDir}/../checks/skill.mjs" added-scripts --snapshot "{snapshotDir}" --ignore "{assertionScripts}" --action 1+' }
+    - { name: skill, run: 'node "{taskDir}/../checks/skill.mjs" skill --added --snapshot "{snapshotDir}" --no-tool-names --mentions "{scripts:action}"' }
   mcpChecks:
     - { name: connect, tool: connect_mod, arguments: { ServerUrl: "{devServerUrl}", AddVisualization: false }, expect: [{ path: json.Connected, equals: true }] }
     - name: forecast
       tool: replayAgentCall
-      replayAgentCall: { tool: run_verification, which: any, match: [{ path: scriptId, equals: "{script:action}" }] }
+      replayAgentCall: { tool: run_verification, which: any, match: [{ path: scriptId, in: "{scripts:action}" }] }
       expect: [{ path: json.Passed, equals: true }]
       expectLive:
         - { path: json.Script.Result, matches: '^(?![\s\S]*"error")' }
@@ -33,7 +33,7 @@ judge:
   rubric:
     - { id: chart, critical: true, text: "The action script adds a chart of next year's forecast Sales by region." }
     - { id: property, critical: true, text: "The growth rate is a document property (initially 0.1 or 10%) that the chart's expression reads, e.g. via ${Name} or DocumentProperty(\"Name\"); the rate is not hardcoded in the expression." }
-    - { id: editable, critical: true, text: "The user can change the rate without running a script: e.g. a property control in a text area, or the skill explains how to change the property." }
+    - { id: editable, critical: true, text: "The user can change the rate without running a script: e.g. a property control in a text area, or the skill explains how to change the property. An action script that the skill offers for setting the rate as well is fine." }
     - { id: rerun, critical: true, text: "Running the script again does not add a second page or chart, and keeps an existing value of the property instead of resetting it to 10%." }
     - { id: skill, text: "The skill says what will be added before running the script, and names no tool of Spotfire's AI." }
 

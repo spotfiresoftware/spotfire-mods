@@ -426,7 +426,7 @@ Against live Spotfire Analyst, `run_verification` executes the agent's scripts i
 
 1. Start Spotfire Analyst with `run_verification` (the `dev/AnalystMCP` builds, 74.0 or later), and the mods development license.
 2. In its options, enable the MCP server (default port 47811, `http://127.0.0.1:47811/mcp`) and copy its token into `SPOTFIRE_MCP_TOKEN`.
-3. Open an analysis for editing. `connect_mod` and `run_verification` are offered only then. Any analysis without tables named Sales or Targets will do; the harness adds them.
+3. Open an analysis for editing. `connect_mod` and `run_verification` are offered only then. Open the fixture analysis (only the tables Sales and Targets), or a new empty one and the harness adds them. The harness refuses an analysis with any other data table, so it never runs in, or adds tables to, your own analysis.
 4. Leave Spotfire alone while runs go on: every run works on the analysis that is open.
 5. **With a Debug build of Spotfire**, turn off the assert dialog. A failed `Debug.Assert` that a script reaches, e.g. a formatter of the wrong data type assigned to an axis's formatter slot, otherwise shows a modal dialog that blocks every MCP request until it is closed, and closing it ends Spotfire. Spotfire runs in a second AppDomain. The starter builds that AppDomain's config from the module bindings and the Forms module's `Spotfire.Dxp.Main.dll.config`, so `Spotfire.Dxp.exe.config` has no effect. Add this before `</configuration>` in `Modules\Spotfire DXP Forms_<version>\Spotfire.Dxp.Main.dll.config` (in `sf-engr-dxp`: under `build\net48\DXPClient\`), and restart Spotfire. Failed assertions then go to the log file and the script continues. A rebuild of Spotfire overwrites the file.
 
@@ -436,7 +436,7 @@ Against live Spotfire Analyst, `run_verification` executes the agent's scripts i
     </system.diagnostics>
     ```
 
-**Before each run** the harness checks that Spotfire answers and offers `connect_mod` and `run_verification`. It also checks the fixture tables, Sales (1,200 orders) and Targets (four regions; Central has no target). When they are missing, it adds them with the fixture mod in [fixtures/spotfire](fixtures/spotfire), through `connect_mod` and `run_action`. It compares their row counts, column counts and totals with [expected.json](fixtures/spotfire/expected.json), and stops the run with an `infra-error` when they differ. Spotfire's version, the fixture's hash and the tables' addresses go into `run.json`, and `compare` refuses to mix runs from different Spotfire versions or fixtures.
+**Before each run** the harness checks that Spotfire answers and offers `connect_mod` and `run_verification`. It also checks the fixture tables, Sales (1,200 orders) and Targets (four regions; Central has no target). An analysis with any other data table stops the run with an `infra-error`. When the fixture tables are missing from an empty analysis, it adds them with the fixture mod in [fixtures/spotfire](fixtures/spotfire), through `connect_mod` and `run_action`. It compares their row counts, column counts and totals with [expected.json](fixtures/spotfire/expected.json), and stops the run with an `infra-error` when they differ. Spotfire's version, the fixture's hash and the tables' addresses go into `run.json`, and `compare` refuses to mix runs from different Spotfire versions or fixtures.
 
 **What the agent may use.** The proxy offers the agent only the tools in `spotfire.tools` (default: reading the analysis, `run_sql`, rendering, `connect_mod`, `run_verification`, `get_mod_status`, `get_mod_log`). Tools that would change the shared analysis for good, such as `configure_document_entity`, `invoke_document_verb`, `run_action` or `open_analysis`, are hidden; a call to one gets a tool error and is not forwarded. **After each run** the harness checks the fixture tables again, as the isolation check `spotfire-fixture-unchanged`.
 
@@ -765,6 +765,7 @@ Live, the harness runs each agent's script itself (`mcpChecks`), so a script tha
 Matchers are used by `argsMatch`, `resultMatch` and `expect`. A `path` is a dot path into the value, and numbers index lists (`content.0.text`). The segment `json` parses a string, or a tool result's first text content, as JSON: `json.Passed`, `json.Script.Error`. Each matcher needs one of:
 
 - `equals`: deep equality with any YAML value.
+- `in`: the value as text is one of a comma-separated list, e.g. `in: "{scripts:readOnly}"`, any of the agent's read-only scripts.
 - `contains`: substring of the value as text (objects are compared as JSON).
 - `matches`: a regular expression on the same text.
 
@@ -774,6 +775,7 @@ Matchers are used by `argsMatch`, `resultMatch` and `expect`. A `path` is a dot 
 
 - `{script:readOnly}`, `{script:action}`: the single read-only or action script the agent added;
 - `{script:readOnly:<n>}`, `{script:action:<n>}`: the n-th of them (from 1), sorted by id;
+- `{scripts:readOnly}`, `{scripts:action}`: all of them, comma-separated (at least one), for the `in` matcher and `skill.mjs --mentions`, when an agent may reasonably add more than one, e.g. a read-only script that finds the columns besides the one that computes the figures;
 - `{skill}`, `{skill:<n>}`: the single skill the agent added, or the n-th.
 
 When there isn't exactly one (or no n-th), the check that uses it fails and says what the agent added, e.g. "{script:action}: the agent added 2 action scripts: add-chart, add-page, one expected". The judge is told what the agent added, so a rubric can say "the read-only script".

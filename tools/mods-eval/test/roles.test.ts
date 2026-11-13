@@ -13,6 +13,7 @@ import { fileURLToPath } from "node:url";
 import { evaluateTrajectory, expandCommand, lastMatchingCall, replayArguments } from "../src/evaluator.js";
 import { loadTask } from "../src/parser.js";
 import { describeRoles, readRoles, resolveRoles, rolesOf } from "../src/roles.js";
+import { matchValue } from "../src/evaluator.js";
 import type { AgentRunResult, EvalTask, TrajectoryEntry, TrajectoryLog } from "../src/types.js";
 import { tempDir } from "./helpers.js";
 
@@ -67,6 +68,22 @@ test("role placeholders resolve to one id, or explain why not", () => {
         "{script:action:3}: the agent added 2 action scripts: a-add-chart, z-add-page",
         "{skill}: the agent added no skill, one expected"
     ]);
+});
+
+test("{scripts:kind} lists every added script of that kind, and the in matcher takes any of them", () => {
+    const roles = rolesOf(FINAL, START);
+    const errors = new Set<string>();
+    assert.equal(resolveRoles("{scripts:action}", roles, errors), "a-add-chart,z-add-page");
+    assert.equal(resolveRoles("{scripts:readOnly}", roles, errors), "margin-check");
+    assert.equal(errors.size, 0);
+    resolveRoles("{scripts:readOnly}", rolesOf(START, START), errors);
+    assert.deepEqual([...errors], ["{scripts:readOnly}: the agent added no read-only script, at least one expected"]);
+
+    const call = { scriptId: "z-add-page" };
+    assert.ok(matchValue(call, { path: "scriptId", in: "a-add-chart,z-add-page" }).ok);
+    const other = matchValue(call, { path: "scriptId", in: "a-add-chart" });
+    assert.equal(other.ok, false);
+    assert.equal(other.message, "scriptId: expected one of a-add-chart, got z-add-page");
 });
 
 test("an unreadable manifest fails every role placeholder", async () => {
@@ -235,6 +252,11 @@ test("skill.mjs finds the scripts and the skill the agent added", async () => {
     const skill = runCheck(ws, "skill", "--added", "--snapshot", snap, "--mentions", "margin-check");
     assert.equal(skill.code, 0, skill.out);
     assert.match(skill.out, /skill: margins/);
+    // A list ({scripts:action}) passes when the skill names at least one of them.
+    assert.equal(runCheck(ws, "skill", "margins", "--mentions", "a-add-chart,margin-check").code, 0);
+    const neither = runCheck(ws, "skill", "margins", "--mentions", "a-add-chart,z-add-page");
+    assert.equal(neither.code, 1);
+    assert.match(neither.out, /does not name the scripts a-add-chart, z-add-page/);
     // A name wrapped across lines in the markdown still counts as named.
     await writeFile(
         path.join(ws, "mod-manifest.json"),

@@ -69,3 +69,11 @@ The first run graded correct work as failed; the checks were fixed and its runs 
   replay took only the last call. Now `which: any`.
 - Agents of the action tasks add a read-only script that reads back what they built; `--read-only 0` rejected it.
 - A few agents renamed the mod; the connect check asked for the id `starter`.
+
+## Changes on 2026-11-12 (for skills-v4)
+
+Script first (insight-skills-v5) lets an agent soundly add more than one script of a kind, e.g. a read-only script
+that finds the columns, or an action script that sets a value the user adjusts. So the tasks kept in skills-v4 accept
+one or more: `roles` counts `1+`, and `skill --mentions`, `argsMatch` and the replays take any added script of the
+kind (`{scripts:readOnly}`, `{scripts:action}` with the `in` matcher). Runs graded before keep their results; don't
+regrade skills-v2 or skills-v3 runs with these definitions.

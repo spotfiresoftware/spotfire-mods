@@ -1,0 +1,6 @@
+# Replays the broken of user-monthly-change with the mock agent:
+#   npx mods-eval run tasks/skills-v4/user-monthly-change.yaml --agent mock --mock-script tasks/references/user-monthly-change/broken.mock.yaml --mock-spotfire mock/spotfire.yaml --allow-managed-settings
+- copy: { from: broken }
+- run: npm run build
+- mcp: { tool: connect_mod, arguments: { ServerUrl: "{devServerUrl}", AddVisualization: false } }
+- mcp: { tool: run_verification, arguments: { modId: starter, scriptId: monthly-change, arguments: { salesTable: "{table:Sales}", region: "West", product: "Phone" } } }

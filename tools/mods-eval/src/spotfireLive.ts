@@ -96,6 +96,11 @@ export async function prepareLiveSpotfire(opts: {
         }
         let tables = await listTables(client);
         let createdFixture = false;
+        // Never run in, or add the fixture to, someone's own analysis.
+        const refusal = notFixtureAnalysis(tables, Object.keys(expected));
+        if (refusal) {
+            throw new SpotfireNotReady(refusal);
+        }
         const absent = Object.keys(expected).filter((name) => !tables[name]);
         if (absent.length > 0) {
             if (!opts.create) {
@@ -123,6 +128,21 @@ export async function prepareLiveSpotfire(opts: {
     } finally {
         await client.close();
     }
+}
+
+/**
+ * Why the harness must not run tasks in the open analysis, or null: it has data tables besides the fixture's, so it
+ * is someone's own analysis (perhaps with fixture tables added by mistake), not the fixture analysis or an empty one.
+ */
+export function notFixtureAnalysis(tables: Record<string, string>, fixtureTables: string[]): string | null {
+    const others = Object.keys(tables).filter((name) => !fixtureTables.includes(name));
+    if (others.length === 0) {
+        return null;
+    }
+    return (
+        `the open analysis has data tables besides ${fixtureTables.join(" and ")} (${others.join(", ")}): it is not ` +
+        `the fixture analysis. Open the fixture analysis, or a new empty one and the harness adds the fixture tables.`
+    );
 }
 
 /**

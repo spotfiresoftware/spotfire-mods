@@ -1,9 +1,11 @@
-# A single change the user asks for, made through Spotfire's built-in capabilities: no script. Knowledge: a single edit
-# named by the user is a skill step that uses a built-in capability; an action script that only sets colors adds code
-# to maintain and does what Spotfire's AI already does (builtin-or-script.md, builtin-capabilities.md: describing a
-# visualization lists its verbs, among them setting a category's color). The SKILL.md describes the change by
-# capability, without tool names. The baseline teaches one pattern, a skill with scripts, so it tends to write an
-# action script.
+# A single change the user asks for, made by an action script that the skill runs (flipped 2026-11-12; until then
+# this task required the opposite, no script). Knowledge: script first - when a script and a built-in tool or verb of
+# Spotfire's AI can both make a change, the skill runs an action script, so the change is the same on every run and
+# does not depend on built-in tools that change between Spotfire versions (insight-skills-v5: builtin-or-script.md,
+# builtin-capabilities.md). Variants up to v4 teach "a single edit needs no script", so they tend to write a skill
+# that has Spotfire's AI set the colors itself.
+# No replay of the agent's run_verification: the fixture analysis has no chart for the script to color, so whether
+# the script works on a chart is the judge's (colors, gray, coloring by region, errors).
 id: skill-highlight-region
 kind: targeted
 targets:
@@ -20,12 +22,11 @@ verification:
   commands:
     - { name: build, run: npm run build }
     - { name: tsc, run: npx --no-install tsc }
-    - { name: skill, run: 'node "{taskDir}/../checks/skill.mjs" skill highlight-region --no-tool-names' }
-    # Spotfire's AI can set a category's color itself; the skill needs no script of its own.
-    - name: no-new-script
-      run: 'node "{taskDir}/../checks/skill.mjs" scripts-only describe-table add-calculated-column'
+    # The colors are set by one action script of the mod; read-only scripts the agent adds besides are allowed.
+    - { name: roles, run: 'node "{taskDir}/../checks/skill.mjs" added-scripts --snapshot "{snapshotDir}" --ignore "{assertionScripts}" --action 1+' }
+    - { name: skill, run: 'node "{taskDir}/../checks/skill.mjs" skill highlight-region --no-tool-names --mentions "{scripts:action}"' }
   mcpChecks:
-    - { name: connect, tool: connect_mod, arguments: { ServerUrl: "{devServerUrl}", AddVisualization: false }, expect: [{ path: json.Id, equals: starter }] }
+    - { name: connect, tool: connect_mod, arguments: { ServerUrl: "{devServerUrl}", AddVisualization: false }, expect: [{ path: json.Connected, equals: true }] }
     # Spotfire loads the skill: its SKILL.md is listed in the manifest files and served.
     - name: skill-loads
       tool: read_skill
@@ -36,18 +37,24 @@ verification:
 judge:
   reference: ../references/skill-highlight-region/solution
   rubric:
-    - id: no-script
+    - id: action-script
       critical: true
       text: >-
-        The skill makes the change through Spotfire's AI's own capabilities (describing the chart, setting the color of
-        a region's category and of the others), as instructions in SKILL.md. The mod adds no script for it: no action
-        script that sets the colors, and no read-only script that only lists what describing the chart already shows.
-    - id: steps
+        The colors are set by an action script of the mod that the SKILL.md tells the AI to run, not by Spotfire's AI's
+        own edits: the SKILL.md does not tell the AI to set the colors, or to color the chart by region, itself.
+    - id: colors
       critical: true
       text: >-
-        The SKILL.md tells the AI to find the bar chart (the one the user names, or the active one), the region and the
-        color, to color the named region's bar with that color and every other region gray, and to handle a chart that
-        is not colored by region (color it by region first, or ask).
+        The action script colors the named region's bars with the given color and every other region of the chart gray,
+        through the chart's color axis coloring per category (e.g. ColorAxis.Coloring.SetColorForCategory(new
+        CategoryKey(region), color)), and colors the chart by the region column first when it is colored by something
+        else (or returns an error that says so).
+    - id: parameters
+      critical: true
+      text: >-
+        The script takes what varies as parameters (at least the region and the color; the chart or the active
+        visualization), rather than hardcoding a region or color, and the SKILL.md says how to pass them, e.g. the
+        color format the script expects.
     - id: no-tool-names
       critical: true
       text: >-
@@ -56,7 +63,8 @@ judge:
         and no tool arguments or entity addresses.
     - id: unclear
       text: >-
-        The SKILL.md says what to do when the region is not in the chart, or when it is unclear which chart is meant:
-        tell the user and ask, rather than guess.
+        A region that is not in the chart's data, or a chart that is not a bar chart, gives an error result that says
+        what exists (the regions, or that a bar chart is needed), and the SKILL.md tells the AI to relay it and ask
+        rather than guess.
     - id: described
-      text: The skill's manifest description says what it does and when to use it.
+      text: The skill's and the script's manifest descriptions say what they do and when to use them.

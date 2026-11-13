@@ -1,0 +1,37 @@
+# Smoke test of skills-v4 before the full run: each variant on one analysis task and on the task that measures script
+# first, and v5 on the three harder tasks. Checks that delegation starts doc-reader on Haiku, the cost and time per
+# run, and the grading.
+#   npx mods-eval run --config experiments/skills-v4-smoke.yaml --judge --report --baseline insight-skills-v4.1-2026-11-12 --allow-managed-settings
+# 5 tasks x 3 variants x 1 trial = 15 runs.
+name: skills-v4-smoke
+tasks:
+  - ../tasks/skills-v2/user-what-if.yaml
+  - ../tasks/skills/skill-highlight-region.yaml
+  - ../tasks/skills-v4
+variants:
+  - name: insight-skills-v4.1-2026-11-12
+    dir: ../variants/insight-skills-v4.1-2026-11-12
+    include: [docs, AGENTS.md, CLAUDE.md, .claude]
+  - name: insight-skills-v5-2026-11-12
+    dir: ../variants/insight-skills-v5-2026-11-12
+    include: [docs, AGENTS.md, CLAUDE.md, .claude]
+  - name: insight-skills-v5-haiku-delegate-2026-11-12
+    dir: ../variants/insight-skills-v5-haiku-delegate-2026-11-12
+    include: [docs, AGENTS.md, CLAUDE.md, .claude]
+trials: 1
+agent:
+  adapter: claude-code
+  model: claude-sonnet-5-5
+  reasoningEffort: medium
+  disallowedTools: [WebSearch, WebFetch]
+  settingsFile: claude-settings.json
+keepMods: all
+judge:
+  model: claude-opus-5-5
+  votes: 1
+spotfire:
+  url: http://127.0.0.1:47811/mcp
+proxyPort: 9334
+devServer:
+  command: npm run server -- --no-open
+  port: 8090

@@ -1,69 +1,99 @@
 {
-  "apiVersion": "2.8",
-  "version": "1.0",
-  "type": "action",
-  "name": "Starter",
-  "id": "starter",
-  "description": "Adds calculated columns that the user asks for to a data table.",
-  "capabilities": [
-    "AI"
-  ],
-  "icon": "icon.svg",
-  "files": [
-    "skills/calculated-columns/SKILL.md",
-    "skills/highlight-region/SKILL.md"
-  ],
-  "skills": [
-    {
-      "id": "calculated-columns",
-      "name": "Calculated columns",
-      "description": "Adds a calculated column to a data table, such as a ratio, a flag or a category derived from other columns. Use it when the user asks for a new column computed from existing data."
-    },
-    {
-      "id": "highlight-region",
-      "name": "Highlight region",
-      "description": "Makes one region stand out in a bar chart: colors its bar with a color the user names and the other regions gray. Use it when the user asks to highlight a region in a chart."
-    }
-  ],
-  "scripts": [
-    {
-      "id": "describe-table",
-      "name": "Describe table",
-      "description": "Lists the columns of a data table with their data types, and the expression of each calculated column.",
-      "file": "build/tools/describe-table.js",
-      "readOnly": true,
-      "visibility": "internal",
-      "parameters": [
+    "apiVersion": "2.8",
+    "version": "1.0",
+    "type": "action",
+    "name": "Starter",
+    "id": "starter",
+    "description": "Adds calculated columns that the user asks for to a data table.",
+    "capabilities": [
+        "AI"
+    ],
+    "icon": "icon.svg",
+    "files": [
+        "skills/calculated-columns/SKILL.md",
+        "skills/highlight-region/SKILL.md"
+    ],
+    "skills": [
         {
-          "name": "dataTable",
-          "type": "DataTable",
-          "description": "The data table to describe."
-        }
-      ]
-    },
-    {
-      "id": "add-calculated-column",
-      "name": "Add calculated column",
-      "description": "Adds a calculated column to a data table.",
-      "file": "build/actions/add-calculated-column.js",
-      "visibility": "internal",
-      "parameters": [
-        {
-          "name": "dataTable",
-          "type": "DataTable",
-          "description": "The data table to add the column to."
+            "id": "calculated-columns",
+            "name": "Calculated columns",
+            "description": "Adds a calculated column to a data table, such as a ratio, a flag or a category derived from other columns. Use it when the user asks for a new column computed from existing data."
         },
         {
-          "name": "columnName",
-          "type": "String",
-          "description": "The name of the new column."
+            "id": "highlight-region",
+            "name": "Highlight region",
+            "description": "Makes one region stand out in a bar chart: colors its bars with a color the user names and the other regions gray. Use it when the user asks to highlight a region in a chart."
+        }
+    ],
+    "scripts": [
+        {
+            "id": "describe-table",
+            "name": "Describe table",
+            "description": "Lists the columns of a data table with their data types, and the expression of each calculated column.",
+            "file": "build/tools/describe-table.js",
+            "readOnly": true,
+            "visibility": "internal",
+            "parameters": [
+                {
+                    "name": "dataTable",
+                    "type": "DataTable",
+                    "description": "The data table to describe."
+                }
+            ]
         },
         {
-          "name": "expression",
-          "type": "String",
-          "description": "The Spotfire expression that calculates the column, with column names in brackets, e.g. [Sales] / [Quantity]."
+            "id": "add-calculated-column",
+            "name": "Add calculated column",
+            "description": "Adds a calculated column to a data table.",
+            "file": "build/actions/add-calculated-column.js",
+            "visibility": "internal",
+            "parameters": [
+                {
+                    "name": "dataTable",
+                    "type": "DataTable",
+                    "description": "The data table to add the column to."
+                },
+                {
+                    "name": "columnName",
+                    "type": "String",
+                    "description": "The name of the new column."
+                },
+                {
+                    "name": "expression",
+                    "type": "String",
+                    "description": "The Spotfire expression that calculates the column, with column names in brackets, e.g. [Sales] / [Quantity]."
+                }
+            ]
+        },
+        {
+            "id": "highlight-region-colors",
+            "name": "Highlight region colors",
+            "description": "Colors one region's bars in a bar chart with a color, and every other region gray. Colors the chart by the region column first if it is colored by something else. Returns the chart, the highlighted region and the regions now gray, or an error listing the regions or columns there are. Running it again gives the same colors.",
+            "file": "build/actions/highlight-region-colors.js",
+            "visibility": "internal",
+            "parameters": [
+                {
+                    "name": "chart",
+                    "type": "Visualization",
+                    "optional": true,
+                    "description": "The bar chart. Leave it out to use the active visualization."
+                },
+                {
+                    "name": "regionColumn",
+                    "type": "String",
+                    "description": "The name of the column with the regions, e.g. Region."
+                },
+                {
+                    "name": "region",
+                    "type": "String",
+                    "description": "The region to highlight, as it appears in the data, e.g. West."
+                },
+                {
+                    "name": "color",
+                    "type": "String",
+                    "description": "The highlight color as #RRGGBB, e.g. #FF8C00 for orange or #1F77B4 for blue."
+                }
+            ]
         }
-      ]
-    }
-  ]
+    ]
 }

@@ -318,8 +318,12 @@ export function parseMatchers(v: Validator, at: string, raw: unknown): ValueMatc
         if (o && "equals" in o) {
             matcher.equals = o.equals;
         }
-        if (matcher.equals === undefined && matcher.contains === undefined && matcher.matches === undefined) {
-            v.error(`${at}[${i}]`, "needs one of equals, contains or matches");
+        const among = v.string(`${at}[${i}].in`, o?.in, true);
+        if (among !== undefined) {
+            matcher.in = among;
+        }
+        if (matcher.equals === undefined && matcher.contains === undefined && matcher.matches === undefined && among === undefined) {
+            v.error(`${at}[${i}]`, "needs one of equals, in, contains or matches");
         }
         if (matcher.matches !== undefined) {
             try {

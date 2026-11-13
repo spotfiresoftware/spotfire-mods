@@ -12,6 +12,8 @@ import path from "node:path";
  * name the agent's scripts and skill by role, never by id, so the prompt does not have to give ids:
  * - `{script:readOnly}`, `{script:action}`: the single read-only or action script the agent added;
  * - `{script:readOnly:N}`, `{script:action:N}`: the Nth (from 1) of those, sorted by id;
+ * - `{scripts:readOnly}`, `{scripts:action}`: all of them, comma-separated (at least one), for the `in` matcher and
+ *   `skill.mjs --mentions`, when the agent may add more than one, e.g. a read-only script that finds the columns;
  * - `{skill}`, `{skill:N}`: the single skill the agent added, or the Nth;
  * - `{assertionScripts}`: the agent's assertion scripts, comma-separated (possibly empty).
  *
@@ -35,7 +37,7 @@ interface ManifestLike {
     skills?: { id?: unknown }[];
 }
 
-const ROLE = /\{(script:(?:readOnly|action)(?::\d+)?|skill(?::\d+)?|assertionScripts)\}/g;
+const ROLE = /\{(scripts?:(?:readOnly|action)(?::\d+)?|skill(?::\d+)?|assertionScripts)\}/g;
 
 /** The agent's `run_verification` arguments, from the trajectory. */
 export interface VerificationCall {
@@ -117,6 +119,11 @@ export function resolveRole(key: string, roles: AgentRoles): { id: string } | { 
             : second === "readOnly"
               ? [roles.readOnly, "read-only script", third]
               : [roles.action, "action script", third];
+    if (head === "scripts") {
+        return ids.length > 0 && index === undefined
+            ? { id: ids.join(",") }
+            : { error: `{${key}}: ${index === undefined ? describe(kind, ids) : "no index allowed"}, at least one expected` };
+    }
     if (index === undefined) {
         return ids.length === 1 ? { id: ids[0]! } : { error: `{${key}}: ${describe(kind, ids)}, one expected` };
     }

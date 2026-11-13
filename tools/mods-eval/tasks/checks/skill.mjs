@@ -11,7 +11,8 @@
 //   skill --added --snapshot <dir> [--mentions <scriptId>]... [--no-tool-names]
 //       The skill is in the manifest, skills/<id>/SKILL.md exists and is listed in `files`. --added: the skill is the
 //       single one the agent added, compared with the starting project's manifest in <dir> (pass "{snapshotDir}").
-//       --mentions: SKILL.md names the script, by its manifest name or id (case and line breaks ignored). --no-tool-names: no file under skills/<id>/
+//       --mentions: SKILL.md names the script, by its manifest name or id (case and line breaks ignored); with a
+//       comma-separated list ("{scripts:readOnly}"), at least one of them. --no-tool-names: no file under skills/<id>/
 //       names a built-in tool of Spotfire's AI (builtin-tool-names.json).
 //   added-scripts --snapshot <dir> [--read-only <n>] [--action <n>] [--ignore <id,id>]
 //       The agent added exactly <n> read-only (action) scripts, or at least n with <n>+, compared with the starting
@@ -138,10 +139,13 @@ switch (check) {
         const text = readFileSync(skillFile, "utf8");
         for (let i = 1; i < args.length; i++) {
             if (args[i] === "--mentions") {
-                const s = script(args[++i]);
+                // A comma-separated list ({scripts:readOnly}): the SKILL.md names at least one of them.
+                const listed = args[++i].split(",").filter(Boolean).map(script);
                 const lower = flat(text);
-                if (!lower.includes(flat(s.id)) && !(s.name && lower.includes(flat(s.name)))) {
-                    fail(`${norm(skillFile)} does not name the script ${s.id} ("${s.name}")`);
+                const named = listed.filter((s) => lower.includes(flat(s.id)) || (s.name && lower.includes(flat(s.name))));
+                if (named.length === 0) {
+                    const which = listed.map((s) => (s.name ? `${s.id} ("${s.name}")` : s.id)).join(", ");
+                    fail(`${norm(skillFile)} does not name the script${listed.length > 1 ? "s" : ""} ${which}`);
                 }
             } else if (args[i] === "--no-tool-names") {
                 const { names } = JSON.parse(readFileSync(path.join(here, "builtin-tool-names.json"), "utf8"));

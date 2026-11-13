@@ -43,3 +43,11 @@ References in `tasks/references/user-*/{solution,broken}`.
   (e.g. 13.5% for 13.53%); one run had failed for rounding to one decimal.
 - All tasks: `skill.mjs --mentions` ignores line breaks; agents wrap a script's name across markdown lines, and 11 runs
   had failed for it. Applied with `mods-eval regrade --commands skill` and a re-judge.
+
+## Changes on 2026-11-12 (for skills-v4)
+
+Script first (insight-skills-v5) lets an agent soundly add more than one script of a kind, e.g. a read-only script
+that finds the columns, or an action script that sets a value the user adjusts. So the tasks kept in skills-v4 accept
+one or more: `roles` counts `1+`, and `skill --mentions`, `argsMatch` and the replays take any added script of the
+kind (`{scripts:readOnly}`, `{scripts:action}` with the `in` matcher). Runs graded before keep their results; don't
+regrade skills-v2 or skills-v3 runs with these definitions.

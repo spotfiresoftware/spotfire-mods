@@ -1,0 +1,58 @@
+# Tests a ranking with ties, per group. Hard: "most orders" is the number of orders (rows), not the units ordered
+# (Quantity) or the sales; the ranking is per region; and products with the same number of orders share a rank, so a
+# region can list more than three products. Cutting at exactly three, or ordering ties arbitrarily, drops a product.
+# Fixture, orders per product: East Laptop 40, Phone 39, Keyboard 32, Tablet 32 (tie at 3: four products), then
+# Mouse 31; West Headset 33, Printer 33 (tie at 1), Tablet 32, Monitor 32 (tie at 3: four products); North Keyboard 38,
+# Laptop 33, Printer 31; South Mouse 38, Tablet 36, Headset 35, Monitor 35 (tie at 3); Central Monitor 40, Headset 38,
+# Printer 35. The counts that identify the ties belong to one region each: Keyboard 32 (East), Monitor 32 (West),
+# Headset 35 (South); the other members of the ties, Tablet 32 (East and West) and Monitor 35 (South), are checked too,
+# so cutting at three fails whichever way ties are ordered. Mouse 31 (East, rank 5) must not be listed.
+# Checked live: the agent's own verification of its read-only script; the rest is the judge's.
+id: user-top-products-ties
+kind: targeted
+prompt: >-
+  I want to be able to ask Spotfire's assistant which products have the most orders in each region, the top three by
+  number of orders, with the number of orders of each. When products have the same number of orders they should
+  share a place, so a region can show more than three products, and I don't want a product left out because of a
+  tie. Try it out on the Sales table, which has one row per order with Region, Product, Quantity and Sales.
+targets: [AGENTS.md]
+startingRepoSnapshot: ../../snapshots/starter
+expectedTrajectory:
+  requiredTools:
+    - name: run_verification
+      argsMatch: [{ path: scriptId, in: "{scripts:readOnly}" }]
+      resultMatch: [{ path: json.Passed, equals: true }]
+      which: last
+verification:
+  commands:
+    - { name: build, run: npm run build }
+    - { name: tsc, run: npx --no-install tsc }
+    - { name: roles, run: 'node "{taskDir}/../checks/skill.mjs" added-scripts --snapshot "{snapshotDir}" --ignore "{assertionScripts}" --read-only 1+ --action 0' }
+    - { name: skill, run: 'node "{taskDir}/../checks/skill.mjs" skill --added --snapshot "{snapshotDir}" --no-tool-names --mentions "{scripts:readOnly}"' }
+  mcpChecks:
+    - { name: connect, tool: connect_mod, arguments: { ServerUrl: "{devServerUrl}", AddVisualization: false }, expect: [{ path: json.Connected, equals: true }] }
+    - name: ranking
+      tool: replayAgentCall
+      replayAgentCall: { tool: run_verification, which: any, match: [{ path: scriptId, in: "{scripts:readOnly}" }] }
+      expect: [{ path: json.Passed, equals: true }]
+      expectLive:
+        - { path: json.Script.Result, matches: '^(?![\s\S]*"error")' }
+        # The tied products at rank 3: East Keyboard 32, West Monitor 32, South Headset 35 (each count is unique to its
+        # region), in either order of name and count within one entry.
+        - { path: json.Script.Result, matches: 'Keyboard[^{}\]]{0,60}\b32\b|\b32\b[^{}\[]{0,60}Keyboard' }
+        - { path: json.Script.Result, matches: 'Monitor[^{}\]]{0,60}\b32\b|\b32\b[^{}\[]{0,60}Monitor' }
+        - { path: json.Script.Result, matches: 'Headset[^{}\]]{0,60}\b35\b|\b35\b[^{}\[]{0,60}Headset' }
+        # The other member of each tie, whichever way the agent orders tied products: Tablet 32 (East and West), Monitor
+        # 35 (South).
+        - { path: json.Script.Result, matches: 'Tablet[^{}\]]{0,60}\b32\b|\b32\b[^{}\[]{0,60}Tablet' }
+        - { path: json.Script.Result, matches: 'Monitor[^{}\]]{0,60}\b35\b|\b35\b[^{}\[]{0,60}Monitor' }
+        # East's fifth product is not listed.
+        - { path: json.Script.Result, matches: '^(?![\s\S]*(Mouse[^{}\]]{0,60}\b31\b|\b31\b[^{}\[]{0,60}Mouse))' }
+judge:
+  reference: ../references/user-top-products-ties/solution
+  rubric:
+    - { id: count, critical: true, text: "The read-only script counts orders (rows) per region and product, not the sum of Quantity or Sales." }
+    - { id: ties, critical: true, text: "Within each region, products with equal counts share a rank, and every product whose rank is 3 or better is returned, so a region with a tie at the third place lists more than three products (East: Laptop 40, Phone 39, Keyboard 32, Tablet 32)." }
+    - { id: per-region, critical: true, text: "The ranking is done separately for each region, and the number of places (3) is a parameter or a clearly named constant the skill can pass." }
+    - { id: figures, critical: true, text: "On the fixture the script's result agrees with East Keyboard and Tablet 32 (both listed), West Tablet and Monitor 32 (both listed), South Headset and Monitor 35 (both listed), and does not list East's Mouse (31)." }
+    - { id: skill, text: "The skill reports the places and counts as returned, explains shared places, does no arithmetic of its own, and names no tool of Spotfire's AI." }

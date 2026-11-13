@@ -5,12 +5,17 @@ Use this skill when the user asks to make one region stand out in a bar chart, f
 
 ## Instructions
 
-1. Find the bar chart: the one the user names, or the active visualization. If it is not a bar chart that shows
-   regions, by category or by color, ask the user which chart to use.
-2. Find the region and the color in the request. If the user did not name a color, use a strong color such as
-   orange. If the region is not one of the chart's regions, tell the user which regions it shows and ask again.
-3. Describe the chart to see how its bars are colored. If they are not colored by region, color them by region
-   first.
-4. Set the color of the named region to the requested color, and the color of every other region to gray.
-5. Render the chart and check that only the named region has the color. Tell the user what you changed, and that
-   they can undo it.
+1. Find the bar chart: the one the user names, or the active visualization. If it is unclear which chart is meant,
+   ask the user.
+2. Find the region and the color in the request. If the user did not name a color, use orange. Pass the color as
+   #RRGGBB, e.g. #FF8C00 for orange, #D62728 for red, #1F77B4 for blue, #2CA02C for green.
+3. Unless the user asked for exactly this change, say what will change: the region's bars in the color, every other
+   region gray, and the chart colored by region if it is not already.
+4. Run **Highlight region colors** with the chart (leave it out for the active visualization), the region column
+   (e.g. Region), the region and the color.
+5. If the result has an `error`, tell the user what it says: for a region that is not in the data, give the regions
+   it lists and ask which one; for a chart that is not a bar chart, ask which chart to use. Don't change the colors
+   any other way.
+6. Otherwise tell the user which region now has the color and that the others (`gray`) are gray, and that they can
+   undo it in one step. If `coloredByRegionNow` is true, say the chart is now colored by region.
+7. If changes to the analysis are not allowed, say that highlighting needs the assistant to be allowed to edit.
