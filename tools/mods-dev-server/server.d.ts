@@ -18,6 +18,12 @@ export interface ServerSettings {
 
     /** If the server should expose the spotfire/modProjectRoot endpoint. */
     allowProjectRoot?: boolean;
+
+    /** Diagnostic output. Defaults to console. */
+    logger?: Pick<Console, "log" | "error">;
+
+    /** Whether a busy port should be replaced with a random port. Defaults to true. */
+    retryPort?: boolean;
 }
 
 export declare function start(settings: ServerSettings) : http.Server;

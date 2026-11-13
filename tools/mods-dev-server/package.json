@@ -9,11 +9,13 @@
     "homepage": "https://github.com/spotfiresoftware/spotfire-mods/tree/master/tools/mods-dev-server",
     "files": [
         "cli.js",
+        "mcp.js",
         "server.js",
         "websocket.html"
     ],
     "bin": {
-        "mods-dev-server": "cli.js"
+        "mods-dev-server": "cli.js",
+        "mods-dev-server-mcp": "mcp.js"
     },
     "types": "server.d.ts",
     "scripts": {
@@ -30,6 +32,7 @@
     "author": "Spotfire®",
     "license": "BSD-3-Clause",
     "dependencies": {
+        "@modelcontextprotocol/sdk": "^1.32.2",
         "chokidar": "^5.0.0",
         "colors": "^1.4.0",
         "compression": "^1.8.1",

@@ -28,3 +28,67 @@ Here is an example of how to use the package from Node.js:
 const modsDevServer = require("@spotfire/mods-dev-server");
 modsDevServer.start({root: "./dist"});
 ```
+
+## MCP relay connectivity spike
+
+The experimental `mods-dev-server-mcp` entrypoint reserves stdout for MCP JSON-RPC
+and sends all server diagnostics to stderr. The existing CLI, HTTP endpoints and
+live-reload protocol are unchanged.
+Startup discovery exposes the diagnostic resource and `relay_probe` tool, with
+no resource templates. Both operations use the same backend round trip.
+
+Configure VS Code to run it as a **stdio** MCP server, for example:
+
+```json
+{
+    "servers": {
+        "spotfire-relay-spike": {
+            "type": "stdio",
+            "command": "node",
+            "args": [
+                "/absolute/path/to/mods-dev-server/mcp.js",
+                "--root", "/absolute/path/to/project",
+                "--origin", "http://localhost:8080"
+            ]
+        }
+    }
+}
+```
+
+Replace `--origin` with the exact origin of the Spotfire application page.
+Repeat it to allow additional origins; wildcards are not supported. An Analyst
+embedded browser may use a different local port. Optional `--port` defaults to
+8090; `--timeout` defaults to 10000 milliseconds. A busy port fails startup
+rather than silently moving the relay.
+
+If the MCP host hides stderr, add `--connection-file <absolute-path>` to write
+the pairing URL to a local text file. Use a private directory **outside** the
+served root, never a shared or source-controlled folder. The parent directory
+must already exist; a write failure fails startup. The file is overwritten on
+each start and remains afterward, but its key only works while that process
+is running. On Windows, access follows the directory's ACL.
+
+1. Start the MCP server in VS Code. Its stderr output contains a fresh
+   `http://127.0.0.1:8090/#key=...` connection URL.
+2. In a **spike-enabled** Spotfire client, open Mods development and connect to
+   that URL. Keep the key private. No manifest or AI configuration is required.
+3. Read the MCP resource `spotfire-relay://spike/probe`. It returns a nonce,
+   client type, opaque document-webview ID and UTC timestamp produced by C#.
+   If the host's resource browser is unavailable, invoke `relay_probe` with no
+   arguments instead; it returns the same receipt without modifying the analysis.
+
+The relay binds to loopback and accepts one paired analysis at a time. Requests
+fail explicitly when no analysis is attached, on backend failure, after timeout,
+or if the connection is lost. Requests are never replayed after reconnecting.
+Restarting the server creates a new key and requires pairing again.
+
+This is transport validation only: no production MCP tools, analysis switching, inspector
+tunnel, automatic manifest discovery, or combined mod-and-relay UI connection
+are implemented. Mod files can still be served by this process, but currently
+need the normal mod connection in addition to the spike pairing. Browser
+localhost permissions, CSP and HTTPS-to-localhost behavior must be verified
+separately for each supported client.
+
+Run `npm test` for both existing server compatibility tests and relay integration
+tests. The latter use a simulated browser/backend; they do not prove a real
+Spotfire C# round trip.
