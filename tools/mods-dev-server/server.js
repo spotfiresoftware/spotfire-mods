@@ -81,9 +81,6 @@ function start(settings = {}) {
 
     settings = Object.assign({}, defaultSettings, settings);
     const logger = settings.logger || console;
-    /** @type {import("fs").FSWatcher | undefined} */
-    let manifestWatcher;
-
     const rootDirectoryAbsolutePath = path.resolve(settings.root);
     const manifestPath = path.join(rootDirectoryAbsolutePath, manifestName);
 
@@ -170,6 +167,8 @@ function start(settings = {}) {
     server.listen(settings.port, settings.host);
 
     const reloadInstances = _.debounce(() => {
+        readExternalResources();
+        server.emit("developmentFilesChanged");
         let openConnections = [...wss.clients].filter((client) => client.readyState == ws.OPEN);
 
         if (!openConnections.length) {
@@ -177,7 +176,6 @@ function start(settings = {}) {
             return;
         }
 
-        readExternalResources();
         logger.log(`Reloading ${openConnections.length} connected instance${openConnections.length > 1 ? "s" : ""}.`);
         for (const client of openConnections) {
             client.send("reload");
@@ -199,7 +197,6 @@ function start(settings = {}) {
 
     server.on("close", () => {
         reloadInstances.cancel();
-        manifestWatcher?.close();
         watcher.close().catch(error => logger.error("Could not close file watcher.", error));
         for (const client of wss.clients) {
             client.terminate();
@@ -273,17 +270,11 @@ function start(settings = {}) {
         }
 
         readExternalResources();
-        manifestWatcher = fs.watch(manifestPath, {}, readExternalResources);
     }
 
     function readExternalResources() {
-        if (!fs.existsSync(manifestPath)) {
-            return;
-        }
-
-        let content = fs.readFileSync(manifestPath, { encoding: "utf-8" });
-
         try {
+            const content = fs.readFileSync(manifestPath, { encoding: "utf-8" });
             let json = JSON.parse(content);
             declaredExternalResourcesInManifest = json.externalResources || [];
             manifestFiles = [...(json.files || []), json.icon];
@@ -312,7 +303,13 @@ function start(settings = {}) {
                     }
                 }
             }
-        } catch (err) { }
+        } catch (err) {
+            declaredExternalResourcesInManifest = [];
+            manifestFiles = [];
+            if (err.code !== "ENOENT") {
+                logger.error("Could not read mod manifest:", err.message);
+            }
+        }
     }
 
     /**
@@ -425,7 +422,11 @@ function start(settings = {}) {
         res.write(
             JSON.stringify({
                 version: package.version,
-                allowProjectRoot: settings.allowProjectRoot
+                allowProjectRoot: settings.allowProjectRoot,
+                capabilities: {
+                    developmentConnection: 1,
+                    ...(settings.mcpRelay ? { mcpRelay: 2 } : {})
+                }
             })
         );
         res.end();

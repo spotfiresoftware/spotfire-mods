@@ -206,12 +206,69 @@ The connection owns relay status independently of loaded mod contributions:
 - Manifest removed: keep the installed mod; report development source missing.
 - Disconnecting a mod does not disconnect the server/relay.
 
+Implemented discovery extends the existing `GET /@spotfire/api/info` response
+with `capabilities.developmentConnection: 1`, and `capabilities.mcpRelay: 2` only
+in MCP mode. A valid older response without capabilities, or a missing info
+endpoint (404), identifies a legacy server. Authentication failures, invalid
+responses and unsupported protocol versions are errors, not fallback triggers.
+A private pairing fragment is required in MCP mode.
+
+Clients opt into manifest notifications in the version-2 attachment with
+`developmentConnection: 1` and the original `manifestPath`. The attached reply
+includes `{ state: "missing" | "present" | "invalid", revision?, error? }`.
+`manifestChanged` notifications carry that state and the attachment generation;
+the revision hashes the manifest content. These notifications use `/mcp-relay`,
+never `/live-reload`. The directory watcher handles creation, removal and atomic
+replacement even when no preview or per-mod reload socket is connected.
+
+The browser automatically attempts the first available manifest through the
+existing trust/loading flow. Later manifest edits retain the existing manual
+reload policy. Manifest notification handlers are serialized and stale
+attachment loads are rejected before changing the document.
+
 `connect_mod` needs special treatment: its current C# implementation fetches
 localhost from the worker. In Web Player that is the wrong machine. Route local
 asset reads through the paired browser's existing download/upload path, with
 bounded payloads and existing trust/validation. Source-map retrieval needs the
 same browser-versus-worker distinction. Do not expose a generic filesystem,
 network-fetch or arbitrary backend-invocation tunnel.
+
+The implemented relay reader downloads a strictly validated manifest and its
+declared files through the paired browser, then uses the ordinary authenticated
+Spotfire upload path. It accepts only the paired origin and files within the
+manifest directory, rejects redirects, and bounds the manifest at 1 MiB,
+the declared file list at 256 files and aggregate files at 32 MiB. C# correlates the
+upload to one pending download in the attached view, rechecks permissions,
+validates the limits, and reuses `ConnectForClient`. Cancellation ends the wait;
+a late upload cannot resume it. No mod bytes cross the MCP WebSocket.
+`get_mod_status` and `get_mod_log` are safe to share as well. `run_verification`
+is still excluded from the relay because its external source-map reads currently
+use worker-local HTTP; those reads and debugger project-root mapping remain
+follow-up work. The Analyst HTTP adapter keeps its existing behavior.
+
+### Unified Analyst evidence (2026-11-14)
+
+The matching browser/C# implementation is
+[`45e9676`](https://github.com/spotfire-engineering/sf-engr-dxp/commit/45e96762d3b952ca1ab88cf0063882736b6f7291).
+
+A rebuilt Analyst paired through the real stdio MCP adapter with the AI panel
+unopened, a nondefault port and a nested manifest URL. With no manifest it
+displayed the waiting state; creating the manifest automatically loaded the
+disposable action mod without reconnecting. A real `connect_mod` then downloaded
+its manifest and assets through the browser, uploaded them through the ordinary
+authenticated channel and returned `Connected: true` from C#.
+
+Discovery exposed 23 document tools, `connect_mod`, `get_mod_status`,
+`get_mod_log` and the diagnostic probe. Invalid JSON showed an error while MCP
+remained connected. Removing the manifest showed the waiting state and retained
+the loaded mod. Context reads succeeded after both changes. No fixture script
+was invoked, and the bounded relay closed after the check.
+
+The check found a null-argument typed-RPC annotation bug; a regression test
+first reproduced the failure, then passed with the corrected annotations.
+The dev-server suite passes 39 tests, including atomic manifest replacement;
+28 focused browser tests pass, including the exact 32 MiB payload boundary.
+Web Player verification of these real tool calls remains pending.
 
 ## One mod can contain several contribution types
 

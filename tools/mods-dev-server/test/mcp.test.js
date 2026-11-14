@@ -68,14 +68,46 @@ describe("MCP relay spike", function () {
         assert.deepEqual(protocolErrors.map(error => error.message), []);
     });
 
-    async function attach(key = connection.hash.slice("#key=".length), version = 1) {
+    async function attach(key = connection.hash.slice("#key=".length), version = 1, development = {}) {
         const socket = new WebSocket(`ws://${connection.host}/mcp-relay`, { origin: "http://localhost" });
         sockets.push(socket);
         await once(socket, "open");
         const reply = once(socket, "message");
-        socket.send(JSON.stringify({ type: "attach", version, key }));
+        socket.send(JSON.stringify({ type: "attach", version, key, ...development }));
         return { socket, reply };
     }
+
+    it("discovers capabilities and watches an optional nested manifest without reload clients", async () => {
+        const info = await (await fetch(new URL("/@spotfire/api/info", connection))).json();
+        assert.deepEqual(info.capabilities, { developmentConnection: 1, mcpRelay: 2 });
+        const { socket, reply } = await attach(undefined, 2, {
+            developmentConnection: 1, manifestPath: "/nested/mod-manifest.json"
+        });
+        const attached = JSON.parse((await reply)[0].toString());
+        assert.deepEqual(attached.manifest, { state: "missing" });
+        const filename = path.join(root, "served", "nested", "mod-manifest.json");
+        await fs.mkdir(path.dirname(filename));
+        async function change(action, state) {
+            const message = once(socket, "message");
+            await action();
+            const changed = JSON.parse((await message)[0].toString());
+            assert.equal(changed.type, "manifestChanged");
+            assert.equal(changed.generation, attached.generation);
+            assert.equal(changed.manifest.state, state);
+            return changed.manifest;
+        }
+        const first = await change(() => fs.writeFile(filename, '{"name":"first"}'), "present");
+        await change(() => fs.writeFile(filename, "{"), "invalid");
+        await change(() => fs.unlink(filename), "missing");
+        const restored = await change(() => fs.writeFile(filename, '{"name":"restored"}'), "present");
+        assert.notEqual(first.revision, restored.revision);
+        const replaced = await change(async () => {
+            await fs.writeFile(`${filename}.tmp`, '{"name":"replaced"}');
+            await fs.rename(`${filename}.tmp`, filename);
+        }, "present");
+        assert.notEqual(restored.revision, replaced.revision);
+        assert.equal(socket.readyState, WebSocket.OPEN);
+    });
 
     it("initializes without a manifest but refuses to fabricate a backend response", async () => {
         const listed = await client.listResources();

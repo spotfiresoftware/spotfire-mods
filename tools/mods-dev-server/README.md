@@ -43,8 +43,8 @@ Spotfire client using protocol version 2, tool discovery also lists that
 document view's direct C# tools. Read `spotfire-relay://document/instructions`
 after pairing for the guide. Version 1 clients remain diagnostic-only.
 Direct tools require no AI conversation; existing license and permission gates
-still apply. Analysis navigation, assistant delegation and local mod-download
-tools are excluded from this first routing slice.
+still apply. Analysis navigation and assistant delegation remain excluded.
+Mod downloads use the browser-mediated connection described below.
 
 Configure VS Code to run it as a **stdio** MCP server, for example:
 
@@ -96,13 +96,42 @@ fail explicitly when no analysis is attached, on backend failure, after timeout,
 or if the connection is lost. Requests are never replayed after reconnecting.
 Restarting the server creates a new key and requires pairing again.
 
-This is transport validation only: no production MCP tools, analysis switching, inspector
-tunnel, automatic manifest discovery, or combined mod-and-relay UI connection
-are implemented. Mod files can still be served by this process, but currently
-need the normal mod connection in addition to the spike pairing. Browser
-localhost permissions, CSP and HTTPS-to-localhost behavior must be verified
-separately for each supported client.
+### One development connection
+
+Current spike-enabled clients discover the server through `GET /@spotfire/api/info`.
+Normal mode advertises `capabilities.developmentConnection: 1`; MCP mode also
+advertises `capabilities.mcpRelay: 2`. Older clients continue to use ordinary
+manifest serving, snapshots and literal `reload` messages on `/live-reload`.
+
+The private pairing URL now connects both MCP and the optional mod source. To
+use a nested manifest, retain the fragment on that manifest's URL, for example
+`http://127.0.0.1:8090/dist/mod-manifest.json#key=...`. Nondefault ports and
+directories are preserved; the key never goes into an HTTP request.
+
+No manifest is required to pair: Spotfire shows that it is waiting. Adding a
+manifest loads it through the existing validation and trust flow without
+reconnecting. Invalid manifests show a mod-loading error without disconnecting
+MCP. Removing a manifest retains any installed mod and shows the missing source.
+After the initial load, manifest edits still require the existing manual reload
+or `connect_mod` call. Disconnecting an individual mod leaves MCP connected.
+
+`connect_mod` reads only the explicitly paired server through the browser and
+uploads its validated files over Spotfire's existing authenticated upload
+channel. It never fetches worker-local localhost in Web Player. Downloads are
+limited to a 1 MiB manifest, 256 files and 32 MiB of aggregate file data, with
+redirects and files outside the manifest directory rejected. Attachment closure
+or cancellation prevents a late upload from being applied.
+
+The relay additionally exposes `get_mod_status` and `get_mod_log` through the
+same document-scoped catalogue. Script verification remains excluded until its
+external source-map reads use the browser too; the existing Analyst HTTP adapter
+retains its original tools. Analysis switching, inspector tunneling and mixed
+contribution manifests remain outside this slice. Browser localhost permissions,
+CSP and HTTPS-to-localhost behavior still need verification for each supported
+client; this is not a production-ready release.
 
 Run `npm test` for both existing server compatibility tests and relay integration
 tests. The latter use a simulated browser/backend; they do not prove a real
-Spotfire C# round trip.
+Spotfire C# round trip. The design document records the separate rebuilt-Analyst
+check of pairing, automatic mod loading, `connect_mod` and invalid/missing
+manifest handling; Web Player real-tool verification remains pending.

@@ -24,6 +24,9 @@ export interface ServerSettings {
 
     /** Whether a busy port should be replaced with a random port. Defaults to true. */
     retryPort?: boolean;
+
+    /** Advertise the MCP relay adapter. Set by the MCP entry point, not the normal CLI. */
+    mcpRelay?: boolean;
 }
 
 export declare function start(settings: ServerSettings) : http.Server;
