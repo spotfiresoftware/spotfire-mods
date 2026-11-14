@@ -1,8 +1,9 @@
 # Mods development server and MCP relay
 
 Status: transport spike verified on 2026-11-13; direct-tool routing implemented
-and automatically tested; real tools verified in rebuilt Analyst, with Web
-Player real-tool validation pending.
+and automatically tested; real tools and unified mod development verified in
+rebuilt Analyst and a local native Web Player worker on 2026-11-14.
+Remote-worker/HTTPS and production-policy validation remain open.
 
 The shared document-view tool service is implemented in
 [Extract document-view tools from the AI webview (`6cf10e2`)](https://github.com/spotfire-engineering/sf-engr-dxp/commit/6cf10e224273876293a39515e1e84c7a33bbd83d).
@@ -38,7 +39,7 @@ timeouts, backend errors, disconnect/no replay and legacy serving/reload.
 The backend is simulated in those tests; the live probes are separate evidence.
 The later direct-tool evidence is recorded below. HTTPS, a remote Web Player
 worker, browser permission variations, large results, production permissions
-and live Web Player tool execution are **not yet proven**.
+and multi-user isolation are **not yet proven**.
 
 Spike implementation:
 - DXP: `dev/AnalystMCP`, commit `be8bc73d0ee`.
@@ -142,10 +143,9 @@ The final relevant Web test selection passes 47 tests on net48 and 46 with one
 expected skip on net10.0. HTTP MCP tests pass 13 per framework, browser-relay
 tests pass 13, and the full mods dev-server suite passes 38.
 
-Web Player real-tool verification remains pending: a running Worker Host locks
-module files needed for rebuilt-worker deployment. It was left running.
-The earlier `WebClient` probes establish transport only; they are not evidence
-that these real-tool calls have run in Web Player.
+At this stage, Web Player real-tool verification was blocked by a running
+Worker Host locking deployment files. The earlier `WebClient` probes established
+transport only. The rebuilt-worker check below subsequently verified real tools.
 
 ### Target contract, including follow-up capabilities
 
@@ -268,7 +268,102 @@ The check found a null-argument typed-RPC annotation bug; a regression test
 first reproduced the failure, then passed with the corrected annotations.
 The dev-server suite passes 39 tests, including atomic manifest replacement;
 28 focused browser tests pass, including the exact 32 MiB payload boundary.
-Web Player verification of these real tool calls remains pending.
+
+### Unified Web Player evidence (2026-11-14)
+
+After the reboot, the existing local server and database were restored and the
+native net10.0 worker was rebuilt and deployed. Its deployed Web.Controls
+assembly matched the built assembly, and the analysis URL's worker instance ID
+matched the running worker. This check used an HTTP localhost frontend and a
+local native worker, not a Linux container or remote-worker/HTTPS deployment.
+
+The actual Node MCP stdio adapter paired through the Mods development UI using
+a nondefault port and a nested manifest URL, initially without a manifest.
+The AI panel remained unopened and no model setup was needed. C# identified the
+client as `WebClient`; discovery returned 23 document tools, three mod tools and
+the diagnostic probe (27 total).
+
+Verified through the live relay:
+
+- `get_current_context`, `search_document_entities` and
+  `describe_document_entity` returned the paired analysis's content.
+- The instructions resource returned 21,707 characters. `run_sql` returned the
+  disposable table's one row (`Category=relay-webplayer`, `Value=42`), with
+  `Ok: true`, one matched row and no truncation.
+- Creating the manifest automatically loaded the action mod. A real
+  `connect_mod` browser-download/authenticated-upload round trip returned
+  `Connected: true`; `get_mod_status` confirmed the installed mod.
+- `configure_document_entity` renamed the page to
+  `Web Player relay verified`, reporting one applied change and no failures.
+  A subsequent context read and the UI confirmed the title.
+- Explicitly pairing again with the manifest missing showed the waiting state
+  and retained the installed mod. Invalid JSON showed an actionable error
+  without disconnecting MCP; a context read still succeeded. Removing that
+  invalid manifest restored the waiting state; context and mod-status reads
+  succeeded, with the installed mod retained.
+- After browser disconnection, opening a second analysis did not silently
+  retarget the relay: calls failed with `No Spotfire analysis is connected`.
+  Re-pairing the original analysis restored access. Finally, the UI's explicit
+  Disconnect produced the same error and removed all document/mod tools from
+  discovery, leaving only `relay_probe`.
+
+No fixture script was invoked. The bounded test relay was closed after the
+check. This proves local Web Player reads, a mutation, mod loading and explicit
+disconnect/reconnect. The subsequent isolation check is recorded below.
+Cancellation of in-flight work on document closure, Web Player live permission
+withdrawal and remote-worker/browser security policy remain unproven.
+
+### Two-analysis isolation and closure (2026-11-14)
+
+Two independent MCP stdio relay processes were simultaneously paired to two
+different analyses in the same native worker, using the same logged-in user.
+Both remained connected while browser-tab focus changed. Each returned only
+its own page in context and entity search. Mod status returned the installed
+fixture in analysis A and no mods in analysis B.
+
+Each relay was given the other analysis's page reference: description returned
+`unknown_ref`, and attempted page-title mutations reported zero applied changes
+and one failure. An authorized rename in B succeeded while A retained its
+original title and catalogue.
+
+Closing disposable analysis B through File > Close, discarding its test changes,
+opened a new empty analysis without re-pairing the relay. B's next context call
+failed with `No Spotfire analysis is connected`; discovery retained only the
+diagnostic probe. A's context read still succeeded. Both bounded test relays
+then closed cleanly. This proves these same-user, two-analysis cases, not
+cross-user isolation or cancellation during an in-flight mutation.
+
+### Analyst live license withdrawal (2026-11-14)
+
+A rebuilt Analyst was paired to the real MCP stdio relay with a disposable
+one-row analysis. The native Debug License Manager changed current-process
+licenses while the relay remained attached, without browser reload, re-pairing,
+an AI model or a conversation:
+
+- Disabling AI-assisted authoring reduced discovery from 27 tools to 17.
+  A stale `configure_document_entity` call was rejected and the page title
+  remained unchanged; context explained the license denial. SQL still worked.
+- Restoring authoring and disabling Export data exposed 24 tools, excluding
+  query tools. A stale `run_sql` call was rejected while a page-title mutation
+  succeeded. Restoring Export data restored SQL and the full catalogue.
+- With a real table visualization, `render_page` initially returned one PNG.
+  Disabling Export image retained render tools and text-only page metadata,
+  but returned no image content blocks and `ImageCount=0` for that same
+  visualization. SQL remained available. Restoring the license returned one
+  PNG again. This text-only fallback is intended, not a missing tool.
+
+All three licenses were observed enabled afterward, the original page title
+was restored, all 27 tools returned, and the same document-view identity was
+confirmed. The bounded test relay closed cleanly. This verifies Analyst license
+withdrawal, not the separate authoring preference or Web Player permission
+changes.
+
+The remaining preference check is environment-blocked: no AI model is
+registered, so the existing Ask Spotfire settings UI disables that control.
+The frontend also has no HTTPS listener, the existing localhost development
+certificate is not trusted, and no separate worker environment is available.
+No model was registered, certificate trusted, or server restarted to work
+around those prerequisites.
 
 ## One mod can contain several contribution types
 

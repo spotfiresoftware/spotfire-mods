@@ -132,6 +132,13 @@ client; this is not a production-ready release.
 
 Run `npm test` for both existing server compatibility tests and relay integration
 tests. The latter use a simulated browser/backend; they do not prove a real
-Spotfire C# round trip. The design document records the separate rebuilt-Analyst
-check of pairing, automatic mod loading, `connect_mod` and invalid/missing
-manifest handling; Web Player real-tool verification remains pending.
+Spotfire C# round trip. The design document records separate rebuilt-Analyst
+and local native Web Player checks of real reads, pairing, automatic mod loading,
+`connect_mod` and invalid/missing manifest handling. Web Player also verified a
+page-title mutation, explicit disconnect/reconnect, same-user two-analysis
+isolation, foreign-reference rejection and invalidation on document closure.
+Analyst also verified live authoring/data-export license withdrawal, stale-call
+rejection and image-export suppression with text-only rendering; restoring the
+licenses restored functionality without re-pairing. Remote-worker/HTTPS,
+cross-user isolation, in-flight closure cancellation, the separate authoring
+preference and Web Player live permission withdrawal remain open.
