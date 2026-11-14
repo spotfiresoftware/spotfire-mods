@@ -5,6 +5,9 @@
 //   knowledge (default, skills-v3): [--cost-drop 0.15] [--task-loss 1] [--api-drop 0.5] [--listing-drop 0.5]
 //   script-first (skills-v4, v5 against v4.1): --target-task <id> [--target-min 4] [--target-baseline-max 1]
 //       [--cost-max 1.10] [--task-loss 1] [--starter-drop 0.5] [--hard-tasks <id,id,...>] [--hard-max-rate 0.8] [--hard-min 2]
+//   families (skills-v5): a table per task family x variant (the variant names the model) of passes, mean cost and
+//       duration, delegation (runs with a subagent, gathered / returned tokens, carried tokens saved); no criteria.
+//       --baseline and --candidate are still required and only order the output.
 //   delegate (skills-v4, delegated reading against reading directly): [--cost-drop 0.10] [--duration-max 1.25]
 //       [--subagent <type>] [--subagent-model haiku] [--subagent-share 0.9] [--task-loss 1]
 // Prints a Markdown summary: per task passes, mean cost and duration, API lookups and wrong API names, knowledge
@@ -46,7 +49,7 @@ if (!dir || !values.baseline || !values.candidate) {
     console.error("usage: analyze-experiment.mjs <experiment-dir> --baseline <variant> --candidate <variant> [--profile ...]");
     process.exit(2);
 }
-const PROFILES = ["knowledge", "script-first", "delegate"];
+const PROFILES = ["knowledge", "script-first", "delegate", "families"];
 if (!PROFILES.includes(values.profile)) {
     console.error(`--profile must be one of ${PROFILES.join(", ")}`);
     process.exit(2);
@@ -167,7 +170,31 @@ const withDuration = rows.filter((r) => r.b.duration.length && r.c.duration.leng
 const durationRatio = withDuration.length
     ? Math.exp(mean(withDuration.map((r) => Math.log(mean(r.c.duration) / mean(r.b.duration)))))
     : null;
-const L = [];
+if (values.profile === "families") {
+    const variants = [B, C, ...new Set(runs.map((r) => r.variant))].filter((v, i, a) => a.indexOf(v) === i);
+    const families = [...new Set(runs.map((r) => r.family || "(none)"))].sort();
+    const F = [`# ${path.basename(dir)}: task families`, ""];
+    F.push("| Family | Variant | Model | Runs | Passes | Mean cost | Mean duration (s) | Runs with a subagent | Gathered / returned | Carried tokens saved (mean) |");
+    F.push("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |");
+    for (const family of families) {
+        for (const variant of variants) {
+            const rs = runs.filter((r) => (r.family || "(none)") === family && r.variant === variant);
+            if (rs.length === 0) continue;
+            const g = rs.reduce((a, r) => a + (num(r.subagent_gathered_tokens) ?? 0), 0);
+            const ret = rs.reduce((a, r) => a + (num(r.subagent_returned_tokens) ?? 0), 0);
+            const delegated = rs.filter((r) => (num(r.subagents_spawned) ?? 0) > 0).length;
+            F.push(
+                `| ${family} | ${variant} | ${[...new Set(rs.map((r) => r.model))].join(", ")} | ${rs.length} | ` +
+                    `${rs.filter((r) => r.passed === "true").length}/${rs.length} | $${fmt(mean(rs.map((r) => num(r.cost_usd)).filter((x) => x !== null)))} | ` +
+                    `${fmt(mean(rs.map((r) => num(r.duration_s)).filter((x) => x !== null)), 0)} | ${delegated}/${rs.length} | ` +
+                    `${delegated ? `${Math.round(g / delegated)} / ${Math.round(ret / delegated)}` : "–"} | ` +
+                    `${fmt(mean(rs.map((r) => num(r.estimated_main_carried_tokens_saved) ?? 0)), 0)} |`
+            );
+        }
+    }
+    console.log(F.join("\n"));
+    process.exit(0);
+}const L = [];
 L.push(`# ${path.basename(dir)}: ${C} against ${B} (criteria: ${values.profile})`, "");
 L.push(
     "| Task | Passes | Mean cost | Mean duration (s) | Knowledge cost | API lookups | Wrong API names | Folder listings | Starter listings | design-patterns/README.md reads |"

@@ -23,6 +23,7 @@ import type {
     ValueMatcher
 } from "./types.js";
 import { isKnowledgePath } from "./workspace.js";
+import { type GraderSpec, installGraders } from "./graders.js";
 import { type AgentRoles, describeRoles, readRoles, resolveRoles, usesRoles } from "./roles.js";
 
 export interface EvaluationInput {
@@ -34,6 +35,8 @@ export interface EvaluationInput {
     env: NodeJS.ProcessEnv;
     /** The Spotfire the checks call; `mock` when it is the mock, which does not execute scripts. */
     upstream: { url: string; token?: string; mock?: boolean };
+    /** The workspace's dev server, for reconnecting the mod after graders change its manifest. */
+    devServerUrl?: string | null;
     progress?: (message: string) => void;
 }
 
@@ -246,60 +249,168 @@ async function runMcpChecks(input: EvaluationInput, roles: AgentRoles): Promise<
         }));
     }
     try {
-        for (const unresolved of specs) {
-            const id = `tier2.mcp.${unresolved.name}`;
-            const roleErrors = new Set<string>();
-            const spec = resolveRoles(unresolved, roles, roleErrors);
-            if (roleErrors.size > 0) {
-                checks.push({ tier: 2, id, status: "fail", message: [...roleErrors].join("; ") });
-                continue;
-            }
-            const live = spec.expectLive ?? [];
-            const matchers = input.upstream.mock ? spec.expect : [...spec.expect, ...live];
-            const unchecked =
-                input.upstream.mock && live.length > 0
-                    ? ` (${live.length} live-only matcher(s) not checked against the mock)`
-                    : "";
-            // Each attempt is one set of arguments: the task's, or a call of the agent's to replay.
-            let attempts: { args: Record<string, unknown>; label: string }[] = [{ args: spec.arguments, label: "" }];
-            if (spec.replayAgentCall) {
-                const agentCalls = replayCandidates(input.trajectory, spec, roles);
-                if (agentCalls.length === 0) {
-                    checks.push({ tier: 2, id, status: "fail", message: noReplayMessage(spec) });
+        // Graders are in the mod only from the first check that needs one to the last, so the other checks see the
+        // agent's mod as it left it.
+        let graders: Awaited<ReturnType<typeof prepareGraders>> | null = null;
+        const lastGraderCheck = specs.map((s) => s.grader !== undefined).lastIndexOf(true);
+        try {
+            for (const [index, unresolved] of specs.entries()) {
+                const id = `tier2.mcp.${unresolved.name}`;
+                if (unresolved.grader && !graders) {
+                    graders = await prepareGraders(input, specs, roles, client);
+                } else if (graders && index > lastGraderCheck) {
+                    await graders.restore();
+                    graders = null;
+                }
+                const roleErrors = new Set<string>();
+                const spec = resolveRoles(unresolved, roles, roleErrors);
+                if (roleErrors.size > 0) {
+                    checks.push({ tier: 2, id, status: "fail", message: [...roleErrors].join("; ") });
                     continue;
                 }
-                attempts = agentCalls.map((c) => ({ args: c.args, label: ` (the agent's call #${c.seq} replayed)` }));
-            }
-            let outcome: { status: "pass" | "fail"; message: string } | null = null;
-            for (const attempt of attempts) {
-                let result: unknown;
-                input.progress?.(`Tier 2 MCP check ${spec.name}: ${spec.tool}${attempt.label}`);
-                try {
-                    result = await client.callTool(spec.tool, attempt.args);
-                } catch (e) {
-                    outcome = { status: "fail", message: `${spec.tool} failed: ${(e as Error).message}${attempt.label}` };
+                if (spec.grader && graders?.problem) {
+                    checks.push({ tier: 2, id, ...graders.problem });
                     continue;
                 }
-                const matched = matchResult(result, matchers);
-                // The passing result, or the newest one when none passes.
-                if (matched.ok || outcome === null) {
-                    await writeFile(path.join(input.runDir, `mcp-check-${spec.name}.json`), JSON.stringify(result, null, 2));
+                const live = spec.expectLive ?? [];
+                const matchers = input.upstream.mock ? spec.expect : [...spec.expect, ...live];
+                const unchecked =
+                    input.upstream.mock && live.length > 0
+                        ? ` (${live.length} live-only matcher(s) not checked against the mock)`
+                        : "";
+                // Each attempt is one set of arguments: the task's, or a call of the agent's to replay.
+                let attempts: { args: Record<string, unknown>; label: string }[] = [{ args: spec.arguments, label: "" }];
+                if (spec.replayAgentCall) {
+                    const agentCalls = replayCandidates(input.trajectory, spec, roles);
+                    if (agentCalls.length === 0) {
+                        checks.push({ tier: 2, id, status: "fail", message: noReplayMessage(spec) });
+                        continue;
+                    }
+                    attempts = agentCalls.map((c) => ({ args: c.args, label: ` (the agent's call #${c.seq} replayed)` }));
+                    if (spec.grader) {
+                        attempts = attempts.map((a) => {
+                            const grader = graders?.ids.get(`${spec.name}\u0000${String(a.args.scriptId)}`);
+                            return grader
+                                ? {
+                                      args: { ...a.args, assertionScriptId: grader, assertionArguments: a.args.arguments ?? {} },
+                                      label: `${a.label} with grader ${path.basename(spec.grader!.file)}`
+                                  }
+                                : a;
+                        });
+                    }
                 }
-                const tried = attempts.length > 1 ? `; ${attempts.length} of the agent's calls tried` : "";
-                outcome = {
-                    status: matched.ok ? "pass" : "fail",
-                    message: (matched.ok ? `${spec.tool} matched` : matched.message) + attempt.label + (matched.ok ? "" : tried) + unchecked
-                };
-                if (matched.ok) {
-                    break;
+                let outcome: { status: "pass" | "fail"; message: string } | null = null;
+                for (const attempt of attempts) {
+                    let result: unknown;
+                    input.progress?.(`Tier 2 MCP check ${spec.name}: ${spec.tool}${attempt.label}`);
+                    try {
+                        result = await client.callTool(spec.tool, attempt.args);
+                    } catch (e) {
+                        outcome = { status: "fail", message: `${spec.tool} failed: ${(e as Error).message}${attempt.label}` };
+                        continue;
+                    }
+                    const matched = matchResult(result, matchers);
+                    // The passing result, or the newest one when none passes.
+                    if (matched.ok || outcome === null) {
+                        await writeFile(path.join(input.runDir, `mcp-check-${spec.name}.json`), JSON.stringify(result, null, 2));
+                    }
+                    const tried = attempts.length > 1 ? `; ${attempts.length} of the agent's calls tried` : "";
+                    const graderError = spec.grader && !matched.ok ? assertionError(result) : null;
+                    outcome = {
+                        status: matched.ok ? "pass" : "fail",
+                        message:
+                            (matched.ok ? `${spec.tool} matched` : matched.message) +
+                            attempt.label +
+                            (graderError ? `: ${graderError}` : "") +
+                            (matched.ok ? "" : tried) +
+                            unchecked
+                    };
+                    if (matched.ok) {
+                        break;
+                    }
                 }
+                checks.push({ tier: 2, id, ...outcome! });
             }
-            checks.push({ tier: 2, id, ...outcome! });
+        } finally {
+            await graders?.restore();
         }
     } finally {
         await client.close();
     }
     return checks;
+}
+
+type GraderProblem = { status: "fail" | "error"; message: string; errorKind?: "config" | "infra" };
+
+/** The error of run_verification's assertion script, e.g. what a grader threw, or null. */
+export function assertionError(result: unknown): string | null {
+    const text = (result as { content?: { type: string; text?: string }[] } | null)?.content?.find((c) => c.type === "text")?.text;
+    try {
+        const error = (JSON.parse(text ?? "null") as { Assertion?: { Error?: unknown } } | null)?.Assertion?.Error;
+        return typeof error === "string" && error ? (error.length > 500 ? `${error.slice(0, 500)}…` : error) : null;
+    } catch {
+        return null;
+    }
+}
+
+/**
+ * Adds the graders the checks need, one per check and agent script its replays target, builds the mod and reconnects
+ * it. `ids` maps check name and target script to the grader's script id; `problem` fails every grader check;
+ * `restore` takes them out again.
+ */
+async function prepareGraders(
+    input: EvaluationInput,
+    specs: McpCheck[],
+    roles: AgentRoles,
+    client: McpClient
+): Promise<{ ids: Map<string, string>; problem: GraderProblem | null; restore: () => Promise<void> }> {
+    const wanted: GraderSpec[] = [];
+    const ids = new Map<string, string>();
+    for (const unresolved of specs.filter((s) => s.grader)) {
+        const spec = resolveRoles(unresolved, roles, new Set<string>());
+        const targets = new Set(replayCandidates(input.trajectory, spec, roles).map((c) => String(c.args.scriptId)));
+        for (const target of targets) {
+            const id = `mods-eval-grader-${spec.name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${wanted.length + 1}`;
+            wanted.push({ id, file: spec.grader!.file, targetScriptId: target });
+            ids.set(`${spec.name}\u0000${target}`, id);
+        }
+    }
+    const nothing = { ids, problem: null, restore: async () => {} };
+    if (wanted.length === 0) {
+        return nothing;
+    }
+    const build = async () => {
+        // Without pre/post scripts: a project's prebuild may check its manifest in ways a grader's script can't meet,
+        // e.g. a text bundle entry for every script.
+        const r = await runShell("npm run build --ignore-scripts", { cwd: input.workspaceDir, env: input.env, timeoutMs: 5 * 60_000 });
+        return { ok: !r.timedOut && r.exitCode === 0, output: tail((r.stdout + "\n" + r.stderr).trim(), 1500) };
+    };
+    const connect = async () => {
+        if (input.devServerUrl) {
+            await client.callTool("connect_mod", { ServerUrl: input.devServerUrl, AddVisualization: false });
+        }
+    };
+    if (!input.devServerUrl) {
+        return { ids, problem: { status: "error", errorKind: "config", message: "graders need the dev server to reload the mod" }, restore: async () => {} };
+    }
+    input.progress?.(`adding ${wanted.length} grader(s) to the mod`);
+    const installed = await installGraders(input.workspaceDir, wanted, build);
+    const restore = async () => {
+        const rebuilt = await installed.restore();
+        input.progress?.(rebuilt.ok ? "graders removed, the agent's mod built again" : `rebuilding the agent's mod failed: ${rebuilt.output}`);
+        await connect().catch(() => {});
+    };
+    if (installed.problems.length > 0) {
+        await restore();
+        const config = installed.problems.some((p) => p.startsWith("building"));
+        return {
+            ids,
+            problem: { status: config ? "error" : "fail", ...(config ? { errorKind: "config" as const } : {}), message: installed.problems.join("; ") },
+            restore: async () => {}
+        };
+    }
+    await connect();
+    return { ids, problem: null, restore };
 }
 
 /**

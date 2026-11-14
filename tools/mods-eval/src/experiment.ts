@@ -143,7 +143,7 @@ export async function runExperiment(config: ExperimentConfig, opts: ExperimentOp
             experiment: opts.experimentName,
             trial: run.trial,
             variant: run.variant,
-            agent: config.agent,
+            agent: { ...config.agent, ...(run.variant.agent ?? {}) },
             spotfireUrl: config.spotfireUrl,
             spotfireMock,
             spotfireTools: config.spotfireTools,

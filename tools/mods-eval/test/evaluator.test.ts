@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import path from "node:path";
 import { test } from "node:test";
-import { computeMetrics, evaluateTrajectory, expandCommand, getPath, matchValue, outcomeOf } from "../src/evaluator.js";
+import { assertionError, computeMetrics, evaluateTrajectory, expandCommand, getPath, matchValue, outcomeOf } from "../src/evaluator.js";
 import { resolvePlaceholders } from "../src/placeholders.js";
 import type { AgentRunResult, EvalTask, TrajectoryEntry, TrajectoryLog } from "../src/types.js";
 
@@ -245,4 +245,12 @@ test("metrics count failed calls per tool, build attempts and knowledge reads", 
     assert.equal(m.totalTokens, 160);
     assert.deepEqual(m.knowledgeFilesRead, ["docs/spotfire-api/pitfalls.md"]);
     assert.equal(computeMetrics(trajectory([]), agent({ shellCommands: null, fileReads: null })).buildAttempts, null);
+});
+
+test("a grader's failure message is the error its assertion threw", () => {
+    const result = (assertion: unknown) => ({ content: [{ type: "text", text: JSON.stringify({ Passed: false, Assertion: assertion }) }] });
+    assert.equal(assertionError(result({ Error: "Error: running it again added: pages 2 -> 3" })), "Error: running it again added: pages 2 -> 3");
+    assert.equal(assertionError(result({ Error: null })), null);
+    assert.equal(assertionError(result(null)), null);
+    assert.equal(assertionError({ content: [{ type: "text", text: "not json" }] }), null);
 });

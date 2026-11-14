@@ -74,6 +74,29 @@ test("refuses to mix runs against the mock Spotfire with live runs", () => {
     assert.equal(compareRuns(allMock.base, allMock.cand, opts).refused, false);
 });
 
+test("a model set per variant is compared, with a warning; a model that differs within a variant is refused", () => {
+    const opus = (r: LoadedRun) => {
+        r.meta.variant = { ...r.meta.variant, agent: { model: "opus" } };
+        r.meta.agent = { ...r.meta.agent, model: "opus" };
+        return r;
+    };
+    const one = fixture();
+    const c = compareRuns(one.base, one.cand.map(opus), opts);
+    assert.equal(c.refused, false, c.problems.join("; "));
+    assert.ok(c.warnings.some((w) => w.includes("different models (m, opus)")));
+
+    // Without a per-variant setting, a different model is a setup mismatch, as before.
+    const two = fixture();
+    for (const r of two.cand) {
+        r.meta.agent = { ...r.meta.agent, model: "opus" };
+    }
+    assert.ok(compareRuns(two.base, two.cand, opts).problems.some((p) => p.includes("runs differ in agent")));
+
+    const three = fixture();
+    const mixed = three.cand.map((r, i) => (i === 0 ? opus(r) : ((r.meta.variant = { ...r.meta.variant, agent: { model: "opus" } }), r)));
+    assert.ok(compareRuns(three.base, mixed, opts).problems.some((p) => p.includes("runs of cand differ in model or effort")));
+});
+
 test("warns when the variants have identical knowledge files", () => {
     const { base, cand } = fixture((s) => ({ ...s, files: { "docs/a.md": "same" } }));
     const c = compareRuns(base, cand, opts);

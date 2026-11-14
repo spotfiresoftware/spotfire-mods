@@ -394,6 +394,7 @@ export async function runEval(task: EvalTask, opts: RunEvalOptions): Promise<Run
                 runDir,
                 env: sealed.env,
                 upstream: { url: upstreamUrl, token: opts.spotfireToken, mock: opts.spotfireMock != null },
+                devServerUrl: opts.devServer ? `http://127.0.0.1:${opts.devServer.port}/` : null,
                 progress
             });
             checks = result.checks;
@@ -460,6 +461,7 @@ export async function runEval(task: EvalTask, opts: RunEvalOptions): Promise<Run
     const report: EvalReport = {
         taskId: task.id,
         kind: task.kind,
+        ...(task.family ? { family: task.family } : {}),
         targets: task.targets,
         variant: opts.variant.name,
         trial: opts.trial,

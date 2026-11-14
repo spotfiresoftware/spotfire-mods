@@ -126,6 +126,37 @@ agent: { adapter: claude-code, model: claude-x }
     assert.equal(config.trials, 3);
     assert.equal(config.proxyPort, 9334);
     assert.equal(config.devServer?.port, 8090);
+
+    await writeFile(
+        path.join(dir, "models.yaml"),
+        `
+name: models
+tasks: [tasks]
+variants:
+  - { name: v5-sonnet, dir: variants/v1 }
+  - { name: v5-opus, dir: variants/v1, agent: { model: claude-opus-5-5, reasoningEffort: high } }
+agent: { adapter: claude-code, model: claude-sonnet-5-5 }
+`
+    );
+    const models = await loadExperiment(path.join(dir, "models.yaml"));
+    assert.equal(models.variants[0]!.agent, undefined);
+    assert.deepEqual(models.variants[1]!.agent, { model: "claude-opus-5-5", reasoningEffort: "high" });
+    await writeFile(
+        path.join(dir, "models-bad.yaml"),
+        `
+name: models
+tasks: [tasks]
+variants:
+  - { name: v, dir: variants/v1, agent: { model: auto, adapter: copilot-cli } }
+agent: { adapter: claude-code, model: claude-sonnet-5-5 }
+`
+    );
+    await assert.rejects(loadExperiment(path.join(dir, "models-bad.yaml")), (e: unknown) => {
+        const text = (e as ValidationError).errors.join("\n");
+        assert.match(text, /variants\[0\]\.agent: only model and reasoningEffort can be set per variant, not adapter/);
+        assert.match(text, /variants\[0\]\.agent\.model: pin a model/);
+        return true;
+    });
 });
 
 test("rejects which without resultMatch and maxCalls below minCalls", async () => {

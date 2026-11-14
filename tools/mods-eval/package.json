@@ -10,6 +10,7 @@
     "scripts": {
         "build": "tsc",
         "snapshot": "node scripts/build-snapshot.mjs",
+        "snapshot:ads": "node scripts/build-ads-snapshot.mjs",
         "test": "tsc && node --test \"dist/test/**/*.test.js\"",
         "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\""
     },

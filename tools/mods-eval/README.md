@@ -47,6 +47,14 @@ The diagram's source is [docs/architecture.svg](docs/architecture.svg). For a fi
 
     Each run records a hash of the snapshot. `compare` refuses runs that started from different snapshots.
 
+    The brownfield tasks start from `snapshots/ads-<commit>`: the acquisition and divestiture screening mod of `sf-engr-spotfire-industry-pro-mods` at a commit, with the starter's knowledge layer (`AGENTS.md`, `CLAUDE.md`, `docs/`, `.claude/`) and its vendored `@spotfire` packages. Build the starter first, then:
+
+    ```sh
+    npm run snapshot:ads -- --commit 216be89 [--repo <path>] [--update-lock]
+    ```
+
+    `--repo` defaults to `$ADS_REPO`, then to `sf-engr-spotfire-industry-pro-mods` next to this repository; the commit is read with `git archive`, so the checkout doesn't matter. The script removes the mod's skills-kit index, build brief and knowledge-service MCP config, moves `docs/USER_MANUAL.md` to the root (a variant replaces `docs/`), resolves the dependencies against public npm, and checks that the mod builds and type-checks. See the header of [scripts/build-ads-snapshot.mjs](scripts/build-ads-snapshot.mjs).
+
 3. Set the credentials. The harness reads these environment variables; nothing else from your profile reaches the agent.
 
     | Variable | Used for |
@@ -310,7 +318,7 @@ npx mods-eval report runs/<experiment> [--baseline <variant>] [--force] [--start
 
 | Table | One row per | Columns besides the run's |
 | --- | --- | --- |
-| `runs.csv` | run | `outcome` (Tiers 1–2), `judge_outcome`, `passed` (both), failed checks and critical criteria, isolation, agent and model, `duration_s`, turns, tokens, `cost_usd`, `judge_cost_usd`, MCP calls, build attempts, knowledge files and targets read, `knowledge_tokens_read`, `api_name_errors`, context figures and cost by source (below), start and finish times, `run_dir`, `kept_mod`; the agent's setup and subagents (below); `regraded_checks` and `outcome_before_regrade` after a [regrade](#fixing-a-task-after-a-run-regrade); `api_dts_lookups` and `api_dts_tokens_in_context` (below); `knowledge_listings` (tool calls that listed or searched a knowledge folder rather than read a file) and `subagent_input_cost_usd` (the input cost of subagents' requests) |
+| `runs.csv` | run | `outcome` (Tiers 1–2), `judge_outcome`, `passed` (both), failed checks and critical criteria, isolation, agent and model, `duration_s`, turns, tokens, `cost_usd`, `judge_cost_usd`, MCP calls, build attempts, knowledge files and targets read, `knowledge_tokens_read`, `api_name_errors`, context figures and cost by source (below), start and finish times, `run_dir`, `kept_mod`; the agent's setup and subagents (below); `regraded_checks` and `outcome_before_regrade` after a [regrade](#fixing-a-task-after-a-run-regrade); `api_dts_lookups` and `api_dts_tokens_in_context` (below); `knowledge_listings` (tool calls that listed or searched a knowledge folder rather than read a file) and `subagent_input_cost_usd` (the input cost of subagents' requests); `family` (the task's `family:`); delegation: `subagent_gathered_tokens` (what the subagents' contexts grew by while working), `subagent_returned_tokens` (what they handed back; a result too large to send is counted at its full size, as Claude Code saves it to a file the main agent reads back), `subagents_parallel`, `subagent_models`, and `estimated_main_carried_tokens_saved` ((gathered − returned) × the main agent's requests after the result came back) |
 | `checks.csv` | Tier 1 and Tier 2 check | `tier`, `check`, `status`, `message`, `regraded` and `status_before_regrade` |
 | `criteria.csv` | judge criterion | `criterion`, `critical`, `verdict`, `votes_pass`, `votes`, `split`, `evidence` |
 | `knowledge-reads.csv` | knowledge file or folder a run read | `file`, `folder`, `is_target`, `existed_at_start`, how it entered the context (below), `agents` (the sessions that read it) |
@@ -558,6 +566,7 @@ npx mods-eval compare runs/<experiment> --baseline baseline-2026-11-04 --candida
 - **Without `include`,** every top-level entry in the variant folder is applied. The command-line `--knowledge name=dir` works this way, because it cannot pass `include`.
 - **Every included path must exist** in the variant folder, or the run stops with an error.
 - **`remove` deletes paths from the workspace** after `include` is applied; a path that is not there is ignored. Use `include: []` with it, so that nothing from the variant folder is applied.
+- **`agent: { model, reasoningEffort }` on a variant** overrides the experiment's `agent` for that variant only, so the main model can be a factor within one experiment, e.g. the same knowledge as `v5-sonnet` and `v5-opus`. Only these two keys may be set per variant; pin the model id. `compare` and `report` then compare variants that differ in model, with a warning that the differences include the model; runs of one variant must all use the same model and effort. A calibration (`startReference`) is matched per model, so it needs a run of the minimal variant on each model.
 - **A removed file that `postinstall` runs skips `postinstall`.** The starter's `postinstall` generates the API index with `docs/spotfire-api/generate-index.mjs`; a variant that removes `docs` gets no index, and `run.json` says why in `postinstallSkipped`.
 - **Leave out `docs/spotfire-api/index/`.** It is regenerated in each workspace by `npm run postinstall`, after the variant is applied.
 - **Names** may only contain letters, digits, `.`, `_` and `-`.
@@ -608,6 +617,7 @@ A task is one request to the agent, together with how to grade the result. Put t
 # Targets the "collections are not arrays" pitfall.
 id: numeric-column-totals               # unique; letters, digits, '.', '_', '-'
 kind: targeted                          # targeted | control
+family: brownfield                      # optional: a label grouping tasks in the report (runs.csv family)
 targets:                                # the knowledge this task depends on (file or file#section)
   - docs/spotfire-api/pitfalls.md#net-collections-are-not-javascript-arrays
 prompt: >-
@@ -706,6 +716,14 @@ verification:                           # Tier 2: the result
         expectLive: [{ path: json.Script.Result, contains: "-42626.89" }]
       ```
     - `expectLive` lists matchers that need a Spotfire that executes scripts, such as figures in a read-only script's `json.Script.Result`. They are checked live and skipped against the mock, which says so in the check's message.
+    - **`grader: { file }`**, with `replayAgentCall` of `run_verification`, runs a grader of the task's as the assertion of the agent's replayed call, for what a result can't show, e.g. that asking again adds nothing. A grader is a TypeScript module, relative to the task file, that exports `grade({ document, args, rerun })`: it runs in the same transaction right after the agent's script, `args` are the script's arguments, and `rerun(overrides?)` runs the agent's script again with them, or with some replaced. It throws to fail; what it returns is the assertion's `Result`, and the check's message gives what it threw. Before the first check with a grader, the harness adds each grader to the agent's mod as a script with the agent's script's parameters (`src/scripts/mods-eval-graders/`, importing the agent's module after a module that captures its entry point), builds it (`npm run build --ignore-scripts`, so a prebuild that checks the manifest doesn't refuse the grader) and reconnects it; after the last such check it takes them out, builds the agent's mod again and reconnects it. Put grader checks last: the checks between the first and the last see the graders in the mod. Graders are built by esbuild, not type-checked. The mock only checks that the grader is served. [tasks/graders/rerun.ts](tasks/graders/rerun.ts) fails when a second run adds a page, visualization, marking, data table, column, relation, filtering scheme, bookmark or document property:
+
+      ```yaml
+      - name: rerun
+        replayAgentCall: { tool: run_verification, which: any, match: [{ path: scriptId, in: "{scripts:action}" }] }
+        grader: { file: ../graders/rerun.ts }
+        expect: [{ path: json.Passed, equals: true }]
+      ```
     - The mock also implements `read_skill` for the skills of connected mods, which the skill tasks use to check that Spotfire loads a `SKILL.md`. The proxy keeps it from agents.
 
 ### Fixing a task after a run: `regrade`
@@ -722,7 +740,7 @@ The workspaces are gone, so `regrade` works from what each run recorded, and onl
 
 - A changed **command** runs on a copy of the agent's final files (`final-files/`): enough for checks of the manifest, skills and sources, not for a build. When a check script a command calls was fixed but the command line is the same, name the command with `--commands`, e.g. `--commands skill`.
 - A changed **MCP check** matches the result saved at grading (`mcp-check-<name>.json`). With `replayAgentCall`, the agent's other calls are matched against the results the agent got at the time, which may predate its last edits; the check's message says which.
-- A check whose tool or arguments changed can't be graded offline; it becomes an error.
+- A check whose tool or arguments changed can't be graded offline; it becomes an error. So does a changed check with a `grader`, which runs the agent's script.
 
 `report.json` gets `regraded` (each changed check, before and after, and how), the original is kept as `report.before-regrade.json`, and the report lists the regraded checks. A changed prompt stops the regrade: the agent was asked something else.
 

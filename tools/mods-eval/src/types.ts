@@ -64,6 +64,12 @@ export interface McpCheck {
         /** `last` (default): the agent's last matching call. `any`: passes if one of its recent calls matches. */
         which?: "last" | "any";
     };
+    /**
+     * With replayAgentCall on run_verification: a grader, a TypeScript module that exports
+     * `grade({ document, args, rerun })`, run as the replay's assertion script. The harness adds it to the agent's mod
+     * for the check, with the replayed script's entry point available as `rerun`, and removes it afterwards.
+     */
+    grader?: { file: string };
     expect: ValueMatcher[];
     /** Matchers that need a Spotfire that executes the scripts, e.g. on a script's Result; not checked against the mock. */
     expectLive?: ValueMatcher[];
@@ -92,6 +98,8 @@ export interface JudgeSpec {
 export interface EvalTask {
     id: string;
     kind: TaskKind;
+    /** A label grouping tasks for analysis, e.g. `brownfield`, `debugging`; reported per run. */
+    family?: string;
     /** Knowledge the task depends on, e.g. `docs/spotfire-api/pitfalls.md#casting`. */
     targets: string[];
     prompt: string;
@@ -114,6 +122,11 @@ export interface KnowledgeVariant {
     include?: string[];
     /** Paths to delete from the workspace after `include` is applied, e.g. the starter's own docs. */
     remove?: string[];
+    /**
+     * Agent settings for this variant only, over the experiment's `agent`, e.g. the main model, so that the model is a
+     * factor within one experiment. Recorded with every run in `run.json` (agent.model, agent.reasoningEffort).
+     */
+    agent?: { model?: string; reasoningEffort?: string };
 }
 
 export type AdapterName = "claude-code" | "copilot-cli" | "mock";
@@ -390,6 +403,8 @@ export type Outcome = "pass" | "fail" | "incomplete" | "config-error" | "infra-e
 export interface EvalReport {
     taskId: string;
     kind: TaskKind;
+    /** The task's family, when it has one. */
+    family?: string;
     targets: string[];
     variant: string;
     trial: number;

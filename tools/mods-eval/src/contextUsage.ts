@@ -90,6 +90,32 @@ export interface ContextUsage {
     reads: KnowledgeContextRead[];
     /** Tool calls that read or searched the API declarations (`@spotfire/mods-api`'s `.d.ts` files). */
     apiLookups: ApiLookup[];
+    /** The subagents the main agent started, one per Task/Agent call, in the order they started. */
+    subagents?: SubagentUsage[];
+}
+
+/** One subagent: what it gathered in its own context, and what it handed back to the main agent. */
+export interface SubagentUsage {
+    /** As ContextRequest.agent, e.g. `doc-reader:a1b2c3d4`. */
+    agent: string;
+    type: string;
+    /** The model of its requests (the last one's, when they differ). */
+    model: string | null;
+    requests: number;
+    /** Requests of the run, first and last, of this subagent. */
+    firstRequest: number;
+    lastRequest: number;
+    /** What its context grew by from its first request to its largest: what it read and wrote while working. */
+    gatheredTokens: number;
+    /** Tokens of the result it returned, which enter the main agent's context. */
+    returnedTokens: number;
+    /** The main agent's requests after the result came back: how often the main context carried it. */
+    mainRequestsAfter: number;
+    /**
+     * Main-context tokens saved, estimated: had the main agent gathered it itself, it would have carried
+     * gatheredTokens instead of returnedTokens in each later request.
+     */
+    estimatedCarriedTokensSaved: number;
 }
 
 /** A tool call that read or searched the API declarations: what the docs left the agent to look up. */
@@ -187,6 +213,7 @@ export function parseClaudeContext(text: string, workspaceDir: string, startingF
     const requestById = new Map<string, ContextRequest>();
     const calls = new Map<string, { requestIndex: number; agent: string; name: string; input: Record<string, unknown> }>();
     const pieces: Piece[] = [];
+    const returned = new Map<string, { tokens: number; requestIndex: number }>();
     const agentOf = (event: Record<string, unknown>): string => {
         const parent = event.parent_tool_use_id;
         if (typeof parent !== "string" || parent === "") {
@@ -265,6 +292,16 @@ export function parseClaudeContext(text: string, workspaceDir: string, startingF
                     const call = calls.get(block.tool_use_id);
                     if (call) {
                         pieces.push(...resultPieces(call, resultWeight(block.content), workspaceDir, isStarting));
+                        if (call.name === "Task" || call.name === "Agent") {
+                            // A large result is saved to a file and only a preview is sent: count its full size, which
+                            // the main agent typically reads back.
+                            const text = typeof block.content === "string" ? block.content : JSON.stringify(block.content ?? "");
+                            const persisted = /Output too large \(([\d.]+)\s*(KB|MB)\)/.exec(text);
+                            const tokens = persisted
+                                ? (Number(persisted[1]) * (persisted[2] === "MB" ? 1024 * 1024 : 1024)) / 4
+                                : resultWeight(block.content);
+                            returned.set(block.tool_use_id, { tokens, requestIndex: requests.length });
+                        }
                     }
                 } else if (block?.type === "text" && typeof block.text === "string") {
                     // Claude Code injects a loaded skill's SKILL.md as user text: "Base directory for this skill: <dir>".
@@ -301,7 +338,32 @@ export function parseClaudeContext(text: string, workspaceDir: string, startingF
             apiLookups.push({ ...p.lookup, agent: p.agent, requestIndex: p.requestIndex, tokens: Math.round(p.tokens) });
         }
     }
-    return { requests, reads, apiLookups };
+    const subagents: SubagentUsage[] = [];
+    for (const [id, call] of calls) {
+        if (call.name !== "Task" && call.name !== "Agent") {
+            continue;
+        }
+        const type = typeof call.input.subagent_type === "string" ? call.input.subagent_type : "subagent";
+        const agent = `${type}:${id.slice(-8)}`;
+        const own = requests.filter((r) => r.agent === agent);
+        const back = returned.get(id);
+        const returnedTokens = Math.round(back?.tokens ?? 0);
+        const gatheredTokens = own.length ? Math.max(...own.map((r) => r.contextTokens)) - own[0]!.contextTokens : 0;
+        const mainRequestsAfter = back ? requests.filter((r) => r.agent === MAIN_AGENT && r.index > back.requestIndex).length : 0;
+        subagents.push({
+            agent,
+            type,
+            model: own.at(-1)?.model ?? null,
+            requests: own.length,
+            firstRequest: own[0]?.index ?? 0,
+            lastRequest: own.at(-1)?.index ?? 0,
+            gatheredTokens,
+            returnedTokens,
+            mainRequestsAfter,
+            estimatedCarriedTokensSaved: Math.max(0, gatheredTokens - returnedTokens) * mainRequestsAfter
+        });
+    }
+    return { requests, reads, apiLookups, subagents };
 }
 
 function emptyCategories(): Record<ContextCategory, number> {
@@ -588,7 +650,23 @@ export function summarizeContext(usage: ContextUsage, threshold = LONG_PROMPT_TO
         knowledgeCarriedTokensOverThreshold: sum(over, (r) => r.knowledgeTokensInContext),
         apiLookups: usage.apiLookups.length,
         apiTokensInContext: usage.apiLookups.reduce((a, l) => a + l.tokens, 0),
+        ...delegation(usage.subagents ?? []),
         ...costBySource(usage)
+    };
+}
+
+/** Per-run delegation figures from the subagents. */
+function delegation(subagents: SubagentUsage[]) {
+    const sum = (f: (s: SubagentUsage) => number) => subagents.reduce((a, s) => a + f(s), 0);
+    const ran = subagents.filter((s) => s.requests > 0);
+    // Two subagents ran in parallel when their request ranges overlap.
+    const parallel = ran.some((a, i) => ran.some((b, j) => j > i && a.firstRequest <= b.lastRequest && b.firstRequest <= a.lastRequest));
+    return {
+        subagentGatheredTokens: sum((s) => s.gatheredTokens),
+        subagentReturnedTokens: sum((s) => s.returnedTokens),
+        subagentsParallel: parallel,
+        subagentModels: [...new Set(ran.map((s) => s.model).filter((m): m is string => m !== null))].sort(),
+        estimatedMainCarriedTokensSaved: sum((s) => s.estimatedCarriedTokensSaved)
     };
 }
 
