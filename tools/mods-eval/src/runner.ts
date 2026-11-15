@@ -66,6 +66,8 @@ export interface RunEvalOptions {
     spotfireTools?: string[] | null;
     /** Live Spotfire only: check, and add when missing, the fixture tables in the open analysis. Default true. */
     spotfireFixture?: boolean;
+    /** Live Spotfire: the fixture mod's folder; `fixtures/spotfire` when unset. */
+    spotfireFixtureDir?: string | null;
     proxyPort: number;
     devServer: DevServerConfig | null;
     passThroughEnv: string[];
@@ -237,7 +239,13 @@ export async function runEval(task: EvalTask, opts: RunEvalOptions): Promise<Run
             progress(`checking Spotfire at ${opts.spotfireUrl} and the fixture tables`);
             let live: LiveSpotfire;
             try {
-                live = await prepareLiveSpotfire({ url: opts.spotfireUrl, token: opts.spotfireToken, create: true, progress });
+                live = await prepareLiveSpotfire({
+                    url: opts.spotfireUrl,
+                    token: opts.spotfireToken,
+                    create: true,
+                    fixtureDir: opts.spotfireFixtureDir ?? undefined,
+                    progress
+                });
             } catch (e) {
                 return abort(e instanceof SpotfireNotReady ? e.message : `cannot prepare Spotfire: ${(e as Error).message}`);
             }
@@ -402,7 +410,11 @@ export async function runEval(task: EvalTask, opts: RunEvalOptions): Promise<Run
         }
         if (liveSpotfire) {
             // The proxy hides the tools that change the analysis for good, so this should never fail.
-            const problems = await checkLiveFixture({ url: opts.spotfireUrl, token: opts.spotfireToken });
+            const problems = await checkLiveFixture({
+                url: opts.spotfireUrl,
+                token: opts.spotfireToken,
+                fixtureDir: opts.spotfireFixtureDir ?? undefined
+            });
             meta.isolationChecks.push({
                 name: "spotfire-fixture-unchanged",
                 status: problems.length === 0 ? "pass" : "fail",

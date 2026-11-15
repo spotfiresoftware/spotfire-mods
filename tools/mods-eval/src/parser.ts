@@ -92,6 +92,10 @@ export async function parseExperiment(
         agent: parseAgent(v, "agent", o?.agent, base),
         spotfireUrl: v.url("spotfire.url", spotfire?.url, true) ?? DEFAULT_SPOTFIRE_URL,
         spotfireMock: mock ? path.resolve(base, mock) : null,
+        spotfireFixtureDir: (() => {
+            const dir = v.string("spotfire.fixture", spotfire?.fixture, true);
+            return dir ? path.resolve(base, dir) : null;
+        })(),
         spotfireTools: v.stringArray("spotfire.tools", spotfire?.tools, true) ?? DEFAULT_AGENT_TOOLS,
         proxyPort: v.int("proxyPort", o?.proxyPort, { min: 1, max: 65535, optional: true }) ?? 9334,
         devServer: parseDevServer(v, o?.devServer),
@@ -106,6 +110,9 @@ export async function parseExperiment(
         if (!(await isDirectory(dir))) {
             v.error(`startReference[${i}]`, `folder not found: ${dir}; run the calibration experiment first`);
         }
+    }
+    if (config.spotfireFixtureDir && !(await isDirectory(config.spotfireFixtureDir))) {
+        v.error("spotfire.fixture", `folder not found: ${config.spotfireFixtureDir}`);
     }
     for (const [i, entry] of (v.stringArray("tasks", o?.tasks) ?? []).entries()) {
         const p = path.resolve(base, entry);
@@ -309,7 +316,7 @@ function parseMcpCheck(v: Validator, at: string, raw: unknown, base: string): Mc
                 match: parseMatchers(v, `${at}.replayAgentCall.match`, replay.match),
                 ...(replay.which === undefined
                     ? {}
-                    : { which: v.oneOf(`${at}.replayAgentCall.which`, replay.which, ["last", "any"] as const) })
+                    : { which: v.oneOf(`${at}.replayAgentCall.which`, replay.which, ["last", "any", "each"] as const) })
             },
             ...(grader ? { grader } : {}),
             expect: parseMatchers(v, `${at}.expect`, o?.expect),

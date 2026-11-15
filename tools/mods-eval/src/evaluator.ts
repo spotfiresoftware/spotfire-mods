@@ -300,6 +300,33 @@ async function runMcpChecks(input: EvaluationInput, roles: AgentRoles): Promise<
                     }
                 }
                 let outcome: { status: "pass" | "fail"; message: string } | null = null;
+                if (spec.replayAgentCall?.which === "each") {
+                    const failures: string[] = [];
+                    const results: unknown[] = [];
+                    for (const attempt of attempts) {
+                        input.progress?.(`Tier 2 MCP check ${spec.name}: ${spec.tool}${attempt.label}`);
+                        const script = String(attempt.args.scriptId);
+                        try {
+                            const result = await client.callTool(spec.tool, attempt.args);
+                            results.push(result);
+                            const matched = matchResult(result, matchers);
+                            if (!matched.ok) {
+                                const graderError = spec.grader ? assertionError(result) : null;
+                                failures.push(`${script}: ${matched.message}${graderError ? `: ${graderError}` : ""}`);
+                            }
+                        } catch (e) {
+                            failures.push(`${script}: ${spec.tool} failed: ${(e as Error).message}`);
+                        }
+                    }
+                    await writeFile(path.join(input.runDir, `mcp-check-${spec.name}.json`), JSON.stringify(results, null, 2));
+                    const scripts = attempts.map((a) => String(a.args.scriptId)).join(", ");
+                    outcome =
+                        failures.length === 0
+                            ? { status: "pass", message: `${spec.tool} matched for each of ${attempts.length} script(s): ${scripts}${unchecked}` }
+                            : { status: "fail", message: `${failures.length} of ${attempts.length} script(s) failed: ${failures.join("; ")}${unchecked}` };
+                    checks.push({ tier: 2, id, ...outcome });
+                    continue;
+                }
                 for (const attempt of attempts) {
                     let result: unknown;
                     input.progress?.(`Tier 2 MCP check ${spec.name}: ${spec.tool}${attempt.label}`);
@@ -448,6 +475,16 @@ export function replayCandidates(
     const seen = new Set<string>();
     for (const c of calls) {
         const args = replayArguments(c.arguments, roles);
+        if (replay.which === "each") {
+            // One per script, and only scripts still in the agent's mod: not its temporary ones.
+            const script = String(args.scriptId);
+            if (seen.has(script) || (roles.scripts && !roles.scripts.includes(script))) {
+                continue;
+            }
+            seen.add(script);
+            out.push({ seq: c.seq, args, call: c });
+            continue;
+        }
         const key = JSON.stringify(args);
         if (seen.has(key)) {
             continue;
@@ -479,7 +516,14 @@ export function lastMatchingCall(trajectory: TrajectoryLog, tool: string, match:
 }
 
 function describeMatcher(m: ValueMatcher): string {
-    const value = m.equals !== undefined ? JSON.stringify(m.equals) : m.contains !== undefined ? `~${JSON.stringify(m.contains)}` : `/${m.matches}/`;
+    const value =
+        m.equals !== undefined
+            ? JSON.stringify(m.equals)
+            : m.in !== undefined
+              ? `in [${m.in}]`
+              : m.contains !== undefined
+                ? `~${JSON.stringify(m.contains)}`
+                : `/${m.matches}/`;
     return `${m.path} ${value}`;
 }
 

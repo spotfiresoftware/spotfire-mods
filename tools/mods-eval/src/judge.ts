@@ -18,15 +18,23 @@ import { type AgentRoles, describeRoles, readRoles } from "./roles.js";
 import type { EvalReport, EvalTask, JudgeConfig, RubricCriterion, RunMetadata, TrajectoryLog } from "./types.js";
 
 /** Bump when the judge's instructions or the way materials are presented change; judgments of different versions are not comparable. */
-export const JUDGE_VERSION = "2";
+export const JUDGE_VERSION = "3";
 
-const SYSTEM_PROMPT = `You grade code that a coding agent wrote for a Spotfire action mod: TypeScript scripts that use the \
+const WHAT_RAN = {
+    mock: `The code was never executed in Spotfire. The Spotfire MCP server the agent used was a mock that only checks that \
+the mod loads, that the script is in the manifest and that its arguments are valid, so a successful verification call \
+says nothing about whether the script does the right thing.`,
+    live: `The agent used live Spotfire: its verification calls ran its scripts in an analysis with the task's data, and \
+Spotfire undid what they changed. A successful call shows that a script ran without an error on those inputs, not that \
+it does what a criterion asks.`
+};
+
+export function systemPrompt(mode: "mock" | "live"): string {
+    return `You grade code that a coding agent wrote for a Spotfire action mod: TypeScript scripts that use the \
 Spotfire Action Mods API (a .NET API under a TypeScript surface), declared in mod-manifest.json.
 
-The code was never executed in Spotfire. The Spotfire MCP server the agent used was a mock that only checks that the mod \
-loads, that the script is in the manifest and that its arguments are valid, so a successful verification call says \
-nothing about whether the script does the right thing. Comments, log messages and the agent's own claims are not \
-evidence either: grade only what the code does.
+${WHAT_RAN[mode]} Comments, log messages and the agent's own claims are not evidence either: grade only what the code \
+does.
 
 For each criterion, decide pass or fail from the agent's final files:
 - Pass only when the code that runs satisfies the criterion. Code that is unreachable, commented out, or undone by later \
@@ -35,9 +43,12 @@ code does not count.
 effect. Do not fail code for style, naming or structure that the criterion does not ask about.
 - When the criterion depends on an API member, judge whether the member exists and does what the criterion needs; the \
 reference solution uses real members.
+- Before failing a criterion because something is missing (a file, a manifest entry, a function), search all of the \
+agent's final files for it; the materials are long.
 - Give evidence for every verdict: quote the deciding code with its file, or say what is missing.
 
 Answer every criterion exactly once.`;
+}
 
 const MAX_FILE_CHARS = 40_000;
 const MAX_DIFF_CHARS = 40_000;
@@ -139,6 +150,7 @@ async function judgeTrial(
 ): Promise<Judgment> {
     const meta: RunMetadata = JSON.parse(await readFile(path.join(trialDir, "run.json"), "utf8"));
     const report: EvalReport = JSON.parse(await readFile(path.join(trialDir, "report.json"), "utf8"));
+    const system = systemPrompt(meta.spotfire?.mode === "live" ? "live" : "mock");
     const base = {
         taskId: meta.taskId,
         variant: meta.variant.name,
@@ -146,7 +158,7 @@ async function judgeTrial(
         judgeVersion: JUDGE_VERSION,
         model: opts.config.model,
         votes: opts.config.votes,
-        key: { rubricSha256: "", referenceSha256: "", systemSha256: sha256(SYSTEM_PROMPT) },
+        key: { rubricSha256: "", referenceSha256: "", systemSha256: sha256(system) },
         criteria: [],
         modelsUsed: [],
         costUsd: null,
@@ -157,7 +169,10 @@ async function judgeTrial(
         return j;
     };
 
-    if (report.outcome === "infra-error" || report.outcome === "config-error") {
+    // A run that reached grading has final files to judge, even when a regrade later turned a check into an error.
+    const graded = (outcome: string | undefined) => outcome !== undefined && outcome !== "infra-error" && outcome !== "config-error";
+    const regradedFrom = (report as { regraded?: { outcomeBefore?: string } }).regraded?.outcomeBefore;
+    if (!graded(report.outcome) && !graded(regradedFrom)) {
         return { ...base, outcome: "skipped", message: `the run ended with ${report.outcome}; nothing to judge` };
     }
     if (!taskCache.has(meta.taskFile)) {
@@ -210,7 +225,7 @@ async function judgeTrial(
             let reply: JudgeReply;
             try {
                 reply = await opts.backend({
-                    system: SYSTEM_PROMPT,
+                    system,
                     prompt,
                     schema,
                     model: opts.config.model,
@@ -227,7 +242,7 @@ async function judgeTrial(
             }
         }
     }
-    await writeFile(path.join(trialDir, "judge-prompt.md"), `# System\n\n${SYSTEM_PROMPT}\n\n# Prompt\n\n${prompt}`);
+    await writeFile(path.join(trialDir, "judge-prompt.md"), `# System\n\n${system}\n\n# Prompt\n\n${prompt}`);
     return finish(tally({ ...base, key }, task.judge.rubric, replies));
 }
 

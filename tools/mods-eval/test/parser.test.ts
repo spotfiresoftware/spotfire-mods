@@ -270,6 +270,20 @@ test("resolves startReference against the experiment folder and requires it to e
     });
 });
 
+test("resolves spotfire.fixture against the experiment folder and requires it to exist", async () => {
+    const dir = await tempDir();
+    await mkdir(path.join(dir, "fixtures", "ads"), { recursive: true });
+    const yaml = (fixture: string) => `name: exp\ntasks: []\nvariants: [{ name: v, dir: . }]\nagent: { adapter: mock }\nspotfire: { fixture: ${fixture} }\n`;
+    await writeFile(path.join(dir, "exp.yaml"), yaml("fixtures/ads"));
+    assert.equal((await loadExperiment(path.join(dir, "exp.yaml"))).spotfireFixtureDir, path.join(dir, "fixtures", "ads"));
+
+    await writeFile(path.join(dir, "missing.yaml"), yaml("fixtures/nope"));
+    await assert.rejects(loadExperiment(path.join(dir, "missing.yaml")), (e: unknown) => {
+        assert.match((e as ValidationError).errors.join("\n"), /spotfire\.fixture: folder not found: .*nope/);
+        return true;
+    });
+});
+
 test("rejects an unpinned model and a variant path outside its folder", async () => {
     const dir = await tempDir();
     await writeFile(

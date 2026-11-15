@@ -52,6 +52,18 @@ test("which: any replays the agent's distinct calls newest first, at most MAX_RE
     assert.deepEqual(last.map((c) => c.seq), [8]);
 });
 
+test("which: each replays the agent's last call of each script still in its mod", () => {
+    const calls = [
+        call(1, { scriptId: "page", arguments: { n: 1 } }, "{}"),
+        call(2, { scriptId: "growth", arguments: {} }, "{}"),
+        call(3, { scriptId: "tmp-probe", arguments: {} }, "{}"),
+        call(4, { scriptId: "page", arguments: { n: 2 } }, "{}")
+    ];
+    const spec: McpCheck = { name: "x", tool: "run_verification", arguments: {}, replayAgentCall: { match: [], which: "each" }, expect: [] };
+    const each = replayCandidates(trajectory(calls), spec, { ...ROLES, action: ["page"], scripts: ["growth", "page"] });
+    assert.deepEqual(each.map((c) => [c.seq, c.args.scriptId]), [[4, "page"], [2, "growth"]]);
+});
+
 const OLD_TASK = `id: t
 kind: targeted
 prompt: Ask for growth.

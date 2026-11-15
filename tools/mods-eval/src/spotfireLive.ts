@@ -115,7 +115,7 @@ export async function prepareLiveSpotfire(opts: {
         if (problems.length > 0) {
             throw new SpotfireNotReady(
                 `the open analysis does not have the fixture tables mods-eval expects: ${problems.join("; ")}. Open an ` +
-                    `analysis without Sales and Targets tables and the harness adds them.`
+                    `analysis without ${Object.keys(expected).join(", ")} tables and the harness adds them.`
             );
         }
         return {

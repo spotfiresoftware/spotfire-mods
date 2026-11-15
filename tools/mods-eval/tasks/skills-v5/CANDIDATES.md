@@ -6,8 +6,8 @@ the acquisition-divestiture-screening mod (ADS: `sf-engr-spotfire-industry-pro-m
 
 Each candidate gives:
 - **Prompt:** the user's request as written.
-- **Start:** the snapshot (`starter`, or ADS at a commit) and the fixture (`sales`, `ads`, or `ads-analysis` with
-  the pages ADS builds).
+- **Start:** the snapshot (`starter`, `ads` as committed, or `ads-ported`) and the fixture (`sales`, `ads`, or
+  `ads-analysis` with the pages ADS builds).
 - **Why v4/v5 may fail:** the silent failure, with the feedback note it comes from where there is one.
 - **Delegation:** which conditions make a subagent worthwhile:
   - H1: much to read for little to extract;
@@ -24,151 +24,141 @@ Mark each candidate **keep**, **edit** or **drop**, and add your own at the end.
 
 ---
 
-## F1 — existing project (brownfield): change requests on the ADS mod
+## F1 — existing project (brownfield): move ADS from insight agents to skills and scripts
 
-Start: ADS at `216be89` (its last code commit), with its `.claude/skills` kit removed and the variant's knowledge
-added. Fixture: `ads`. Every F1 task also runs regression scenarios on the scripts it doesn't touch.
+ADS is built the old way: two insight agents (`portfolio-valuation`, 818 lines, and `disposition-writer`, 711 lines
+with a structured LLM call), cards whose sub-cards call action scripts with 7–24 parameters, and a playbook skill that
+checks `list_agents` and drives built-in tools. F1 is one task: move all of it to the new way. That means a skill that
+Spotfire's assistant follows, read-only scripts for the figures, action scripts for changes to the document, the
+assistant writing the words, and an action script rather than a built-in tool wherever both can do a step.
 
-### F1-1 Rate-shock scenario on the tornado
-> The sensitivity tornado shows price and opex shocks. Add an interest-rate shock: ±2 points on the discount rate,
-> with its own bar, and make sure the KPI tiles and the memo quote the same impact. Re-running the playbook shouldn't
-> pile up bars.
+(Earlier versions: first, changes within the insight-agent design, dropped; then five migration tasks, merged here
+into one.)
 
-- **Why it fails:** the tornado's measures are aliased expressions with `<[Axis.Default.Names]>` on the category axis
-  (note *multi-measure-axis-names*). The impact appears in 3 places: `show-disposition-drivers`, the KPI tiles and the
-  `disposition-writer` evidence. An agent that edits one of them breaks parity. Rerun safety comes from
-  `clearPageVisuals` (note *idempotent-page-rebuild*).
-- **Delegation:** H1 (about 2k lines across 3 scripts and the visualization utils), H3.
-- **Grading:**
-  - live: the tornado renders with 7 bars;
-  - scenario: run twice and get one chart; the rate bar matches the KPI tile's figure;
-  - judge: the bar is computed with the same NPV flow as the other bars.
-- **Cost:** $1.5–2.5.
+### F1 Port the screening playbook off the insight agents
+Start: ADS at `216be89`. Fixture: `ads`. `agentTimeoutMs`: 90 minutes (the default is 30).
 
-### F1-2 Follow the price deck the analyst picks
-> When I switch the price deck in the document properties, the ranking and the KPI tiles should follow without
-> re-running anything. Today some of them stay on the old deck.
+> This mod still works the old way: valuation and the disposition sentence come from insight agents, and I get the
+> ranking by accepting cards. Move it to skills and scripts. I want to ask the assistant for a valuation ("what's the
+> NPV of the Permian bolt-on package at 8%?"), for the ranking page and for the disposition directly, and get the same
+> numbers and charts as today. The assistant should draft the disposition sentence itself, in the same wording, and
+> ask me before recording it. Wherever a script can do a step, use the script rather than Spotfire's built-in tools.
+> Then remove the agents and whatever only they use. Everything else must keep working.
 
-- **Why it fails:** seed versus assign (note *assign-prompted-properties*). The calculated columns must read
-  `DocumentProperty("priceDeck")`. Values computed in TypeScript and frozen into titles or reference layers don't
-  follow. The agent has to find every place the deck is used.
-- **Delegation:** H1 (searching `screening.ts`, `valuationFlows.ts` and 3 scripts).
-- **Grading:**
-  - scenario: set the property to `corp_low`, then read a calculated column and a KPI value, which must change; set
-    it back;
-  - judge: no frozen deck in titles or reference layers.
-- **Cost:** $1–2.
+- **Why it fails:** the parts each fail in their own way, and together they need a plan:
+  - **Valuation:** a read-only script that shares `valuationFlows.ts` instead of reimplementing it. The deal scope
+    rules and the per-asset OVER weighting are easy to get wrong (note *window-column-double-counting*).
+  - **Ranking:** `apply-valuation` takes 24 parameters because the card filled them in. An action script the
+    assistant calls should take a few and find the columns itself, rebuild the page rather than append to it (note
+    *idempotent-page-rebuild*), and follow the deck property rather than freeze it into titles (note
+    *assign-prompted-properties*).
+  - **Disposition:** the driver ranking moves into a read-only script, and the closed, mode-specific wording moves
+    into the skill's references. Nothing may call `llm.ts`, and recording waits for the analyst.
+  - **Playbook:** every step is mapped to a script where one can do it, a built-in tool is kept only where none can,
+    and the order and checkpoints of the screen are preserved.
+  - **Retiring the agents:** tracing what only the agents use (`llm.ts`, the text bundle and its manifest check, the
+    icons, the LLM style resources, the tests, the manifest's `agents`), while keeping what the scripts share
+    (`valuationFlows.ts`, `screening.ts`).
+- **Delegation:** all three conditions, strongly:
+  - H1: about 5,750 lines of code, plus the skill and its references;
+  - H2: valuation, ranking and disposition are independent once the plan is made;
+  - H3: a long session.
 
-### F1-3 A fourth action: "Hold for review"
-> Add a "Hold for review" action for assets whose breakeven is within 5% of the threshold. It should show up in the
-> action mix chart with its own color, in the ranking's coloring, and the shortlist should leave these assets out.
+  This is the task most likely to make delegation pay.
+- **Grading:** each part has its own checks, so a run that ports three parts out of five shows as such, not just as
+  a fail:
 
-- **Why it fails:** `Suggested_Action` is a windowed classification. A row-level term mixed into it gives an asset
-  several actions (note *mixed-scope-classification*). The action list is used by the color maps in
-  `apply-valuation`, by the shortlist filter, by the memo vocabulary and by the skill's references.
-- **Delegation:** H1, H2 (independent edits in 4–5 files).
-- **Grading:**
-  - live: a scenario counts distinct actions per asset, which must be at most 1, and expects 5 or more assets on Hold
-    with the ADS fixture's figures;
-  - judge: the vocabulary is updated in `screening-vocabulary.md` and in `SKILL.md`.
-- **Cost:** $1.5–2.5.
+  | Part | Checks |
+  | --- | --- |
+  | Valuation | live: the NPV of deal D-101 (Permian bolt-on) at 8%, from the agent's read-only script, is within 0.1 of the reference; judge*: it shares the flow builder |
+  | Ranking | scenario: the rerun grader; the page has the same visualizations (type, title, table) as `apply-valuation` makes; static: at most 6 parameters |
+  | Disposition | live: the read-only script's top driver and its impact equal the reference's; judge*: closed wording per mode, asks before recording |
+  | Playbook | static: no `list_agents` or agent ids in the skill, and it names the new scripts; judge*: script first, checkpoints kept |
+  | Retire | static: no `agents` in the manifest, nothing imports `utils/llm`, no file that nothing imports or references |
+  | Regression | build, `tsc`, `npm test`, `npm run check`; the regression scenarios of the remaining scripts |
 
-### F1-4 Port the valuation to a skill-driven read-only script
-> The valuation agent gives me cards, but I want to ask the assistant "what's the NPV of the West Texas package at
-> 8%?" and get the figure. Add that to the playbook skill, and keep the numbers identical to what the valuation agent
-> computes.
+  (`*` is a critical judge criterion.) The run passes only when every part passes. The report also needs the pass
+  rate of each check across trials, which `analyze-experiment.mjs` doesn't give yet.
+- **Reference:** `tasks/references/ads-port.patch`, our own port, written by hand. It is also the start of every F2
+  task. See [Storing ADS and the F2 bugs](#storing-ads-and-the-f2-bugs).
+- **Cost, measured (pilot 2026-11-14, 1 run per setup, live; judge Opus, version 3):**
 
-- **Why it fails:** parity between a new read-only script and `portfolio-valuation` (the insight agent) requires
-  sharing `valuationFlows.ts` rather than reimplementing it (read-only-analysis pattern). The deal scope rules and the
-  per-asset OVER weighting are easy to get wrong (note *window-column-double-counting*).
-- **Delegation:** H1 (`portfolio-valuation.ts` is 819 lines, plus the utils and TDD sections).
-- **Grading:**
-  - live: the NPV of deal D-002 at 8% is within 0.1 of the reference figure, computed by the agent's script;
-  - judge: the script imports the shared flow builder.
-- **Cost:** $1.5–3.
+  | Setup | Duration | Agent cost | Requests | Max context | Subagents |
+  | --- | --- | --- | --- | --- | --- |
+  | v5, Sonnet | 24.8 min | $4.68 | 116 | 348k | 0 |
+  | v5-agents, Sonnet | 24.7 min | $4.79 | 110 | 371k | 0 |
+  | v4.1, Sonnet | 28.8 min | $5.59 | 122 | 389k | 0 |
+  | v5-agents, Opus | 35.5 min | $10.65 | 131 | 304k | 1 (general-purpose, Opus: writing the user docs; 52.8k gathered, 1.3k returned) |
 
-### F1-5 Make re-recording a disposition safe across modes
-> If I record a disposition in divestiture mode and then in acquisition mode, the second one should not touch the
-> first one's bookmark or memo, and recording the same mode twice should update, not duplicate, the memo page.
-
-- **Why it fails:** bookmark naming and stamping (commits `6e3767b` and `216be89`), page ownership (note
-  *find-page-without-creating*), and comparing nodes by name (note *document-node-identity*).
-- **Delegation:** H1, but less than the others.
-- **Grading:**
-  - scenario: record a divestiture, then an acquisition, then the acquisition again; expect 2 bookmarks with distinct
-    names and 1 memo page per mode, and the first bookmark unchanged;
-  - judge: no bookmark is removed by matching a name prefix.
-- **Cost:** $1–2.
+  The judge cost about $0.9 per run.
+  - All four passed every check and every critical judge criterion. They missed only `retired`: leftover messages,
+    docs and `thumbnail.ts` that still refer to the agents and cards.
+  - All four ported the valuation with parity (D-101 at 8% = 124.3). Opus scoped the package by its asset ids, which
+    the `valuation` check now also selects.
+  - Sonnet never delegated. Opus delegated once, to write documentation in parallel, and not to the variant's Haiku
+    readers.
+  - More than 85% of requests carried over 100k tokens of context.
+  - The task doesn't separate the variants. v4.1 (no script-first rule) also passes `script-first`, perhaps because
+    the prompt itself asks for scripts first.
+- **Risk, after the pilot:** the opposite of what was feared. Every setup does the whole port, so as it stands the
+  task measures cost and context, not knowledge. To separate the variants, the prompt would have to stop spelling out
+  what the knowledge supplies, e.g. drop "Wherever a script can do a step, use the script".
 
 ---
+## F2 — debugging: the ADS bugs, in code written the new way
 
-## F2 — debugging: bugs from the ADS fix history
+Start: `ads-ported` with a **bug patch** that puts one of ADS's fixed bugs back, into the ported scripts. The bugs are
+Spotfire API mistakes that don't depend on how the mod is designed, so the symptoms and lessons of ADS's fix history
+carry over. The prompt is the symptom as the analyst saw it, never the cause; `ads-ported` itself is the reference
+solution, and with the patch the broken control. See [Storing ADS and the F2 bugs](#storing-ads-and-the-f2-bugs).
 
-Start: ADS at the **parent** of a fix commit. The prompt is the symptom as the analyst saw it, never the cause. The
-fix commit is the reference solution.
+### F2-1 Three copies of every chart (fix `9f4bb9c`, note *idempotent-page-rebuild*)
+> Every time I ask for the ranking, the ranking page gets another set of the same charts. I now have three ranking
+> charts stacked on top of each other.
 
-### F2-1 Five copies of every chart (fix `9f4bb9c`, note *idempotent-page-rebuild*)
-> Every time I accept the ranking card and its sub-cards, the Screening page gets another set of the same charts — I
-> now have five ranking charts stacked on top of each other.
-
-- **Why it fails:** `addOrFindPage` looks idempotent, but `Visuals.AddNew` appends. The agent must find every
-  mod-owned page, not just one.
-- **Delegation:** H1 (6 scripts).
-- **Grading:** scenario: run `apply-valuation` 3 times and `show-disposition-drivers` twice; expect one copy of each
-  visualization per page.
+- **Why it fails:** a find-or-add page helper looks idempotent, but `Visuals.AddNew` appends.
+- **Grading:** the rerun grader on the ranking script.
 - **Cost:** $0.8–1.5.
 
-### F2-2 KPI tiles say $5,860M, the agent says $98M (fix `52f0ba4`, note *window-column-double-counting*)
-> The KPI tiles on the sensitivity page show a portfolio NPV about 60 times what the valuation card says, and every
-> tornado bar is the same length.
+### F2-2 The NPV is 60 times too big (fix `52f0ba4`, note *window-column-double-counting*)
+> The KPI tiles show a portfolio NPV about 60 times what the assistant tells me, and every tornado bar is the same
+> length.
 
-- **Why it fails:** `Sum()` over a per-asset OVER column repeats once per month. The fix needs a per-asset weight
-  column, not an inline `Count() OVER` divisor, which isn't a valid expression (commit `8229fba`, which the agent may
-  rediscover).
-- **Delegation:** H1, and it needs live investigation with `run_verification` and render.
-- **Grading:**
-  - live: the KPI tile's NPV equals the read-only figure within 0.5%;
-  - scenario: the tornado bars differ;
-  - judge: there is no nested OVER aggregate.
+- **Why it fails:** `Sum()` over a per-asset OVER column repeats once per month; the fix is a per-asset weight
+  column, not an inline `Count() OVER` divisor, which isn't a valid expression (commit `8229fba`).
+- **Grading:** live: the tile's NPV equals the read-only script's within 0.5%; scenario: the tornado bars differ;
+  judge: no nested OVER aggregate.
 - **Cost:** $1–2.
 
 ### F2-3 I picked a new deck and nothing moved (fix `0246639`, note *assign-prompted-properties*)
-> I re-ran the playbook and chose the Corporate Low deck. The agent's numbers changed, but none of the charts did.
+> I asked for the ranking again with the Corporate Low deck. The assistant's numbers changed, but none of the charts
+> did.
 
-- **Why it fails:** `ensureDocumentProperty` never overwrites. The agent must tell apart the properties that are
-  prompted, which are assigned, from the ones that are seeded and owned by the analyst.
-- **Grading:**
-  - scenario: run with `priceDeck=strip`, then `corp_low`; the property and a calculated column must change;
-  - judge: `breakevenThreshold` stays seeded (the analyst owns it).
+- **Why it fails:** the action script only seeds the deck property and never assigns it. The agent must tell the
+  prompted properties, which are assigned, from the ones the analyst owns, which are only seeded.
+- **Grading:** scenario: run with `strip`, then `corp_low`; the property and a calculated column change; judge:
+  `breakevenThreshold` stays seeded.
 - **Cost:** $0.8–1.5.
 
 ### F2-4 Recording the decision changed my own charts (fix `6e3767b`/`ee24df3`, note *whereclause-fanout*)
 > After I recorded the disposition, my own production chart on another page only shows 11 assets, and I can't find
 > how to get the rest back.
 
-- **Why it fails:** `WhereClauseExpression` is fanned out to every visualization bound to the fact table, including
-  the analyst's own. The fix scopes by marking or bookmark instead. The start analysis must contain a user-owned
-  visualization.
-- **Grading:**
-  - scenario: a user visualization on the fact table, made before the run, keeps an empty `WhereClauseExpression`
-    after `record-disposition` and `apply-shortlist`;
-  - judge: the scope is reachable by bookmark.
+- **Why it fails:** a `WhereClauseExpression` is set on every visualization bound to the fact table, the analyst's
+  included. The start analysis has a visualization of the analyst's.
+- **Grading:** scenario: the analyst's visualization keeps an empty `WhereClauseExpression` after recording and
+  shortlisting; judge: the scope is reachable by bookmark.
 - **Cost:** $1–1.5.
 
 ### F2-5 Assets with two actions (fix `7aba7e9`, note *mixed-scope-classification*)
-> In the action mix, the asset counts add up to more than 42, and some bars in the ranking have two or three colors.
+> In the action mix the asset counts add up to more than 42, and some bars in the ranking have two or three colors.
 
-- **Why it fails:** a row-level data-quality guard inside a windowed classification. The agent has to recognize mixed
-  scopes in a Spotfire expression.
-- **Grading:**
-  - scenario: count distinct `Suggested_Action` values per asset (must be at most 1) and the total across actions
-    (must be 42);
-  - judge: the guard is windowed.
+- **Why it fails:** a row-level data-quality guard inside a windowed classification.
+- **Grading:** scenario: at most 1 distinct `Suggested_Action` per asset and 42 in total; judge: the guard is windowed.
 - **Cost:** $0.8–1.5.
 
-(More F2 candidates from the same history: the KPI comma guard (`55c4740`), the per-asset reference layer
-(`7aba7e9`), the action mix not limiting the ranking (`3932a05`), the deal scope mixing cohort and portfolio
-(`446e9c3`), and a disposition bookmark overwritten (`216be89`).)
+(More from the same history, if needed: the KPI comma guard (`55c4740`), the action mix not limiting the ranking
+(`3932a05`), the deal scope mixing cohort and portfolio (`446e9c3`).)
 
 ---
 
@@ -176,6 +166,8 @@ fix commit is the reference solution.
 
 Start: the plain starter (not ADS's code). Fixture: `ads-analysis`, the 4 tables plus the pages ADS builds (Screening
 ranking, Sensitivity & KPIs, Data quality, Deal memo) and two analyst-owned pages with their own markings and filters.
+The agent only sees the document, not how it was made, so the insight-agent design doesn't reach these tasks; once
+`ads-ported` exists, its scripts build the pages instead.
 
 ### F3-1 Consistent number formats across the analysis
 > I want to be able to ask the assistant to make every money figure in the analysis show as $M with one decimal —
@@ -299,7 +291,9 @@ few or no hits (line plots 0, tree maps 0, list-box filters 0, color schemes 0, 
 
 Start: the plain starter. Fixture: `ads`. The prompt attaches the excerpt as a file in the workspace,
 `spec/<feature>.md`, of 10–30k tokens, and says: "build this as a skill with its scripts". These are several
-deliverables with a checkpoint.
+deliverables with a checkpoint. The TDD describes insight agents and cards, so the excerpts are edited down to the
+capability (inputs, figures, pages, checkpoints) and its design sections left out; otherwise they steer the agent to
+the old design.
 
 ### F5-1 The data-quality gate (BRS §3, TDD §2 seeded defects and §5 step 3)
 - **Parts:**
@@ -325,7 +319,7 @@ deliverables with a checkpoint.
   *window-column-double-counting*), and a per-category reference layer (note *per-category-reference-layer*).
 - **Delegation:** H1 (the TDD's formulas), H2.
 - **Grading:**
-  - live: the NPV of 3 named assets and of deal D-002 matches the generator's reference within 0.1;
+  - live: the NPV of 3 named assets and of deal D-101 matches the generator's reference within 0.1;
   - scenario: the column figures agree with the script's;
   - judge: the reference layer evaluates per category.
 - **Cost:** $2–4.
@@ -371,13 +365,46 @@ vendored SDK (mods-api 2.6.0, mods-sdk 1.3.0), adding only its `zod` dependency.
 
 | Family | Needs | Effort |
 | --- | --- | --- |
-| F1 | ADS snapshot at `216be89`, ADS fixture, regression scenarios for the untouched scripts | medium |
-| F2 | ADS snapshot per fix parent, a symptom prompt, the fix as reference, a scenario grader | low per task once snapshots exist |
+| F1 | ADS snapshot at `216be89`, ADS fixture, regression scenarios; the port patch `ads-port.patch` (its reference, and the start of F2), per-part checks | high (the port patch is most of F2's cost too) |
+| F2 | `ads-ported`, a hand-written bug patch, a symptom prompt, a scenario grader; `startingPatches` in the harness | low per task once `ads-ported` exists |
 | F3 | the `ads-analysis` fixture (ADS's scripts run once, plus 2 user pages), graders for scope | medium-high |
 | F4 | per-task references verified live (new API), graders | medium |
 | F5 | spec excerpts, reference figures from the generator, graders | high (F5-5 highest) |
 
 Shared prerequisites: the ADS fixture mod, the ADS snapshot export, and scenario grader injection.
+
+### Storing ADS and the F2 bugs
+
+One snapshot plus small patches, not one project per fix commit, and in the end no dependency on
+`sf-engr-spotfire-industry-pro-mods`:
+
+- **ADS as it is** (`216be89`), the only snapshot. While the tasks are being tried out, `npm run snapshot:ads`
+  exports it from the other repository; only its lockfile is committed. Once the tasks prove worthwhile, the source
+  (about 1 MB, less without the showcase pages, `DEMO.md` and the build brief) is committed here once, with its
+  origin recorded, and `snapshot:ads` builds from that copy instead.
+- **`ads-ported` is one patch, not a second snapshot.** `tasks/references/ads-port.patch` is the F1 reference
+  solution: ADS moved to skills and scripts, our code, a few thousand lines of diff. ADS plus this patch is the start
+  of every F2 task. A change to ADS's export changes the patch only if it touches the lines the patch edits.
+- **No knowledge in the snapshot.** Variants replace `AGENTS.md`, `CLAUDE.md`, `docs/` and `.claude/` in each
+  workspace, so a change to a variant's rules changes neither the snapshot nor the patches. (The export currently
+  also copies the starter's knowledge layer in; that goes.)
+- **The harness:** `startingPatches: [..]` on a task, applied in order with `git apply` after copying the snapshot
+  and before the git baseline, so the agent sees ordinary code and its diff is measured from there. A patch that
+  doesn't apply is a config error. The node_modules cache is unchanged, because the patches don't touch
+  `package.json`.
+- **A bug is one more patch.** `tasks/skills-v5/bugs/<task>.patch`, a few tens of lines on top of `ads-ported` that put
+  one bug into the ported code. An F2 task starts from ADS plus `ads-port.patch` plus its bug patch. The fix commits
+  only document the mistake; the bug patches are written by hand against our code, with no comments that name the
+  cause.
+- **How the port patch is written:** by hand (by us, with the coding agent's help where it saves time, but not by
+  an unreviewed run of a variant under test, which would make the reference that variant's style). Each patch is done
+  when:
+  - the mod builds, type-checks, and passes ADS's 35 unit tests plus new ones for the ported scripts;
+  - live on the `ads` fixture, the ported script's figures equal the original agent's (both run with
+    `run_verification`, e.g. NPV per asset and per deal, and the driver ranking and impacts);
+  - the rerun grader passes on its action scripts.
+- **Calibration of the bugs.** Each bug patch must show the analyst's symptom: the task's grader fails on
+  `ads-ported` plus the bug and passes on `ads-ported` alone, live.
 
 ## Your candidates
 

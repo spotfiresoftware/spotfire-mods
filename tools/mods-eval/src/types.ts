@@ -61,8 +61,11 @@ export interface McpCheck {
      */
     replayAgentCall?: {
         match: ValueMatcher[];
-        /** `last` (default): the agent's last matching call. `any`: passes if one of its recent calls matches. */
-        which?: "last" | "any";
+        /**
+         * `last` (default): the agent's last matching call. `any`: passes if one of its recent calls matches. `each`:
+         * the agent's last call of each script (by `scriptId`) still in its final manifest; passes if all match.
+         */
+        which?: "last" | "any" | "each";
     };
     /**
      * With replayAgentCall on run_verification: a grader, a TypeScript module that exports
@@ -179,6 +182,8 @@ export interface ExperimentConfig {
     spotfireUrl: string;
     /** Absolute path of a mock Spotfire spec; when set, runs use the mock instead of `spotfireUrl`. */
     spotfireMock: string | null;
+    /** Live Spotfire: the folder of the fixture mod that builds the tables (default `fixtures/spotfire`). */
+    spotfireFixtureDir?: string | null;
     /** The Spotfire tools the agent may use; the proxy hides the rest. */
     spotfireTools: string[];
     proxyPort: number;

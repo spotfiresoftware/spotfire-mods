@@ -1,0 +1,30 @@
+# Pilot of the F1 task (ads-port) with v5-agents (v5 plus Haiku doc-reader and project-explorer subagents and one
+# neutral line about them), after v5 in skills-v5-pilot-ads.yaml: the time and cost of one run, whether the agent
+# delegates, and how far it gets. Open the ADS fixture analysis (CodingAgentTestFixture-ADS.dxp) in Spotfire first.
+#   npx mods-eval run --config experiments/skills-v5-pilot-ads-agents.yaml --judge --report --allow-managed-settings
+# 1 task x 1 variant x 1 trial.
+name: skills-v5-pilot-ads-agents
+tasks:
+  - ../tasks/skills-v5/ads-port.yaml
+variants:
+  - name: insight-skills-v5-agents-2026-11-13
+    dir: ../variants/insight-skills-v5-agents-2026-11-13
+    include: [docs, AGENTS.md, CLAUDE.md, .claude]
+trials: 1
+agent:
+  adapter: claude-code
+  model: claude-sonnet-5-5
+  reasoningEffort: medium
+  disallowedTools: [WebSearch, WebFetch]
+  settingsFile: claude-settings.json
+keepMods: all
+judge:
+  model: claude-opus-5-5
+  votes: 1
+spotfire:
+  url: http://127.0.0.1:47811/mcp
+  fixture: ../fixtures/ads
+proxyPort: 9334
+devServer:
+  command: npm run server -- --no-open
+  port: 8090

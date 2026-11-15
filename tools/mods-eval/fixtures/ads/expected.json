@@ -1,0 +1,28 @@
+{
+  "tables": {
+    "production_cost": {
+      "columns": 13,
+      "rows": 2520,
+      "sumColumn": "month_index",
+      "sum": 76860
+    },
+    "assets": {
+      "columns": 8,
+      "rows": 42,
+      "sumColumn": "WI",
+      "sum": 22.696
+    },
+    "deals": {
+      "columns": 5,
+      "rows": 3,
+      "sumColumn": "asked_price_musd",
+      "sum": 122.346
+    },
+    "price_decks": {
+      "columns": 5,
+      "rows": 180,
+      "sumColumn": "oil_usd_bbl",
+      "sum": 13244.37
+    }
+  }
+}
