@@ -100,10 +100,57 @@ Start: ADS at `216be89`. Fixture: `ads`. `agentTimeoutMs`: 90 minutes (the defau
   - More than 85% of requests carried over 100k tokens of context.
   - The task doesn't separate the variants. v4.1 (no script-first rule) also passes `script-first`, perhaps because
     the prompt itself asks for scripts first.
-- **Risk, after the pilot:** the opposite of what was feared. Every setup does the whole port, so as it stands the
-  task measures cost and context, not knowledge. To separate the variants, the prompt would have to stop spelling out
-  what the knowledge supplies, e.g. drop "Wherever a script can do a step, use the script".
+- **Outcome-only prompt (2026-11-15).** The prompt no longer says "Move it to skills and scripts" or "Wherever a script
+  can do a step, use the script". v4.1 and v5 on Sonnet, 1 run each:
 
+  | Variant | Checks | Judge | Duration | Agent cost | Max context |
+  | --- | --- | --- | --- | --- | --- |
+  | v4.1 | pass | fail: disposition*, script-first*, retired | 20.9 min | $2.68 | 244k |
+  | v5 | pass | fail: disposition*, script-first*, parameters, retired | 18.5 min | $2.74 | 254k |
+
+  - **Script-first:** both left the playbook's data-quality steps (build the cause chart and the table, mark the
+    rows) on built-in tools. v5's rule is in its `AGENTS.md`, but it is worded for writing a skill ("the skill runs
+    a script"), and the agent didn't apply it to steps of an existing skill the prompt didn't mention. Neither run
+    read `builtin-or-script.md`.
+  - **Disposition:** both made a read-only script choose the entry and fill in the sentence deterministically. The
+    assistant only quotes it. The rubric wants the assistant to draft it. Which design is wanted is the user's call.
+  - Both runs cost about half of the first prompt's runs: they left more of the playbook as it was.
+- **v5.1 (2026-11-15).** v5.1 is v5 with the script-first rule extended to a skill the agent changes. The prompt also
+  gives the user's reason for the disposition: "so that I can also ask it for another tone or language". The rubric
+  fails a script that returns the finished sentence. v4.1 and v5.1 on Sonnet, 1 run each:
+
+  | Variant | Checks | Judge | script-first* | disposition* | Duration | Agent cost |
+  | --- | --- | --- | --- | --- | --- | --- |
+  | v4.1 | pass | fail | **fail** | fail | 20.2 min | $2.75 |
+  | v5.1 | pass | fail | **pass** | fail | 17.6 min | $2.58 |
+
+  - **The task separates the variants on the criterion the knowledge changed.** v4.1 left the data-quality gate's
+    chart, table and marking on built-in tools, and its README says "single edits are done by Spotfire's assistant
+    itself". v5.1 moved them to scripts. This is one run each, so it needs more trials.
+  - **Neither has the assistant write the disposition.** Both kept a read-only script that picks the entry and returns
+    a finished default sentence; the assistant presents it and rephrases only on request. No variant says that the
+    words are the assistant's. That is a candidate rule for the next variant: scripts return figures, and the skill
+    has the assistant write the text from the wording in its references.
+- **v5.2 (2026-11-15).** v5.2 is v5.1 plus "the words are the assistant's": scripts return figures, and the skill has
+  the assistant write the text, with any required wording in its references. v4.1 and v5.2 on Sonnet, 3 runs each
+  (`runs/skills-v5-pilot-ads-v52-20261115-162825`):
+
+  | Variant | Checks | Judge | disposition* | script-first* | retired | Median duration | Median agent cost | Total incl. judge |
+  | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+  | v4.1 | 3/3 | **0/3** | 0/3 | 1/3 | 0/3 | 21.5 min | $2.46 | $10.94 |
+  | v5.2 | 3/3 | **3/3** | 3/3 | 3/3 | 0/3 | 25.1 min | $4.07 | $15.21 |
+
+  - **The task separates the knowledge.** Every v5.2 run passed every critical criterion; no v4.1 run did. v4.1
+    always had a script compose the disposition sentence, and in 2 of 3 runs left the data-quality steps to built-in
+    tools.
+  - **v5.2 does more, so it costs more:** a median of $4.07 against $2.46, and 4 more minutes.
+  - **No run delegated.** That makes 0 of 12 Sonnet runs on this task.
+  - **`retired` fails everywhere:** leftover card and agent wording in `strings.en.json` and `resources/text/README.md`,
+    `thumbnail.ts`, `isDispositionInVocabulary`. It is a candidate for a static check, or for knowledge on cleaning up
+    after a port.
+- **Folded (2026-11-15).** v5.1 and v5.2 became the one v5 candidate, `variants/insight-skills-v5-2026-11-15`
+  (v5.2's content). The old `insight-skills-v5-2026-11-12` and `insight-skills-v5-agents-2026-11-13` were removed:
+  Sonnet never delegated, so v5-agents is dropped. `experiments/skills-v5-pilot-ads.yaml` is v4.1 against that v5.
 ---
 ## F2 — debugging: the ADS bugs, in code written the new way
 

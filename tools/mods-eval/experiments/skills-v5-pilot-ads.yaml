@@ -1,16 +1,20 @@
-# Pilot of the F1 task (ads-port) with v5: the time and cost of one run, whether
-# the agent delegates, and how far it gets. Open a new, empty analysis in Spotfire first: the harness adds the ADS
-# fixture tables to it (and refuses an analysis with other tables).
-#   npx mods-eval run --config experiments/skills-v5-pilot-ads.yaml --judge --report --allow-managed-settings
-# 1 task x 1 variant x 1 trial.
+# The F1 task (ads-port), outcome-only prompt: v4.1 against v5, both on Sonnet, 3 trials each.
+# Run as runs/skills-v5-pilot-ads-v52-20261115-162825 (v5 was then named v5.2): judge 0/3 for v4.1, 3/3 for v5.
+# Earlier pilots (first prompt, v5-agents, Opus, v5.1) are summarized in tasks/skills-v5/CANDIDATES.md, F1.
+# Open the ADS fixture analysis (CodingAgentTestFixture-ADS.dxp) in Spotfire first.
+#   npx mods-eval run --config experiments/skills-v5-pilot-ads.yaml --judge --report --baseline insight-skills-v4.1-2026-11-12 --allow-managed-settings
+# 1 task x 2 variants x 3 trials = 6 runs, about $20 with the judge.
 name: skills-v5-pilot-ads
 tasks:
   - ../tasks/skills-v5/ads-port.yaml
 variants:
-  - name: insight-skills-v5-2026-11-12
-    dir: ../variants/insight-skills-v5-2026-11-12
+  - name: insight-skills-v4.1-2026-11-12
+    dir: ../variants/insight-skills-v4.1-2026-11-12
     include: [docs, AGENTS.md, CLAUDE.md, .claude]
-trials: 1
+  - name: insight-skills-v5-2026-11-15
+    dir: ../variants/insight-skills-v5-2026-11-15
+    include: [docs, AGENTS.md, CLAUDE.md, .claude]
+trials: 3
 agent:
   adapter: claude-code
   model: claude-sonnet-5-5
