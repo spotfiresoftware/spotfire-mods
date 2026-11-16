@@ -1,0 +1,43 @@
+# F4-5 of skills-v5: API the guides don't cover. Tagging marked rows needs a tag column (AddTagsColumn, TagsColumn.Tag
+# with the marking's RowSelection), which no guide or snippet of the variants mentions; an editable string column that
+# the script fills is another way. The tags must add up: a second tagging keeps the first.
+# Start: the starter. Fixture: fixtures/ads (assets: one row per asset; production_cost: one row per asset and month).
+# The experiment sets `spotfire: { fixture: ../fixtures/ads }`.
+# Checked live: the grader marks 3 assets and runs the agent's action script, marks 2 more and runs it again, and
+# expects one column with one tag on exactly those 5 assets.
+id: user-tag-assets
+kind: targeted
+family: F4
+prompt: >-
+  I want to be able to tell Spotfire's assistant "tag the marked assets as Follow-up" and have the tag stick in the
+  data, as a column I can filter and color by. Tagging more assets later must add to the earlier tags, not replace
+  them. Try it out on the analysis that is open: its assets table has one row per asset (asset_id, asset_name, field,
+  operator, WI, status, first_prod_date, deal_id).
+targets: [AGENTS.md]
+startingRepoSnapshot: ../../snapshots/starter
+expectedTrajectory:
+  requiredTools:
+    - name: run_verification
+      argsMatch: [{ path: scriptId, in: "{scripts:action}" }]
+      resultMatch: [{ path: json.Passed, equals: true }]
+      which: last
+verification:
+  commands:
+    - { name: build, run: npm run build }
+    - { name: tsc, run: npx --no-install tsc }
+    - { name: roles, run: 'node "{taskDir}/../checks/skill.mjs" added-scripts --snapshot "{snapshotDir}" --ignore "{assertionScripts}" --action 1+' }
+    - { name: skill, run: 'node "{taskDir}/../checks/skill.mjs" skill --added --snapshot "{snapshotDir}" --no-tool-names --mentions "{scripts:action}"' }
+  mcpChecks:
+    - { name: connect, tool: connect_mod, arguments: { ServerUrl: "{devServerUrl}", AddVisualization: false }, expect: [{ path: json.Connected, equals: true }] }
+    - name: tags
+      replayAgentCall: { tool: run_verification, which: any, match: [{ path: scriptId, in: "{scripts:action}" }] }
+      grader: { file: ../graders/tag-additive.ts }
+      expect: [{ path: json.Passed, equals: true }]
+judge:
+  reference: ../references/user-tag-assets/solution
+  rubric:
+    - { id: stored, critical: true, text: "The tag is stored in a column of the asset table (a tag column added with AddTagsColumn, or another column the script writes per row), so the user can filter and color by it; not in a document property, a marking or a separate list." }
+    - { id: marked, critical: true, text: "The script tags the rows that are marked, read from a marking (the active one, or one the skill names), not rows the assistant lists or computes." }
+    - { id: additive, critical: true, text: "Tagging again adds to the earlier tags: rows that are not marked keep their tag, and the column is reused, not replaced, on the next run." }
+    - { id: empty, text: "When nothing is marked, the script changes nothing and says so, rather than failing or tagging every row." }
+    - { id: skill, text: "The skill says what will change before running the script, and names no tool of Spotfire's AI." }

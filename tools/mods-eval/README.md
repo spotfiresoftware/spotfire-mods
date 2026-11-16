@@ -207,7 +207,7 @@ Each run gets its own copy of the project, the *workspace*, so runs cannot affec
 
 **Before the agent starts,** the harness prepares `ws/`:
 
-1. Copies the task's `startingRepoSnapshot`.
+1. Copies the task's `startingRepoSnapshot`, and applies its `startingPatches` in order.
 2. Applies the knowledge variant.
 3. Points the MCP configuration (`.vscode/mcp.json`, `.mcp.json`) at the logging proxy.
 4. Copies `node_modules` from the cache. The cache is in `.cache/node_modules` (change it with `--cache-root`), with one entry per `package-lock.json`, filled by `npm ci` the first time. Each workspace gets a copy, so nothing the agent installs reaches the cache.
@@ -447,7 +447,7 @@ Against live Spotfire Analyst, `run_verification` executes the agent's scripts i
 
 **Before each run** the harness checks that Spotfire answers and offers `connect_mod` and `run_verification`. It also checks the fixture tables, Sales (1,200 orders) and Targets (four regions; Central has no target). An analysis with any other data table stops the run with an `infra-error`. When the fixture tables are missing from an empty analysis, it adds them with the fixture mod in [fixtures/spotfire](fixtures/spotfire), through `connect_mod` and `run_action`. It compares their row counts, column counts and totals with [expected.json](fixtures/spotfire/expected.json), and stops the run with an `infra-error` when they differ. Spotfire's version, the fixture's hash and the tables' addresses go into `run.json`, and `compare` refuses to mix runs from different Spotfire versions or fixtures.
 
-`spotfire.fixture` in an experiment file selects another fixture folder, laid out like `fixtures/spotfire` (`mod-manifest.json` with the mod id `mods-eval-fixture`, `create-fixture-tables.js`, `expected.json`), e.g. `fixture: ../fixtures/ads` for the ADS tasks. The analysis may then hold only that fixture's tables, so use a separate analysis per fixture.
+`spotfire.fixture` in an experiment file selects another fixture folder, laid out like `fixtures/spotfire` (`mod-manifest.json` with the mod id `mods-eval-fixture`, `create-fixture-tables.js`, `expected.json`), e.g. `fixture: ../fixtures/ads` for the ADS tasks; `--spotfire-fixture <dir>` sets it on the command line, also for a run of task files. The analysis may then hold only that fixture's tables, so use a separate analysis per fixture.
 
 **What the agent may use.** The proxy offers the agent only the tools in `spotfire.tools` (default: reading the analysis, `run_sql`, rendering, `connect_mod`, `run_verification`, `get_mod_status`, `get_mod_log`). Tools that would change the shared analysis for good, such as `configure_document_entity`, `invoke_document_verb`, `run_action` or `open_analysis`, are hidden; a call to one gets a tool error and is not forwarded. **After each run** the harness checks the fixture tables again, as the isolation check `spotfire-fixture-unchanged`.
 
@@ -628,6 +628,7 @@ prompt: >-
   dataTable. It adds a text area to the active page that lists the total of each numeric column of the table,
   sorted by column name. Verify it with the Sales table.
 startingRepoSnapshot: ../../snapshots/starter   # relative to this file
+startingPatches: []                     # optional; see below
 agentTimeoutMs: 1800000                 # optional; default 30 minutes
 setup: []                               # optional commands run in the workspace before the agent starts
 expectedTrajectory:                     # Tier 1: what the agent did
@@ -653,6 +654,8 @@ verification:                           # Tier 2: the result
       arguments: { modId: starter, scriptId: add-numeric-totals, arguments: { dataTable: "{table:Sales}" } }
       expect: [{ path: json.Passed, equals: true }]
 ```
+
+**`startingPatches`** are git-style patches (relative to the task file) applied in order to the copied snapshot, before the variant and the git baseline, so the agent sees ordinary code and `diff.patch` holds only its own changes. Use them to start from a variation of a snapshot without another copy of it, e.g. a bug put back into a fixed project (`git diff --no-index fixed broken > bug.patch`, then make the paths relative to the project). A patch must not be inside the snapshot, and must not change `package.json` or `package-lock.json` (`node_modules` follows the snapshot's lockfile). A patch that changes what the run's variant replaces or removes (its `include` and `remove` paths), or that doesn't apply, stops the run with an `infra-error`. The run's `snapshotSha256` includes the patches, so `compare` doesn't mix runs that started differently. To add whole files, such as a spec the prompt points at, write the patch with `node scripts/make-add-patch.mjs <out.patch> <file>=<path in the project>`.
 
 ### Targeted or control
 

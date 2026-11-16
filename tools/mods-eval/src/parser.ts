@@ -9,6 +9,7 @@ import { readdir, readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import YAML from "yaml";
 import { isInside, sha256 } from "./fsUtil.js";
+import { patchProblem } from "./patches.js";
 import { DEFAULT_AGENT_TOOLS, DEFAULT_SPOTFIRE_URL } from "./spotfireLive.js";
 import type {
     AdapterName,
@@ -49,6 +50,12 @@ export async function loadTask(file: string): Promise<EvalTask> {
         const snapshot = task.startingRepoSnapshot;
         if (!(await isDirectory(snapshot))) {
             v.error("startingRepoSnapshot", `folder not found: ${snapshot} (generated snapshots: run npm run snapshot)`);
+        }
+        for (const [i, patch] of (task.startingPatches ?? []).entries()) {
+            const problem = await patchProblem(patch, snapshot);
+            if (problem) {
+                v.error(`startingPatches[${i}]`, problem);
+            }
         }
         const reference = task.judge?.reference;
         if (reference) {
@@ -225,6 +232,9 @@ function parseTask(v: Validator, data: unknown, base: string): Omit<EvalTask, "s
         targets: v.stringArray("targets", o.targets, true) ?? [],
         prompt: v.string("prompt", o.prompt) ?? "",
         startingRepoSnapshot: path.resolve(base, snapshot),
+        ...(o.startingPatches !== undefined
+            ? { startingPatches: (v.stringArray("startingPatches", o.startingPatches) ?? []).map((p) => path.resolve(base, p)) }
+            : {}),
         setup: parseCommands(v, "setup", o.setup),
         agentTimeoutMs: v.int("agentTimeoutMs", o.agentTimeoutMs, { min: 1000, optional: true }),
         expectedTrajectory: {

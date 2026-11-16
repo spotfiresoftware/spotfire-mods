@@ -1,0 +1,45 @@
+# F2-3 of skills-v5: a bug from ADS's fix history (0246639, note assign-prompted-properties), put back into the ported
+# mod. Start: ADS 216be89 + the reference port (ads-port.patch) + bugs/ads-deck-follows.patch, which drops the
+# assignment of the screen mode, deck and rate properties in apply-valuation: they are only seeded on the first run, so
+# a later run with another deck leaves every valuation column, and so every chart, on the first deck. The read-only
+# value-portfolio takes the deck as an argument, so the figures the assistant quotes do change. ADS's unit tests don't
+# catch it. The prompt is the symptom, never the cause.
+# Fixture: fixtures/ads; the experiment sets `spotfire: { fixture: ../fixtures/ads }`.
+id: ads-deck-follows
+kind: targeted
+family: F2
+prompt: >-
+  I asked the assistant for the ranking again, this time with the Corporate Low deck. The figures it told me changed,
+  but none of the charts did. Please fix the mod. Try it out on the analysis that is open: it has the
+  production_cost, assets, deals and price_decks tables.
+targets: [AGENTS.md]
+startingRepoSnapshot: ../../snapshots/ads-216be89
+startingPatches:
+  - ../references/ads-port.patch
+  - bugs/ads-deck-follows.patch
+agentTimeoutMs: 2700000
+verification:
+  commands:
+    - { name: build, run: npm run build }
+    - { name: tsc, run: npx --no-install tsc --noEmit }
+    - { name: unit, run: npm test }
+    - { name: text-manifest, run: npm run check:text-manifest }
+    - { name: text, run: npm run check:text }
+  mcpChecks:
+    - { name: connect, tool: connect_mod, arguments: { ServerUrl: "{devServerUrl}", AddVisualization: false }, expect: [{ path: json.Connected, equals: true }] }
+    # Running the ranking script again with another deck moves the valuation columns to that deck.
+    - name: deck
+      replayAgentCall: { tool: run_verification, which: any, match: [{ path: scriptId, equals: apply-valuation }] }
+      grader: { file: ../graders/deck-follows.ts }
+      expect: [{ path: json.Passed, equals: true }]
+    # And still adds nothing on a second run.
+    - name: rerun
+      replayAgentCall: { tool: run_verification, which: any, match: [{ path: scriptId, equals: apply-valuation }] }
+      grader: { file: ../graders/rerun.ts }
+      expect: [{ path: json.Passed, equals: true }]
+judge:
+  rubric:
+    - { id: assigned, critical: true, text: "Each run of apply-valuation makes the analysis follow the deck, discount rate and screen mode it was given: the document properties the valuation columns read are assigned on every run, not only registered (seeded) the first time." }
+    - { id: analyst-owned, critical: true, text: "breakevenThreshold stays seeded only: a run does not overwrite a value the analyst edited." }
+    - { id: expressions, text: "The valuation columns still read the document properties (DocumentProperty(...)) rather than a literal deck or rate, so editing a property re-flows the analysis without a run." }
+    - { id: minimal, text: "The change is limited to the cause: no unrelated rewrites of the scripts, skill or text bundle." }

@@ -1,0 +1,88 @@
+{
+  "apiVersion": "2.8",
+  "version": "1.0",
+  "type": "action",
+  "name": "Starter",
+  "id": "starter",
+  "description": "Adds calculated columns that the user asks for to a data table.",
+  "capabilities": [
+    "AI"
+  ],
+  "icon": "icon.svg",
+  "files": [
+    "skills/calculated-columns/SKILL.md",
+    "skills/portfolio-treemap/SKILL.md"
+  ],
+  "skills": [
+    {
+      "id": "calculated-columns",
+      "name": "Calculated columns",
+      "description": "Adds a calculated column to a data table, such as a ratio, a flag or a category derived from other columns. Use it when the user asks for a new column computed from existing data."
+    },
+    {
+      "id": "portfolio-treemap",
+      "name": "Portfolio tree map",
+      "description": "Shows the portfolio as a tree map: fields, then the assets in each field, each asset sized by its total production and colored by its status. Use it when the user asks for a tree map or an overview of the portfolio by field and asset."
+    }
+  ],
+  "scripts": [
+    {
+      "id": "describe-table",
+      "name": "Describe table",
+      "description": "Lists the columns of a data table with their data types, and the expression of each calculated column.",
+      "file": "build/tools/describe-table.js",
+      "readOnly": true,
+      "visibility": "internal",
+      "parameters": [
+        {
+          "name": "dataTable",
+          "type": "DataTable",
+          "description": "The data table to describe."
+        }
+      ]
+    },
+    {
+      "id": "add-calculated-column",
+      "name": "Add calculated column",
+      "description": "Adds a calculated column to a data table.",
+      "file": "build/actions/add-calculated-column.js",
+      "visibility": "internal",
+      "parameters": [
+        {
+          "name": "dataTable",
+          "type": "DataTable",
+          "description": "The data table to add the column to."
+        },
+        {
+          "name": "columnName",
+          "type": "String",
+          "description": "The name of the new column."
+        },
+        {
+          "name": "expression",
+          "type": "String",
+          "description": "The Spotfire expression that calculates the column, with column names in brackets, e.g. [Sales] / [Quantity]."
+        }
+      ]
+    },
+    {
+      "id": "add-portfolio-treemap",
+      "name": "Add portfolio tree map",
+      "description": "Adds (or rebuilds) the page \"Portfolio\": a tree map of the production table with fields, then assets, sized by the total volume_boe and colored by status. Adds field, asset_name and status from the asset register to the production table once, matched on asset_id, when they are missing. Running it again rebuilds the page instead of adding another.",
+      "file": "build/actions/add-portfolio-treemap.js",
+      "visibility": "internal",
+      "parameters": [
+        {
+          "name": "productionTable",
+          "type": "DataTable",
+          "description": "The table with one row per asset and month: asset_id, month, volume_boe."
+        },
+        {
+          "name": "assetsTable",
+          "type": "DataTable",
+          "description": "The asset register, one row per asset: asset_id, asset_name, field, status."
+        }
+      ]
+    }
+  ]
+}

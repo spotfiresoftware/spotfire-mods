@@ -108,6 +108,11 @@ export interface EvalTask {
     prompt: string;
     /** Absolute path. */
     startingRepoSnapshot: string;
+    /**
+     * Absolute paths of patches applied in order to the copied snapshot, before the variant and the git baseline, e.g.
+     * a bug put back into a fixed project. They may not touch package.json, package-lock.json or what the variant replaces.
+     */
+    startingPatches?: string[];
     setup: CommandSpec[];
     agentTimeoutMs?: number;
     expectedTrajectory: ExpectedTrajectory;
@@ -321,6 +326,8 @@ export interface RunMetadata {
     taskSha256: string;
     /** Hash of the starting snapshot's files; the lockfile's checksums cover the vendored packages. */
     snapshotSha256: string;
+    /** The task's starting patches, applied in order; `snapshotSha256` includes their contents. */
+    startingPatches?: string[];
     variant: KnowledgeVariant;
     trial: number;
     harness: HarnessInfo;

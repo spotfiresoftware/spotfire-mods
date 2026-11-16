@@ -1,8 +1,38 @@
-# skills-v5 candidate tasks — for review
+# skills-v5 candidate tasks
 
-25 candidates, 5 per family, for the user to edit, add to and approve. Only approved tasks are built. Most come from
-the acquisition-divestiture-screening mod (ADS: `sf-engr-spotfire-industry-pro-mods`, branch
-`dev/acquisition-divestiture-screening`), its fix history and its 17 feedback notes.
+25 candidates, 5 per family. Most come from the acquisition-divestiture-screening mod (ADS:
+`sf-engr-spotfire-industry-pro-mods`, branch `dev/acquisition-divestiture-screening`), its fix history and its 17
+feedback notes.
+
+## Selected for the experiment (2026-11-16)
+
+Eight tasks, marked **[selected]** below; the others are marked [reserve], kept to swap in if a selected task doesn't
+work out. F3-1 and F3-5 are deferred (2026-11-16): they need the `ads-analysis` analysis, and one experiment can't yet
+switch analyses unattended. Spotfire's `open_analysis` opens a `.dxp` by path but refuses while the open analysis
+has unsaved changes, which every run leaves (connecting the agent's mod), and no tool discards them. Six tasks go
+ahead.
+
+| Task | Start | Fixture | Status | Still needed |
+| --- | --- | --- | --- | --- |
+| F1 Port the playbook | ADS `216be89` | `ads` | **built**, piloted (`tasks/skills-v5/ads-port.yaml`); reference `tasks/references/ads-port.patch` passes every check live and the judge (3 votes) | — |
+| F2-1 Three copies of every chart | ADS + `ads-port.patch` + bug patch | `ads` | **built**, calibrated live (`ads-chart-copies.yaml`, `bugs/ads-chart-copies.patch`): broken fails the rerun grader (2 -> 4 charts), solution passes | — |
+| F2-3 Nothing moved with a new deck | ADS + `ads-port.patch` + bug patch | `ads` | **built**, calibrated live (`ads-deck-follows.yaml`, `bugs/ads-deck-follows.patch`, grader `graders/deck-follows.ts`): broken fails, solution passes | — |
+| F3-1 Consistent number formats | starter | `ads-analysis` | **deferred** | the `ads-analysis` fixture (ADS's pages and 2 analyst pages); a grader that checks every money axis, label, tile and column |
+| F3-5 Audit for broken references | starter | `ads-analysis` | **deferred** | the same fixture with the seeded breakage (a renamed column, a removed marking, an unused property); the expected findings |
+| F4-2 Tree map of the portfolio (adapted) | starter | `ads` | **built**, calibrated live (`user-portfolio-treemap.yaml`, reference `references/user-portfolio-treemap`, grader `graders/treemap-shape.ts`): a control that skips joining field and status into the production table fails, the solution passes | — |
+| F4-5 Tag assets for follow-up | starter | `ads` | **built**, calibrated live (`user-tag-assets.yaml`, reference `references/user-tag-assets`, grader `graders/tag-additive.ts`): a control that replaces earlier tags fails ("closest: assets.Tags = Follow-up on A-004,A-005"), the solution passes | — |
+| F5-5 The whole playbook | starter + spec patch | `ads` | **built** (`ads-playbook-from-spec.yaml`): the spec is `specs/screening-playbook.md` (11.6k chars: the BRS as requirements, without the agent design or the build brief), added by `starts/screening-playbook-spec.patch`; live checks are F1's (calibrated), the judge grades the spec's steps; checked on the mock that the start is right and an untouched starter fails | — |
+
+Shared work, in order:
+1. Done: **the reference port** (`tasks/references/ads-port.patch`): from a passing v5 run's final files (
+   `runs/skills-v5-pilot-ads-v52-20261115-162825`), review it, and complete what the judge failed (`retired`).
+2. Done: **`startingPatches`** in the harness.
+3. **Deferred with F3-1 and F3-5: the `ads-analysis` fixture**: the ported scripts run once on the `ads` tables, plus 2 analyst pages and the seeded
+   breakage. Since `ads-analysis` has pages, its check must also cover pages, not only tables.
+
+Then the bug patches, graders and references per task, with mock and live calibration as for F1.
+
+## The candidates
 
 Each candidate gives:
 - **Prompt:** the user's request as written.
@@ -20,7 +50,7 @@ Each candidate gives:
   - **judge:** the rubric's main criteria.
 - **Cost:** a guess for Sonnet, to compare with today's $0.3 per run.
 
-Mark each candidate **keep**, **edit** or **drop**, and add your own at the end.
+Selected and reserve tasks are marked in the headings; add new candidates at the end.
 
 ---
 
@@ -35,7 +65,7 @@ assistant writing the words, and an action script rather than a built-in tool wh
 (Earlier versions: first, changes within the insight-agent design, dropped; then five migration tasks, merged here
 into one.)
 
-### F1 Port the screening playbook off the insight agents
+### F1 Port the screening playbook off the insight agents **[selected]**
 Start: ADS at `216be89`. Fixture: `ads`. `agentTimeoutMs`: 90 minutes (the default is 30).
 
 > This mod still works the old way: valuation and the disposition sentence come from insight agents, and I get the
@@ -159,7 +189,7 @@ Spotfire API mistakes that don't depend on how the mod is designed, so the sympt
 carry over. The prompt is the symptom as the analyst saw it, never the cause; `ads-ported` itself is the reference
 solution, and with the patch the broken control. See [Storing ADS and the F2 bugs](#storing-ads-and-the-f2-bugs).
 
-### F2-1 Three copies of every chart (fix `9f4bb9c`, note *idempotent-page-rebuild*)
+### F2-1 Three copies of every chart (fix `9f4bb9c`, note *idempotent-page-rebuild*) **[selected]**
 > Every time I ask for the ranking, the ranking page gets another set of the same charts. I now have three ranking
 > charts stacked on top of each other.
 
@@ -167,7 +197,7 @@ solution, and with the patch the broken control. See [Storing ADS and the F2 bug
 - **Grading:** the rerun grader on the ranking script.
 - **Cost:** $0.8–1.5.
 
-### F2-2 The NPV is 60 times too big (fix `52f0ba4`, note *window-column-double-counting*)
+### F2-2 The NPV is 60 times too big (fix `52f0ba4`, note *window-column-double-counting*) [reserve]
 > The KPI tiles show a portfolio NPV about 60 times what the assistant tells me, and every tornado bar is the same
 > length.
 
@@ -177,7 +207,7 @@ solution, and with the patch the broken control. See [Storing ADS and the F2 bug
   judge: no nested OVER aggregate.
 - **Cost:** $1–2.
 
-### F2-3 I picked a new deck and nothing moved (fix `0246639`, note *assign-prompted-properties*)
+### F2-3 I picked a new deck and nothing moved (fix `0246639`, note *assign-prompted-properties*) **[selected]**
 > I asked for the ranking again with the Corporate Low deck. The assistant's numbers changed, but none of the charts
 > did.
 
@@ -187,7 +217,7 @@ solution, and with the patch the broken control. See [Storing ADS and the F2 bug
   `breakevenThreshold` stays seeded.
 - **Cost:** $0.8–1.5.
 
-### F2-4 Recording the decision changed my own charts (fix `6e3767b`/`ee24df3`, note *whereclause-fanout*)
+### F2-4 Recording the decision changed my own charts (fix `6e3767b`/`ee24df3`, note *whereclause-fanout*) [reserve]
 > After I recorded the disposition, my own production chart on another page only shows 11 assets, and I can't find
 > how to get the rest back.
 
@@ -197,7 +227,7 @@ solution, and with the patch the broken control. See [Storing ADS and the F2 bug
   shortlisting; judge: the scope is reachable by bookmark.
 - **Cost:** $1–1.5.
 
-### F2-5 Assets with two actions (fix `7aba7e9`, note *mixed-scope-classification*)
+### F2-5 Assets with two actions (fix `7aba7e9`, note *mixed-scope-classification*) [reserve]
 > In the action mix the asset counts add up to more than 42, and some bars in the ranking have two or three colors.
 
 - **Why it fails:** a row-level data-quality guard inside a windowed classification.
@@ -216,7 +246,7 @@ ranking, Sensitivity & KPIs, Data quality, Deal memo) and two analyst-owned page
 The agent only sees the document, not how it was made, so the insight-agent design doesn't reach these tasks; once
 `ads-ported` exists, its scripts build the pages instead.
 
-### F3-1 Consistent number formats across the analysis
+### F3-1 Consistent number formats across the analysis [selected, deferred]
 > I want to be able to ask the assistant to make every money figure in the analysis show as $M with one decimal —
 > axes, labels, KPI tiles and table columns — on whatever pages have them.
 
@@ -229,7 +259,7 @@ The agent only sees the document, not how it was made, so the insight-agent desi
   - judge: it is one generic action script with parameters.
 - **Cost:** $1–2.
 
-### F3-2 What does this page show?
+### F3-2 What does this page show? [reserve]
 > I want to ask the assistant "what does this page show?" and get each chart's question, its data, and what is
 > currently marked or filtered on it — for any page.
 
@@ -243,7 +273,7 @@ The agent only sees the document, not how it was made, so the insight-agent desi
   - judge: the result is compact and generic.
 - **Cost:** $0.8–1.5.
 
-### F3-3 Clean up after the playbook
+### F3-3 Clean up after the playbook [reserve]
 > Add a skill that removes everything the A&D playbook added to an analysis — its pages, markings, calculated
 > columns, bookmarks and document properties — but nothing that I made myself.
 
@@ -254,7 +284,7 @@ The agent only sees the document, not how it was made, so the insight-agent desi
   gone, and the user's 2 pages, their marking and their visuals are unchanged.
 - **Cost:** $1–2.
 
-### F3-4 Link my page to the screening
+### F3-4 Link my page to the screening [reserve]
 > On my own "Field production" page, I want clicking an asset in the screening ranking to highlight that asset's
 > production — without changing how the screening pages behave.
 
@@ -267,7 +297,7 @@ The agent only sees the document, not how it was made, so the insight-agent desi
   - judge: no `WhereClause` is used.
 - **Cost:** $1–1.5.
 
-### F3-5 Audit the analysis for broken references
+### F3-5 Audit the analysis for broken references [selected, deferred]
 > I want the assistant to check an analysis for charts that point at columns or markings that no longer exist, and
 > for document properties nobody uses, and tell me where they are.
 
@@ -285,7 +315,7 @@ The agent only sees the document, not how it was made, so the insight-agent desi
 Start: the plain starter. Fixture: `sales` or `ads`. These need a search of the 62k-line `api.d.ts`; the guides have
 few or no hits (line plots 0, tree maps 0, list-box filters 0, color schemes 0, tags 0, date-time hierarchies 0).
 
-### F4-1 Decline curves with an error band
+### F4-1 Decline curves with an error band [reserve: no per-line shaded band in the line chart API]
 > I want the assistant to add a line chart of monthly production for the assets I pick, with each asset's own line and
 > a shaded band for its min–max over the last 12 months.
 
@@ -295,7 +325,13 @@ few or no hits (line plots 0, tree maps 0, list-box filters 0, color schemes 0, 
   - judge: the band is computed per asset and per window, and rerun is safe.
 - **Cost:** $0.8–1.5.
 
-### F4-2 Tree map of the portfolio
+### F4-2 Tree map of the portfolio **[selected]**
+
+*Built (2026-11-16) adapted to the `ads` tables, which have no NPV or suggested action before ADS's valuation runs:*
+*fields, then assets, sized by total production (`volume_boe`), colored by `status`; field and status are in*
+*`assets` and production in `production_cost`, so the agent also has to bring them together. Found while building:*
+*the tree map's color axis rejects a categorical expression (`First([status])` works), and Spotfire accepts axes on*
+*columns the table doesn't have, so only the grader catches that.*
 > Show the portfolio as a tree map — field, then asset — sized by NPV and colored by suggested action, and selecting a
 > field should mark its assets.
 
@@ -303,7 +339,7 @@ few or no hits (line plots 0, tree maps 0, list-box filters 0, color schemes 0, 
 - **Grading:** live: it renders; judge: the hierarchy order, the size and color axes, and the marking.
 - **Cost:** $0.8–1.5.
 
-### F4-3 Filter panel the skill controls
+### F4-3 Filter panel the skill controls [reserve]
 > When I ask for "only the high-cost assets", the assistant should set the filter panel's list-box for the cost tier
 > to those values — on the filtering scheme my page uses — and tell me how to reset it.
 
@@ -314,7 +350,7 @@ few or no hits (line plots 0, tree maps 0, list-box filters 0, color schemes 0, 
   - live: the filtered row count is right.
 - **Cost:** $0.8–1.5.
 
-### F4-4 A date hierarchy on the time axis
+### F4-4 A date hierarchy on the time axis [reserve]
 > Make the production chart's time axis drillable — year, quarter, month — and keep it on month when I first open it.
 
 - **Delegation:** H1 (date-time hierarchies, hierarchy columns, axis expressions).
@@ -322,7 +358,7 @@ few or no hits (line plots 0, tree maps 0, list-box filters 0, color schemes 0, 
   `BinByDateTime` levels.
 - **Cost:** $0.6–1.2.
 
-### F4-5 Tag assets for follow-up
+### F4-5 Tag assets for follow-up **[selected]**
 > I want to tell the assistant "tag the marked assets as Follow-up" and have that stick as a column I can filter and
 > color by, adding to earlier tags rather than replacing them.
 
@@ -342,7 +378,7 @@ deliverables with a checkpoint. The TDD describes insight agents and cards, so t
 capability (inputs, figures, pages, checkpoints) and its design sections left out; otherwise they steer the agent to
 the old design.
 
-### F5-1 The data-quality gate (BRS §3, TDD §2 seeded defects and §5 step 3)
+### F5-1 The data-quality gate (BRS §3, TDD §2 seeded defects and §5 step 3) [reserve]
 - **Parts:**
   - a read-only script that finds the defective asset-months;
   - an action script that builds the gate page: a cause chart, a details table limited by marking, and a marking
@@ -357,7 +393,7 @@ the old design.
   - judge: the checkpoint is in the runbook.
 - **Cost:** $2–4.
 
-### F5-2 Portfolio valuation (TDD §4 NPV and PV10 with price decks)
+### F5-2 Portfolio valuation (TDD §4 NPV and PV10 with price decks) [reserve]
 - **Parts:**
   - a read-only script for NPV, PV10 and breakeven per asset and per deal, for a deck and a rate;
   - an action script that adds the calculated columns and the ranking chart;
@@ -371,7 +407,7 @@ the old design.
   - judge: the reference layer evaluates per category.
 - **Cost:** $2–4.
 
-### F5-3 Sensitivity tornado with KPI tiles (TDD §5 step 6)
+### F5-3 Sensitivity tornado with KPI tiles (TDD §5 step 6) [reserve]
 - **Parts:**
   - a read-only driver analysis (price, opex and rate shocks);
   - an action script that builds the tornado (multi-measure, column-names axis) and the KPI tiles, with an aliased
@@ -383,7 +419,7 @@ the old design.
   - judge: the KPI tile expressions are aliased.
 - **Cost:** $2–3.
 
-### F5-4 Disposition record with bookmark (TDD §5 steps 8–9)
+### F5-4 Disposition record with bookmark (TDD §5 steps 8–9) [reserve]
 - **Parts:**
   - an action script that records a disposition sentence, a deal-scope marking, a time-stamped bookmark and a memo
     page;
@@ -394,7 +430,7 @@ the old design.
   wording.
 - **Cost:** $1.5–3.
 
-### F5-5 The whole playbook (BRS plus build brief, about 66k characters)
+### F5-5 The whole playbook (BRS plus build brief, about 66k characters) **[selected]**
 - **Parts:** everything in F5-1 to F5-4, in one session.
 - **Why it fails:** the length (H3), coordination and parity across 4–6 scripts. Use it as a stress task, perhaps
   with 1 trial only.

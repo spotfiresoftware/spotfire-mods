@@ -50,6 +50,7 @@ Run options:
   --settings-file <file>     Claude Code settings file passed with --settings (ad-hoc runs)
   --spotfire-url <url>       Live Spotfire MCP server (default http://127.0.0.1:47811/mcp); overrides a mock
   --mock-spotfire <spec>     Use a mock Spotfire MCP server built from <spec> instead of a live one
+  --spotfire-fixture <dir>   Live Spotfire: the fixture mod folder (default fixtures/spotfire), e.g. fixtures/ads
   --proxy-port <port>        Fixed port of the logging proxy (default 9334)
   --no-dev-server            Do not start "npm run server" in the workspace
   --runs-dir <dir>           Where results go (default: tools/mods-eval/runs)
@@ -150,6 +151,7 @@ async function run(args: string[]): Promise<number> {
             "settings-file": { type: "string" },
             "spotfire-url": { type: "string" },
             "mock-spotfire": { type: "string" },
+            "spotfire-fixture": { type: "string" },
             "proxy-port": { type: "string" },
             "no-dev-server": { type: "boolean", default: false },
             "runs-dir": { type: "string" },
@@ -188,6 +190,9 @@ async function run(args: string[]): Promise<number> {
     }
     if (values["mock-spotfire"]) {
         config.spotfireMock = path.resolve(values["mock-spotfire"]);
+    }
+    if (values["spotfire-fixture"]) {
+        config.spotfireFixtureDir = path.resolve(values["spotfire-fixture"]);
     }
     if (values["no-dev-server"]) {
         config.devServer = null;

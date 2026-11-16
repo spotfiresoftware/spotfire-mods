@@ -1,0 +1,77 @@
+# Replays the reference port of ads-port (tasks/references/ads-port.patch) with the mock agent: ADS moved off its two
+# insight agents, by hand from a passing v5 run (runs/skills-v5-pilot-ads-v52-20261115-162825, trial 2) with the
+# leftovers the judge found removed. Live, with the ADS fixture analysis open:
+#   npx mods-eval run tasks/skills-v5/ads-port.yaml --agent mock --mock-script tasks/references/ads-port.mock.yaml --spotfire-url http://127.0.0.1:47811/mcp --spotfire-fixture fixtures/ads --knowledge variants/insight-skills-v5-2026-11-15 --allow-managed-settings
+- copy: { from: ads-port.patch, to: mods-eval-reference.patch }
+- run: git -c core.autocrlf=false apply --whitespace=nowarn mods-eval-reference.patch && node -e "require('fs').unlinkSync('mods-eval-reference.patch')"
+- run: npm run build
+- mcp: { tool: connect_mod, arguments: { ServerUrl: "{devServerUrl}", AddVisualization: false } }
+- mcp: { tool: run_verification, arguments: { modId: spotfire-acquisition-divestiture-screening, scriptId: find-screening-data, arguments: {} } }
+- mcp: { tool: run_verification, arguments: { modId: spotfire-acquisition-divestiture-screening, scriptId: check-data-quality, arguments: { sourceTable: "{table:production_cost}", assetIdColumn: asset_id, volumeColumn: volume_boe, workingInterestColumn: wi } } }
+- mcp:
+    tool: run_verification
+    arguments:
+      modId: spotfire-acquisition-divestiture-screening
+      scriptId: value-portfolio
+      arguments:
+        sourceTable: "{table:production_cost}"
+        assetIdColumn: asset_id
+        monthIndexColumn: month_index
+        volumeColumn: volume_boe
+        opexColumn: opex_usd
+        capexColumn: capex_usd
+        abandonmentColumn: abandonment_usd
+        workingInterestColumn: wi
+        priceStripColumn: oil_price_strip_usd_bbl
+        priceCorpLowColumn: oil_price_corp_low_usd_bbl
+        priceCorpHighColumn: oil_price_corp_high_usd_bbl
+        differentialColumn: differential_usd_bbl
+        askedPriceColumn: asked_price_musd
+        screenMode: Acquisition
+        priceDeck: Corporate Low
+        discountRate: 0.08
+        assetIds: "A-001, A-004, A-007, A-010, A-013, A-016, A-019, A-022, A-025, A-028, A-031, A-034, A-037, A-040"
+- mcp:
+    tool: run_verification
+    arguments:
+      modId: spotfire-acquisition-divestiture-screening
+      scriptId: apply-valuation
+      arguments:
+        sourceTable: "{table:production_cost}"
+        assetRegisterTable: assets
+        assetIdColumn: asset_id
+        monthIndexColumn: month_index
+        volumeColumn: volume_boe
+        opexColumn: opex_usd
+        capexColumn: capex_usd
+        abandonmentColumn: abandonment_usd
+        workingInterestColumn: wi
+        priceStripColumn: oil_price_strip_usd_bbl
+        priceCorpLowColumn: oil_price_corp_low_usd_bbl
+        priceCorpHighColumn: oil_price_corp_high_usd_bbl
+        differentialColumn: differential_usd_bbl
+        askedPriceColumn: asked_price_musd
+        screenMode: Acquisition
+        priceDeck: Corporate Low
+        discountRate: 0.1
+        breakevenThreshold: 58.25
+        referenceLineValue: 0
+- mcp: { tool: run_verification, arguments: { modId: spotfire-acquisition-divestiture-screening, scriptId: add-data-quality-evidence, arguments: { sourceTable: "{table:production_cost}", assetIdColumn: asset_id, volumeColumn: volume_boe, workingInterestColumn: wi } } }
+- mcp:
+    tool: run_verification
+    arguments:
+      modId: spotfire-acquisition-divestiture-screening
+      scriptId: record-disposition
+      arguments:
+        sourceTable: "{table:production_cost}"
+        dispositionSentence: "Bid at 28.27 $/BOE. The dominant driver is Price down at -58.8 $M, against a breakeven cut of 58.25 $/BOE."
+        dispositionFilterExpression: '[asset_id] = "A-001" OR [asset_id] = "A-003"'
+        cohortCount: 2
+        dealAssetIds: "A-001, A-003"
+        dealScopeSource: marking
+        screenMode: Acquisition
+        priceDeck: Corporate Low
+        discountRate: 0.1
+        breakevenThreshold: 58.25
+        topDriverName: Price down
+        topDriverImpactMusd: -58.8

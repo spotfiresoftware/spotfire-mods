@@ -18,6 +18,7 @@ import { detectManagedSettings } from "./managedSettings.js";
 import { startMcpProxy, type McpProxy } from "./mcpProxy.js";
 import { startMockSpotfire, type MockSpotfire, type MockSpotfireSpec } from "./mockSpotfire.js";
 import { restoreNodeModules } from "./nodeModulesCache.js";
+import { applyStartingPatches, pathsVariantReplaces, startHash } from "./patches.js";
 import { killAllStarted, killProcessesUsing, killTree, runShell, startShell } from "./proc.js";
 import { resolveAgent, resolveTask } from "./placeholders.js";
 import { createSealedEnv, findAncestorMarkers } from "./sealedEnv.js";
@@ -148,7 +149,8 @@ export async function runEval(task: EvalTask, opts: RunEvalOptions): Promise<Run
         taskId: task.id,
         taskFile: task.sourcePath,
         taskSha256: task.sourceSha256,
-        snapshotSha256: await hashSnapshot(task.startingRepoSnapshot),
+        snapshotSha256: await startHash(await hashSnapshot(task.startingRepoSnapshot), task.startingPatches ?? []),
+        ...(task.startingPatches?.length ? { startingPatches: task.startingPatches } : {}),
         variant: opts.variant,
         trial: opts.trial,
         harness: await harnessInfo(),
@@ -224,6 +226,18 @@ export async function runEval(task: EvalTask, opts: RunEvalOptions): Promise<Run
         }
 
         await copySnapshot(task.startingRepoSnapshot, ws);
+        if (task.startingPatches?.length) {
+            const replaced = await pathsVariantReplaces(task.startingPatches, opts.variant);
+            if (replaced.length > 0) {
+                abort(`the task's starting patches change ${replaced.join(", ")}, which variant ${opts.variant.name} replaces`);
+            }
+            progress(`applying ${task.startingPatches.length} starting patch(es)`);
+            try {
+                await applyStartingPatches(ws, task.startingPatches);
+            } catch (e) {
+                abort((e as Error).message);
+            }
+        }
         await applyVariant(opts.variant, ws);
         await disableBrowserOpening(ws);
         let upstreamUrl = opts.spotfireUrl;
