@@ -66,11 +66,14 @@ Verify each script and skill you write or change, level by level; don't go on un
 
 1. **Level 1, static:** `npx tsc` and `npm run build`; fix every error and manifest warning. Each `SKILL.md` names only
    scripts and parameters in the manifest, no built-in tool, and is listed in `files`.
-2. **Level 2, load and run (Spotfire MCP server):** the dev server must answer at `http://127.0.0.1:8090/` (start it
-   with `npm run server` only if nothing answers). Call `connect_mod` with that URL, again after every manifest
+2. **Level 2, load and run (Spotfire MCP server):** start the project's `spotfire` MCP server and pair its private
+   connection URL in Spotfire's Mods development panel. It also serves the project; do not start `npm run server`
+   on the same port. Call `connect_mod` with the server URL without the `#key=...` fragment (for example
+   `http://127.0.0.1:8090/`), again after every manifest
    change. Then `run_verification` with the mod's `id`, the script id and its arguments; pass a data table as its
    address (`/Data/Tables[...]`, from `search_document_entities` with `Type: "DataTable"`), never its name. Passed
-   means `"Passed": true`; otherwise read `Script.Error` and `Script.SourceStack`. For a **read-only script**, check
+   means `"Passed": true`; otherwise read `Script.Error`, `Script.SourceStack` and any `Script.SourceMapWarning`
+   or `Script.SourceMapError`. For a **read-only script**, check
    the figures in `Script.Result` against a total you know or one from querying the data.
 3. **Level 3, transactional:** `run_verification` runs an action script in a transaction and undoes it. Check the
    change before it is undone with an assertion script (`assertionScriptId`, a script of the same mod that throws when
@@ -79,7 +82,7 @@ Verify each script and skill you write or change, level by level; don't go on un
 If the `spotfire` MCP server is **not available or the connection fails**, don't stop or ask; tell the user:
 
 > ⚠️ Level 2–3 verification skipped: could not connect to the Spotfire MCP server
-> (`spotfire` in `.vscode/mcp.json`, http://127.0.0.1:47811/mcp).
+> (`spotfire` in `.vscode/mcp.json`).
 > Only Level 1 (TypeScript check and build) was run.
 > The script has not been executed in Spotfire.
 

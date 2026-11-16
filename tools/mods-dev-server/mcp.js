@@ -21,7 +21,6 @@ const { WebSocketServer, WebSocket } = require("ws");
 const devServer = require("./server");
 
 const resourceUri = "spotfire-relay://spike/probe";
-const guideUri = "spotfire-relay://document/instructions";
 const logger = new Console({ stdout: process.stderr, stderr: process.stderr });
 
 async function main() {
@@ -31,14 +30,14 @@ async function main() {
             port: { type: "string", default: "8090" },
             origin: { type: "string", multiple: true },
             "connection-file": { type: "string" },
-            timeout: { type: "string", default: "10000" }
+            timeout: { type: "string", default: "120000" }
         }
     });
     const port = Number(values.port);
     const timeout = Number(values.timeout);
     if (!Number.isInteger(port) || port < 0 || port > 65535
-        || !Number.isInteger(timeout) || timeout < 1 || timeout > 60000) {
-        throw new Error("Specify --port 0..65535 and --timeout 1..60000 ms.");
+        || !Number.isInteger(timeout) || timeout < 1 || timeout > 600000) {
+        throw new Error("Specify --port 0..65535 and --timeout 1..600000 ms.");
     }
     const origins = values.origin || [];
     const connectionFile = values["connection-file"];
@@ -266,23 +265,12 @@ async function main() {
     });
     mcp.setRequestHandler(ListResourcesRequestSchema, async () => ({
         resources: [{
-            uri: guideUri, name: "Spotfire document tool guide",
-            description: "Read after pairing for the attached document's tool instructions and context.",
-            mimeType: "text/plain"
-        }, {
             uri: resourceUri, name: "Spotfire relay probe",
             description: "Spike only: round trip through the browser to the C# backend.",
             mimeType: "application/json"
         }]
     }));
     mcp.setRequestHandler(ReadResourceRequestSchema, async (request, extra) => {
-        if (request.params.uri === guideUri) {
-            const result = await forward("instructions/read", {}, extra.signal);
-            if (!result || typeof result !== "object" || !("instructions" in result) || typeof result.instructions !== "string") {
-                throw new McpError(ErrorCode.InternalError, "Invalid document instructions.");
-            }
-            return { contents: [{ uri: guideUri, mimeType: "text/plain", text: result.instructions }] };
-        }
         if (request.params.uri !== resourceUri) {
             throw new McpError(ErrorCode.InvalidParams, "Unknown relay resource.");
         }

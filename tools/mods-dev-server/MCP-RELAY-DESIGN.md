@@ -90,9 +90,8 @@ license checks on every execution, not just discovery.
 
 ### First routing slice
 
-The current integration adds `tools/list`, `tools/call` and an instructions
-resource at `spotfire-relay://document/instructions`. C# supplies the descriptors,
-guide and results through `DocumentToolService`; Node keeps only the diagnostic
+The current integration adds `tools/list` and `tools/call`. C# supplies the descriptors
+and results through `DocumentToolService`; Node keeps only the diagnostic
 `relay_probe` tool locally.
 
 Protocol version 2 assigns a fresh attachment generation. Short typed-webview
@@ -111,8 +110,8 @@ Existing HTTP MCP and terminal development-server behavior remain unchanged.
 
 Limits are 64 KiB per request, 4 MiB per backend result, 16 pending transport
 requests and 4096 unique requests per attachment before explicit reconnection.
-The socket limit is 8 MiB. `--timeout` remains 10 seconds by default, configurable
-up to 60 seconds. Cancellation, timeout or oversized-result errors can leave a
+The socket limit is 8 MiB. `--timeout` is 120 seconds by default, configurable
+up to 600 seconds. Cancellation, timeout or oversized-result errors can leave a
 mutation's outcome unknown: inspect the document before retrying.
 
 MCP progress and elicitation forwarding, browser-mediated mod tools and inspector
@@ -122,7 +121,7 @@ is separate from the earlier live diagnostic-probe evidence.
 
 Automated tests exercise real C# discovery, reads and a page-title mutation,
 permission withdrawal, cancellation/busy handling and duplicate-request refusal.
-Transport tests cover instructions, text/image/structured content and tool
+Transport tests cover text/image/structured content and tool
 errors, stale generations, disconnect/no replay and the exact 64 KiB boundary.
 Existing HTTP MCP and normal dev-server serving/reload tests still pass.
 
@@ -247,9 +246,9 @@ upload to one pending download in the attached view, rechecks permissions,
 validates the limits, and reuses `ConnectForClient`. Cancellation ends the wait;
 a late upload cannot resume it. No mod bytes cross the MCP WebSocket.
 `get_mod_status` and `get_mod_log` are safe to share as well. `run_verification`
-is still excluded from the relay because its external source-map reads currently
-use worker-local HTTP; those reads and debugger project-root mapping remain
-follow-up work. The Analyst HTTP adapter keeps its existing behavior.
+uses the paired browser for external source maps, rather than worker-local HTTP.
+Debugger project-root mapping remains follow-up work. The Analyst HTTP adapter
+keeps its existing behavior.
 
 ### Unified Analyst evidence (2026-11-14)
 
@@ -419,8 +418,6 @@ binding and explicit busy-port failure.
   grants pairing, not rights.
 - Production administrator policy for external-agent tool access and any
   difference from existing Ask Spotfire/external export permissions.
-- Validate the guide resource in actual IDE use: catalogue notifications alone
-  do not update initialization instructions or prove an agent reads the guide.
 - Validate the first slice's conservative payload/time limits and large-image
   delivery against real analyses before settling production defaults.
 - Exact concurrency classification for long-running agent and prompt tools.

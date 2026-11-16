@@ -37,11 +37,10 @@ production tool dispatch, compatibility requirements and remaining decisions.
 The experimental `mods-dev-server-mcp` entrypoint reserves stdout for MCP JSON-RPC
 and sends all server diagnostics to stderr. The existing CLI, HTTP endpoints and
 live-reload protocol are unchanged.
-Startup discovery exposes the diagnostic resource, `relay_probe` tool and a
-document-guide resource, with no resource templates. After pairing a rebuilt
+Startup discovery exposes the diagnostic resource and `relay_probe` tool, with
+no resource templates. After pairing a rebuilt
 Spotfire client using protocol version 2, tool discovery also lists that
-document view's direct C# tools. Read `spotfire-relay://document/instructions`
-after pairing for the guide. Version 1 clients remain diagnostic-only.
+document view's direct C# tools. Version 1 clients remain diagnostic-only.
 Direct tools require no AI conversation; existing license and permission gates
 still apply. Analysis navigation and assistant delegation remain excluded.
 Mod downloads use the browser-mediated connection described below.
@@ -55,27 +54,29 @@ Configure VS Code to run it as a **stdio** MCP server, for example:
             "type": "stdio",
             "command": "node",
             "args": [
-                "/absolute/path/to/mods-dev-server/mcp.js",
-                "--root", "/absolute/path/to/project/dist"
-            ]
+                "node_modules/@spotfire/mods-dev-server/mcp.js"
+            ],
+            "cwd": "${workspaceFolder}"
         }
     }
 }
 ```
 
-Set `--root` to the directory containing your mod's built manifest and files.
+Open the mod project as the workspace. The server uses its working directory
+as the root; it must contain the manifest and referenced files. For SDK
+starter projects this is the project folder, not `build/`.
 Start the server and paste its private pairing URL into Spotfire; no Spotfire
 browser origin or Analyst port configuration is required. The fresh URL key
 is required to attach, and Spotfire still checks document permissions.
 
-Optional `--port` defaults to 8090; `--timeout` defaults to 10000 milliseconds.
+Optional `--port` defaults to 8090; `--timeout` defaults to 120000 milliseconds.
 A busy port fails startup rather than silently moving the relay. For an
 additional restriction, `--origin <exact Spotfire browser origin>` remains
 optional and repeatable; when supplied, only those origins may connect.
 Wildcards are not supported. Existing configurations with `--origin` retain
 their restriction; omit it for key-only pairing.
 
-For slower tools, set `--timeout 60000` (the maximum). Only one backend operation
+For slower tools, `--timeout` can be increased up to 600000 milliseconds. Only one backend operation
 runs at a time; concurrent calls fail as busy. Requests are limited to 64 KiB
 and backend results to 4 MiB. Disconnect and timeout request cooperative
 cancellation, not rollback; check a mutation's outcome before retrying.
@@ -128,9 +129,10 @@ redirects and files outside the manifest directory rejected. Attachment closure
 or cancellation prevents a late upload from being applied.
 
 The relay additionally exposes `get_mod_status` and `get_mod_log` through the
-same document-scoped catalogue. Script verification remains excluded until its
-external source-map reads use the browser too; the existing Analyst HTTP adapter
-retains its original tools. Analysis switching, inspector tunneling and mixed
+same document-scoped catalogue. `run_verification` uses the paired browser to
+read external source maps, reports mapping failures separately, and warns that
+external maps may not match the executed bundle. The existing
+Analyst HTTP adapter retains its verification behavior. Analysis switching, inspector tunneling and mixed
 contribution manifests remain outside this slice. Browser localhost permissions,
 CSP and HTTPS-to-localhost behavior still need verification for each supported
 client; this is not a production-ready release.

@@ -124,9 +124,7 @@ describe("MCP relay spike", function () {
     it("discovers the diagnostic tool and resource without templates", async () => {
         assert.deepEqual(await client.listResourceTemplates(), { resourceTemplates: [] });
         assert.deepEqual((await client.listTools()).tools.map(tool => tool.name), ["relay_probe"]);
-        assert.deepEqual((await client.listResources()).resources.map(resource => resource.uri), [
-            "spotfire-relay://document/instructions", uri
-        ]);
+        assert.deepEqual((await client.listResources()).resources.map(resource => resource.uri), [uri]);
     });
 
     it("requires a real backend response for the diagnostic tool", async () => {
@@ -152,7 +150,7 @@ describe("MCP relay spike", function () {
         await failed;
     });
 
-    it("routes live discovery, instructions and complete MCP tool results after version 2 pairing", async () => {
+    it("routes live discovery and complete MCP tool results after version 2 pairing", async () => {
         const changes = [];
         client.setNotificationHandler(ToolListChangedNotificationSchema, notification => changes.push(notification));
         const { socket, reply } = await attach(undefined, 2);
@@ -177,8 +175,7 @@ describe("MCP relay spike", function () {
             const message = JSON.parse(data.toString());
             requests.push(message);
             assert.equal(message.generation, attachment.generation);
-            const response = message.method === "tools/list" ? { tools }
-                : message.method === "instructions/read" ? { instructions: "Real document guide" } : result;
+            const response = message.method === "tools/list" ? { tools } : result;
             socket.send(JSON.stringify({
                 type: "result", id: message.id, generation: attachment.generation, result: response
             }));
@@ -190,13 +187,11 @@ describe("MCP relay spike", function () {
             inputSchema: { type: "object", properties: {}, additionalProperties: false },
             annotations: { readOnlyHint: true, destructiveHint: false }
         }]);
-        const guide = await client.readResource({ uri: "spotfire-relay://document/instructions" });
-        assert.equal(guide.contents[0].text, "Real document guide");
         const params = { name: "read_document", arguments: { page: "selected" } };
         assert.deepEqual(await client.callTool(params), result);
-        assert.deepEqual(requests.map(request => request.method), ["tools/list", "instructions/read", "tools/call"]);
-        assert.deepEqual(requests[2].params, params);
-        assert.equal(new Set(requests.map(request => request.id)).size, 3);
+        assert.deepEqual(requests.map(request => request.method), ["tools/list", "tools/call"]);
+        assert.deepEqual(requests[1].params, params);
+        assert.equal(new Set(requests.map(request => request.id)).size, 2);
         socket.close();
         await once(socket, "close");
         assert.deepEqual((await client.listTools()).tools.map(tool => tool.name), ["relay_probe"]);

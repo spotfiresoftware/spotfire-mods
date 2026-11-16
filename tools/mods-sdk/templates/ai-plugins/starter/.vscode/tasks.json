@@ -9,6 +9,10 @@
                 "kind": "build",
                 "isDefault": true
             },
+            "dependsOn": ["TypeScript watcher", "Mods build watcher"]
+        },
+        {
+            "label": "Start watchers with standalone server",
             "dependsOn": ["TypeScript watcher", "Mods build watcher", "Mods dev server"]
         },
         {

@@ -36,25 +36,11 @@ The project is set up for an AI coding agent, such as GitHub Copilot in agent mo
 
 The agent always verifies its code with `tsc` and `npm run build` (Level 1). To also run the code in Spotfire (Level 2–3), it uses the Spotfire MCP server:
 
-1. In Spotfire Analyst, enable the MCP server and create a developer token.
-2. In Visual Studio Code, start the `spotfire` server from `.vscode/mcp.json` and enter the token when asked. Visual Studio Code keeps it in its secret storage.
-3. Start the watchers (see below). The agent loads the mod into the open analysis from the development server with the `connect_mod` tool, and runs its scripts with `run_verification`, which undoes their changes.
+1. Open the project folder in Visual Studio Code and start the `spotfire` server from `.vscode/mcp.json`.
+2. Copy its private connection URL from the server output into the Mods development panel of the open analysis in Spotfire. Keep the key private.
+3. Start the watchers (see below). The agent loads the mod with `connect_mod`, using the server URL **without** its `#key=...` fragment, and runs its scripts with `run_verification`, which undoes their changes.
 
-The server listens on `http://127.0.0.1:47811/mcp`. If you change the port in Spotfire, change it in `.vscode/mcp.json` too.
-
-Other agents are registered in their own way. For Claude Code, add a `.mcp.json` file to the project, and set the token in the `SPOTFIRE_MCP_TOKEN` environment variable before starting it:
-
-```json
-{
-    "mcpServers": {
-        "spotfire": {
-            "type": "http",
-            "url": "http://127.0.0.1:47811/mcp",
-            "headers": { "Authorization": "Bearer ${SPOTFIRE_MCP_TOKEN}" }
-        }
-    }
-}
-```
+The MCP server also serves the mod from this project; do not start a second server on the same port. Other coding agents use their own MCP configuration format; run `node node_modules/@spotfire/mods-dev-server/mcp.js` with the project as the working directory.
 
 Without the MCP server the agent runs Level 1 only, and tells you that Level 2–3 was skipped.
 
@@ -71,11 +57,11 @@ npm run build # Builds the mod and generates types from the manifest.
 ```
 
 Open this folder in Visual Studio Code and run the default build task, either by pressing "Ctrl + Shift + B" or by running the "Start watchers" task.
-This will launch three watchers:
+This will launch two watchers:
 - the [TypeScript](https://www.typescriptlang.org/) typechecker, which makes sure you are using the API in a type-safe manner.
 - a build watcher, which automatically transforms the TypeScript files found in the `src/scripts` folder into JavaScript files which are output in the `build` folder.
-- the mods development server, which serves the mod files and mod manifest to Spotfire during development.
 Your mod will be rebuilt when any TypeScript file is changed or when the mod manifest changes.
+The MCP server serves the project. Without MCP, use the **Start watchers with standalone server** task instead.
 
 To build outside of Visual Studio Code run:
 
