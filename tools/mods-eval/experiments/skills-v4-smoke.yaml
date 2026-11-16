@@ -1,3 +1,5 @@
+# Historical: insight-skills-v5-2026-11-12 was folded into insight-skills-v5-2026-11-15 and removed on 2026-11-15.
+# Restore it from git (commit 228acaff) to run this experiment again.
 # Smoke test of skills-v4 before the full run: each variant on one analysis task and on the task that measures script
 # first, and v5 on the three harder tasks. Checks that delegation starts doc-reader on Haiku, the cost and time per
 # run, and the grading.

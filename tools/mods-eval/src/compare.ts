@@ -109,10 +109,25 @@ export function compareRuns(
         }
     };
     distinct("harness build", (r) => `${r.meta.harness.version}@${r.meta.harness.gitCommit}/${r.meta.harness.sourceHash}`);
-    distinct(
-        "agent",
-        (r) => `${r.meta.agent.adapter} ${r.meta.agent.model} ${r.meta.agent.cliVersion} settings:${r.meta.agent.settingsSha256 ?? "none"}`
-    );
+    // A model or effort set per variant is part of what is compared; within each variant it must not vary.
+    const modelPerVariant = all.some((r) => r.meta.variant.agent?.model || r.meta.variant.agent?.reasoningEffort);
+    distinct("agent", (r) => {
+        const a = r.meta.agent;
+        const model = modelPerVariant ? "(model per variant)" : a.model;
+        return `${a.adapter} ${model} ${a.cliVersion} settings:${a.settingsSha256 ?? "none"}`;
+    });
+    for (const variant of new Set(all.map((r) => r.meta.variant.name))) {
+        const models = new Set(
+            all.filter((r) => r.meta.variant.name === variant).map((r) => `${r.meta.agent.model} ${r.meta.agent.reasoningEffort ?? ""}`)
+        );
+        if (models.size > 1) {
+            problems.push(`runs of ${variant} differ in model or effort: ${[...models].join(" | ")}`);
+        }
+    }
+    const models = new Set(all.map((r) => r.meta.agent.model));
+    if (models.size > 1) {
+        warnings.push(`the variants use different models (${[...models].join(", ")}): differences include the model`);
+    }
     distinct("managed settings", (r) => String(r.meta.managed?.aggregate ?? "none"));
     distinct("Spotfire server", (r) =>
         r.meta.spotfire?.mode === "mock"

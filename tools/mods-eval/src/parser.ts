@@ -4,10 +4,12 @@
  * in the license file that is distributed with this file.
  */
 
+import { existsSync } from "node:fs";
 import { readdir, readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import YAML from "yaml";
 import { isInside, sha256 } from "./fsUtil.js";
+import { patchProblem } from "./patches.js";
 import { DEFAULT_AGENT_TOOLS, DEFAULT_SPOTFIRE_URL } from "./spotfireLive.js";
 import type {
     AdapterName,
@@ -48,6 +50,12 @@ export async function loadTask(file: string): Promise<EvalTask> {
         const snapshot = task.startingRepoSnapshot;
         if (!(await isDirectory(snapshot))) {
             v.error("startingRepoSnapshot", `folder not found: ${snapshot} (generated snapshots: run npm run snapshot)`);
+        }
+        for (const [i, patch] of (task.startingPatches ?? []).entries()) {
+            const problem = await patchProblem(patch, snapshot);
+            if (problem) {
+                v.error(`startingPatches[${i}]`, problem);
+            }
         }
         const reference = task.judge?.reference;
         if (reference) {
@@ -91,6 +99,10 @@ export async function parseExperiment(
         agent: parseAgent(v, "agent", o?.agent, base),
         spotfireUrl: v.url("spotfire.url", spotfire?.url, true) ?? DEFAULT_SPOTFIRE_URL,
         spotfireMock: mock ? path.resolve(base, mock) : null,
+        spotfireFixtureDir: (() => {
+            const dir = v.string("spotfire.fixture", spotfire?.fixture, true);
+            return dir ? path.resolve(base, dir) : null;
+        })(),
         spotfireTools: v.stringArray("spotfire.tools", spotfire?.tools, true) ?? DEFAULT_AGENT_TOOLS,
         proxyPort: v.int("proxyPort", o?.proxyPort, { min: 1, max: 65535, optional: true }) ?? 9334,
         devServer: parseDevServer(v, o?.devServer),
@@ -105,6 +117,9 @@ export async function parseExperiment(
         if (!(await isDirectory(dir))) {
             v.error(`startReference[${i}]`, `folder not found: ${dir}; run the calibration experiment first`);
         }
+    }
+    if (config.spotfireFixtureDir && !(await isDirectory(config.spotfireFixtureDir))) {
+        v.error("spotfire.fixture", `folder not found: ${config.spotfireFixtureDir}`);
     }
     for (const [i, entry] of (v.stringArray("tasks", o?.tasks) ?? []).entries()) {
         const p = path.resolve(base, entry);
@@ -213,9 +228,13 @@ function parseTask(v: Validator, data: unknown, base: string): Omit<EvalTask, "s
     return {
         id: v.id("id", o.id) ?? "",
         kind: v.oneOf("kind", o.kind, ["targeted", "control"] as const) ?? "targeted",
+        ...(o.family !== undefined ? { family: v.id("family", o.family) ?? "" } : {}),
         targets: v.stringArray("targets", o.targets, true) ?? [],
         prompt: v.string("prompt", o.prompt) ?? "",
         startingRepoSnapshot: path.resolve(base, snapshot),
+        ...(o.startingPatches !== undefined
+            ? { startingPatches: (v.stringArray("startingPatches", o.startingPatches) ?? []).map((p) => path.resolve(base, p)) }
+            : {}),
         setup: parseCommands(v, "setup", o.setup),
         agentTimeoutMs: v.int("agentTimeoutMs", o.agentTimeoutMs, { min: 1000, optional: true }),
         expectedTrajectory: {
@@ -231,7 +250,7 @@ function parseTask(v: Validator, data: unknown, base: string): Omit<EvalTask, "s
         verification: {
             commands: parseCommands(v, "verification.commands", ver?.commands),
             mcpChecks: (v.array("verification.mcpChecks", ver?.mcpChecks, true) ?? []).map((c, i) =>
-                parseMcpCheck(v, `verification.mcpChecks[${i}]`, c)
+                parseMcpCheck(v, `verification.mcpChecks[${i}]`, c, base)
             )
         },
         judge: parseJudge(v, o.judge, base)
@@ -275,14 +294,29 @@ function parseOrdering(v: Validator, at: string, raw: unknown): OrderingRule {
     return { before: v.string(`${at}.before`, o?.before) ?? "", after: v.string(`${at}.after`, o?.after) ?? "" };
 }
 
-function parseMcpCheck(v: Validator, at: string, raw: unknown): McpCheck {
+function parseMcpCheck(v: Validator, at: string, raw: unknown, base: string): McpCheck {
     const o = v.object(at, raw);
     const replay = o?.replayAgentCall === undefined ? undefined : v.object(`${at}.replayAgentCall`, o.replayAgentCall);
+    if (o?.grader !== undefined && !replay) {
+        v.error(`${at}.grader`, "needs replayAgentCall: a grader runs as the assertion of the agent's replayed call");
+    }
     if (replay) {
         // `replayAgentCall: { tool: run_verification, match: [...] }`; the tool may also be given at the top.
         const tool = v.string(`${at}.replayAgentCall.tool`, replay.tool, true) ?? v.string(`${at}.tool`, o?.tool) ?? "";
         if (o?.arguments !== undefined) {
             v.error(`${at}.arguments`, "not allowed with replayAgentCall, which uses the agent's arguments");
+        }
+        let grader: McpCheck["grader"];
+        if (o?.grader !== undefined) {
+            const g = v.object(`${at}.grader`, o.grader);
+            const file = path.resolve(base, v.string(`${at}.grader.file`, g?.file) ?? "");
+            if (tool !== "run_verification") {
+                v.error(`${at}.grader`, "only run_verification can run a grader");
+            }
+            if (!existsSync(file) || !/\.ts$/.test(file)) {
+                v.error(`${at}.grader.file`, `not a TypeScript file: ${file}`);
+            }
+            grader = { file };
         }
         return {
             name: v.string(`${at}.name`, o?.name) ?? "",
@@ -292,8 +326,9 @@ function parseMcpCheck(v: Validator, at: string, raw: unknown): McpCheck {
                 match: parseMatchers(v, `${at}.replayAgentCall.match`, replay.match),
                 ...(replay.which === undefined
                     ? {}
-                    : { which: v.oneOf(`${at}.replayAgentCall.which`, replay.which, ["last", "any"] as const) })
+                    : { which: v.oneOf(`${at}.replayAgentCall.which`, replay.which, ["last", "any", "each"] as const) })
             },
+            ...(grader ? { grader } : {}),
             expect: parseMatchers(v, `${at}.expect`, o?.expect),
             expectLive: parseMatchers(v, `${at}.expectLive`, o?.expectLive)
         };
@@ -398,11 +433,26 @@ function parseVariant(v: Validator, at: string, raw: unknown, base: string): Kno
             v.error(`${at}.remove[${i}]`, "must be a relative path inside the project");
         }
     }
+    const agentRaw = v.object(`${at}.agent`, o.agent, true);
+    let agent: KnowledgeVariant["agent"];
+    if (agentRaw) {
+        const unknown = Object.keys(agentRaw).filter((k) => k !== "model" && k !== "reasoningEffort");
+        if (unknown.length > 0) {
+            v.error(`${at}.agent`, `only model and reasoningEffort can be set per variant, not ${unknown.join(", ")}`);
+        }
+        const model = v.string(`${at}.agent.model`, agentRaw.model, true);
+        if (model === "auto") {
+            v.error(`${at}.agent.model`, "pin a model; `auto` lets the service pick a different model per run");
+        }
+        const reasoningEffort = v.string(`${at}.agent.reasoningEffort`, agentRaw.reasoningEffort, true);
+        agent = { ...(model ? { model } : {}), ...(reasoningEffort ? { reasoningEffort } : {}) };
+    }
     return {
         name: v.id(`${at}.name`, o.name) ?? "",
         dir: path.resolve(base, v.string(`${at}.dir`, o.dir) ?? ""),
         include,
-        ...(remove ? { remove } : {})
+        ...(remove ? { remove } : {}),
+        ...(agent ? { agent } : {})
     };
 }
 

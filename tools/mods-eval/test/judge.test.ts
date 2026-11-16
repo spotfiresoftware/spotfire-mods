@@ -340,3 +340,42 @@ test("skips runs that did not reach grading", async () => {
     assert.equal(j!.outcome, "skipped");
     assert.equal(fake.requests.length, 0);
 });
+
+test("judges a run that reached grading even when a regrade turned a check into an error", async () => {
+    const { dir, trialDir } = await experiment();
+    const report = JSON.parse(await readFile(path.join(trialDir, "report.json"), "utf8"));
+    await writeFile(
+        path.join(trialDir, "report.json"),
+        JSON.stringify({ ...report, outcome: "config-error", regraded: { outcomeBefore: "pass", changed: [] } })
+    );
+    const [j] = await judgeExperiment({
+        experimentDir: dir,
+        config: { model: "judge-model", votes: 1 },
+        rejudge: false,
+        backend: fakeBackend({ sorted: true, described: true }).backend,
+        workRoot: path.join(path.dirname(dir), "work")
+    });
+    assert.equal(j!.outcome, "pass");
+});
+
+test("tells the judge whether the agent's scripts ran in live Spotfire or only against the mock", async () => {
+    const { dir, trialDir } = await experiment();
+    const runFile = path.join(trialDir, "run.json");
+    const judge = async () => {
+        const fake = fakeBackend({ sorted: true, described: true });
+        await judgeExperiment({
+            experimentDir: dir,
+            config: { model: "judge-model", votes: 1 },
+            rejudge: true,
+            backend: fake.backend,
+            workRoot: path.join(path.dirname(dir), "work")
+        });
+        return fake.requests[0]!.system;
+    };
+    assert.match(await judge(), /was a mock/);
+    const meta = JSON.parse(await readFile(runFile, "utf8"));
+    await writeFile(runFile, JSON.stringify({ ...meta, spotfire: { mode: "live" } }));
+    const live = await judge();
+    assert.match(live, /used live Spotfire/);
+    assert.doesNotMatch(live, /was a mock/);
+});

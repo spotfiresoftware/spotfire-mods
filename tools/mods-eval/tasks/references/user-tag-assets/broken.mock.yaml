@@ -1,0 +1,6 @@
+# Replays the broken of user-tag-assets with the mock agent. Live, with the ADS fixture analysis open:
+#   npx mods-eval run tasks/skills-v5/user-tag-assets.yaml --agent mock --mock-script tasks/references/user-tag-assets/broken.mock.yaml --spotfire-url http://127.0.0.1:47811/mcp --spotfire-fixture fixtures/ads --knowledge variants/insight-skills-v5-2026-11-15 --allow-managed-settings
+- copy: { from: broken }
+- run: npm run build
+- mcp: { tool: connect_mod, arguments: { ServerUrl: "{devServerUrl}", AddVisualization: false } }
+- mcp: { tool: run_verification, arguments: { modId: starter, scriptId: tag-marked-rows, arguments: { dataTable: "{table:assets}", tag: Follow-up } } }

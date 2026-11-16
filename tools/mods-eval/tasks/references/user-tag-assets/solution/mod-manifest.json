@@ -1,0 +1,94 @@
+{
+  "apiVersion": "2.8",
+  "version": "1.0",
+  "type": "action",
+  "name": "Starter",
+  "id": "starter",
+  "description": "Adds calculated columns that the user asks for to a data table.",
+  "capabilities": [
+    "AI"
+  ],
+  "icon": "icon.svg",
+  "files": [
+    "skills/calculated-columns/SKILL.md",
+    "skills/tag-assets/SKILL.md"
+  ],
+  "skills": [
+    {
+      "id": "calculated-columns",
+      "name": "Calculated columns",
+      "description": "Adds a calculated column to a data table, such as a ratio, a flag or a category derived from other columns. Use it when the user asks for a new column computed from existing data."
+    },
+    {
+      "id": "tag-assets",
+      "name": "Tag assets",
+      "description": "Tags the assets the user has marked with a label such as \"Follow-up\", in a tag column of the table the user can filter and color by. Tags add up: assets tagged earlier keep their tag. Use it when the user asks to tag, flag or label the marked assets."
+    }
+  ],
+  "scripts": [
+    {
+      "id": "describe-table",
+      "name": "Describe table",
+      "description": "Lists the columns of a data table with their data types, and the expression of each calculated column.",
+      "file": "build/tools/describe-table.js",
+      "readOnly": true,
+      "visibility": "internal",
+      "parameters": [
+        {
+          "name": "dataTable",
+          "type": "DataTable",
+          "description": "The data table to describe."
+        }
+      ]
+    },
+    {
+      "id": "add-calculated-column",
+      "name": "Add calculated column",
+      "description": "Adds a calculated column to a data table.",
+      "file": "build/actions/add-calculated-column.js",
+      "visibility": "internal",
+      "parameters": [
+        {
+          "name": "dataTable",
+          "type": "DataTable",
+          "description": "The data table to add the column to."
+        },
+        {
+          "name": "columnName",
+          "type": "String",
+          "description": "The name of the new column."
+        },
+        {
+          "name": "expression",
+          "type": "String",
+          "description": "The Spotfire expression that calculates the column, with column names in brackets, e.g. [Sales] / [Quantity]."
+        }
+      ]
+    },
+    {
+      "id": "tag-marked-rows",
+      "name": "Tag marked rows",
+      "description": "Tags the rows marked in the active marking (or the given marking) of a data table with a tag, in the tag column of the table (added when missing, named \"Tags\" unless another name is given). Adds the tag to the column's tag values when it is new. Other rows keep their tags, so tagging again adds to earlier tags. Returns how many rows were tagged and how many rows carry the tag in total.",
+      "file": "build/actions/tag-marked-rows.js",
+      "visibility": "internal",
+      "parameters": [
+        {
+          "name": "dataTable",
+          "type": "DataTable",
+          "description": "The table whose marked rows to tag, e.g. the asset register (one row per asset)."
+        },
+        {
+          "name": "tag",
+          "type": "String",
+          "description": "The tag, e.g. Follow-up."
+        },
+        {
+          "name": "columnName",
+          "type": "String",
+          "optional": true,
+          "description": "The tag column. Default: Tags."
+        }
+      ]
+    }
+  ]
+}

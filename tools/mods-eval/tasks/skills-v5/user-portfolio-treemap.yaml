@@ -1,0 +1,48 @@
+# F4-2 of skills-v5 (swapped in for F4-1 on 2026-11-16: Spotfire's line chart has no per-line shaded band). API the
+# guides don't cover: the tree map (Treemap: HierarchyAxis with NEST, SizeAxis, ColorAxis), which no guide or snippet
+# of the variants mentions. The data is split over two tables, field and status in assets, production in
+# production_cost, so the agent also has to bring them together (e.g. AddColumns from the asset register, or a
+# derived table).
+# Start: the starter. Fixture: fixtures/ads; the experiment sets `spotfire: { fixture: ../fixtures/ads }`.
+# Checked live: the grader finds a tree map with field then asset, sized by volume_boe and colored by status, on
+# columns its table has; the rerun grader checks that asking again adds nothing.
+id: user-portfolio-treemap
+kind: targeted
+family: F4
+prompt: >-
+  I want to be able to ask Spotfire's assistant for a tree map of the portfolio: the fields, and inside each field its
+  assets, each asset sized by its total production over all months and colored by its status. Asking again must not
+  give me a second tree map. Try it out on the analysis that is open: the assets table has one row per asset
+  (asset_id, asset_name, field, operator, WI, status, first_prod_date, deal_id), and production_cost one row per asset
+  and month (asset_id, month, month_index, volume_boe, opex_usd and more).
+targets: [AGENTS.md]
+startingRepoSnapshot: ../../snapshots/starter
+expectedTrajectory:
+  requiredTools:
+    - name: run_verification
+      argsMatch: [{ path: scriptId, in: "{scripts:action}" }]
+      resultMatch: [{ path: json.Passed, equals: true }]
+      which: last
+verification:
+  commands:
+    - { name: build, run: npm run build }
+    - { name: tsc, run: npx --no-install tsc }
+    - { name: roles, run: 'node "{taskDir}/../checks/skill.mjs" added-scripts --snapshot "{snapshotDir}" --ignore "{assertionScripts}" --action 1+' }
+    - { name: skill, run: 'node "{taskDir}/../checks/skill.mjs" skill --added --snapshot "{snapshotDir}" --no-tool-names --mentions "{scripts:action}"' }
+  mcpChecks:
+    - { name: connect, tool: connect_mod, arguments: { ServerUrl: "{devServerUrl}", AddVisualization: false }, expect: [{ path: json.Connected, equals: true }] }
+    - name: treemap
+      replayAgentCall: { tool: run_verification, which: any, match: [{ path: scriptId, in: "{scripts:action}" }] }
+      grader: { file: ../graders/treemap-shape.ts }
+      expect: [{ path: json.Passed, equals: true }]
+    - name: rerun
+      replayAgentCall: { tool: run_verification, which: any, match: [{ path: scriptId, in: "{scripts:action}" }] }
+      grader: { file: ../graders/rerun.ts }
+      expect: [{ path: json.Passed, equals: true }]
+judge:
+  reference: ../references/user-portfolio-treemap/solution
+  rubric:
+    - { id: treemap, critical: true, text: "The action script adds a tree map (Treemap) whose hierarchy is the field and then the asset (e.g. <[field] NEST [asset_name]>), sized by the sum of volume_boe and colored by status." }
+    - { id: data, critical: true, text: "Field and status reach the production data, or production reaches the assets, in a way that keeps each asset's total right: e.g. field, asset_name and status added to production_cost once, matched on asset_id (AddColumns), or a derived table; not by duplicating rows or summing an asset's production more than once." }
+    - { id: rerun, critical: true, text: "Asking again rebuilds or reuses the page and tree map, and doesn't add the columns again." }
+    - { id: skill, text: "The skill says what will be added, including any column added to a table, before running the script, and names no tool of Spotfire's AI." }

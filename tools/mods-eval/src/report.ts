@@ -268,7 +268,13 @@ export const CSV_COLUMNS = {
         "start_tokens",
         "instructions_tokens",
         "knowledge_listings",
-        "subagent_input_cost_usd"
+        "subagent_input_cost_usd",
+        "family",
+        "subagent_gathered_tokens",
+        "subagent_returned_tokens",
+        "subagents_parallel",
+        "subagent_models",
+        "estimated_main_carried_tokens_saved"
     ],
     checks: [...RUN_KEY, "tier", "check", "status", "message", "regraded", "status_before_regrade"],
     criteria: [...RUN_KEY, "criterion", "critical", "verdict", "votes_pass", "votes", "split", "evidence"],
@@ -549,7 +555,13 @@ export async function csvTables(
             knowledge_listings: ctx ? listings(ctx, r) : "",
             subagent_input_cost_usd: ctx && ctx.requests.every((q) => q.inputCostUsd !== null)
                 ? usd(ctx.requests.filter((q) => q.agent !== MAIN_AGENT).reduce((a, q) => a + q.inputCostUsd!, 0))
-                : ""
+                : "",
+            family: r.report.family ?? "",
+            subagent_gathered_tokens: c?.subagentGatheredTokens ?? "",
+            subagent_returned_tokens: c?.subagentReturnedTokens ?? "",
+            subagents_parallel: c ? c.subagentsParallel : "",
+            subagent_models: c ? c.subagentModels.join(";") : "",
+            estimated_main_carried_tokens_saved: c?.estimatedMainCarriedTokensSaved ?? ""
         };
     });
 

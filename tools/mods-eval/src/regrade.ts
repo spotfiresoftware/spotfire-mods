@@ -148,6 +148,14 @@ async function regradeTrial(opts: RegradeOptions, dir: string, meta: RunMetadata
             continue;
         }
         const matchers = meta.spotfire.mode === "live" ? [...spec.expect, ...(spec.expectLive ?? [])] : spec.expect;
+        if (spec.grader) {
+            replace(id, "error", "a grader runs the agent's script again; run the task again live", "not possible");
+            continue;
+        }
+        if (spec.replayAgentCall?.which === "each") {
+            replace(id, "error", "`which: each` replays every script live; run the task again live", "not possible");
+            continue;
+        }
         if (spec.replayAgentCall) {
             const candidates = replayCandidates(trajectory, spec, roles);
             if (candidates.length === 0) {

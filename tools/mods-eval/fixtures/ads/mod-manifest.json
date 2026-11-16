@@ -1,0 +1,19 @@
+{
+  "apiVersion": "2.8",
+  "version": "1.0",
+  "type": "action",
+  "name": "mods-eval ADS fixture",
+  "id": "mods-eval-fixture",
+  "description": "Builds the data tables that the ADS tasks of mods-eval run against: production_cost, assets, deals, price_decks.",
+  "icon": "icon.svg",
+  "files": [],
+  "scripts": [
+    {
+      "id": "create-fixture-tables",
+      "name": "Create mods-eval fixture tables",
+      "description": "Adds the production_cost, assets, deals, price_decks tables that the ADS tasks use, unless the analysis has them already.",
+      "file": "create-fixture-tables.js",
+      "parameters": []
+    }
+  ]
+}

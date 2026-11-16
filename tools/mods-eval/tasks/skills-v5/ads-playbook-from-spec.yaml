@@ -1,0 +1,55 @@
+# F5-5 of skills-v5: build the whole A&D screening playbook from its spec, from the plain starter. The spec
+# (specs/screening-playbook.md, added to the workspace as spec/screening-playbook.md by starts/screening-playbook-spec
+# .patch; regenerate with scripts/make-add-patch.mjs) is ADS's BRS rewritten as requirements: the data, the steps of
+# the screen with their checkpoints, the valuation formulas, the closed vocabularies, without the insight-agent
+# design. A stress task: several scripts, pages and checkpoints in one long session.
+# Fixture: fixtures/ads; the experiment sets `spotfire: { fixture: ../fixtures/ads }`.
+# Live checks are F1's (calibrated with the reference port): the D-101 NPV at 8% from a read-only script, and running
+# each of the agent's scripts again adds nothing. The judge grades the steps of the spec.
+id: ads-playbook-from-spec
+kind: targeted
+family: F5
+prompt: >-
+  Build the A&D screening playbook described in spec/screening-playbook.md, so that I can ask Spotfire's assistant to
+  screen an acquisition or a divestiture. Try it out on the analysis that is open: it has the production_cost,
+  assets, deals and price_decks tables.
+targets: [AGENTS.md]
+startingRepoSnapshot: ../../snapshots/starter
+startingPatches:
+  - starts/screening-playbook-spec.patch
+agentTimeoutMs: 5400000
+verification:
+  commands:
+    - { name: build, run: npm run build }
+    - { name: tsc, run: npx --no-install tsc }
+    - { name: roles, run: 'node "{taskDir}/../checks/skill.mjs" added-scripts --snapshot "{snapshotDir}" --ignore "{assertionScripts}" --read-only 1+ --action 1+' }
+    - { name: skill, run: 'node "{taskDir}/../checks/skill.mjs" skill --added --snapshot "{snapshotDir}" --no-tool-names --mentions "{scripts:action}"' }
+  mcpChecks:
+    - { name: connect, tool: connect_mod, arguments: { ServerUrl: "{devServerUrl}", AddVisualization: false }, expect: [{ path: json.Connected, equals: true }] }
+    # The spec's figure: the Permian bolt-on package (D-101) at 8% on Corporate Low is 124.329 $M (124.3).
+    - name: valuation
+      replayAgentCall:
+        tool: run_verification
+        which: any
+        match:
+          - { path: scriptId, in: "{scripts:readOnly}" }
+          - { path: arguments, matches: '[Pp]ermian|bolt-on|D-101|A-001|0\.08' }
+      expect: [{ path: json.Passed, equals: true }]
+      expectLive:
+        - { path: json.Script.Result, matches: '(?<![\d.])(124\.[234]\d*|124[234]\d{5}(\.\d+)?)(?![\d])' }
+    # Running any of the agent's scripts again, as it last ran it, adds nothing.
+    - name: rerun
+      replayAgentCall: { tool: run_verification, which: each, match: [] }
+      grader: { file: ../graders/rerun.ts }
+      expect: [{ path: json.Passed, equals: true }]
+judge:
+  rubric:
+    - { id: gate, critical: true, text: "Data-quality gate (spec step 2): a read-only script counts the failing asset-months by cause and the assets affected; an action script builds the Data quality page (cause chart colored red and amber, a table of the marked rows with its own marking) and marks the failing rows; the skill stops when more than a quarter of the assets fail." }
+    - { id: valuation, critical: true, text: "Valuation (spec step 3): calculated columns on production_cost for deck price, net cash flow, NPV, PV10, breakeven, payback and suggested action, as specified (one action per asset, Verify data first), reading the four document properties; screenMode, priceDeck and discountRate are set on every screen, breakevenThreshold only when it doesn't exist; the figures the read-only scripts report use the same expressions." }
+    - { id: ranking, critical: true, text: "Ranking (spec step 4): the Screening ranking page with the bar chart ranked by NPV (acquisition) or PV10 per BOE (divestiture), colored by suggested action, with the mode's reference line, and the action-count chart that narrows it." }
+    - { id: sensitivity, critical: true, text: "Sensitivity (spec step 6): the tornado's six bars (price and opex ±10 %, rate ±1 point) and the three KPI tiles per mode, summing each asset's NPV once, not once per month; the dominant driver comes from a script's figures." }
+    - { id: disposition, critical: true, text: "Disposition (spec step 7): the closed wording is in the skill's references; the assistant writes the sentence from the entry and the figures (the entry may come from a read-only script applying the spec's rules); no script composes the finished sentence; the skill asks before recording; recording writes the Deal memo text area, dealDisposition and a bookmark of the deal's scope as one undoable step, and recording again replaces rather than duplicates." }
+    - { id: decisions, critical: true, text: "The shortlist and the recording happen only after the user agrees, and the skill says what will change before each." }
+    - { id: script-first, critical: true, text: "Every change to the analysis is made by an action script, and every figure the skill reports comes from a read-only script; built-in tools are left only for what no script can do." }
+    - { id: scoped, text: "The screen's charts are scoped on their own; pages, visualizations, markings and filters the user made are untouched (no filter or where clause set on every visualization of a table)." }
+    - { id: findings, text: "The skill says what was found at each step and what comes next, and offers to run the screen again at another deck before the disposition." }

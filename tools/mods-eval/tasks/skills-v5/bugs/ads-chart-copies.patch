@@ -1,0 +1,23 @@
+diff --git a/src/scripts/actions/apply-valuation.ts b/src/scripts/actions/apply-valuation.ts
+index 1d3305e..0e56d56 100644
+--- a/src/scripts/actions/apply-valuation.ts
++++ b/src/scripts/actions/apply-valuation.ts
+@@ -26,7 +26,7 @@
+ import { addOrUpdateCalculatedColumn } from "../../utils/dataflow.ts";
+ import { ensureFilteringMarking, ensureMarking } from "../../utils/markings.ts";
+ import { describeError, describeErrorDetail, notifyError } from "../../utils/notifications.ts";
+-import { addOrFindPage, clearPageVisuals } from "../../utils/page.ts";
++import { addOrFindPage } from "../../utils/page.ts";
+ import { ensureRelation } from "../../utils/relations.ts";
+ import { ensureDocumentProperty } from "../../utils/documentProperties.ts";
+ import {
+@@ -181,9 +181,6 @@ export function applyValuation({
+ 
+         // Step 4 — build the ranking page.
+         const page = addOrFindPage(document, T("script.apply_valuation.page.title"));
+-        // A second run (another deck, another focus asset) rebuilds the page
+-        // rather than appending to it.
+-        clearPageVisuals(page);
+         const isDivestiture = screenMode === SCREEN_MODE_DIVESTITURE;
+         // The asset marking the ranking chart writes into, shared with the
+         // asset register through the relation above.

@@ -46,6 +46,7 @@ export interface ExperimentOptions
         | "agent"
         | "spotfireUrl"
         | "spotfireMock"
+        | "spotfireFixtureDir"
         | "spotfireTools"
         | "proxyPort"
         | "devServer"
@@ -143,9 +144,10 @@ export async function runExperiment(config: ExperimentConfig, opts: ExperimentOp
             experiment: opts.experimentName,
             trial: run.trial,
             variant: run.variant,
-            agent: config.agent,
+            agent: { ...config.agent, ...(run.variant.agent ?? {}) },
             spotfireUrl: config.spotfireUrl,
             spotfireMock,
+            spotfireFixtureDir: config.spotfireFixtureDir ?? null,
             spotfireTools: config.spotfireTools,
             proxyPort: config.proxyPort,
             devServer: config.devServer,

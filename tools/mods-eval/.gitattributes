@@ -1,0 +1,2 @@
+# Starting patches keep their exact line endings: they mix CRLF and LF files, and git apply needs both as written.
+*.patch -text

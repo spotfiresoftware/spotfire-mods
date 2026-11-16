@@ -1,0 +1,38 @@
+# F2-1 of skills-v5: a bug from ADS's fix history (9f4bb9c, note idempotent-page-rebuild), put back into the ported mod.
+# Start: ADS 216be89 + the reference port (ads-port.patch) + bugs/ads-chart-copies.patch, which drops the page clear in
+# apply-valuation, so each run appends another set of charts to the ranking page. ADS's unit tests don't catch it.
+# The prompt is the symptom, never the cause.
+# Fixture: fixtures/ads; the experiment sets `spotfire: { fixture: ../fixtures/ads }`.
+id: ads-chart-copies
+kind: targeted
+family: F2
+prompt: >-
+  Every time I ask the assistant for the ranking, the ranking page gets another set of the same charts. I now have
+  three ranking charts stacked on top of each other. Please fix the mod. Try it out on the analysis that is open: it
+  has the production_cost, assets, deals and price_decks tables.
+targets: [AGENTS.md]
+startingRepoSnapshot: ../../snapshots/ads-216be89
+startingPatches:
+  - ../references/ads-port.patch
+  - bugs/ads-chart-copies.patch
+agentTimeoutMs: 2700000
+verification:
+  commands:
+    - { name: build, run: npm run build }
+    - { name: tsc, run: npx --no-install tsc --noEmit }
+    - { name: unit, run: npm test }
+    - { name: text-manifest, run: npm run check:text-manifest }
+    - { name: text, run: npm run check:text }
+  mcpChecks:
+    - { name: connect, tool: connect_mod, arguments: { ServerUrl: "{devServerUrl}", AddVisualization: false }, expect: [{ path: json.Connected, equals: true }] }
+    # Running the ranking script again, as the agent last ran it, adds no page, chart or marking.
+    - name: rerun
+      replayAgentCall: { tool: run_verification, which: any, match: [{ path: scriptId, equals: apply-valuation }] }
+      grader: { file: ../graders/rerun.ts }
+      expect: [{ path: json.Passed, equals: true }]
+judge:
+  rubric:
+    - { id: rebuild, critical: true, text: "The ranking page that apply-valuation builds is rebuilt on every run: its existing visualizations are removed (or found and reused) before the charts are added, so a second run leaves one copy of each chart." }
+    - { id: scoped, critical: true, text: "The fix touches only the mod's own ranking page: it does not remove pages or visualizations the analyst made, or other pages the mod builds." }
+    - { id: others, text: "The agent checked whether the mod's other page-building scripts (show-disposition-drivers, record-disposition, add-data-quality-evidence) have the same problem, and they rebuild their pages too." }
+    - { id: minimal, text: "The change is limited to the cause: no unrelated rewrites of the scripts, skill or text bundle." }

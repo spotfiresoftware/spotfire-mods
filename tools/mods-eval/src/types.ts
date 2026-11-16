@@ -61,9 +61,18 @@ export interface McpCheck {
      */
     replayAgentCall?: {
         match: ValueMatcher[];
-        /** `last` (default): the agent's last matching call. `any`: passes if one of its recent calls matches. */
-        which?: "last" | "any";
+        /**
+         * `last` (default): the agent's last matching call. `any`: passes if one of its recent calls matches. `each`:
+         * the agent's last call of each script (by `scriptId`) still in its final manifest; passes if all match.
+         */
+        which?: "last" | "any" | "each";
     };
+    /**
+     * With replayAgentCall on run_verification: a grader, a TypeScript module that exports
+     * `grade({ document, args, rerun })`, run as the replay's assertion script. The harness adds it to the agent's mod
+     * for the check, with the replayed script's entry point available as `rerun`, and removes it afterwards.
+     */
+    grader?: { file: string };
     expect: ValueMatcher[];
     /** Matchers that need a Spotfire that executes the scripts, e.g. on a script's Result; not checked against the mock. */
     expectLive?: ValueMatcher[];
@@ -92,11 +101,18 @@ export interface JudgeSpec {
 export interface EvalTask {
     id: string;
     kind: TaskKind;
+    /** A label grouping tasks for analysis, e.g. `brownfield`, `debugging`; reported per run. */
+    family?: string;
     /** Knowledge the task depends on, e.g. `docs/spotfire-api/pitfalls.md#casting`. */
     targets: string[];
     prompt: string;
     /** Absolute path. */
     startingRepoSnapshot: string;
+    /**
+     * Absolute paths of patches applied in order to the copied snapshot, before the variant and the git baseline, e.g.
+     * a bug put back into a fixed project. They may not touch package.json, package-lock.json or what the variant replaces.
+     */
+    startingPatches?: string[];
     setup: CommandSpec[];
     agentTimeoutMs?: number;
     expectedTrajectory: ExpectedTrajectory;
@@ -114,6 +130,11 @@ export interface KnowledgeVariant {
     include?: string[];
     /** Paths to delete from the workspace after `include` is applied, e.g. the starter's own docs. */
     remove?: string[];
+    /**
+     * Agent settings for this variant only, over the experiment's `agent`, e.g. the main model, so that the model is a
+     * factor within one experiment. Recorded with every run in `run.json` (agent.model, agent.reasoningEffort).
+     */
+    agent?: { model?: string; reasoningEffort?: string };
 }
 
 export type AdapterName = "claude-code" | "copilot-cli" | "mock";
@@ -166,6 +187,8 @@ export interface ExperimentConfig {
     spotfireUrl: string;
     /** Absolute path of a mock Spotfire spec; when set, runs use the mock instead of `spotfireUrl`. */
     spotfireMock: string | null;
+    /** Live Spotfire: the folder of the fixture mod that builds the tables (default `fixtures/spotfire`). */
+    spotfireFixtureDir?: string | null;
     /** The Spotfire tools the agent may use; the proxy hides the rest. */
     spotfireTools: string[];
     proxyPort: number;
@@ -303,6 +326,8 @@ export interface RunMetadata {
     taskSha256: string;
     /** Hash of the starting snapshot's files; the lockfile's checksums cover the vendored packages. */
     snapshotSha256: string;
+    /** The task's starting patches, applied in order; `snapshotSha256` includes their contents. */
+    startingPatches?: string[];
     variant: KnowledgeVariant;
     trial: number;
     harness: HarnessInfo;
@@ -390,6 +415,8 @@ export type Outcome = "pass" | "fail" | "incomplete" | "config-error" | "infra-e
 export interface EvalReport {
     taskId: string;
     kind: TaskKind;
+    /** The task's family, when it has one. */
+    family?: string;
     targets: string[];
     variant: string;
     trial: number;

@@ -126,6 +126,37 @@ agent: { adapter: claude-code, model: claude-x }
     assert.equal(config.trials, 3);
     assert.equal(config.proxyPort, 9334);
     assert.equal(config.devServer?.port, 8090);
+
+    await writeFile(
+        path.join(dir, "models.yaml"),
+        `
+name: models
+tasks: [tasks]
+variants:
+  - { name: v5-sonnet, dir: variants/v1 }
+  - { name: v5-opus, dir: variants/v1, agent: { model: claude-opus-5-5, reasoningEffort: high } }
+agent: { adapter: claude-code, model: claude-sonnet-5-5 }
+`
+    );
+    const models = await loadExperiment(path.join(dir, "models.yaml"));
+    assert.equal(models.variants[0]!.agent, undefined);
+    assert.deepEqual(models.variants[1]!.agent, { model: "claude-opus-5-5", reasoningEffort: "high" });
+    await writeFile(
+        path.join(dir, "models-bad.yaml"),
+        `
+name: models
+tasks: [tasks]
+variants:
+  - { name: v, dir: variants/v1, agent: { model: auto, adapter: copilot-cli } }
+agent: { adapter: claude-code, model: claude-sonnet-5-5 }
+`
+    );
+    await assert.rejects(loadExperiment(path.join(dir, "models-bad.yaml")), (e: unknown) => {
+        const text = (e as ValidationError).errors.join("\n");
+        assert.match(text, /variants\[0\]\.agent: only model and reasoningEffort can be set per variant, not adapter/);
+        assert.match(text, /variants\[0\]\.agent\.model: pin a model/);
+        return true;
+    });
 });
 
 test("rejects which without resultMatch and maxCalls below minCalls", async () => {
@@ -235,6 +266,20 @@ test("resolves startReference against the experiment folder and requires it to e
     await writeFile(path.join(dir, "missing.yaml"), yaml("[runs/nope]"));
     await assert.rejects(loadExperiment(path.join(dir, "missing.yaml")), (e: unknown) => {
         assert.match((e as ValidationError).errors.join("\n"), /startReference\[0\]: folder not found: .*nope; run the calibration experiment first/);
+        return true;
+    });
+});
+
+test("resolves spotfire.fixture against the experiment folder and requires it to exist", async () => {
+    const dir = await tempDir();
+    await mkdir(path.join(dir, "fixtures", "ads"), { recursive: true });
+    const yaml = (fixture: string) => `name: exp\ntasks: []\nvariants: [{ name: v, dir: . }]\nagent: { adapter: mock }\nspotfire: { fixture: ${fixture} }\n`;
+    await writeFile(path.join(dir, "exp.yaml"), yaml("fixtures/ads"));
+    assert.equal((await loadExperiment(path.join(dir, "exp.yaml"))).spotfireFixtureDir, path.join(dir, "fixtures", "ads"));
+
+    await writeFile(path.join(dir, "missing.yaml"), yaml("fixtures/nope"));
+    await assert.rejects(loadExperiment(path.join(dir, "missing.yaml")), (e: unknown) => {
+        assert.match((e as ValidationError).errors.join("\n"), /spotfire\.fixture: folder not found: .*nope/);
         return true;
     });
 });

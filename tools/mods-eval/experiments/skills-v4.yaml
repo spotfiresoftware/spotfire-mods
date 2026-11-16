@@ -1,3 +1,5 @@
+# Historical: insight-skills-v5-2026-11-12 was folded into insight-skills-v5-2026-11-15 and removed on 2026-11-15.
+# Restore it from git (commit 228acaff) to run this experiment again.
 # v5 (script first) against v4.1, and reading by a Haiku subagent against reading directly: 6 kept tasks and three
 # harder tasks (tasks/skills-v4), on Claude Code with Sonnet 5.5 (medium effort, subagents available, no web tools).
 # Success criteria, set before the run, are in the plan and checked with scripts/analyze-experiment.mjs:

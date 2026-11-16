@@ -223,6 +223,36 @@ test("separates subagents' requests and knowledge from the main session", () => 
     const perTarget = summarizeKnowledgeTargets(usage).get("docs/a.md")!;
     assert.ok(Math.abs(perTarget.carriedTokens - k) < 1e-6);
     assert.deepEqual([...perTarget.agents], ["Explore:task0001"]);
+    // The subagent gathered 1,100 tokens and returned "summary" (7 characters, 2 tokens); the main agent made 1
+    // request after the result, so it carried 1,098 fewer tokens than had it read docs/a.md itself.
+    assert.deepEqual(usage.subagents, [
+        {
+            agent: "Explore:task0001",
+            type: "Explore",
+            model: "claude-haiku-5-5",
+            requests: 2,
+            firstRequest: 2,
+            lastRequest: 3,
+            gatheredTokens: 1100,
+            returnedTokens: 2,
+            mainRequestsAfter: 1,
+            estimatedCarriedTokensSaved: 1098
+        }
+    ]);
+    assert.equal(summary.subagentGatheredTokens, 1100);
+    assert.equal(summary.subagentReturnedTokens, 2);
+    assert.equal(summary.subagentsParallel, false);
+    assert.deepEqual(summary.subagentModels, ["claude-haiku-5-5"]);
+    assert.equal(summary.estimatedMainCarriedTokensSaved, 1098);
+
+    // A result too large to send is saved to a file; its full size counts as returned.
+    const persisted = parseClaudeContext(
+        transcript.replace(toolResult("toolu_task0001", "summary"), toolResult("toolu_task0001", "<persisted-output>\nOutput too large (8.0KB). Full output saved to: x.json")),
+        WS,
+        STARTING
+    );
+    assert.equal(persisted.subagents![0]!.returnedTokens, 2048);
+    assert.equal(persisted.subagents![0]!.estimatedCarriedTokensSaved, 0);
 });
 
 test("API declaration lookups: reads, searches and shell commands, with what was looked up", () => {

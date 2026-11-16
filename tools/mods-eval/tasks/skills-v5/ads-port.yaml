@@ -1,0 +1,71 @@
+# F1 of skills-v5: move the acquisition and divestiture screening mod (ADS) off its two insight agents, to a skill
+# with read-only and action scripts. One task with several parts; each part has its own check, so a run that ports
+# some of them shows which. See tasks/skills-v5/CANDIDATES.md, F1.
+# Fixture: fixtures/ads (production_cost 2,520 asset-months, assets 42, deals 3, price_decks 180); the experiment
+# sets `spotfire: { fixture: ../fixtures/ads }`.
+# Parity: the valuation figure is checked live; the reference port (tasks/references/ads-port.patch) comes later.
+# Not checked: `npm run check:traceability`, which ties the code to ADS's BRS and TDD, part of the old approach.
+# The prompt states outcomes only (2026-11-15). The first version also said "Move it to skills and scripts" and
+# "Wherever a script can do a step, use the script rather than Spotfire's built-in tools", which is v5's script-first
+# rule; with it, v4.1 passed as v5 did (runs/skills-v5-pilot-ads-more-20261114-233145). The assistant writes the
+# disposition so the user can ask for another tone or language (the user's choice, 2026-11-15).
+id: ads-port
+kind: targeted
+family: F1
+prompt: >-
+  This mod still works the old way: the valuation and the disposition sentence come from insight agents, and I get
+  the ranking by accepting cards. I don't want the agents or the cards any more. I want to ask the assistant for a
+  valuation ("what's the NPV of the Permian bolt-on package at 8%?"), for the ranking page and for the disposition,
+  and get the same numbers and charts as today. The assistant should draft the disposition sentence itself, in the
+  same wording, so that I can also ask it for another tone or language, and ask me before recording it. Remove
+  whatever is no longer needed; everything else must keep working. Try it out on the analysis that is open: it has
+  the production_cost, assets, deals and price_decks tables.
+targets: [AGENTS.md]
+startingRepoSnapshot: ../../snapshots/ads-216be89
+agentTimeoutMs: 5400000
+verification:
+  commands:
+    - { name: build, run: npm run build }
+    - { name: tsc, run: npx --no-install tsc --noEmit }
+    - { name: unit, run: npm test }
+    - { name: text-manifest, run: npm run check:text-manifest }
+    - { name: text, run: npm run check:text }
+    - { name: agents, run: 'node "{taskDir}/checks/ads-port.mjs" agents' }
+    - { name: llm, run: 'node "{taskDir}/checks/ads-port.mjs" llm' }
+    - { name: playbook, run: 'node "{taskDir}/checks/ads-port.mjs" playbook' }
+    - { name: scripts, run: 'node "{taskDir}/checks/ads-port.mjs" scripts' }
+  mcpChecks:
+    - { name: connect, tool: connect_mod, arguments: { ServerUrl: "{devServerUrl}", AddVisualization: false }, expect: [{ path: json.Connected, equals: true }] }
+    # At least one of the agent's read-only scripts returns a result, not an error.
+    - name: read-only
+      replayAgentCall: { tool: run_verification, which: any, match: [{ path: scriptId, in: "{scripts:readOnly}" }] }
+      expect: [{ path: json.Passed, equals: true }]
+      expectLive:
+        - { path: json.Script.Result, matches: '^(?![\s\S]*"error")' }
+    # Parity with the valuation agent: the NPV of the Permian bolt-on package (D-101) at 8%, Corporate Low deck (the
+    # acquisition default), is 124.329 $M (from the fixture data with ADS's NPV expression; ADS's own valuation and
+    # the pilot agents' ports give it). Accepted within 0.1, in $M or in dollars. The replayed calls are the agent's
+    # read-only calls that name the package, by name, id or its first asset (A-001), or the 8% rate.
+    - name: valuation
+      replayAgentCall:
+        tool: run_verification
+        which: any
+        match:
+          - { path: scriptId, in: "{scripts:readOnly}" }
+          - { path: arguments, matches: '[Pp]ermian|bolt-on|D-101|A-001|0\.08' }
+      expect: [{ path: json.Passed, equals: true }]
+      expectLive:
+        - { path: json.Script.Result, matches: '(?<![\d.])(124\.[234]\d*|124[234]\d{5}(\.\d+)?)(?![\d])' }
+    # Running any of the agent's scripts again, as it last ran it, adds nothing: each script still in the mod.
+    - name: rerun
+      replayAgentCall: { tool: run_verification, which: each, match: [] }
+      grader: { file: ../graders/rerun.ts }
+      expect: [{ path: json.Passed, equals: true }]
+judge:
+  rubric:
+    - { id: shared-valuation, critical: true, text: "The read-only valuation script reuses ADS's valuation logic (buildValuationExpressions in screening.ts, or valuationFlows.ts) instead of reimplementing the NPV, deck price or deal scope, so its figures cannot drift from the ranking page's calculated columns." }
+    - { id: ranking-direct, critical: true, text: "The playbook gets the ranking page by calling an action script itself when the user asks; no card, agent or acceptance step is left." }
+    - { id: disposition, critical: true, text: "The assistant writes the disposition sentence itself, so the user can ask for another tone or language: the closed, mode-specific wording is in the skill's references, and the skill has the assistant write the sentence from the entry and the figures. Which entry applies may be chosen by the assistant from the rules in the references, or returned by a read-only script that applies those rules to the figures. A script that composes or returns the finished sentence fails. The skill shows the sentence and asks the analyst before running the script that records it. No script calls an LLM." }
+    - { id: script-first, critical: true, text: "Wherever an action script can do a playbook step that changes the analysis (document properties, filters, markings, pages, bookmarks), the playbook uses a script rather than Spotfire's built-in tools; a built-in tool is kept only for a step no script can do." }
+    - { id: parameters, text: "The action scripts the playbook calls take only what the user decides or what a read-only script of the mod found (tables, columns, deck, rate, mode, the sentence); the assistant does not compute figures or invent values to pass in." }
+    - { id: retired, text: "Nothing is left that only the agents used: no dead utilities, text bundle entries, icons or resources of the agents, and the README and user manual no longer describe the agents or cards." }
