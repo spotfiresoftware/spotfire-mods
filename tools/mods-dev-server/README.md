@@ -45,7 +45,15 @@ Direct tools require no AI conversation; existing license and permission gates
 still apply. Analysis navigation and assistant delegation remain excluded.
 Mod downloads use the browser-mediated connection described below.
 
-Configure VS Code to run it as a **stdio** MCP server, for example:
+For an AI-plugin starter project, run `npm run dev`. It starts the watchers and relay and prints the private pairing URL in the terminal. The project's MCP configuration attaches the agent to that same server. Stop the command with Ctrl+C.
+
+The local adapter authenticates with a separate random token stored under
+`~/.spotfire-mods-relay`, outside the served project. On Unix the directory and
+file must be private to the current user; on Windows they inherit the user's
+profile directory ACL. The state is removed on normal shutdown, and stale state
+from an exited process does not prevent a restart.
+
+For other projects, start the relay with `node node_modules/@spotfire/mods-dev-server/mcp.js --dev` and configure VS Code to attach as a **stdio** MCP client:
 
 ```json
 {
@@ -54,7 +62,8 @@ Configure VS Code to run it as a **stdio** MCP server, for example:
             "type": "stdio",
             "command": "node",
             "args": [
-                "node_modules/@spotfire/mods-dev-server/mcp.js"
+                "node_modules/@spotfire/mods-dev-server/mcp.js",
+                "--attach"
             ],
             "cwd": "${workspaceFolder}"
         }
@@ -69,8 +78,9 @@ Start the server and paste its private pairing URL into Spotfire; no Spotfire
 browser origin or Analyst port configuration is required. The fresh URL key
 is required to attach, and Spotfire still checks document permissions.
 
-Optional `--port` defaults to 8090; `--timeout` defaults to 120000 milliseconds.
-A busy port fails startup rather than silently moving the relay. For an
+With `--dev`, the operating system selects a free port by default and the terminal prints it.
+The original stdio server defaults to port 8090. An explicit `--port` fails if busy;
+`--timeout` defaults to 120000 milliseconds. For an
 additional restriction, `--origin <exact Spotfire browser origin>` remains
 optional and repeatable; when supplied, only those origins may connect.
 Wildcards are not supported. Existing configurations with `--origin` retain
@@ -88,8 +98,8 @@ must already exist; a write failure fails startup. The file is overwritten on
 each start and remains afterward, but its key only works while that process
 is running. On Windows, access follows the directory's ACL.
 
-1. Start the MCP server in VS Code. Its stderr output contains a fresh
-   `http://127.0.0.1:8090/#key=...` connection URL.
+1. Start the development command. Its terminal output contains a fresh
+   `http://127.0.0.1:<port>/#key=...` connection URL. Allow the configured MCP server to start if prompted.
 2. In a **spike-enabled** Spotfire client, open Mods development and connect to
    that URL. Keep the key private. No manifest or AI configuration is required.
 3. Read the MCP resource `spotfire-relay://spike/probe`. It returns a nonce,

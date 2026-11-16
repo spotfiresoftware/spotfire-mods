@@ -19,6 +19,7 @@ const { StdioServerTransport } = require("@modelcontextprotocol/sdk/server/stdio
 const { ListResourcesRequestSchema, ListResourceTemplatesRequestSchema, ListToolsRequestSchema, ListToolsResultSchema, CallToolRequestSchema, CallToolResultSchema, ReadResourceRequestSchema, McpError, ErrorCode } = require("@modelcontextprotocol/sdk/types.js");
 const { WebSocketServer, WebSocket } = require("ws");
 const devServer = require("./server");
+const localMcp = require("./local-mcp");
 
 const resourceUri = "spotfire-relay://spike/probe";
 const logger = new Console({ stdout: process.stderr, stderr: process.stderr });
@@ -27,13 +28,22 @@ async function main() {
     const { values } = parseArgs({
         options: {
             root: { type: "string", default: "." },
-            port: { type: "string", default: "8090" },
+            port: { type: "string" },
             origin: { type: "string", multiple: true },
             "connection-file": { type: "string" },
-            timeout: { type: "string", default: "120000" }
+            timeout: { type: "string", default: "120000" },
+            dev: { type: "boolean", default: false },
+            attach: { type: "boolean", default: false }
         }
     });
-    const port = Number(values.port);
+    if (values.attach) {
+        if (values.dev) {
+            throw new Error("--attach and --dev cannot be combined.");
+        }
+        localMcp.attach(values.root);
+        return;
+    }
+    const port = Number(values.port ?? (values.dev ? "0" : "8090"));
     const timeout = Number(values.timeout);
     if (!Number.isInteger(port) || port < 0 || port > 65535
         || !Number.isInteger(timeout) || timeout < 1 || timeout > 600000) {
@@ -51,7 +61,7 @@ async function main() {
     const key = randomBytes(32).toString("hex");
     const http = devServer.start({
         root: values.root, port, host: "127.0.0.1", open: false,
-        retryPort: false, logger, mcpRelay: true
+        retryPort: false, logger, mcpRelay: true, ignoreNodeModules: values.dev
     });
     const sockets = new WebSocketServer({ noServer: true, maxPayload: 8 * 1024 * 1024 });
     /** @type {import("ws").WebSocket | undefined} */
@@ -60,10 +70,10 @@ async function main() {
     let generation;
     /** @type {Map<string, {socket: import("ws").WebSocket, generation?: string, method?: string, resolve: (value: unknown) => void, reject: (error: Error) => void, timer: NodeJS.Timeout}>} */
     const pending = new Map();
-    const mcp = new Server(
-        { name: "spotfire-mods-relay-spike", version: "0.1.0" },
-        { capabilities: { resources: {}, tools: { listChanged: true } } }
-    );
+    /** @type {Set<Server>} */
+    const clients = new Set();
+    /** @type {(() => void) | undefined} */
+    let closeLocal;
     let stopping = false;
     /** @type {(() => void) | undefined} */
     let updateManifest;
@@ -88,8 +98,10 @@ async function main() {
     }
 
     function toolsChanged() {
-        void mcp.notification({ method: "notifications/tools/list_changed" })
-            .catch(error => logger.error("Could not notify tool discovery:", error.message));
+        for (const client of clients) {
+            void client.notification({ method: "notifications/tools/list_changed" })
+                .catch(error => logger.error("Could not notify tool discovery:", error.message));
+        }
     }
 
     /** @param {string} message */
@@ -106,18 +118,30 @@ async function main() {
             return;
         }
         stopping = true;
+        closeLocal?.();
         failPending("Relay stopped.");
         for (const socket of sockets.clients) {
             socket.terminate();
         }
         sockets.close();
         http.close();
-        await mcp.close();
+        await Promise.all([...clients].map(client => client.close()));
     }
 
-    mcp.onclose = () => { void stop(); };
-    mcp.onerror = error => logger.error("MCP transport error:", error.message);
-    process.stdin.once("end", () => { void stop(); });
+    if (!values.dev) {
+        process.stdin.once("end", () => { void stop(); });
+    } else {
+        process.on("message", message => {
+            if (message === "stop") {
+                void stop().then(() => {
+                    if (process.connected) {
+                        process.disconnect();
+                    }
+                });
+            }
+        });
+        process.once("disconnect", () => { void stop(); });
+    }
     process.once("SIGINT", () => { void stop(); });
     process.once("SIGTERM", () => { void stop(); });
 
@@ -249,44 +273,65 @@ async function main() {
         });
     });
 
-    mcp.setRequestHandler(ListResourceTemplatesRequestSchema, async () => ({ resourceTemplates: [] }));
-    mcp.setRequestHandler(ListToolsRequestSchema, async (_request, extra) => {
-        const documentTools = generation
-            ? ListToolsResultSchema.parse(await forward("tools/list", {}, extra.signal)).tools : [];
-        if (documentTools.some(tool => tool.name === "relay_probe")) {
-            throw new McpError(ErrorCode.InternalError, "Document catalogue uses the reserved relay_probe name.");
+    /** @param {StdioServerTransport} transport */
+    async function connectClient(transport) {
+        const mcp = new Server(
+            { name: "spotfire-mods-relay-spike", version: "0.1.0" },
+            { capabilities: { resources: {}, tools: { listChanged: true } } }
+        );
+        mcp.onclose = () => {
+            clients.delete(mcp);
+            if (!values.dev) {
+                void stop();
+            }
+        };
+        mcp.onerror = error => logger.error("MCP transport error:", error.message);
+        clients.add(mcp);
+        mcp.setRequestHandler(ListResourceTemplatesRequestSchema, async () => ({ resourceTemplates: [] }));
+        mcp.setRequestHandler(ListToolsRequestSchema, async (_request, extra) => {
+            const documentTools = generation
+                ? ListToolsResultSchema.parse(await forward("tools/list", {}, extra.signal)).tools : [];
+            if (documentTools.some(tool => tool.name === "relay_probe")) {
+                throw new McpError(ErrorCode.InternalError, "Document catalogue uses the reserved relay_probe name.");
+            }
+            return { tools: [...documentTools, {
+                name: "relay_probe",
+                description: "Diagnostic spike only: send a nonce through the paired Spotfire browser to C# and return its receipt. Does not modify the analysis.",
+                inputSchema: { type: "object", properties: {}, additionalProperties: false },
+                annotations: { readOnlyHint: true, destructiveHint: false }
+            }] };
+        });
+        mcp.setRequestHandler(ListResourcesRequestSchema, async () => ({
+            resources: [{
+                uri: resourceUri, name: "Spotfire relay probe",
+                description: "Spike only: round trip through the browser to the C# backend.",
+                mimeType: "application/json"
+            }]
+        }));
+        mcp.setRequestHandler(ReadResourceRequestSchema, async (request, extra) => {
+            if (request.params.uri !== resourceUri) {
+                throw new McpError(ErrorCode.InvalidParams, "Unknown relay resource.");
+            }
+            const text = await probe(extra.signal);
+            return { contents: [{ uri: resourceUri, mimeType: "application/json", text }] };
+        });
+        mcp.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
+            if (request.params.name !== "relay_probe") {
+                return CallToolResultSchema.parse(await forward("tools/call", request.params, extra.signal));
+            }
+            if (Object.keys(request.params.arguments || {}).length !== 0) {
+                throw new McpError(ErrorCode.InvalidParams, "Expected relay_probe with no arguments.");
+            }
+            const text = await probe(extra.signal);
+            return { content: [{ type: "text", text }] };
+        });
+        try {
+            await mcp.connect(transport);
+        } catch (error) {
+            clients.delete(mcp);
+            throw error;
         }
-        return { tools: [...documentTools, {
-            name: "relay_probe",
-            description: "Diagnostic spike only: send a nonce through the paired Spotfire browser to C# and return its receipt. Does not modify the analysis.",
-            inputSchema: { type: "object", properties: {}, additionalProperties: false },
-            annotations: { readOnlyHint: true, destructiveHint: false }
-        }] };
-    });
-    mcp.setRequestHandler(ListResourcesRequestSchema, async () => ({
-        resources: [{
-            uri: resourceUri, name: "Spotfire relay probe",
-            description: "Spike only: round trip through the browser to the C# backend.",
-            mimeType: "application/json"
-        }]
-    }));
-    mcp.setRequestHandler(ReadResourceRequestSchema, async (request, extra) => {
-        if (request.params.uri !== resourceUri) {
-            throw new McpError(ErrorCode.InvalidParams, "Unknown relay resource.");
-        }
-        const text = await probe(extra.signal);
-        return { contents: [{ uri: resourceUri, mimeType: "application/json", text }] };
-    });
-    mcp.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
-        if (request.params.name !== "relay_probe") {
-            return CallToolResultSchema.parse(await forward("tools/call", request.params, extra.signal));
-        }
-        if (Object.keys(request.params.arguments || {}).length !== 0) {
-            throw new McpError(ErrorCode.InvalidParams, "Expected relay_probe with no arguments.");
-        }
-        const text = await probe(extra.signal);
-        return { content: [{ type: "text", text }] };
-    });
+    }
 
     /** @param {AbortSignal} signal */
     async function probe(signal) {
@@ -363,11 +408,19 @@ async function main() {
             await writeFile(connectionFile, `${connectionUrl}\n`, { encoding: "utf8", mode: 0o600 });
             logger.log("Pairing URL written to %s", connectionFile);
         }
+        if (values.dev) {
+            closeLocal = await localMcp.listen(values.root, async socket => {
+                const transport = new StdioServerTransport(socket, socket);
+                socket.once("close", () => { void transport.close(); });
+                await connectClient(transport);
+            }, logger);
+        } else {
+            await connectClient(new StdioServerTransport());
+        }
         logger.log("Connect Spotfire to %s", connectionUrl);
         if (origins.length) {
             logger.log("Allowed browser origins: %s", origins.join(", "));
         }
-        await mcp.connect(new StdioServerTransport());
     } catch (error) {
         await stop();
         throw error;

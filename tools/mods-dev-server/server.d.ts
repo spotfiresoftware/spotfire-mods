@@ -27,6 +27,9 @@ export interface ServerSettings {
 
     /** Advertise the MCP relay adapter. Set by the MCP entry point, not the normal CLI. */
     mcpRelay?: boolean;
+
+    /** Exclude dependencies from the development file watcher. */
+    ignoreNodeModules?: boolean;
 }
 
 export declare function start(settings: ServerSettings) : http.Server;

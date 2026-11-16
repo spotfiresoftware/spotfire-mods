@@ -76,8 +76,10 @@ describe("new-template", () => {
             type: "stdio",
             command: "node",
             cwd: "${workspaceFolder}",
-            args: ["node_modules/@spotfire/mods-dev-server/mcp.js"],
+            args: ["node_modules/@spotfire/mods-dev-server/mcp.js", "--attach"],
         });
+        expect(packageJson.scripts.dev).toEqual("node node_modules/@spotfire/mods-dev-server/dev.js");
+        expect(packageJson.scripts.server).toEqual("npm run dev --");
         const tasks = JSON.parse(
             readFileSync(
                 path.join(projectFolder, ".vscode", "tasks.json"),
@@ -85,9 +87,9 @@ describe("new-template", () => {
             )
         );
         const defaultTask = tasks.tasks.find(
-            (task: { label: string }) => task.label === "Start watchers"
+            (task: { label: string }) => task.label === "Start development"
         );
-        expect(defaultTask.dependsOn).not.toContain("Mods dev server");
+        expect(defaultTask.command).toEqual("npm run dev");
     });
 
     test("AI plugin cannot target an api version without read-only scripts", async () => {

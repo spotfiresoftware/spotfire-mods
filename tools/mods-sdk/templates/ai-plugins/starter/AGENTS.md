@@ -66,9 +66,12 @@ Verify each script and skill you write or change, level by level; don't go on un
 
 1. **Level 1, static:** `npx tsc` and `npm run build`; fix every error and manifest warning. Each `SKILL.md` names only
    scripts and parameters in the manifest, no built-in tool, and is listed in `files`.
-2. **Level 2, load and run (Spotfire MCP server):** start the project's `spotfire` MCP server and pair its private
-   connection URL in Spotfire's Mods development panel. It also serves the project; do not start `npm run server`
-   on the same port. Call `connect_mod` with the server URL without the `#key=...` fragment (for example
+2. **Level 2, load and run (Spotfire MCP server):** open the project folder in VS Code and run `npm run dev` in a
+   visible project terminal so the user can see its output. Reuse an existing development process; do not start a
+   second one. Have the user pair the private URL printed in the terminal in Spotfire's Mods development panel;
+   keep the URL and key private. Start the project's configured `spotfire` MCP server in VS Code; it attaches to
+   the running development server instead of starting another. Do not start `npm run server:standalone` on the same
+   port. Call `connect_mod` with the server URL without the `#key=...` fragment (for example
    `http://127.0.0.1:8090/`), again after every manifest
    change. Then `run_verification` with the mod's `id`, the script id and its arguments; pass a data table as its
    address (`/Data/Tables[...]`, from `search_document_entities` with `Type: "DataTable"`), never its name. Passed

@@ -183,7 +183,10 @@ function start(settings = {}) {
     }, 500);
 
     const watcher = chokidar
-        .watch(settings.root, { ignored: /node_modules.*\.d\.ts/, persistent: true })
+        .watch(settings.root, {
+            ignored: settings.ignoreNodeModules ? /(^|[\\/])node_modules([\\/]|$)/ : /node_modules.*\.d\.ts/,
+            persistent: true
+        })
         .on("add", reloadInstances)
         .on("change", reloadInstances)
         .on("unlink", reloadInstances)

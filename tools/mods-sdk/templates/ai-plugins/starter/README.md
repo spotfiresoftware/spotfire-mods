@@ -36,11 +36,11 @@ The project is set up for an AI coding agent, such as GitHub Copilot in agent mo
 
 The agent always verifies its code with `tsc` and `npm run build` (Level 1). To also run the code in Spotfire (Level 2–3), it uses the Spotfire MCP server:
 
-1. Open the project folder in Visual Studio Code and start the `spotfire` server from `.vscode/mcp.json`.
-2. Copy its private connection URL from the server output into the Mods development panel of the open analysis in Spotfire. Keep the key private.
-3. Start the watchers (see below). The agent loads the mod with `connect_mod`, using the server URL **without** its `#key=...` fragment, and runs its scripts with `run_verification`, which undoes their changes.
+1. Open the project folder in Visual Studio Code and run `npm run dev` in a visible project terminal so you can see its output. Reuse an existing development process rather than starting a second one.
+2. Copy the private connection URL printed in the terminal into the Mods development panel of the open analysis in Spotfire. Keep the URL and its key private.
+3. Start the configured `spotfire` MCP server in VS Code, allowing it to start if prompted. It attaches to the running development server; it does not start another. The agent loads the mod with `connect_mod`, using the server URL **without** its `#key=...` fragment, and runs its scripts with `run_verification`, which undoes their changes.
 
-The MCP server also serves the mod from this project; do not start a second server on the same port. Other coding agents use their own MCP configuration format; run `node node_modules/@spotfire/mods-dev-server/mcp.js` with the project as the working directory.
+The development command starts the build and TypeScript watchers and a single server for the mod and MCP. `npm run server` is an alias for it. Stop it with Ctrl+C. The MCP client attaches to that server; it does not start another. Other coding agents can run `node node_modules/@spotfire/mods-dev-server/mcp.js --attach` with the project as the working directory.
 
 Without the MCP server the agent runs Level 1 only, and tells you that Level 2–3 was skipped.
 
@@ -56,12 +56,11 @@ npm install # Install dependencies.
 npm run build # Builds the mod and generates types from the manifest.
 ```
 
-Open this folder in Visual Studio Code and run the default build task, either by pressing "Ctrl + Shift + B" or by running the "Start watchers" task.
-This will launch two watchers:
+Run `npm run dev` to start the server and two watchers:
 - the [TypeScript](https://www.typescriptlang.org/) typechecker, which makes sure you are using the API in a type-safe manner.
 - a build watcher, which automatically transforms the TypeScript files found in the `src/scripts` folder into JavaScript files which are output in the `build` folder.
 Your mod will be rebuilt when any TypeScript file is changed or when the mod manifest changes.
-The MCP server serves the project. Without MCP, use the **Start watchers with standalone server** task instead.
+Without MCP, use the **Start watchers with standalone server** task or `npm run server:standalone` instead.
 
 To build outside of Visual Studio Code run:
 

@@ -4,7 +4,7 @@
             "type": "stdio",
             "command": "node",
             "cwd": "${workspaceFolder}",
-            "args": ["node_modules/@spotfire/mods-dev-server/mcp.js"]
+            "args": ["node_modules/@spotfire/mods-dev-server/mcp.js", "--attach"]
         }
     }
 }

@@ -9,6 +9,8 @@
     "homepage": "https://github.com/spotfiresoftware/spotfire-mods/tree/master/tools/mods-dev-server",
     "files": [
         "cli.js",
+        "dev.js",
+        "local-mcp.js",
         "mcp.js",
         "server.js",
         "websocket.html"
