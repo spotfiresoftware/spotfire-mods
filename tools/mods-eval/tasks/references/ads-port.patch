@@ -4153,13 +4153,13 @@ index b18a556..4b55452 100644
              notifyError(
                  document,
 diff --git a/src/scripts/apply-valuation.ts b/src/scripts/actions/apply-valuation.ts
-similarity index 87%
+similarity index 78%
 rename from src/scripts/apply-valuation.ts
 rename to src/scripts/actions/apply-valuation.ts
-index 5d54478..1d3305e 100644
+index 5d54478..0096ac3 100644
 --- a/src/scripts/apply-valuation.ts
 +++ b/src/scripts/actions/apply-valuation.ts
-@@ -1,277 +1,285 @@
+@@ -1,277 +1,290 @@
 -/**
 - * @spec-id action_scripts.apply_valuation
 - *
@@ -4478,8 +4478,11 @@ index 5d54478..1d3305e 100644
 +    SCREEN_MODE_DIVESTITURE,
 +    SCREEN_MODE_DOCUMENT_PROPERTY,
 +    buildValuationExpressions,
++    readBreakevenThresholdFromDocument,
 +} from "../../utils/screening.ts";
 +import type { ResolvedValuationColumns } from "../../utils/screening.ts";
++import { seedBreakevenThreshold } from "../../utils/portfolioReadout.ts";
++import { getImportContext } from "../../utils/services.ts";
 +import { tryGetTableByName } from "../../utils/tables.ts";
 +import { loadTextBundle } from "../../utils/text.ts";
 +import { applyNumberFormat, applyVizContext, categoricalAxis } from "../../utils/visualization.ts";
@@ -4536,11 +4539,11 @@ index 5d54478..1d3305e 100644
 +            return;
 +        }
 +
-+        // Step 1 — register the four steering properties, then assign the three
-+        // the user chose. Registration seeds a default once; assignment
-+        // is what makes this run's answers take effect, since every valuation
-+        // column reads the property rather than a literal. `breakevenThreshold`
-+        // is seeded only — the analyst owns it between runs.
++        // Step 1 — register the three steering properties the user chose, then
++        // assign them. Registration seeds a default once; assignment is what
++        // makes this run's answers take effect, since every valuation column
++        // reads the property rather than a literal. `breakevenThreshold` is the
++        // analyst's and is only seeded (step 2).
 +        ensureDocumentProperty(
 +            document,
 +            SCREEN_MODE_DOCUMENT_PROPERTY,
@@ -4557,14 +4560,6 @@ index 5d54478..1d3305e 100644
 +            discountRate
 +        );
 +        document.Properties.Set(DISCOUNT_RATE_DOCUMENT_PROPERTY, discountRate);
-+        if (breakevenThreshold > 0) {
-+            ensureDocumentProperty(
-+                document,
-+                BREAKEVEN_THRESHOLD_DOCUMENT_PROPERTY,
-+                DataType.Real,
-+                breakevenThreshold
-+            );
-+        }
 +
 +        // Step 2 — add the eight calculated columns, in dependency order.
 +        const cols: ResolvedValuationColumns = {
@@ -4581,6 +4576,16 @@ index 5d54478..1d3305e 100644
 +            differentialColumn,
 +            askedPriceColumn,
 +        };
++        // The suggested-action column reads `breakevenThreshold`, so it must exist.
++        // It is the analyst's: registered once, never overwritten. Without a value
++        // passed, it is seeded the way value-portfolio seeds it.
++        if (!(readBreakevenThresholdFromDocument(document) > 0)) {
++            const seed =
++                breakevenThreshold > 0
++                    ? breakevenThreshold
++                    : seedBreakevenThreshold(sourceTable, getImportContext(document), cols);
++            ensureDocumentProperty(document, BREAKEVEN_THRESHOLD_DOCUMENT_PROPERTY, DataType.Real, seed);
++        }
 +        const expressions = buildValuationExpressions(
 +            cols,
 +            { screenMode, priceDeck, discountRate, breakevenThreshold },

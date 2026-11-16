@@ -1,5 +1,5 @@
 diff --git a/src/scripts/actions/apply-valuation.ts b/src/scripts/actions/apply-valuation.ts
-index 1d3305e..0e56d56 100644
+index 0096ac3..5c2d9a6 100644
 --- a/src/scripts/actions/apply-valuation.ts
 +++ b/src/scripts/actions/apply-valuation.ts
 @@ -26,7 +26,7 @@
@@ -11,7 +11,7 @@ index 1d3305e..0e56d56 100644
  import { ensureRelation } from "../../utils/relations.ts";
  import { ensureDocumentProperty } from "../../utils/documentProperties.ts";
  import {
-@@ -181,9 +181,6 @@ export function applyValuation({
+@@ -186,9 +186,6 @@ export function applyValuation({
  
          // Step 4 — build the ranking page.
          const page = addOrFindPage(document, T("script.apply_valuation.page.title"));

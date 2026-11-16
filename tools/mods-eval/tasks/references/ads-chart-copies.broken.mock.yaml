@@ -25,5 +25,5 @@
         screenMode: Acquisition
         priceDeck: Corporate Low
         discountRate: 0.1
-        breakevenThreshold: 58.25
+        breakevenThreshold: 0  # as the agents call it: apply-valuation seeds the threshold
         referenceLineValue: 0

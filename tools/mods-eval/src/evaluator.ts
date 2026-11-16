@@ -302,6 +302,7 @@ async function runMcpChecks(input: EvaluationInput, roles: AgentRoles): Promise<
                 let outcome: { status: "pass" | "fail"; message: string } | null = null;
                 if (spec.replayAgentCall?.which === "each") {
                     const failures: string[] = [];
+                    const outdated: string[] = [];
                     const results: unknown[] = [];
                     for (const attempt of attempts) {
                         input.progress?.(`Tier 2 MCP check ${spec.name}: ${spec.tool}${attempt.label}`);
@@ -309,6 +310,12 @@ async function runMcpChecks(input: EvaluationInput, roles: AgentRoles): Promise<
                         try {
                             const result = await client.callTool(spec.tool, attempt.args);
                             results.push(result);
+                            // The call was made before the agent changed the script's parameters: it tests nothing.
+                            const refused = refusedArguments(result);
+                            if (refused !== null) {
+                                outdated.push(`${script} (${refused})`);
+                                continue;
+                            }
                             const matched = matchResult(result, matchers);
                             if (!matched.ok) {
                                 const graderError = spec.grader ? assertionError(result) : null;
@@ -319,11 +326,18 @@ async function runMcpChecks(input: EvaluationInput, roles: AgentRoles): Promise<
                         }
                     }
                     await writeFile(path.join(input.runDir, `mcp-check-${spec.name}.json`), JSON.stringify(results, null, 2));
-                    const scripts = attempts.map((a) => String(a.args.scriptId)).join(", ");
+                    const checked = attempts.length - outdated.length;
+                    const scripts = attempts.map((a) => String(a.args.scriptId)).filter((s) => !outdated.some((o) => o.startsWith(`${s} (`)));
+                    const skipped =
+                        outdated.length > 0
+                            ? `; not replayed, the agent's last call no longer fits the script's parameters: ${outdated.join("; ")}`
+                            : "";
                     outcome =
-                        failures.length === 0
-                            ? { status: "pass", message: `${spec.tool} matched for each of ${attempts.length} script(s): ${scripts}${unchecked}` }
-                            : { status: "fail", message: `${failures.length} of ${attempts.length} script(s) failed: ${failures.join("; ")}${unchecked}` };
+                        checked === 0
+                            ? { status: "fail", message: `none of the agent's calls could be replayed${skipped}` }
+                            : failures.length === 0
+                              ? { status: "pass", message: `${spec.tool} matched for each of ${checked} script(s): ${scripts.join(", ")}${skipped}${unchecked}` }
+                              : { status: "fail", message: `${failures.length} of ${checked} script(s) failed: ${failures.join("; ")}${skipped}${unchecked}` };
                     checks.push({ tier: 2, id, ...outcome });
                     continue;
                 }
@@ -378,6 +392,16 @@ export function assertionError(result: unknown): string | null {
     } catch {
         return null;
     }
+}
+
+/** Spotfire's `bad_arguments` refusal of a call (e.g. a required parameter the call doesn't pass): its detail, else null. */
+export function refusedArguments(result: unknown): string | null {
+    const error = getPath(result, "json.Error");
+    if (!error.found || error.value !== "bad_arguments") {
+        return null;
+    }
+    const detail = getPath(result, "json.Detail");
+    return detail.found && typeof detail.value === "string" ? detail.value : "bad_arguments";
 }
 
 /**

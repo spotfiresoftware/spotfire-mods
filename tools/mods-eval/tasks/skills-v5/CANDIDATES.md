@@ -32,6 +32,22 @@ Shared work, in order:
 
 Then the bug patches, graders and references per task, with mock and live calibration as for F1.
 
+**Trial pass (2026-11-16, `runs/skills-v5-smoke-20261116`, 1 run per variant on the five tasks after F1, $14.49):**
+- F2-1 and F2-3: every run failed the rerun grader because of a latent bug in the reference port, not the agents:
+  `apply-valuation` registered `breakevenThreshold` only when passed a positive value, and agents call it with 0, so
+  `Suggested_Action` failed ("The document property 'breakevenThreshold' does not exist") into a Spotfire notification
+  that `run_verification` reports as passed. Fixed in `ads-port.patch` (seeded the way `value-portfolio` seeds it),
+  bug patches regenerated, and both tasks recalibrated live with `breakevenThreshold: 0` (solutions pass, broken
+  controls fail their own check). One F2-3 run made no change: a compound shell command was denied by managed
+  settings (`curl`), and the agent didn't notice.
+- F4-2: both agents sized a tree map of `assets` by `Sum([production_cost].[volume_boe])` through a relation. Rendered
+  live, Spotfire ignores the other table's column: the tiles come out the same size. The grader and the judge are
+  right; it is the trap the task tests.
+- F4-5: both stored the tags in a document property read by a calculated column, failing `stored`: neither variant
+  covers tag columns, as expected.
+- F5-5: v4.1 passed everything; v5 passed the judge, but the rerun check failed on a replayed call made before the
+  agent added a required parameter (`bad_arguments`). `which: each` now skips such a call and names it.
+
 ## The candidates
 
 Each candidate gives:
