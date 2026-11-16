@@ -33,12 +33,17 @@ describe("MCP relay spike", function () {
         sockets = [];
         diagnostics = "";
         protocolErrors = [];
+        await start();
+    });
+
+    async function start(args = []) {
+        diagnostics = "";
         transport = new StdioClientTransport({
             command: process.execPath,
             args: [
                 path.resolve("mcp.js"), "--root", path.join(root, "served"),
-                "--port", "0", "--origin", "http://localhost", "--timeout", "300",
-                "--connection-file", path.join(root, "pairing.txt")
+                "--port", "0", "--timeout", "300",
+                "--connection-file", path.join(root, "pairing.txt"), ...args
             ],
             stderr: "pipe"
         });
@@ -55,7 +60,7 @@ describe("MCP relay spike", function () {
         client.onerror = error => protocolErrors.push(error);
         await client.connect(transport);
         connection = await address;
-    });
+    }
 
     afterEach(async () => {
         for (const socket of sockets) {
@@ -68,8 +73,8 @@ describe("MCP relay spike", function () {
         assert.deepEqual(protocolErrors.map(error => error.message), []);
     });
 
-    async function attach(key = connection.hash.slice("#key=".length), version = 1, development = {}) {
-        const socket = new WebSocket(`ws://${connection.host}/mcp-relay`, { origin: "http://localhost" });
+    async function attach(key = connection.hash.slice("#key=".length), version = 1, development = {}, origin = "http://localhost") {
+        const socket = new WebSocket(`ws://${connection.host}/mcp-relay`, origin === null ? {} : { origin });
         sockets.push(socket);
         await once(socket, "open");
         const reply = once(socket, "message");
@@ -320,22 +325,42 @@ describe("MCP relay spike", function () {
         assert.ok(diagnostics.includes("GET /missing-file"), "HTTP diagnostics should be on stderr.");
     });
 
-    it("rejects a wrong key without consuming the target slot", async () => {
-        const socket = new WebSocket(`ws://${connection.host}/mcp-relay`, { origin: "http://localhost" });
-        sockets.push(socket);
-        await once(socket, "open");
-        const closed = once(socket, "close");
-        socket.send(JSON.stringify({ type: "attach", version: 1, key: "wrong" }));
-        assert.equal((await closed)[0], 1008);
-        const { reply } = await attach();
+    it("requires the pairing key without consuming the target slot on rejection", async () => {
+        const key = connection.hash.slice("#key=".length);
+        const wrongKey = (key[0] === "0" ? "1" : "0") + key.slice(1);
+        for (const invalidKey of [undefined, "wrong", wrongKey]) {
+            const socket = new WebSocket(`ws://${connection.host}/mcp-relay`, { origin: "https://unconfigured.example" });
+            sockets.push(socket);
+            await once(socket, "open");
+            const closed = once(socket, "close");
+            socket.send(JSON.stringify({ type: "attach", version: 1, key: invalidKey }));
+            assert.equal((await closed)[0], 1008);
+        }
+        const { reply } = await attach(key, 1, {}, "https://unconfigured.example");
         assert.equal(JSON.parse((await reply)[0].toString()).type, "attached");
     });
 
-    it("rejects an unapproved browser origin", async () => {
+    it("pairs with the URL key from changing browser origins without origin configuration", async () => {
+        for (const origin of ["http://localhost:8016", "http://localhost:9123", "https://spotfire.example.com", "null", null]) {
+            const { socket, reply } = await attach(undefined, 2, {}, origin);
+            const attached = JSON.parse((await reply)[0].toString());
+            assert.equal(attached.type, "attached");
+            assert.equal(typeof attached.generation, "string");
+            const closed = once(socket, "close");
+            socket.close();
+            await closed;
+        }
+    });
+
+    it("honors an explicitly configured optional browser-origin restriction", async () => {
+        await client.close();
+        await start(["--origin", "http://localhost"]);
         const socket = new WebSocket(`ws://${connection.host}/mcp-relay`, { origin: "https://unapproved.example" });
         sockets.push(socket);
         const [error] = await once(socket, "error");
         assert.match(error.message, /403/);
+        const { reply } = await attach();
+        assert.equal(JSON.parse((await reply)[0].toString()).type, "attached");
     });
 
     it("fails a pending request on disconnect and does not replay it", async () => {

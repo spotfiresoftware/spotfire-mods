@@ -56,19 +56,24 @@ Configure VS Code to run it as a **stdio** MCP server, for example:
             "command": "node",
             "args": [
                 "/absolute/path/to/mods-dev-server/mcp.js",
-                "--root", "/absolute/path/to/project",
-                "--origin", "http://localhost:8080"
+                "--root", "/absolute/path/to/project/dist"
             ]
         }
     }
 }
 ```
 
-Replace `--origin` with the exact origin of the Spotfire application page.
-Repeat it to allow additional origins; wildcards are not supported. An Analyst
-embedded browser may use a different local port. Optional `--port` defaults to
-8090; `--timeout` defaults to 10000 milliseconds. A busy port fails startup
-rather than silently moving the relay.
+Set `--root` to the directory containing your mod's built manifest and files.
+Start the server and paste its private pairing URL into Spotfire; no Spotfire
+browser origin or Analyst port configuration is required. The fresh URL key
+is required to attach, and Spotfire still checks document permissions.
+
+Optional `--port` defaults to 8090; `--timeout` defaults to 10000 milliseconds.
+A busy port fails startup rather than silently moving the relay. For an
+additional restriction, `--origin <exact Spotfire browser origin>` remains
+optional and repeatable; when supplied, only those origins may connect.
+Wildcards are not supported. Existing configurations with `--origin` retain
+their restriction; omit it for key-only pairing.
 
 For slower tools, set `--timeout 60000` (the maximum). Only one backend operation
 runs at a time; concurrent calls fail as busy. Requests are limited to 64 KiB

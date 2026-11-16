@@ -37,11 +37,10 @@ async function main() {
     const port = Number(values.port);
     const timeout = Number(values.timeout);
     if (!Number.isInteger(port) || port < 0 || port > 65535
-        || !Number.isInteger(timeout) || timeout < 1 || timeout > 60000
-        || !values.origin?.length) {
-        throw new Error("Specify --origin <Spotfire browser origin> (repeatable), --port 0..65535 and --timeout 1..60000 ms.");
+        || !Number.isInteger(timeout) || timeout < 1 || timeout > 60000) {
+        throw new Error("Specify --port 0..65535 and --timeout 1..60000 ms.");
     }
-    const origins = values.origin;
+    const origins = values.origin || [];
     const connectionFile = values["connection-file"];
     if (connectionFile !== undefined) {
         const relative = path.relative(path.resolve(values.root), path.resolve(connectionFile));
@@ -127,7 +126,7 @@ async function main() {
         if (request.url !== "/mcp-relay") {
             return;
         }
-        if (!origins.includes(request.headers.origin || "")) {
+        if (origins.length && !origins.includes(request.headers.origin || "")) {
             socket.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
             return;
         }
@@ -377,7 +376,9 @@ async function main() {
             logger.log("Pairing URL written to %s", connectionFile);
         }
         logger.log("Connect Spotfire to %s", connectionUrl);
-        logger.log("Allowed browser origins: %s", origins.join(", "));
+        if (origins.length) {
+            logger.log("Allowed browser origins: %s", origins.join(", "));
+        }
         await mcp.connect(new StdioServerTransport());
     } catch (error) {
         await stop();

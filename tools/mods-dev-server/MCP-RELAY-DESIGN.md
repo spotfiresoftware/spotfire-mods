@@ -211,7 +211,12 @@ with `capabilities.developmentConnection: 1`, and `capabilities.mcpRelay: 2` onl
 in MCP mode. A valid older response without capabilities, or a missing info
 endpoint (404), identifies a legacy server. Authentication failures, invalid
 responses and unsupported protocol versions are errors, not fallback triggers.
-A private pairing fragment is required in MCP mode.
+A private pairing fragment is required in MCP mode. The default workflow is
+to start the server for a project and paste its fresh key-bearing URL into
+Spotfire, without configuring the Spotfire browser origin. The server remains
+loopback-bound; a missing or incorrect key cannot claim the single analysis
+slot. Spotfire retains document authorization. `--origin` is an optional,
+explicit additional restriction, preserved for existing configurations.
 
 Clients opt into manifest notifications in the version-2 attachment with
 `developmentConnection: 1` and the original `manifestPath`. The attached reply
@@ -408,8 +413,10 @@ binding and explicit busy-port failure.
 - Pairing UX when stderr is hidden: dedicated local connection page or SDK/IDE
   integration versus the spike's opt-in private file. Never put secrets in
   analyses, mod metadata, source control or HTTP request URLs.
-- Key lifetime/rotation, explicit reconnect and origin policy for deployed Web
-  Player and changing Analyst local ports. A secret grants pairing, not rights.
+- Key lifetime/rotation and explicit reconnect for deployed Web Player.
+  Default key-based pairing needs no changing Analyst-port configuration;
+  an explicitly configured origin restriction remains enforced. A secret
+  grants pairing, not rights.
 - Production administrator policy for external-agent tool access and any
   difference from existing Ask Spotfire/external export permissions.
 - Validate the guide resource in actual IDE use: catalogue notifications alone
