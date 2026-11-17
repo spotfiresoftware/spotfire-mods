@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import path from "node:path";
 import { test } from "node:test";
-import { assertionError, computeMetrics, evaluateTrajectory, expandCommand, getPath, matchValue, outcomeOf } from "../src/evaluator.js";
+import { assertionError, computeMetrics, evaluateTrajectory, expandCommand, getPath, matchValue, outcomeOf, refusedArguments } from "../src/evaluator.js";
 import { resolvePlaceholders } from "../src/placeholders.js";
 import type { AgentRunResult, EvalTask, TrajectoryEntry, TrajectoryLog } from "../src/types.js";
 
@@ -253,4 +253,11 @@ test("a grader's failure message is the error its assertion threw", () => {
     assert.equal(assertionError(result({ Error: null })), null);
     assert.equal(assertionError(result(null)), null);
     assert.equal(assertionError({ content: [{ type: "text", text: "not json" }] }), null);
+});
+
+test("a replay Spotfire refuses for its arguments is told apart from a failed run", () => {
+    const refused = { content: [{ type: "text", text: '{"Error":"bad_arguments","Detail":"`dealId` is missing: text."}' }] };
+    assert.equal(refusedArguments(refused), "`dealId` is missing: text.");
+    assert.equal(refusedArguments({ content: [{ type: "text", text: '{"Passed":false,"Script":{"Error":"boom"}}' }] }), null);
+    assert.equal(refusedArguments({ content: [{ type: "text", text: "not json" }] }), null);
 });

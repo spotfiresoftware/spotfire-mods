@@ -1,8 +1,16 @@
 # skills-v5: v4.1 against v5 (insight-skills-v5-2026-11-15) on the six selected tasks, live with the ADS fixture
 # analysis (CodingAgentTestFixture-ADS.dxp) open. See tasks/skills-v5/CANDIDATES.md for the selection.
 #   npx mods-eval run --config experiments/skills-v5.yaml --judge --report --baseline insight-skills-v4.1-2026-11-12 --allow-managed-settings
-# 6 tasks x 2 variants x 3 trials = 36 runs. Estimate on Sonnet: about $15-20 of agent cost per variant and trial
-# (F1 and F5-5 most of it) and about $2.7 of judge cost per run with 3 votes: about $200 in all, 10-15 hours.
+# 6 tasks x 2 variants x 3 trials = 36 runs. Estimate from the ADS port pilots and the trial pass of 2026-11-16 (agent
+# + judge per run: ads-port about $5, ads-playbook-from-spec $4.6, the other four $0.5-1): about $12 per variant and
+# trial, about $75 in all, 5-7 hours.
+#
+# Conditions for adopting v5 (set before the run, 2026-11-16; the user decides after seeing the results):
+#   a. on ads-port and ads-playbook-from-spec together, v5 passes all critical criteria in at least 2 more runs than v4.1;
+#   b. no task loses more than 1 pass against v4.1;
+#   c. the pooled cost ratio v5 / v4.1 is at most 1.5.
+#   Watch: the `scoped` criterion of ads-chart-copies, for scope creep from v5's "review every step of a skill you
+#   change" rule.
 name: skills-v5
 tasks:
   - ../tasks/skills-v5/ads-port.yaml

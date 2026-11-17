@@ -1,0 +1,35 @@
+# Trial pass before skills-v5: one run per variant on the five tasks no real agent had run (F1 was piloted 13 times),
+# to find grading errors before the full run.
+name: skills-v5-smoke
+tasks:
+  - ../tasks/skills-v5/ads-chart-copies.yaml
+  - ../tasks/skills-v5/ads-deck-follows.yaml
+  - ../tasks/skills-v5/user-portfolio-treemap.yaml
+  - ../tasks/skills-v5/user-tag-assets.yaml
+  - ../tasks/skills-v5/ads-playbook-from-spec.yaml
+variants:
+  - name: insight-skills-v4.1-2026-11-12
+    dir: ../variants/insight-skills-v4.1-2026-11-12
+    include: [docs, AGENTS.md, CLAUDE.md, .claude]
+  - name: insight-skills-v5-2026-11-15
+    dir: ../variants/insight-skills-v5-2026-11-15
+    include: [docs, AGENTS.md, CLAUDE.md, .claude]
+trials: 1
+agent:
+  adapter: claude-code
+  model: claude-sonnet-5-5
+  reasoningEffort: medium
+  disallowedTools: [WebSearch, WebFetch]
+  settingsFile: claude-settings.json
+keepMods: all
+judge:
+  model: claude-opus-5-5
+  # One vote misread the long ADS tasks (it failed the reference port on wording that wasn't there).
+  votes: 3
+spotfire:
+  url: http://127.0.0.1:47811/mcp
+  fixture: ../fixtures/ads
+proxyPort: 9334
+devServer:
+  command: npm run server -- --no-open
+  port: 8090

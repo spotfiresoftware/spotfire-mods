@@ -1,17 +1,17 @@
 diff --git a/src/scripts/actions/apply-valuation.ts b/src/scripts/actions/apply-valuation.ts
-index 1d3305e..ef37358 100644
+index 0096ac3..d0ef4b7 100644
 --- a/src/scripts/actions/apply-valuation.ts
 +++ b/src/scripts/actions/apply-valuation.ts
-@@ -97,27 +97,20 @@ export function applyValuation({
+@@ -100,27 +100,20 @@ export function applyValuation({
              return;
          }
  
--        // Step 1 — register the four steering properties, then assign the three
--        // the user chose. Registration seeds a default once; assignment
--        // is what makes this run's answers take effect, since every valuation
--        // column reads the property rather than a literal. `breakevenThreshold`
--        // is seeded only — the analyst owns it between runs.
-+        // Step 1 — register the four steering properties.
+-        // Step 1 — register the three steering properties the user chose, then
+-        // assign them. Registration seeds a default once; assignment is what
+-        // makes this run's answers take effect, since every valuation column
+-        // reads the property rather than a literal. `breakevenThreshold` is the
+-        // analyst's and is only seeded (step 2).
++        // Step 1 — register the three steering properties the user chose.
          ensureDocumentProperty(
              document,
              SCREEN_MODE_DOCUMENT_PROPERTY,
@@ -28,6 +28,6 @@ index 1d3305e..ef37358 100644
              discountRate
          );
 -        document.Properties.Set(DISCOUNT_RATE_DOCUMENT_PROPERTY, discountRate);
-         if (breakevenThreshold > 0) {
-             ensureDocumentProperty(
-                 document,
+ 
+         // Step 2 — add the eight calculated columns, in dependency order.
+         const cols: ResolvedValuationColumns = {

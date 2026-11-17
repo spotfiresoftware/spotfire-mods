@@ -1,0 +1,29 @@
+# The reviewer subagent arm, run after skills-v5: v5-review on the two long tasks, 3 trials, compared with skills-v5's v5
+# runs on the same tasks (same model, judge and fixture).
+name: skills-v5-review
+tasks:
+  - ../tasks/skills-v5/ads-port.yaml
+  - ../tasks/skills-v5/ads-playbook-from-spec.yaml
+variants:
+  - name: insight-skills-v5-review-2026-11-16
+    dir: ../variants/insight-skills-v5-review-2026-11-16
+    include: [docs, AGENTS.md, CLAUDE.md, .claude]
+trials: 3
+agent:
+  adapter: claude-code
+  model: claude-sonnet-5-5
+  reasoningEffort: medium
+  disallowedTools: [WebSearch, WebFetch]
+  settingsFile: claude-settings.json
+keepMods: all
+judge:
+  model: claude-opus-5-5
+  # One vote misread the long ADS tasks (it failed the reference port on wording that wasn't there).
+  votes: 3
+spotfire:
+  url: http://127.0.0.1:47811/mcp
+  fixture: ../fixtures/ads
+proxyPort: 9334
+devServer:
+  command: npm run server -- --no-open
+  port: 8090
