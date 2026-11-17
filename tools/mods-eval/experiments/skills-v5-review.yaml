@@ -27,3 +27,6 @@ proxyPort: 9334
 devServer:
   command: npm run server -- --no-open
   port: 8090
+# Calibration for cost_instructions_usd: run experiments/skills-v5-start-reference.yaml first (2026-11-17: its spec run
+# hit a dev server start failure twice and was redone as runs/skills-v5-start-reference-spec).
+startReference: [../runs/skills-v5-start-reference, ../runs/skills-v5-start-reference-spec]

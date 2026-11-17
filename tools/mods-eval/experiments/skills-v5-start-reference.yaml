@@ -1,0 +1,35 @@
+# Calibration for the cost by source of skills-v5: the minimal variant (no AGENTS.md, CLAUDE.md, docs or .claude/),
+# once per task, with skills-v5's agent and Spotfire setup (ADS fixture analysis open). Only the opening context is
+# used; outcomes are not judged. The reference applies to runs with the same setup: model, Claude Code version, live
+# Spotfire build, the Spotfire tools the agent may use, and disallowed tools.
+#   npx mods-eval run --config experiments/skills-v5-start-reference.yaml --experiment skills-v5-start-reference --allow-managed-settings
+#   npx mods-eval report runs/<skills-v5 experiment> --baseline insight-skills-v4.1-2026-11-12 --start-reference runs/skills-v5-start-reference
+# 6 tasks x 1 variant x 1 trial = 6 runs.
+name: skills-v5-start-reference
+tasks:
+  - ../tasks/skills-v5/ads-port.yaml
+  - ../tasks/skills-v5/ads-chart-copies.yaml
+  - ../tasks/skills-v5/ads-deck-follows.yaml
+  - ../tasks/skills-v5/user-portfolio-treemap.yaml
+  - ../tasks/skills-v5/user-tag-assets.yaml
+  - ../tasks/skills-v5/ads-playbook-from-spec.yaml
+variants:
+  - name: minimal-2026-11-08
+    dir: ../variants/minimal-2026-11-08
+    include: []
+    remove: [AGENTS.md, CLAUDE.md, docs, .claude]
+trials: 1
+agent:
+  adapter: claude-code
+  model: claude-sonnet-5-5
+  reasoningEffort: medium
+  disallowedTools: [WebSearch, WebFetch]
+  settingsFile: claude-settings.json
+keepMods: none
+spotfire:
+  url: http://127.0.0.1:47811/mcp
+  fixture: ../fixtures/ads
+proxyPort: 9334
+devServer:
+  command: npm run server -- --no-open
+  port: 8090
