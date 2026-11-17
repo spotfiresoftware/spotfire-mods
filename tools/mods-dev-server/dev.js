@@ -20,12 +20,31 @@ const children = [
 }));
 
 let stopping = false;
+const interactive = process.stdin.isTTY && typeof process.stdin.setRawMode === "function";
+const wasRaw = process.stdin.isRaw;
+if (interactive) {
+    process.stdin.setRawMode(true);
+    process.stdin.resume();
+    process.stdin.on("data", data => {
+        for (const character of data.toString()) {
+            if (character === "\u0003") {
+                stop(0);
+            } else if (character.toLowerCase() === "r" && children[0].connected) {
+                children[0].send("renew-pairing");
+            }
+        }
+    });
+}
 /** @param {number} code */
 function stop(code) {
     if (stopping) {
         return;
     }
     stopping = true;
+    if (interactive) {
+        process.stdin.setRawMode(!!wasRaw);
+        process.stdin.pause();
+    }
     process.exitCode = code;
     for (const [index, child] of children.entries()) {
         if (child.exitCode === null && child.signalCode === null) {

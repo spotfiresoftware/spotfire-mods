@@ -11,7 +11,6 @@
 const { Console } = require("node:console");
 const { randomBytes, randomUUID, timingSafeEqual, createHash } = require("node:crypto");
 const fs = require("node:fs");
-const { writeFile } = require("node:fs/promises");
 const path = require("node:path");
 const { parseArgs } = require("node:util");
 const { Server } = require("@modelcontextprotocol/sdk/server/index.js");
@@ -23,6 +22,7 @@ const localMcp = require("./local-mcp");
 
 const resourceUri = "spotfire-relay://spike/probe";
 const logger = new Console({ stdout: process.stderr, stderr: process.stderr });
+const pairingLifetime = 5 * 60 * 1000;
 
 async function main() {
     const { values } = parseArgs({
@@ -30,7 +30,6 @@ async function main() {
             root: { type: "string", default: "." },
             port: { type: "string" },
             origin: { type: "string", multiple: true },
-            "connection-file": { type: "string" },
             timeout: { type: "string", default: "120000" },
             dev: { type: "boolean", default: false },
             attach: { type: "boolean", default: false }
@@ -50,15 +49,6 @@ async function main() {
         throw new Error("Specify --port 0..65535 and --timeout 1..600000 ms.");
     }
     const origins = values.origin || [];
-    const connectionFile = values["connection-file"];
-    if (connectionFile !== undefined) {
-        const relative = path.relative(path.resolve(values.root), path.resolve(connectionFile));
-        if (relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative)) {
-            throw new Error("--connection-file must be outside the served root.");
-        }
-    }
-
-    const key = randomBytes(32).toString("hex");
     const http = devServer.start({
         root: values.root, port, host: "127.0.0.1", open: false,
         retryPort: false, logger, mcpRelay: true, ignoreNodeModules: values.dev
@@ -75,9 +65,35 @@ async function main() {
     /** @type {(() => void) | undefined} */
     let closeLocal;
     let stopping = false;
+    /** @type {string | undefined} */
+    let key;
+    let keyExpiresAt = 0;
+    /** @type {NodeJS.Timeout | undefined} */
+    let keyTimer;
     /** @type {(() => void) | undefined} */
     let updateManifest;
     http.on("developmentFilesChanged", () => updateManifest?.());
+
+    function issuePairingKey() {
+        if (stopping || target) {
+            return;
+        }
+        const address = http.address();
+        if (!address || typeof address === "string") {
+            throw new Error("No TCP address for relay.");
+        }
+        clearTimeout(keyTimer);
+        key = randomBytes(32).toString("hex");
+        keyExpiresAt = Date.now() + pairingLifetime;
+        keyTimer = setTimeout(() => {
+            key = undefined;
+            logger.log(values.dev && process.connected
+                ? "Pairing URL expired. Press R to generate a new URL."
+                : "Pairing URL expired. Restart the relay to generate a new URL.");
+        }, pairingLifetime);
+        keyTimer.unref();
+        logger.log("Connect Spotfire to http://127.0.0.1:%s/#key=%s", address.port, key);
+    }
 
     /** @param {string} filename */
     function manifestState(filename) {
@@ -118,6 +134,8 @@ async function main() {
             return;
         }
         stopping = true;
+        clearTimeout(keyTimer);
+        key = undefined;
         closeLocal?.();
         failPending("Relay stopped.");
         for (const socket of sockets.clients) {
@@ -138,6 +156,12 @@ async function main() {
                         process.disconnect();
                     }
                 });
+            } else if (message === "renew-pairing") {
+                if (target) {
+                    logger.log("Disconnect Spotfire before generating another pairing URL.");
+                } else {
+                    issuePairingKey();
+                }
             }
         });
         process.once("disconnect", () => { void stop(); });
@@ -168,6 +192,7 @@ async function main() {
                 failPending("Spotfire disconnected; request outcome is unknown. Do not retry mutations automatically.");
                 toolsChanged();
                 logger.log("Spotfire relay disconnected.");
+                issuePairingKey();
             }
         });
         socket.on("message", data => {
@@ -184,9 +209,9 @@ async function main() {
             }
             if (!authenticated) {
                 const supplied = typeof message.key === "string" ? Buffer.from(message.key) : Buffer.alloc(0);
-                const expected = Buffer.from(key);
+                const expected = key && Date.now() < keyExpiresAt ? Buffer.from(key) : Buffer.alloc(0);
                 if (message.type !== "attach" || ![1, 2].includes(message.version)
-                    || supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) {
+                    || !expected.length || supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) {
                     socket.close(1008, "Pairing refused.");
                     return;
                 }
@@ -217,6 +242,8 @@ async function main() {
                         return;
                     }
                 }
+                key = undefined;
+                clearTimeout(keyTimer);
                 authenticated = true;
                 clearTimeout(authenticationTimer);
                 target = socket;
@@ -399,15 +426,6 @@ async function main() {
             http.once("listening", resolve);
             http.once("error", reject);
         });
-        const address = http.address();
-        if (!address || typeof address === "string") {
-            throw new Error("No TCP address for relay.");
-        }
-        const connectionUrl = `http://127.0.0.1:${address.port}/#key=${key}`;
-        if (connectionFile !== undefined) {
-            await writeFile(connectionFile, `${connectionUrl}\n`, { encoding: "utf8", mode: 0o600 });
-            logger.log("Pairing URL written to %s", connectionFile);
-        }
         if (values.dev) {
             closeLocal = await localMcp.listen(values.root, async socket => {
                 const transport = new StdioServerTransport(socket, socket);
@@ -417,7 +435,7 @@ async function main() {
         } else {
             await connectClient(new StdioServerTransport());
         }
-        logger.log("Connect Spotfire to %s", connectionUrl);
+        issuePairingKey();
         if (origins.length) {
             logger.log("Allowed browser origins: %s", origins.join(", "));
         }

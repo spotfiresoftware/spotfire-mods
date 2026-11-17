@@ -5,7 +5,6 @@
  */
 
 const assert = require("node:assert/strict");
-const { spawnSync } = require("node:child_process");
 const { once } = require("node:events");
 const fs = require("node:fs/promises");
 const os = require("node:os");
@@ -29,7 +28,6 @@ describe("MCP relay spike", function () {
     beforeEach(async () => {
         root = await fs.mkdtemp(path.join(os.tmpdir(), "spotfire-relay-test-"));
         await fs.mkdir(path.join(root, "served"));
-        await fs.writeFile(path.join(root, "pairing.txt"), "stale pairing URL");
         sockets = [];
         diagnostics = "";
         protocolErrors = [];
@@ -42,8 +40,7 @@ describe("MCP relay spike", function () {
             command: process.execPath,
             args: [
                 path.resolve("mcp.js"), "--root", path.join(root, "served"),
-                "--port", "0", "--timeout", "300",
-                "--connection-file", path.join(root, "pairing.txt"), ...args
+                "--port", "0", "--timeout", "300", ...args
             ],
             stderr: "pipe"
         });
@@ -80,6 +77,19 @@ describe("MCP relay spike", function () {
         const reply = once(socket, "message");
         socket.send(JSON.stringify({ type: "attach", version, key, ...development }));
         return { socket, reply };
+    }
+
+    async function nextPairingUrl(previous) {
+        for (let i = 0; i < 100; i++) {
+            const matches = [...diagnostics.matchAll(/Connect Spotfire to (http:\/\/127\.0\.0\.1:\d+\/#key=[a-f0-9]+)/g)];
+            const next = matches.at(-1)?.[1];
+            if (next && next !== previous.href) {
+                connection = new URL(next);
+                return connection;
+            }
+            await new Promise(resolve => setTimeout(resolve, 10));
+        }
+        throw new Error("Relay did not issue a new pairing URL.");
     }
 
     it("discovers capabilities and watches an optional nested manifest without reload clients", async () => {
@@ -263,35 +273,6 @@ describe("MCP relay spike", function () {
         await failed;
     });
 
-    it("writes the current pairing URL outside the served root", async () => {
-        const saved = new URL((await fs.readFile(path.join(root, "pairing.txt"), "utf8")).trim());
-        assert.equal(saved.href, connection.href);
-        const { reply } = await attach(saved.hash.slice("#key=".length));
-        assert.equal(JSON.parse((await reply)[0].toString()).type, "attached");
-        assert.equal((await fetch(new URL("/pairing.txt", connection))).status, 404);
-    });
-
-    it("refuses a pairing file inside the served root", () => {
-        const result = spawnSync(process.execPath, [
-            path.resolve("mcp.js"), "--root", root, "--port", "0",
-            "--origin", "http://localhost", "--connection-file", path.join(root, "secret.txt")
-        ], { encoding: "utf8", timeout: 5000 });
-        assert.equal(result.status, 1);
-        assert.match(result.stderr, /must be outside the served root/);
-        assert.equal(result.stdout, "");
-    });
-
-    it("fails startup when the pairing file cannot be written", () => {
-        const result = spawnSync(process.execPath, [
-            path.resolve("mcp.js"), "--root", path.join(root, "served"), "--port", "0",
-            "--origin", "http://localhost", "--connection-file", path.join(root, "missing", "pairing.txt")
-        ], { encoding: "utf8", timeout: 5000 });
-        assert.equal(result.status, 1);
-        assert.match(result.stderr, /Relay startup failed:.*ENOENT/);
-        assert.doesNotMatch(result.stderr, /Connect Spotfire to/);
-        assert.equal(result.stdout, "");
-    });
-
     it("correlates ten backend responses and keeps HTTP diagnostics off stdout", async () => {
         const { socket, reply } = await attach();
         assert.equal(JSON.parse((await reply)[0].toString()).type, "attached");
@@ -344,6 +325,7 @@ describe("MCP relay spike", function () {
             const closed = once(socket, "close");
             socket.close();
             await closed;
+            await nextPairingUrl(connection);
         }
     });
 
@@ -364,8 +346,10 @@ describe("MCP relay spike", function () {
         const probe = once(socket, "message");
         const result = assert.rejects(client.readResource({ uri }), /disconnected.*unknown/);
         await probe;
+        const previous = connection;
         socket.close();
         await result;
+        await nextPairingUrl(previous);
         const next = await attach();
         await next.reply;
         const received = [];
@@ -392,7 +376,25 @@ describe("MCP relay spike", function () {
         await once(second, "open");
         const closed = once(second, "close");
         second.send(JSON.stringify({ type: "attach", version: 1, key: connection.hash.slice("#key=".length) }));
-        assert.equal((await closed)[0], 1013);
+        assert.equal((await closed)[0], 1008);
         await assert.rejects(client.readResource({ uri }), /timed out/);
+    });
+
+    it("rejects a used key after disconnect and accepts the newly issued key", async () => {
+        const previous = connection;
+        const first = await attach();
+        await first.reply;
+        const closed = once(first.socket, "close");
+        first.socket.close();
+        await closed;
+        await nextPairingUrl(previous);
+        const replay = new WebSocket(`ws://${connection.host}/mcp-relay`);
+        sockets.push(replay);
+        await once(replay, "open");
+        const refused = once(replay, "close");
+        replay.send(JSON.stringify({ type: "attach", version: 2, key: previous.hash.slice(5) }));
+        assert.equal((await refused)[0], 1008);
+        const next = await attach(undefined, 2);
+        assert.equal(JSON.parse((await next.reply)[0].toString()).type, "attached");
     });
 });

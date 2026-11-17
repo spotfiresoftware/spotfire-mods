@@ -31,7 +31,7 @@ to a rebuilt native debug worker; its instance ID matched the analysis URL.
 
 The diagnostic resource remains available. A diagnostic-only `relay_probe`
 tool was added because the VS Code resource browser was difficult to use.
-An optional private connection file works around hidden stderr output.
+The pairing URL is printed to stderr rather than written to a connection file.
 Neither is the proposed production tool API.
 
 Automated checks cover stdio isolation, correlation, pairing/origin rejection,
@@ -210,11 +210,13 @@ with `capabilities.developmentConnection: 1`, and `capabilities.mcpRelay: 2` onl
 in MCP mode. A valid older response without capabilities, or a missing info
 endpoint (404), identifies a legacy server. Authentication failures, invalid
 responses and unsupported protocol versions are errors, not fallback triggers.
-A private pairing fragment is required in MCP mode. The default workflow is
-to start the server for a project and paste its fresh key-bearing URL into
-Spotfire, without configuring the Spotfire browser origin. The server remains
-loopback-bound; a missing or incorrect key cannot claim the single analysis
-slot. Spotfire retains document authorization. `--origin` is an optional,
+A private, single-use pairing fragment is required in MCP mode. It expires
+after five minutes; disconnecting issues a new URL, and the development
+terminal can replace an unused key. The default workflow is to start the
+server for a project and paste its fresh key-bearing URL into Spotfire,
+without configuring the Spotfire browser origin. The server remains
+loopback-bound; a missing, expired or incorrect key cannot claim the single
+analysis slot. Spotfire retains document authorization. `--origin` is an optional,
 explicit additional restriction, preserved for existing configurations.
 
 Clients opt into manifest notifications in the version-2 attachment with

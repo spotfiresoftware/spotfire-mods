@@ -45,7 +45,7 @@ Direct tools require no AI conversation; existing license and permission gates
 still apply. Analysis navigation and assistant delegation remain excluded.
 Mod downloads use the browser-mediated connection described below.
 
-For an AI-plugin starter project, run `npm run dev`. It starts the watchers and relay and prints the private pairing URL in the terminal. The project's MCP configuration attaches the agent to that same server. Stop the command with Ctrl+C.
+For an AI-plugin starter project, run `npm run dev`. It starts the watchers and relay and prints the private pairing URL in the terminal. The project's MCP configuration attaches the agent to that same server. The URL is valid for one connection and expires after five minutes. On disconnect a new URL is printed; press R in the terminal to replace an unused or expired URL. Stop the command with Ctrl+C.
 
 The local adapter authenticates with a separate random token stored under
 `~/.spotfire-mods-relay`, outside the served project. On Unix the directory and
@@ -91,13 +91,6 @@ runs at a time; concurrent calls fail as busy. Requests are limited to 64 KiB
 and backend results to 4 MiB. Disconnect and timeout request cooperative
 cancellation, not rollback; check a mutation's outcome before retrying.
 
-If the MCP host hides stderr, add `--connection-file <absolute-path>` to write
-the pairing URL to a local text file. Use a private directory **outside** the
-served root, never a shared or source-controlled folder. The parent directory
-must already exist; a write failure fails startup. The file is overwritten on
-each start and remains afterward, but its key only works while that process
-is running. On Windows, access follows the directory's ACL.
-
 1. Start the development command. Its terminal output contains a fresh
    `http://127.0.0.1:<port>/#key=...` connection URL. Allow the configured MCP server to start if prompted.
 2. In a **spike-enabled** Spotfire client, open Mods development and connect to
@@ -110,7 +103,9 @@ is running. On Windows, access follows the directory's ACL.
 The relay binds to loopback and accepts one paired analysis at a time. Requests
 fail explicitly when no analysis is attached, on backend failure, after timeout,
 or if the connection is lost. Requests are never replayed after reconnecting.
-Restarting the server creates a new key and requires pairing again.
+Restarting the server creates a new key and requires pairing again. When running
+the MCP server directly rather than through `npm run dev`, restart it to replace
+an expired unused URL.
 
 ### One development connection
 
