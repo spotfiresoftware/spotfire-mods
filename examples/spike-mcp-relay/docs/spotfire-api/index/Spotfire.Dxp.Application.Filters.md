@@ -1,0 +1,105 @@
+# Spotfire.Dxp.Application.Filters
+
+Part of the Spotfire Action Mods API index (API 2.8). Generated, do not edit. See [README.md](README.md) for how to use it.
+
+**Import from:** `spotfire/dxp/application/filters`, e.g. `import { CheckBoxFilter } from "spotfire/dxp/application/filters";`
+
+**Exact signatures:** grep `node_modules/@spotfire/mods-api/action-mods/api.d.ts` for `class <Name> ` or `interface <Name> `, and read only those lines.
+
+## Spotfire.Dxp.Application.Filters
+
+- **CheckBoxFilter** (class; extends ColumnFilter; implements ITransactions): Representation of the Check Box Filter.
+  - import: `spotfire/dxp/application/filters`
+  - IncludeEmpty, Values
+  - Check(), IsChecked(), Uncheck(), UncheckAll()
+- **CheckBoxHierarchyFilter** (class; extends HierarchyFilter; implements ITransactions): Representation of the Check Box Hierarchy Filter.
+  - import: `spotfire/dxp/application/filters`
+  - HasFixedHeight, Height, SearchAllLevels, SearchExpression, SearchFieldVisible, SearchLevel
+  - Check(), CheckAllNodes(), Collapse(), Expand(), IsChecked(), IsExpanded(), UnCheck(), UncheckAllNodes()
+- **ColumnFilter** (class; extends FilterBase; implements ITransactions): This class is an implementation detail and should never be used directly.
+  - import: `spotfire/dxp/application/filters`
+  - DataColumnReference, HasEmptyValues
+- **Filter** (class; extends DocumentNode; implements ITransactions): The Filter class contains a specific filter implementation.
+  - import: `spotfire/dxp/application/filters`
+  - FilteredRows, Modified, Name, TypeId
+  - As(), GetPropertyValue(), HasPropertyValue(), Reset()
+- **FilterBase** (class; extends DocumentNode; implements ITransactions): This class is an implementation detail and should never be used directly.
+  - import: `spotfire/dxp/application/filters`
+  - FilteredRows, TypeId
+  - GetPropertyValue(), HasPropertyValue(), Reset()
+- **FilterCollection** (class; extends DocumentNodeListBase; implements ITransactions): The FilterCollection contains the Filters for a specific DataTable in a FilteringScheme.
+  - import: `spotfire/dxp/application/filters`
+  - AutoCreateFilters, DataTableReference, FilteredRows, Item
+  - [Symbol.iterator](), AddNewFilter(), AutoConfigure(), Clear(), Contains(), Remove(), ResetAllFilters()
+- **FilterGroup** (class; extends FilterGroupItem; implements ITransactions): A container for one or more FilterHandles which can be placed into a FilterPanel to group filters.
+  - import: `spotfire/dxp/application/filters`
+  - Expanded, FilterHandles, IsEmpty, Items, Name, Panel
+  - Add(), ClearFilters(), GetFilter(), Remove(), SortMembersAscending(), SortMembersDescending()
+- **FilterGroupItem** (class; extends DocumentNode; implements ITransactions): Base class for items contained in a FilterGroup.
+  - import: `spotfire/dxp/application/filters`
+  - ParentGroup, Selected, Visible
+- **FilterGroupItemCollection** (class; extends DocumentNodeList; implements ITransactions, IList, ICollection): Collection class for FilterGroupItems.
+  - import: `spotfire/dxp/application/filters`
+  - Item
+  - [Symbol.iterator]()
+- **FilterHandle** (class; extends FilterGroupItem; implements ITransactions): A FilterHandle represents a Filter when it is placed inside a FilterGroup.
+  - import: `spotfire/dxp/application/filters`
+  - FilterReference
+- **FilteringScheme** (class; extends DocumentNodeList; implements ITransactions, IList, ICollection): A FilteringScheme contains Filters separated in FilterCollections for each DataTable in the Document.
+  - import: `spotfire/dxp/application/filters`
+  - AutoConfigureFilterCollections, DefaultFilterCollection, FilteringSelectionReference, Item
+  - [Symbol.iterator](), AutoConfigure(), ResetAllFilters()
+- **FilteringSchemeCollection** (class; extends DocumentNodeListBase; implements ITransactions): Collection of all FilteringSchemes in this Document.
+  - import: `spotfire/dxp/application/filters`
+  - AutoConfigureFilteringSchemes, DefaultFilteringSchemeReference, FilteringSchemeMenuVisible, Item
+  - [Symbol.iterator](), AutoConfigure()
+- **FilterPanel** (class; extends Panel; implements ITransactions): A Filter Panel represents the contents of the Spotfire control panel that can contain the data | filters.
+  - import: `spotfire/dxp/application/filters`
+  - FilteringSchemeReference, FiltersMatchingSearchPattern, InteractiveSearchPattern, TableGroups
+  - ApplyOrganizationFrom(), AutoConfigure()
+- **FilterSubGroup** (class; extends FilterGroup; implements ITransactions): A specialization of the FilterGroup, representing the subgroups within a FilterPanel which can be added to a FilterGroup in TableGroups.
+  - import: `spotfire/dxp/application/filters`
+  - Expanded, Visible
+  - SetName()
+- **FilterTypeIdentifiers** (class): Defines the identifiers for built-in filters.
+  - import: `spotfire/dxp/application/filters`
+  - static: TypeToIdentifier(), CheckBoxFilter, CheckBoxHierarchyFilter, ItemFilter, ListBoxFilter, RadioButtonFilter, RangeFilter, TextFilter
+- **HierarchyFilter** (class; extends FilterBase; implements ITransactions): This class is an implementation detail and should never be used directly.
+  - import: `spotfire/dxp/application/filters`
+  - DataColumnReference, Hierarchy
+- **ItemFilter** (class; extends SingleValueColumnFilter; implements ITransactions): Representation of an ItemFilter.
+  - import: `spotfire/dxp/application/filters`
+- **ItemFiltering** (class; extends Enum): The special values that an ItemFilter or RadioButtonFilter may filter.
+  - import: `spotfire/dxp/application/filters`
+  - static: All, Empty, None
+- **ListBoxFilter** (class; extends ColumnFilter; implements ITransactions): Represents a list box filter.
+  - import: `spotfire/dxp/application/filters`
+  - CheckBoxModeEnabled, Height, IncludeAllValues, IncludeEmpty, SearchExpression, SearchFieldVisible, SelectedValues, ShowAll
+  - IsSelected(), SetSelection()
+- **RadioButtonFilter** (class; extends SingleValueColumnFilter; implements ITransactions): Representation of the Radio Button Filter.
+  - import: `spotfire/dxp/application/filters`
+- **RangeFilter** (class; extends ColumnFilter; implements ITransactions): Representation of a RangeFilter.
+  - import: `spotfire/dxp/application/filters`
+  - IncludeEmpty, ValidVisualScales, ValueDataRange, ValueRange, VisualScale
+  - ResetDataRange(), StepBodyDown(), StepBodyUp(), StepHighLimitDown(), StepHighLimitUp(), StepLowLimitDown(), StepLowLimitUp(), TrimSelection()
+- **SingleValueColumnFilter** (class; extends ColumnFilter; implements ITransactions): Base class for | column filter that are used to filter on a single value.
+  - import: `spotfire/dxp/application/filters`
+  - AllowAll, ShowNone, Value, Values
+- **TableGroup** (class; extends FilterGroup; implements ITransactions): A specialization of the FilterGroup, representing one root group that exists within a FilterPanel and that can be accessed through the TableGroups property.
+  - import: `spotfire/dxp/application/filters`
+  - AutoSynchronizeFilters, FilterCollectionReference, SubGroups
+  - AddNewSubGroup(), ClearSubGroups(), GetSubGroup(), InsertNewSubGroup(), Remove()
+- **TableGroupCollection** (class; extends DocumentNodeList; implements ITransactions, IList, ICollection): Collection class for TableGroups.
+  - import: `spotfire/dxp/application/filters`
+  - Item
+  - [Symbol.iterator]()
+- **TextFilter** (class; extends ColumnFilter; implements ITransactions): Representation of a TextFilter which uses a search expression to match values from its column.
+  - import: `spotfire/dxp/application/filters`
+  - Value
+- **ValueRange** (class): A ValueRange represents an interval in a scale containing values of arbitrary types.
+  - import: `spotfire/dxp/application/filters`
+  - High, IsFullRange, IsValidRange, Low
+  - Equals(), GetHashCode(), ToString()
+- **VisualScale** (class; extends Enum): Enumeration specifying the valid scale transformations available.
+  - import: `spotfire/dxp/application/filters`
+  - static: Linear, Log10

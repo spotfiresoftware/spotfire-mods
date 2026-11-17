@@ -1,0 +1,116 @@
+# Spotfire.Dxp.Application.Visuals.Maps
+
+Part of the Spotfire Action Mods API index (API 2.8). Generated, do not edit. See [README.md](README.md) for how to use it.
+
+**Import from:** `spotfire/dxp/application/visuals/maps`, `spotfire/dxp/application/visuals/wafermap`, e.g. `import { CopyrightInfo } from "spotfire/dxp/application/visuals/maps";`
+
+**Exact signatures:** grep `node_modules/@spotfire/mods-api/action-mods/api.d.ts` for `class <Name> ` or `interface <Name> `, and read only those lines.
+
+## Spotfire.Dxp.Application.Visuals.Maps
+
+- **CopyrightInfo** (class; extends DocumentNode; implements ITransactions) [since 2.4]: Represents a copyright notice, including descriptive text and an associated hyperlink.
+  - import: `spotfire/dxp/application/visuals/maps`
+  - Link, Text
+- **FeatureLayerVisualization** (class; extends LayerVisualization; implements ITransactions): The visualization for map chart feature layers (see MapChartDataLayer).
+  - import: `spotfire/dxp/application/visuals/maps`
+  - ColorAxis, Details, GeometryByAxis, GeometrySimplificationThreshold, LabelColumn, LabelFontMetadata, LabelVisibility, LineFeatureVisualAttributes, PointFeatureVisualAttributes, PolygonFeatureVisualAttributes
+- **FeatureLayerVisualizationDetails** (class; extends Details; implements ITransactions): Class representing feature detail information, typically displayed in tooltips.
+  - import: `spotfire/dxp/application/visuals/maps`
+  - Color, Geometry
+- **GeocodingTableReference** (class; extends DocumentNode; implements ITransactions): Represents a geocoding table as a data table reference or library item reference.
+  - import: `spotfire/dxp/application/visuals/maps`
+  - DataTableReference, LibraryItem [LibraryRead], Title
+- **GeocodingTableReferenceCollection** (class; extends DocumentNode; implements ITransactions): Represents a collection of geocoding tables as data table references or library item references.
+  - import: `spotfire/dxp/application/visuals/maps`
+  - Count, Item
+  - [Symbol.iterator](), Add(), Add() [LibraryRead], Clear(), GetEnumerator(), Move(), Remove(), Remove() [LibraryRead]
+- **GeographicExtent** (class): Represents an extent in a map chart.
+  - import: `spotfire/dxp/application/visuals/maps`
+  - East, North, Projection, South, West
+  - static: Create()
+- **ImageLayer** (class; extends MapChartLayer; implements ITransactions): An image layer in a MapChart.
+  - import: `spotfire/dxp/application/visuals/maps`
+  - PreserveSharpEdges
+  - SetExtent()
+- **InteractionMode** (class; extends Enum): The map chart interaction mode.
+  - import: `spotfire/dxp/application/visuals/maps`
+  - static: Default, Panning
+- **LayerHandlerState** (class; extends Enum): The layer handler widget state.
+  - import: `spotfire/dxp/application/visuals/maps`
+  - static: Collapsed, Expanded
+- **LayerVisualization** (class; extends TrellisVisualization; implements ITransactions): Represents a Visualization that is used as a layer in a MapChart.
+  - import: `spotfire/dxp/application/visuals/maps`
+  - ActiveGeocodingTableReference, GeocodingTableReferences, LegendItem, TrellisingFollowsMainLayer
+  - AutoConfigureGeocoding()
+- **LegendLayerTitleItem** (class; extends LegendTextItem; implements ITransactions): Represents a legend item containing the title of a layer visualization.
+  - import: `spotfire/dxp/application/visuals/wafermap`
+  - Title
+- **LegendWmsStyleItem** (class; extends LegendItem; implements ITransactions): Represents a web map style image from url legend item.
+  - import: `spotfire/dxp/application/visuals/maps`
+- **LineFeatureVisualAttributes** (class; extends DocumentNode; implements ITransactions): Visual attributes for lines in a FeatureLayerVisualization in a MapChart.
+  - import: `spotfire/dxp/application/visuals/maps`
+  - LineWidth
+- **MapChart** (class; extends TrellisVisualization; implements ITransactions): Represents a map chart visualization.
+  - import: `spotfire/dxp/application/visuals/maps`
+  - AutoZoom, InteractionMode, InteractiveLayerReference, LayerHandlerState, Layers, MarkingMode, Projection, ScaleFontMetadata, ShowInteractionMode, ShowLayerHandler, ShowNavigationControls, ShowScale, ShowSearchField, Transform, TrellisLayerReference, ViewExtent
+  - AutoConfigureLayers(), ResetViewExtent()
+- **MapChartDataLayer** (class; extends MapChartLayer; implements ITransactions): Represents a data layer for map charts.
+  - import: `spotfire/dxp/application/visuals/maps`
+  - Visualization
+  - As()
+- **MapChartLayer** (class; extends DocumentNode; implements ITransactions): Base class for layers in the map chart.
+  - import: `spotfire/dxp/application/visuals/maps`
+  - Enabled, Extent, IncludeInAutoZoom, IncludeInResetViewExtent, Projection, SupportsTransparency, Title, Transparency, VisibleZoomLevelRange
+  - AutoConfigure()
+- **MapChartLayerCollection** (class; extends DocumentNode; implements ITransactions): Represents a collection of map chart layers in the order back to front.
+  - import: `spotfire/dxp/application/visuals/maps`
+  - Count, Item
+  - [Symbol.iterator](), AddNewFeatureLayer(), AddNewImageLayer(), AddNewMarkerLayer(), AddNewStandardTileLayer(), AddNewTmsLayer(), AddNewWmsLayer(), Clear(), GetEnumerator(), IndexOf(), Move(), Remove(), RemoveAt()
+- **MapChartTransform** (class): Denotes a transformation that can be applied to a map chart.
+  - import: `spotfire/dxp/application/visuals/maps`
+  - static: FromScales(), Identity
+- **MarkerLayerVisualization** (class; extends LayerVisualization; implements ITransactions): The visualization for map chart marker layers (see MapChartDataLayer).
+  - import: `spotfire/dxp/application/visuals/maps`
+  - AdjustMarkerSizeToZoomLevel, ColorAxis, Details, DrawingOrderAxis, LabelColumn, LabelFontMetadata, LabelImageSize, LabelLayout, LabelRenderer, LabelVisibility, LineConnection, MarkerByAxis, MarkerClass, MarkerSize, MaxNumberOfLabels, PieMarker, PositioningMethod, RotationAxis, ShapeAxis, ShowEmptyLabels, SizeAxis, VectorMarker, XAxis, XJitter, YAxis, YJitter
+  - SetLabelRenderer()
+- **MarkerLayerVisualizationDetails** (class; extends Details; implements ITransactions): Class representing marker detail information, typically displayed in tooltips.
+  - import: `spotfire/dxp/application/visuals/maps`
+  - Color, Marker, Rotation, Shape, Size
+- **MarkingMode** (class; extends Enum): The map chart marking mode.
+  - import: `spotfire/dxp/application/visuals/maps`
+  - static: Circle, Lasso, Rectangle
+- **PointFeatureVisualAttributes** (class; extends DocumentNode; implements ITransactions): Visual attributes for points in a FeatureLayerVisualization in a MapChart.
+  - import: `spotfire/dxp/application/visuals/maps`
+  - PointSize
+- **PolygonFeatureVisualAttributes** (class; extends DocumentNode; implements ITransactions): Visual attributes for polygons in a FeatureLayerVisualization in a MapChart.
+  - import: `spotfire/dxp/application/visuals/maps`
+  - BorderColor, BorderWidth
+- **Projection** (class): Represents a projection.
+  - import: `spotfire/dxp/application/visuals/maps`
+  - Identifier
+  - Equals()
+  - static: None, WebMercator, Wgs84
+- **StandardTileLayer** (class; extends TileLayer; implements ITransactions): Tiled map layer using the standard web map service.
+  - import: `spotfire/dxp/application/visuals/maps`
+  - ServiceName
+  - AvailableServiceNames()
+- **TileLayer** (class; extends MapChartLayer; implements ITransactions): The base class for tiled map service layers.
+  - import: `spotfire/dxp/application/visuals/maps`
+- **TmsLayer** (class; extends TileLayer; implements ITransactions): Tiled map layer using the standard web map service.
+  - import: `spotfire/dxp/application/visuals/maps`
+  - CopyrightInfoItems, CopyrightLink, CopyrightText, UrlTemplate
+- **WmsLayer** (class; extends MapChartLayer; implements ITransactions): Web map service (WMS) layer.
+  - import: `spotfire/dxp/application/visuals/maps`
+  - CacheImages, CopyrightInfoItems, Legend, LegendStyleImagesItem, LegendTitleItem, ServiceBaseUri, ShowWarnings, Sublayers, TiledRendering, UseCredentials
+- **WmsSublayer** (class; extends DocumentNode; implements ITransactions): Web map service (WMS) sublayer.
+  - import: `spotfire/dxp/application/visuals/maps`
+  - Name, StyleName
+- **WmsSublayerCollection** (class; extends DocumentNode; implements ITransactions): Represents a collection of WMS sublayers.
+  - import: `spotfire/dxp/application/visuals/maps`
+  - Count, Item
+  - [Symbol.iterator](), AddNew(), Clear(), GetEnumerator(), IndexOf(), Move(), Remove(), RemoveAt()
+- **ZoomLevelRange** (class): Represents a range of zoom levels.
+  - import: `spotfire/dxp/application/visuals/maps`
+  - End, Start
+  - Equals()
+  - static: Unlimited

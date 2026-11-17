@@ -1,0 +1,9 @@
+{
+    "chat.useAgentsMdFile": true,
+    "json.schemas": [
+        {
+            "fileMatch": ["/mod-manifest.json"],
+            "url": "./node_modules/@spotfire/mods-api/action-mods/schema.json"
+        }
+    ]
+}

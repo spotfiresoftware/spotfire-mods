@@ -1,0 +1,374 @@
+# Spotfire.Dxp.Data
+
+Part of the Spotfire Action Mods API index (API 2.8). Generated, do not edit. See [README.md](README.md) for how to use it.
+
+**Import from:** `spotfire/dxp/data`, `spotfire/dxp/data/columns`, `spotfire/dxp/data/computations`, `spotfire/dxp/data/computations/clustering`, `spotfire/dxp/data/exceptions`, `spotfire/dxp/data/export`, `spotfire/dxp/data/expressions`, `spotfire/dxp/data/virtualcolumns`, e.g. `import { AddColumnsSettings } from "spotfire/dxp/data";`
+
+**Exact signatures:** grep `node_modules/@spotfire/mods-api/action-mods/api.d.ts` for `class <Name> ` or `interface <Name> `, and read only those lines.
+
+## Spotfire.Dxp.Data
+
+- **AddColumnsSettings** (class): This class describes the settings used when performing the |AddColumns(dataSource, settings) operation on a DataTable.
+  - import: `spotfire/dxp/data`
+  - IgnoredColumns, JoinType, Map, TreatEmptyValuesAsEqual
+  - WithIgnoredColumns(), WithJoinType(), WithMap(), WithTreatEmptyValuesAsEqual()
+- **AddRowsSettings** (class): This class describes the settings used when performing the |AddRows(dataSource, settings) operation on a DataTable.
+  - import: `spotfire/dxp/data`
+  - CreateNewSourceColumn, IgnoredColumns, Map, NewRowSourceValue, OriginalRowSourceValue, RowSourceColumnName, UseExistingSourceColumn
+  - WithCreatedRowSourceColumn(), WithExistingRowSourceColumn(), WithIgnoredColumns(), WithMap(), WithoutRowSourceColumn()
+- **BinaryLargeObject** (class): Represents a value of datatype Binary.
+  - import: `spotfire/dxp/data`
+  - CompareTo(), Dispose(), Equals(), GetByteStream()
+  - static: Create()
+- **CalculatedColumn** (class): An instance of this class can be retrieved from a DataColumn using the As method when the column type of the DataColumn is Calculated.
+  - import: `spotfire/dxp/data`
+  - Expression
+- **Calculation** (class; extends DocumentNode; implements ITransactions): Abstract class representing a calculation.
+  - import: `spotfire/dxp/data`
+  - IsValid, Name, NeedsRefresh, TypeId, UpdateBehavior
+  - Execute(), SetName()
+- **CalculationExecutionPromptMode** (class; extends Enum): Specifies prompt modes for calculation executions.
+  - import: `spotfire/dxp/data`
+  - static: Always, Never
+- **CalculationUpdateBehavior** (class; extends Enum): Specifies the update behavior for calculations.
+  - import: `spotfire/dxp/data`
+  - static: Calculate, Invalidate
+- **ColumnRelation** (class): This class describes an equality relation between two columns in different tables.
+  - import: `spotfire/dxp/data`
+  - LeftTableName, RightTableName
+  - Equals()
+  - static: ValueColumnName, CreateColumnNamesRelation()
+- **ColumnRelationCollection** (class; extends DocumentNode; implements ITransactions): A collection of ColumnRelation objects.
+  - import: `spotfire/dxp/data`
+  - [Symbol.iterator](), Add(), Contains(), GetEnumerator(), Remove()
+- **ColumnsChangedResult** (class): This is a report on the changes in a DataTable after a large operation such as |ReplaceData(dataSource) is performed.
+  - import: `spotfire/dxp/data`
+  - AddedColumns, ColumnMismatch, InvalidatedColumns, InvalidatedHierarchies, NameChanges, NoMatchingColumns, PrimaryKeyMismatch, RemovedColumns, TypeChanges
+- **DataColumn** (class; extends DocumentNode; implements ITransactions, IDataColumn): This is a data column which is part of a data table and can be used to retrieve data on row values, hierarchies and properties.
+  - import: `spotfire/dxp/data`
+  - DataType, DisplayValueSettings, Hierarchy, IsValid, Name, NameEscapedForExpression, Properties, RowValues, Visible
+  - As()
+- **DataColumnCollection** (class; extends DocumentNode; implements ITransactions): This is a collection of DataColumn columns in a DataTable.
+  - import: `spotfire/dxp/data`
+  - Count, Item
+  - [Symbol.iterator](), AddCalculatedColumn(), AddHierarchyColumn(), AddTagsColumn(), Contains(), CreateUniqueName(), FindAll(), GetEnumerator(), IsValidName(), Remove(), TryGetValue()
+- **DataColumnProperties** (class): Represents a collection of the properties in a column.
+  - import: `spotfire/dxp/data`
+  - CalculatedExpression, ColumnType, Comparer, ContentType, DataType, Description, Expression, ExternalId, ExternalName, Formatter, IsValid, Name, PreferredAggregationMethod, PropertyNames
+  - Get(), PropertyExists(), Set(), SetCustomSortOrder(), TryGetCustomSortOrder()
+- **DataColumnSignature** (class): A data column signature is used to identify matching columns in the context of linked data.
+  - import: `spotfire/dxp/data`
+  - ContentType, DataType, ExternalIdentifier, ExternalName, Name
+  - Equals()
+- **DataColumnType** (class; extends Enum): Enum for IDataColumn categories.
+  - import: `spotfire/dxp/data`
+  - static: Binned, Calculated, Frozen, Hierarchy, Imported, Mask, None, Result, Tags
+- **DataFilteringSelection** (class; extends DataSelection; implements ITransactions): This is a DataSelection representing a filtering in the DataTables as a subset of the rows.
+  - import: `spotfire/dxp/data`
+  - GetRelationPropagationBehaviour(), SetRelationPropagationBehavior()
+- **DataFilteringSelectionCollection** (class; extends DocumentNode; implements ITransactions): This a collection of the DataFilteringSelections.
+  - import: `spotfire/dxp/data`
+  - Count, DefaultFilteringReference, Item
+  - [Symbol.iterator](), Add(), Contains(), GetEnumerator(), Remove(), TryGetValue()
+- **DataFlow** (class; extends DataSource): Represents a flow of data from the DataSource through an ordered set of DataTransformation's.
+  - import: `spotfire/dxp/data`
+  - DataSource, Transformations
+  - Equals()
+- **DataFlowBuilder** (class): This class is a builder that can be used to dynamically create a DataFlow instance.
+  - import: `spotfire/dxp/data`
+  - AddTransformation(), Build(), Dispose(), Execute(), RemoveTransformation()
+- **DataHierarchy** (class): A potentially multilevel index of a data column.
+  - import: `spotfire/dxp/data`
+  - Levels
+- **DataLevel** (class): A single level in a DataHierarchy.
+  - import: `spotfire/dxp/data`
+  - Formatter, Name, NodeValueType
+  - TryGetNodes()
+- **DataLevelCollection** (class): A collection of the levels in a DataHierarchy.
+  - import: `spotfire/dxp/data`
+  - Count, LeafLevel, RootLevel, Item
+  - [Symbol.iterator](), GetEnumerator()
+- **DataLoadReport** (class): Captured error messages during load of (typically linked) data.
+  - import: `spotfire/dxp/data`
+  - Errors, Items, Messages, Notices, Sections, Warnings
+  - static: Error, Notice, Section, Warning
+- **DataManager** (class; extends DocumentNode; implements ITransactions): A DataManager contains the data for an analysis.
+  - import: `spotfire/dxp/data`
+  - AllRows, ColumnRelations, DataFunctions, ExpressionFunctions, Filterings, Highlight, LoadReport, Markings, Properties, Relations, SaveSettings, Tables
+  - CreateDataWriter()
+- **DataMarkingSelection** (class; extends DataSelection; implements ITransactions): This is a DataSelection representing a marking of rows in the DataTables.
+  - import: `spotfire/dxp/data`
+  - Color
+  - SetSelection()
+- **DataMarkingSelectionCollection** (class; extends DocumentNode; implements ITransactions): This a collection of the DataMarkingSelection objects.
+  - import: `spotfire/dxp/data`
+  - Count, DefaultMarkingReference, Item
+  - [Symbol.iterator](), Add(), Contains(), GetEnumerator(), Remove(), TryGetValue()
+- **DataNode** (class; implements IDataNodeProducer): A node in a DataNodeCollection.
+  - import: `spotfire/dxp/data`
+  - Children, FormattedValue, Parents, Siblings, Value
+- **DataNodeCollection** (class): A collection of nodes in a hierarchy level.
+  - import: `spotfire/dxp/data`
+  - Count, IndexMap, Item
+  - [Symbol.iterator](), GetChildren(), GetEnumerator(), GetParents(), GetSiblings(), IndexOf(), Intersect(), Subset(), Subtract(), Toggle(), Union()
+- **DataProperty** (class; extends DocumentNode; implements ITransactions): Definition of a data property.
+  - import: `spotfire/dxp/data`
+  - Attributes, Description, HasDefaultValue, HasInheritedType, IsCalculated, IsListValued, IsPropagated, IsStandard, IsUserEditable, IsUserVisible, Name, Value
+  - static: DefaultAttributes, CreateCustomPrototype()
+- **DataPropertyAttributes** (class; extends Enum): Attributes for a DataProperty.
+  - import: `spotfire/dxp/data`
+  - static: HasInheritedType, IsCalculated, IsEditable, IsListValued, IsPersistent, IsPropagated, IsSearchable, IsStandard, IsVisible, None
+- **DataPropertyClass** (class; extends Enum): The different classes that a DataProperty can belong to.
+  - import: `spotfire/dxp/data`
+  - static: Column, Document, Table
+- **DataPropertyRegistry** (class; extends DocumentNode; implements ITransactions): The DataProperty registry is part of the DataManager and contains the properties that can be defined in the analysis.
+  - import: `spotfire/dxp/data`
+  - AddProperty(), ContainsProperty(), GetProperties(), GetProperty(), RemoveProperty(), TryGetProperty()
+- **DataRelation** (class; extends DocumentNode; implements ITransactions): This class describes a relation between two DataTables.
+  - import: `spotfire/dxp/data`
+  - Expression, IsValid, LeftTable, RightTable
+  - ConnectsTable(), GetRelatedTable()
+- **DataRelationCollection** (class; extends DocumentNode; implements ITransactions): A collection of DataRelation objects.
+  - import: `spotfire/dxp/data`
+  - Count, Item
+  - [Symbol.iterator](), Add(), FindRelation(), FindRelations(), GetEnumerator(), Remove(), RemoveAll()
+- **DataRow** (class): Flyweight row class used for iterating over a data table.
+  - import: `spotfire/dxp/data`
+  - Index
+- **DataRowCursor** (class; implements IEnumerator): Class for sequential scanning through the rows of a data set defined by a collection of columns.
+  - import: `spotfire/dxp/data`
+  - CurrentIndex, ValueCount
+  - [Symbol.iterator](), Dispose(), MoveNext(), Reset()
+- **DataRowReader** (class): Represents a resettable iterator of rows values.
+  - import: `spotfire/dxp/data`
+  - Columns, IsClosed, ResultProperties
+  - Close(), Dispose(), MoveNext(), Reset()
+- **DataRowReaderColumn** (class): Represents a column returned by a DataRowReader.
+  - import: `spotfire/dxp/data`
+  - Cursor, DataType, Name, Properties
+  - GetFormattedCursor()
+- **DataRowReaderColumnCollection** (class): Represents a collection of the DataRowReaderColumns that a DataRowReader returns.
+  - import: `spotfire/dxp/data`
+  - Count, Item
+  - [Symbol.iterator](), FindAll(), GetEnumerator(), TryGetColumn(), TryGetColumnAllowingDifferentTypes()
+- **DataSaveSettings** (class): Container for data-related save settings.
+  - import: `spotfire/dxp/data`
+  - ConfigurePrompting, DataTableSettings, EmbedAllSourceData, KeepMarkingsTagsAndBookmarks
+  - AreApplicable(), TryGetDataTableSettings()
+- **DataSelection** (class; extends DocumentNode; implements ITransactions): This is the base class for all selections.
+  - import: `spotfire/dxp/data`
+  - IsReadOnly, Name
+  - GetSelection(), TryGetSelectionExpression()
+- **DataSelectionCombinationMethod** (class; extends Enum): Defines how to combine data selections.
+  - import: `spotfire/dxp/data`
+  - static: Intersection, Union
+- **DataSelectionOperation** (class; extends Enum): Enum for data selection operations.
+  - import: `spotfire/dxp/data`
+  - static: Add, Intersect, Replace, Subtract, Toggle
+- **DataSource** (class): Abstract class for data sources.
+  - import: `spotfire/dxp/data`
+  - DocumentTitle, IsLinkable, IsPromptingAllowed, Name, ReuseSettingsWithoutPrompting, TypeId
+  - Connect(), ConnectWithDelayedPrompting()
+- **DataSourceConnection** (class): Represents an open connection to a data source.
+  - import: `spotfire/dxp/data`
+  - ConnectedUserName, DataSource, DocumentTitle, HasUserDependentData, IsLinkable, ServiceProvider
+  - Close(), Dispose(), ExecuteQuery2()
+- **DataSourcePromptMode** (class; extends Enum): Defines how a DataSource should prompt a user for settings when loading data.
+  - import: `spotfire/dxp/data`
+  - static: All, None, RequiredOnly
+- **DataTable** (class; extends DocumentNode; implements ITransactions): A DataTable is a collection of columns and metadata.
+  - import: `spotfire/dxp/data`
+  - AutoCreateFilters, Columns, HasValidPrimaryKey, Id, IsExternal, IsRefreshableByNeed, Name, NameEscapedForExpression, NeedsRefresh, PrimaryKey, Properties, Refreshing, RowCount, ShowColumnMatchPrompt
+  - AddColumns(), AddRows(), AddTransformation(), AddTransformations(), CanReloadAllData(), CanReloadLinkedData(), ExportDataToLibrary() [LibraryWrite], GenerateSourceView(), GetDistinctRows(), GetMethods(), GetRows(), RefreshOnDemandData(), ReloadAllData(), ReloadLinkedData(), RemoveRows(), ReplaceData(), Select()
+- **DataTableCollection** (class; extends DocumentNode; implements ITransactions): A collection of DataTable objects.
+  - import: `spotfire/dxp/data`
+  - Count, DefaultTableReference, Item
+  - [Symbol.iterator](), Add(), CanReloadAllData(), CanReloadLinkedData(), Contains(), CreateUniqueName(), GetEnumerator(), IsValidName(), RefreshOnDemandData(), ReloadAllData(), ReloadLinkedData(), Remove(), TryGetValue()
+- **DataTableProperties** (class): The collection of the properties (metadata) of a DataTable.
+  - import: `spotfire/dxp/data`
+  - Color
+  - Get(), HasPropertyValue(), Set()
+- **DataTableSaveSettings** (class): Save settings for a data table.
+  - import: `spotfire/dxp/data`
+  - ReuseSettingsWithoutPrompting, TableId, UseLinkedData
+- **DataTransformation** (class): Represents a transformation of data, when data is imported from a DataSource it may optionally be transformed by one or more transformations.
+  - import: `spotfire/dxp/data`
+  - Name, TypeId
+  - Connect()
+- **DataTransformationConnection** (class): Represents a connected DataTransformation.
+  - import: `spotfire/dxp/data`
+  - Close(), Dispose(), ExecuteTransformation()
+- **DataType** (class): This class contains information about a Spotfire data type and the properties of that data type.
+  - import: `spotfire/dxp/data`
+  - DefaultComparer, DefaultValue, Formatter, InvariantFormatter, IsNumeric, IsSimple, IsTime, Name, NullValue, RepresentationType
+  - CreateCultureSpecificFormatter(), CreateLocalizedFormatter(), Validate()
+  - static: AvailableDataTypes, FromExternalDataType(), FromImportType(), FromName(), GetDataType(), TryConvertFromNumeric(), TryConvertToNumeric(), Binary, Boolean, Currency, Date, DateTime, Integer, LongInteger, Real, SingleReal, String, Time, TimeSpan, Undefined
+- **DataValue** (class): An abstract base class for flyweight data value containers.
+  - import: `spotfire/dxp/data`
+  - DataType, HasValidValue, IsNullValue, ValidValue
+  - AssignFrom(), Clone(), SetNullValue()
+  - static: Create()
+- **DataValueCollection** (class): A collection of the row values in a IDataColumn.
+  - import: `spotfire/dxp/data`
+  - Comparer, Count, DataType, Formatter, InvalidRows, ValidRows
+  - FindNumericRange(), FindRowsInNumericRange(), GetEnumerator(), GetMaxNumericValue(), GetMaxValue(), GetMinNumericValue(), GetMinValue()
+- **DataValueCursor** (class): Non-generic cursor class for efficient enumeration of data values.
+  - import: `spotfire/dxp/data`
+  - CurrentDataValue, IsCurrentValueValid
+  - static: Create(), CreateFormatted(), CreateNumeric(), CreateTime()
+- **DataValueCursorGeneric** (class; extends DataValueCursor): Generic cursor class for efficient enumeration of data values.
+  - CurrentValue, IsCurrentValueValid
+- **DataValueGeneric** (class; extends DataValue): Generic flyweight data value container.
+  - ValidValue
+- **DataValueProperties** (class): A class holding properties for a data value.
+  - import: `spotfire/dxp/data`
+  - ContentType, DataType
+  - Equals(), GetPropertyValue(), HasPropertyValue()
+- **DisplayValueSettings** (class; extends DocumentNode; implements ITransactions): Settings for how to display data column values in filters and categorical axes.
+  - import: `spotfire/dxp/data`
+  - Expression, SortMode
+- **DisplayValueSortMode** (class; extends Enum): Defines how display values in a data column are sorted in filters and categorical axes.
+  - import: `spotfire/dxp/data`
+  - static: DataValues, DisplayValues
+- **DistinctDataValue** (class): A wrapper class that holds a value that can occur in the column of a data table.
+  - import: `spotfire/dxp/data`
+  - Value
+  - CompareTo()
+- **HierarchyColumn** (class): An instance of this class can be retrieved from a DataColumn using the As method when the column type of the DataColumn is Hierarchy.
+  - import: `spotfire/dxp/data`
+  - HierarchyDefinition
+- **HierarchyDefinition** (class): This is a definition of a hierarchy.
+  - import: `spotfire/dxp/data`
+  - LevelExpressions, NestingMode
+- **HierarchyNestingMode** (class; extends Enum): Determines how each level in the Hierarchy should relate to the next level.
+  - import: `spotfire/dxp/data`
+  - static: Cross, Nested
+- **HighlightSelection** (class; extends DocumentNode; implements ITransactions): This is a highlight selection, it changes when the user moves the mouse cursor over the plots.
+  - import: `spotfire/dxp/data`
+- **IDataColumn** (interface): This is the interface for reading data from a column.
+  - import: `spotfire/dxp/data`
+  - Hierarchy, Properties, RowValues
+- **IDataNodeProducer** (interface): This is the interface for creating data nodes.
+  - import: `spotfire/dxp/data`
+- **IndexSet** (class): A bitset-like class that represents a collection of indices, typically a subset of the rows in a IDataColumn or similar.
+  - import: `spotfire/dxp/data`
+  - Capacity, Count, First, IsEmpty, IsFull, IsReadOnly, Last, Item
+  - [Symbol.iterator](), AddIndex(), AddIndexes(), And(), AsReadOnly(), Assign(), AssignComplement(), AsWritable(), Clear(), Clone(), Contains(), CopyTo(), DeleteIndexPositions(), Equals(), Fill(), GetBits(), GetEnumerator(), GetNextIndex(), GetPreviousIndex(), GetSubsetCount(), HasIndex(), InsertIndexPositions(), Intersects(), Not(), NthSmallestIndex(), Or(), RemoveIndex(), RemoveIndexes(), SetReadOnly(), Subtract(), Xor()
+  - static: And(), Not(), Or(), Subtract(), Xor()
+- **JoinType** (class; extends Enum): Describes which join type that should be used when joining two tables into a new table.
+  - import: `spotfire/dxp/data`
+  - static: FullOuterJoin, InnerJoin, LeftOuterJoin, LeftSingleMatchJoin, RightOuterJoin, RightSingleMatchJoin
+- **LimitingMarkingsEmptyBehavior** (class; extends Enum): Defines alternatives for visualization of empty data selections.
+  - import: `spotfire/dxp/data`
+  - static: ShowAll, ShowEmpty, ShowMessage
+- **NameString** (class): Provides static utility methods for validating and creating strings representing names.
+  - import: `spotfire/dxp/data`
+  - static: MaxLength, AreEquivalentNameStrings(), AsNormalizedNameString(), CreateUniqueName(), CreateUniqueNameCollection(), IsValidName(), IsValidUniqueName(), ValidateCustomPropertyName()
+- **NodeToRowIndexMap** (class): A mapping between the rows in the column/table and the nodes in a hierarchy level.
+  - import: `spotfire/dxp/data`
+  - NodeCount, RowCount
+  - GetNodeIndex(), GetNodeIndexes(), GetRowIndex(), GetRowIndexes(), GetRowOccurrenceCount()
+- **PersistentDataView** (class; extends DocumentNode; implements ITransactions): This is a wrapper class around a DataView which performs the code for serializing the DataView since a data view is not possible to persist.
+  - import: `spotfire/dxp/data`
+  - MarkingCombinationMethod, Name
+- **Range** (class): A Range represents a double-precision floating-point interval.
+  - import: `spotfire/dxp/data`
+  - High, IsEmptyRange, IsUnitRange, IsValidRange, Low, Midpoint, Width
+  - Clamp(), Contains(), Equals(), GetHashCode(), ToString()
+  - static: EmptyRange, InvalidRange, UnitRange
+- **RelatedRowsPropagation** (class; extends Enum): The behavior for propagation of filter selections between related tables.
+  - import: `spotfire/dxp/data`
+  - static: Ignore, IncludeNonMatching, OnlyMatching
+- **ResultProperties** (class): Represents the metadata about the result from a data source, transformation or calculation.
+  - import: `spotfire/dxp/data`
+  - PropertyNames
+  - GetProperty(), HasPropertyValue(), Propagate(), PropertyExists(), SetProperty()
+- **RowSelection** (class): This is a representation of a selection of rows in a table.
+  - import: `spotfire/dxp/data`
+  - ExcludedRowCount, IncludedRowCount, IsEmpty, IsFull, TotalRowCount
+  - AsIndexSet()
+  - static: Combine()
+- **SortOrder** (class; extends Enum): Defines the order for a sort operation.
+  - import: `spotfire/dxp/data`
+  - static: Ascending, Descending
+- **SourceView** (class): This class describes operations performed on a DataTable.
+  - import: `spotfire/dxp/data`
+  - AdditionalDataColumns, LastOperation, OperationsSupportingTransformations
+  - AddColumnsAfter(), AddRowsAfter(), AddTransformationAfter(), AddTransformationsAfter(), CanAddColumnsAfter(), CanAddRowsAfter(), CanAddTransformationsAfter(), CanRemoveOperation(), GetAllOperations(), RemoveOperation()
+- **TagsColumn** (class): An instance of this class can be retrieved from a DataColumn using the As method when the column type of the DataColumn is Tags.
+  - import: `spotfire/dxp/data`
+  - TagValues
+  - RenameTagValue(), Tag()
+
+## Spotfire.Dxp.Data.Columns
+
+- **ColumnBuilder** (class): See the documentation for the generic ColumnBuilder class.
+  - import: `spotfire/dxp/data/columns`
+
+## Spotfire.Dxp.Data.Computations
+
+- **DataMethodCategory** (class): This enumeration class is used to specify the category of a DataMethod.
+  - import: `spotfire/dxp/data/computations`
+  - static: AggregationMethod, ColumnMethod
+- **IPublicMethod** (interface): Interface for method which should be shown in the UI.
+  - import: `spotfire/dxp/data/computations`
+  - Description, DisplayName, MethodCategory, Name, Section
+- **Sections** (class): The DataMethods are grouped into sections (ex.
+  - import: `spotfire/dxp/data/computations`
+  - static: BinningFunctions, ConversionFunctions, DateAndTimeFunctions, LogicalFunctions, MathFunctions, ModelingFunctions, Operators, PropertyFunctions, RankingFunctions, SpatialFunctions, StatisticalFunctions, TextFunctions
+
+## Spotfire.Dxp.Data.Computations.Clustering
+
+- **HierarchicalClusteringSettings** (class): Holds the settings for a Hierarchical Clustering.
+  - import: `spotfire/dxp/data/computations/clustering`
+
+## Spotfire.Dxp.Data.DataColumnProperties
+
+- **DefaultProperties** (class): Contains predefined name constants for the standard column properties.
+  - static: ColumnType, Comparer, ContentType, DataType, DerivedExpression, Description, Expression, ExternalId, ExternalName, Formatter, IsValid, Name
+
+## Spotfire.Dxp.Data.DataLoadReport
+
+- **Item** (class): A categorized message item.
+  - Category, Message
+
+## Spotfire.Dxp.Data.Exceptions
+
+- **ExpressionParseException** (class; extends Exception): This exception is thrown when an invalid expression fails to parse.
+  - import: `spotfire/dxp/data/exceptions`
+  - Column, ExpressionContext, Line
+
+## Spotfire.Dxp.Data.Export
+
+- **DataWriter** (class): Represents a class capable of exporting data from a DataTable to a Stream given a set of ordered row indexes and a enumerable of column names.
+  - import: `spotfire/dxp/data/export`
+  - CanWriteFromReader
+  - Write()
+- **DataWriterTypeIdentifiers** (class): Defines the type identifiers for built-in data writers.
+  - import: `spotfire/dxp/data/export`
+  - static: ExcelXlsxDataWriter, ParquetDataWriter, SbdfDataWriter, SpreadsheetDataCsvUtf8Writer, SpreadsheetDataCsvWriter, SpreadsheetDataSemicolonUtf8Writer, SpreadsheetDataSemicolonWriter, SpreadsheetDataWriter, SpreadsheetUtf8DataWriter, StdfDataWriter, StdfOneDataWriter
+
+## Spotfire.Dxp.Data.Expressions
+
+- **ColumnExpression** (class): This is a handle to a column expression.
+  - import: `spotfire/dxp/data/expressions`
+  - Alias, ColumnNames, ErrorDisplayMessage, ErrorExpression, ErrorMessage, Expression, HierarchyNames, IsValid, MethodNames
+  - Clone(), ContainsAggregationMethod(), GetExpressionReturnType(), QualifyNames(), RenameColumn(), RenameHierarchy(), Validate()
+  - static: Create(), CreateFromPlotExpression()
+- **ExpressionUtilities** (class): Utilities for escaping and unescaping sting literals and names to be used in expressions.
+  - import: `spotfire/dxp/data/expressions`
+  - static: EscapeIdentifier(), EscapeStringLiteral(), UnescapeIdentifier(), UnescapeStringLiteral()
+
+## Spotfire.Dxp.Data.VirtualColumns
+
+- **VirtualColumn** (class; extends DocumentNode; implements ITransactions): A column where the values are fetched one by one as they're needed rather than all at once.
+  - import: `spotfire/dxp/data/virtualcolumns`
+- **VirtualColumnCollection** (class; extends DocumentNode; implements ITransactions): A collection of virtual columns.
+  - import: `spotfire/dxp/data/virtualcolumns`
+  - [Symbol.iterator]()
+- **VirtualColumnProducer** (class; extends DocumentNode; implements ITransactions): A class which produces virtual columns.
+  - import: `spotfire/dxp/data/virtualcolumns`
+  - Columns, TypeId
+- **VirtualColumnProducerCollection** (class; extends DocumentNode; implements ITransactions): A collection of virtual column producers.
+  - import: `spotfire/dxp/data/virtualcolumns`
+  - [Symbol.iterator]()

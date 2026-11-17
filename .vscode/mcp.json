@@ -1,0 +1,10 @@
+{
+    "servers": {
+        "spotfire-mod-relay": {
+            "type": "stdio",
+            "command": "node",
+            "cwd": "${workspaceFolder}\\examples\\spike-mcp-relay",
+            "args": ["node_modules\\@spotfire\\mods-dev-server\\mcp.js", "--attach"]
+        }
+    }
+}

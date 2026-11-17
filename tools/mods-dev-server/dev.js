@@ -14,7 +14,7 @@ const path = require("node:path");
 const children = [
     [path.join(__dirname, "mcp.js"), "--dev", ...process.argv.slice(2)],
     ["node_modules/@spotfire/mods-sdk/dist/index.js", "build", "--watch", "--debug"],
-    ["node_modules/typescript/bin/tsc", "--watch"]
+    ["node_modules/typescript/bin/tsc", "--watch", "--preserveWatchOutput"]
 ].map(([script, ...args]) => spawn(process.execPath, [path.resolve(script), ...args], {
     stdio: ["inherit", "inherit", "inherit", "ipc"]
 }));

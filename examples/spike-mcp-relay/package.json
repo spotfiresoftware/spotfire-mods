@@ -1,0 +1,29 @@
+{
+    "name": "spike-mcp-relay",
+    "version": "1.0.0",
+    "type": "module",
+    "scripts": {
+        "build": "mods-sdk build",
+        "build:dev": "mods-sdk build --watch --debug",
+        "tsc:dev": "tsc --watch",
+        "dev": "node node_modules/@spotfire/mods-dev-server/dev.js",
+        "server": "npm run dev --",
+        "server:standalone": "mods-dev-server --allow-project-root true",
+        "api-index": "node docs/spotfire-api/generate-index.mjs",
+        "postinstall": "npm run api-index"
+    },
+    "devDependencies": {
+        "@spotfire/mods-api": "file:../../tools/mods-api",
+        "@spotfire/mods-dev-server": "file:../../tools/mods-dev-server",
+        "@spotfire/mods-sdk": "file:../../tools/mods-sdk",
+        "esbuild": "^0.28.1",
+        "prettier": "^3.8.1",
+        "typescript": "^5.9.3"
+    },
+    "engines": {
+        "node": ">=22.12.0"
+    },
+    "allowScripts": {
+        "esbuild": true
+    }
+}
