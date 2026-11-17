@@ -42,7 +42,12 @@ no resource templates. After pairing a rebuilt
 Spotfire client using protocol version 2, tool discovery also lists that
 document view's direct C# tools. Version 1 clients remain diagnostic-only.
 Direct tools require no AI conversation; existing license and permission gates
-still apply. Analysis navigation and assistant delegation remain excluded.
+still apply. When the paired view has Ask Spotfire available, `ask_spotfire`
+delegates a `message` to that assistant and waits for its response. The result
+contains the answer and structured execution report, not just an acknowledgment.
+It uses the assistant's existing conversation and requires permission to export
+data. Cancellation requests stop the assistant turn. Analysis navigation remains
+excluded.
 Mod downloads use the browser-mediated connection described below.
 
 For an AI-plugin starter project, run `npm run dev`. It starts the watchers and relay and prints the private pairing URL in the terminal. The project's MCP configuration attaches the agent to that same server. The URL is valid for one connection and expires after five minutes. On disconnect a new URL is printed; press R in the terminal to replace an unused or expired URL. Stop the command with Ctrl+C.

@@ -56,7 +56,11 @@ Spike implementation:
 - Keep the existing Analyst HTTP MCP endpoint working during migration.
 - Production tools come from the same C# implementations as Ask Spotfire.
   Calling them directly does not send an assistant message or require an LLM.
-  `ask_spotfire`, when available, is a separate way to delegate to the assistant.
+  `ask_spotfire`, when the paired view has an assistant, delegates to that same
+  assistant and returns the completed answer and structured execution report.
+  The existing export-data gate and assistant cancellation apply in both Analyst
+  and Web Player. The relay does not create another assistant or require the
+  Analyst HTTP MCP endpoint.
 
 ## Ownership and reuse
 
