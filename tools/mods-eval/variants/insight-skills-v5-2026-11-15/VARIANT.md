@@ -29,7 +29,11 @@ including "Existing skills too", decision matrix, why scripts first), `docs/desi
 
 ## Measured so far
 
-- `tasks/skills-v5/ads-port.yaml` (`runs/skills-v5-pilot-ads-v52-20261115-162825`, Sonnet, 3 runs each, as v5.2):
+- **skills-v5** (`runs/skills-v5-20261116`, 6 tasks × 3 trials against v4.1, Sonnet, judge 3 votes): 14/18 against
+  7/18; ads-port 3/3 against 0/3, ads-playbook-from-spec 2/3 against 0/3 (judge 3/3 against 0/3); no task worse;
+  pooled cost ratio 1.06. The adoption conditions set before the run are met. See
+  `tasks/knowledge/FINDINGS-2026-11-17.md`.
+- `tasks/skills-v5/ads-port.yaml` pilot (`runs/skills-v5-pilot-ads-v52-20261115-162825`, Sonnet, 3 runs each, as v5.2):
   judge 3/3 against v4.1's 0/3; `disposition` 3/3 against 0/3, `script-first` 3/3 against 1/3; median agent cost
   $4.07 against $2.46.
 - `tasks/skills/skill-highlight-region.yaml` (flipped on 2026-11-12) requires an action script for a single recolor;

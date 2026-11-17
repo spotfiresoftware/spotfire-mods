@@ -21,11 +21,16 @@ done"), the way Claude Code's documentation recommends encouraging delegation.
 
 ## Measured so far
 
-`runs/skills-v5-review-probe-20261116` (Sonnet, 1 run per task): the agent called the reviewer once in each run,
-unprompted, after implementing. Both runs passed every check and the judge (3 votes). On ads-port the review listed
-a bookmark named with the record time (a new one on every run), read-only scripts returning finished sentences, and
-SKILL.md steps that don't pass an argument the script needs. Agent cost $4.49 (ads-port) and $4.27
-(ads-playbook-from-spec), against v5's $4.07 median on ads-port and $3.44 on the spec task; 30 and 42 minutes.
+- `runs/skills-v5-review-20261116` (Sonnet, ads-port and ads-playbook-from-spec × 3): 6/6 passed. The reviewer was
+  called in all 6 runs, unprompted. Against skills-v5's v5 runs: ads-port 3/3 against 3/3 at $5.45 against $4.40 mean
+  agent cost (+24%); spec 3/3 against 2/3 (that failure was a grading artifact) at $3.86 against $3.83. No measurable
+  quality gain: v5 alone already passes every critical criterion here. The non-critical `retired` (leftovers of the
+  port) failed 0/3 with and without the reviewer. See `tasks/knowledge/FINDINGS-2026-11-17.md`.
+- Probe: `runs/skills-v5-review-probe-20261116` (Sonnet, 1 run per task): the agent called the reviewer once in each run,
+  unprompted, after implementing. Both runs passed every check and the judge (3 votes). On ads-port the review listed
+  a bookmark named with the record time (a new one on every run), read-only scripts returning finished sentences, and
+  SKILL.md steps that don't pass an argument the script needs. Agent cost $4.49 (ads-port) and $4.27
+  (ads-playbook-from-spec), against v5's $4.07 median on ads-port and $3.44 on the spec task; 30 and 42 minutes.
 
 ## Measures
 
