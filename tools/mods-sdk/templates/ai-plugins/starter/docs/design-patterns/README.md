@@ -8,10 +8,10 @@ Read these before designing a skill, or any feature with more than one script. T
 
 | Pattern | Use it for |
 | --- | --- |
-| [Built-In Capability, Read-Only Script or Action Script](builtin-or-script.md) | every step of a skill and every script: who computes, who changes the analysis, and why every reported figure comes from a script |
+| [Script First; Built-In Capability Only When No Script Can](builtin-or-script.md) | every step of a skill and every script: action scripts for every change, read-only scripts for every figure and every read, built-ins only for what no script can do |
 | [Skill Runbook Driving Scripts and Built-In Capabilities](skill-runbook.md) | a workflow the user starts with one request; questions, branches and confirmations; writing `SKILL.md` without tool names |
 | [Read-Only Analysis Script with a Shared Builder](read-only-analysis.md) | a computed figure the skill reports or branches on, and the same computation materialised as a table by an action script |
-| [What Spotfire's AI Can Do Without a Script](builtin-capabilities.md) | the built-in capabilities, by what they do, and what remains when the AI may not edit |
+| [Spotfire's AI's Built-In Capabilities, and the Script That Does It Instead](builtin-capabilities.md) | each built-in capability, the script that replaces it, the few that only a built-in can do, and what remains when the AI may not edit |
 
 ## The other patterns
 

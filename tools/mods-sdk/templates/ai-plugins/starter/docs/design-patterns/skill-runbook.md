@@ -54,9 +54,9 @@ consider a short skill, so that Spotfire's AI knows when to run the script.
 | Layer | Holds | Never holds |
 | --- | --- | --- |
 | **Skill** (`skills/<id>/SKILL.md`) | Procedure, branch points, questions, thresholds the user may change, vocabulary, the wording of the reply | Code, arithmetic, tool names |
-| **Read-only scripts** | Every calculation: the figures the skill reports, ranks or branches on | Changes to the analysis |
-| **Action scripts** | Multi-step, atomic or reproducible changes: see [builtin-or-script.md](builtin-or-script.md) | Decisions the user should make |
-| **Built-in capabilities** | Inspecting, rendering, exploring data, single edits the user asks for: see [builtin-capabilities.md](builtin-capabilities.md) | Reported figures |
+| **Read-only scripts** | Every calculation: the figures the skill reports, ranks or branches on; and reading the analysis: tables, columns, values, marking, charts | Changes to the analysis |
+| **Action scripts** | Every change to the analysis, even a single one: see [builtin-or-script.md](builtin-or-script.md) | Decisions the user should make |
+| **Built-in capabilities** | Only what no script can do: rendering a chart to check it, knowing whether the AI may edit, running the mod's scripts: see [builtin-capabilities.md](builtin-capabilities.md). They change between Spotfire versions | Reported figures, changes a script can make |
 
 This replaces the insight-agent model. The insight phase is now a read-only script
 the skill runs. An accepted card is now an action script the skill runs after the
@@ -65,9 +65,10 @@ result.
 
 ## Writing the runbook
 
-- **Start from the data, through the skill.** The first steps find the table and
-  columns: current context, describe, or a read-only script that resolves roles.
-  When more than one candidate fits, ask the user rather than guess.
+- **Start from the data, through a script.** The first steps find the table and
+  columns: a read-only script that resolves the columns for each role, by name and
+  type, and returns the candidates. When more than one candidate fits, ask the user
+  rather than guess.
 - **Ask the scenario questions upfront and branch on them.** "Quick check or full
   review?", "Which target: plan or last year?". A runbook is plain language that
   Spotfire's AI interprets, so branching on an answer needs no code. Pass the
@@ -78,12 +79,20 @@ result.
 - **Quote, don't recompute.** The reply uses the figures in the script's result as
   they are. If the reply needs another figure, such as a share, a difference or a
   rank, the script returns it too.
+- **The words are the assistant's.** A script returns figures and facts, never a
+  finished sentence for the user. The skill has the assistant write the reply,
+  summary or recommendation from them, so the user can ask for another tone,
+  length or language. A required wording, such as a closed list of
+  recommendations, goes in the skill's references with the rule for choosing an
+  entry, and the skill tells the assistant to choose from it. When you port an
+  insight agent, its LLM-written text moves to the skill this way, not into a
+  script's sentence templates.
 - **Surface intermediate results so the user can redirect.** After an analysis
   step, say what was found and what comes next ("3 regions are below target; I'll
   add a chart of their gap next. Change anything?") before taking a step that
   changes the analysis.
-- **Confirm before a change.** Before running an action script or a built-in edit,
-  state what will change: what is added, where, on which data. Then run it when the
+- **Confirm before a change.** Before running an action script, state what will
+  change: what is added, where, on which data. Then run it when the
   user agrees, or when the user's request already asked for exactly that change.
   Explanatory changes the user asked for, such as "and show it in a chart", need
   no second confirmation. Decisions do: filtering out entities, recording a
@@ -93,7 +102,8 @@ result.
   and that it needs the assistant to be allowed to edit.
 - **Refer to scripts by their name** (the manifest `name`, e.g. **Gap to target**),
   and to parameters by their manifest name. **Never name a built-in tool**:
-  describe the capability ("describe the data table", "render the new chart").
+  describe the capability ("render the new chart"). Steps that use a built-in
+  are few: a script does everything a script can.
 - **Keep it short.** The whole `SKILL.md` is loaded every time the skill is
   chosen. Put long vocabularies, tables of thresholds or examples in
   `skills/<id>/references/` and tell the runbook when to read them.
@@ -125,9 +135,11 @@ margin, how margins compare, or where the margin falls short.
 
 ## Instructions
 
-1. Find the sales data. Describe the data table to find the column to group by (for
-   example Product), and the sales and cost columns. If more than one column could be
-   either, ask the user which to use.
+1. Find the sales data: the table the user names; if they name none and the analysis
+   has more than one, ask. Run **Find margin columns** with the table. It returns the
+   text columns that could be grouped by (for example Product) and the numeric columns
+   that could be sales or cost. If more than one column could be either, ask the user
+   which to use.
 2. If the user did not give a threshold, ask for one: the margin, in percent, below
    which an entity needs attention. Suggest 30.
 3. Run **Margin by entity** with the table, the three columns and the threshold.
@@ -144,5 +156,6 @@ margin, how margins compare, or where the margin falls short.
    needs the assistant to be allowed to edit.
 ```
 
-Its manifest has the skill with `skills/margin-review/SKILL.md` in `files`, and two
-internal scripts: `margin-by-entity` (`readOnly: true`) and `add-margin-page`.
+Its manifest has the skill with `skills/margin-review/SKILL.md` in `files`, and three
+internal scripts: `find-margin-columns` and `margin-by-entity` (`readOnly: true`), and
+`add-margin-page`.

@@ -13,12 +13,19 @@ Users describe what they want, not the parts. Read the request like this:
 | --- | --- |
 | something Spotfire's assistant (the AI, Ask Spotfire) should be able to do or answer | a **skill** (`skills/<id>/SKILL.md`) that tells Spotfire's AI what to do, and the scripts it runs |
 | an answer with figures: totals, rankings, comparisons, changes over time, checks against a limit | a **read-only script** that computes them and returns them; the skill quotes them and never does its own arithmetic |
-| something added to the analysis: a page, charts, a table, columns, a grouping | an **action script** for anything of several steps, or that must come out the same every time; the skill says what it will add, then runs it |
-| one small change, e.g. a color, a title, one axis | nothing new: the skill lets Spotfire's AI make the edit itself |
+| a sentence for the user: a summary, a recommendation, a disposition, in a required wording or not | the **assistant**, following the skill: the script returns the figures, the skill's references hold any required wording and the rule for choosing it; never a sentence built by a script, so the user can ask for another tone or language |
+| something added to or changed in the analysis: a page, charts, a table, columns, a grouping | an **action script**; the skill says what it will add, then runs it |
+| one small change, e.g. a color, a title, one axis | an **action script** too, with parameters for what varies: the same result every run, unlike Spotfire's AI's own edits |
+| something the skill must find or check: a table's columns, a column's values, the marked rows, a chart's settings | a **read-only script** that returns it |
 | an input the user wants to adjust in the analysis and watch the result follow | a **document property** that the expressions read, and a way to edit it (skill `spotfire-document-properties`) |
 | an input the user gives when asking | a **parameter** of the script, which the skill asks the user for |
 
 Whatever the request, assume the user will ask again: a second run must not duplicate anything.
+
+**Script first:** when a script and Spotfire's AI's built-in tools or verbs can both do a step, use the script; the
+built-ins change between Spotfire versions. Leave to Spotfire's AI only what no script can do, such as rendering a
+chart to check it (`design-patterns/builtin-capabilities.md`). When you change an existing skill, go through all of its
+steps, also those the request doesn't mention, and move each one a built-in does to a script wherever a script can.
 
 ## What to read
 
@@ -27,7 +34,7 @@ their rules; read further only for the code you need.
 
 | You build | Read |
 | --- | --- |
-| any skill with scripts | `design-patterns/skill-runbook.md`; `design-patterns/builtin-or-script.md` when unsure what needs a script |
+| any skill with scripts | `design-patterns/skill-runbook.md`; `design-patterns/builtin-or-script.md` for which part does each step |
 | figures the skill reports (a read-only script) | `design-patterns/read-only-analysis.md`, `spotfire-api/guides/dataflow/reading-data-values.md` |
 | figures from dates (years, months, periods) | `spotfire-api/guides/dataflow/reading-data-values.md` (dates section) |
 | figures from two tables (lookups, targets, joins) | `spotfire-api/guides/dataflow/reading-data-values.md` (two tables), `spotfire-api/guides/dataflow/table-relations.md` when the analysis needs a relation |

@@ -103,7 +103,8 @@ export function checkMarginColumns(opts: Omit<MarginFlowOptions, "importContext"
     const columns = opts.sourceTable.Columns;
     for (const name of [opts.entityColumn, opts.salesColumn, opts.costColumn]) {
         if (!columns.Contains(name)) {
-            return `The table ${opts.sourceTable.Name} has no column "${name}". Describe the table and pass one of its columns.`;
+            const names = Array.from(columns, (c) => c.Name).join(", ");
+            return `The table ${opts.sourceTable.Name} has no column "${name}". Pass one of its columns: ${names}.`;
         }
     }
     for (const name of [opts.salesColumn, opts.costColumn]) {

@@ -40,8 +40,9 @@ The key considerations of this pattern; the sections below explain them.
   top-N and counts for the reply can be done in the read-only script's
   TypeScript, which is just as deterministic.
 - **Every input is a parameter.** The table, the columns and thresholds are
-  parameters of both scripts. The skill resolves them once (describe the table,
-  ask the user) and passes the same values to both.
+  parameters of both scripts. The skill resolves them once (a read-only script
+  that finds the candidate columns, then the user when more than one fits) and
+  passes the same values to both.
 - **A threshold the user tunes** belongs in the read-only script's parameters,
   not in the materialised table. If the table or a chart must follow it too, keep
   it in a document property: see [editable-document-property.md](editable-document-property.md).

@@ -21,8 +21,9 @@ Rules that agents broke:
   `Data.LimitingMarkingsEmptyBehavior = LimitingMarkingsEmptyBehavior.ShowMessage` (the enum is
   in `Spotfire.Dxp.Data`) and `Data.LimitingMarkingsEmptyMessage` to "Select ... in <chart> to
   see ...". The default shows an empty table.
-- **One change the user asked for is not a script.** "Make the bars blue" is a single edit that
-  Spotfire's AI can make itself; a page of linked charts is a script.
+- **One change the user asked for is a small action script too.** "Make the bars blue" is an action script with the
+  chart, the category and the color as parameters, so it does the same every run; Spotfire's AI's own edits vary and
+  change between Spotfire versions.
 - **Bar charts:** a fixed color per category is `chart.ColorAxis.Coloring.SetColorForCategory(new CategoryKey(...), Color.FromArgb(...))`;
   side by side is `chart.StackMode = StackMode.None`; several measures need `(Column Names)` on the category or color
   axis. Code: `docs/spotfire-api/guides/visualizations/bar-chart-colors-and-layout.md`.

@@ -21,23 +21,35 @@ parts to build and say which docs to read. Load the one for the topic before wri
 | Part | Declared in | What it does |
 | --- | --- | --- |
 | **Skill** | `skills[]`, instructions in `skills/<id>/SKILL.md` | The workflow: when the skill applies, what to find out, which scripts to run with which arguments, what to ask and tell the user. Plain language, no code, no arithmetic. |
-| **Spotfire's built-in capabilities** | Nothing: Spotfire's AI has them | Inspecting the analysis, rendering, exploring data, single edits (an axis, one calculated column). The skill says what to do; the AI picks the tool. |
-| **Read-only script** | `scripts[]` with `"readOnly": true` | **Every calculation** the skill reports or branches on. Runs on a snapshot, cannot change anything. |
-| **Action script** | `scripts[]` without `readOnly` | Changes of several steps, undone as one, the same every time: a page of linked charts, a computed table. Runs in a transaction. |
+| **Read-only script** | `scripts[]` with `"readOnly": true` | **Every calculation** the skill reports or branches on, and every read of the analysis: tables, columns, values, marking, charts. Runs on a snapshot, cannot change anything. |
+| **Action script** | `scripts[]` without `readOnly` | **Every change** to the analysis, from one color to a page of linked charts: undone as one step, the same every time. Runs in a transaction. |
+| **Spotfire's built-in capabilities** | Nothing: Spotfire's AI has them | **Only what no script can do:** rendering a chart to check it, knowing whether the AI may edit, running the mod's scripts. They change between Spotfire versions. The skill says what to do; the AI picks the tool. |
 
 Rules:
+- **Script first.** When a script and a built-in tool or verb can both do a step, the skill runs a script: an action
+  script for a change ("make the bars blue" too), a read-only script for a figure or a read. Scripts are deterministic,
+  reviewed and tested, so results are reproducible; built-in tools and verbs change between Spotfire versions. Write
+  general scripts with parameters, not one per request. **This holds for a skill you change, too:** go through all of
+  its steps, also those the request doesn't mention, and give each step a built-in tool or verb does a script wherever
+  a script can do it.
 - **Calculation stays in scripts.** Every figure the AI reports comes from a read-only script, never from the model's
-  arithmetic or a chart. The AI may query data to explore it, not to produce the answer.
-- **A single edit needs no script.** "Make the bars blue" is a skill step using a built-in capability.
-- **Never name a built-in tool in a `SKILL.md`**, or its arguments; write what to do ("describe the data table").
+  arithmetic, a chart or a built-in query.
+- **The words are the assistant's.** A script returns figures and facts, never a finished sentence for the user; the
+  skill has the assistant write the text from them, so the user can ask for another tone, length or language. A
+  required wording (a closed list of recommendations) goes in the skill's references, with the rule for choosing an
+  entry. An insight agent's LLM-written text, when you port it, moves to the skill this way, not into a script.
+- **Never name a built-in tool in a `SKILL.md`**, or its arguments; write what to do ("render the chart").
 - **The skill confirms before a change**, unless the user asked for exactly that change.
 - **Scripts that compute the same thing share one builder** in `src/utils/`.
 - **Running a script again changes nothing more.** It finds what it added before (by name or title) and reuses or
   rebuilds it: no second page, chart, column, table, relation or marking; a value the user edited is kept.
 - **Describe everything.** Spotfire's AI only sees the `description` of each skill, script and parameter.
-- **Default:** one skill, read-only scripts for the calculations, action scripts for the changes that need one. The
-  starter is an example: `skills/calculated-columns/SKILL.md`, `src/scripts/tools/describe-table.ts`,
-  `src/scripts/actions/add-calculated-column.ts`. Replace them when no longer needed.
+- **Default:** one skill, read-only scripts for the calculations and reads, action scripts for the changes.
+- **The starter's example, read once:** `skills/calculated-columns/SKILL.md` runs `src/scripts/tools/describe-table.ts`
+  (a read-only script that reads a table's columns) and then `src/scripts/actions/add-calculated-column.ts` (an action
+  script that adds the column the user asked for); both are declared in `mod-manifest.json` with
+  `"visibility": "internal"`. That is all it contains: copy its structure, don't list its folders again, and replace it
+  when no longer needed.
 - **Insight agents** (`agents[]`, one script that does everything) only on explicit request.
 
 ## Project rules

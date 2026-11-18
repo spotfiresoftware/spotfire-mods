@@ -10,7 +10,7 @@ Rules and worked code for building with the Action Mods API: how to configure ea
 
 ## Reading the guides
 
-The guides were written for a toolkit that built insight agents. In this project, a **skill** drives the work: it runs **read-only scripts** for every calculation and **action scripts** for changes, and uses Spotfire's built-in capabilities for the rest (see [the design patterns](../../design-patterns/README.md#start-here)). Read the guides' terms as follows:
+The guides were written for a toolkit that built insight agents. In this project, a **skill** drives the work: it runs **read-only scripts** for every calculation and every read of the analysis, and **action scripts** for every change, and uses Spotfire's built-in capabilities only for what no script can do (see [the design patterns](../../design-patterns/README.md#start-here)). Read the guides' terms as follows:
 
 | In the guides | In this project |
 | --- | --- |
@@ -18,7 +18,7 @@ The guides were written for a toolkit that built insight agents. In this project
 | Action script, recommendation phase, live preview, accepting a card | An **action script** the skill runs, after confirming when the change is a decision. The skill can run it again, so the guides' rules for re-clicked cards apply. |
 | Card text, `ReportResult`, `ActionModInsight`, insight image | The script's returned result, which the skill turns into its reply. Skip the card-building code. |
 | Insight agent (`agents[]`), `context.UserInteraction.PromptUser`, the agent's own LLM loop | Built only on explicit request. A skill asks the user itself; scripts take parameters. |
-| Built-in or orchestrator tools named in a guide (`run_sql`, `apply_insight`, `configure_document_entity` …) | Spotfire's built-in capabilities, which may differ by version: see [builtin-capabilities.md](../../design-patterns/builtin-capabilities.md). Never name them in a `SKILL.md`. Older claims that no built-in can add a calculated column, a table or a document property are out of date. |
+| Built-in or orchestrator tools named in a guide (`run_sql`, `apply_insight`, `configure_document_entity` …) | Spotfire's built-in capabilities, which change between versions: use a script instead whenever one can do the step; see [builtin-capabilities.md](../../design-patterns/builtin-capabilities.md). Never name them in a `SKILL.md`. |
 | TDD, BRS, "Section 1.4", "Section 5" | The design documents of that toolkit. Ignore the references; the rules themselves apply. |
 | `T("key")`, text bundle | UI text from a translation bundle, which this project does not have: write the text as a string literal. |
 | `const { BarChart } = Spotfire.Dxp.Application.Visuals;` | Works here too. The code in this project imports from modules instead: `import { BarChart } from "spotfire/dxp/application/visuals";`. |
