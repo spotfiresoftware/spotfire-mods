@@ -48,8 +48,10 @@ function Test-Adc {
 
 function Test-Fixture {
     $script = @"
-const { McpClient } = await import(process.argv[1]);
-const c = new McpClient(process.argv[2], { token: process.env.SPOTFIRE_MCP_TOKEN });
+// A script read from stdin may get "-" as argv[1]; the two arguments are always last.
+const [client, url] = process.argv.slice(-2);
+const { McpClient } = await import(client);
+const c = new McpClient(url, { token: process.env.SPOTFIRE_MCP_TOKEN });
 await c.initialize();
 const r = await c.callTool('search_document_entities', { Type: 'DataTable' });
 console.log((r.content || []).map((b) => b.text || '').join('\n'));
