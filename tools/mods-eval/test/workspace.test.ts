@@ -166,3 +166,15 @@ test("MCP configs are pointed at the proxy without the authorization header", as
     assert.deepEqual(config.servers.spotfire.headers, {});
     assert.equal(config.servers.other.url, "http://example.invalid/mcp");
 });
+
+test("a stdio spotfire server (the relay's attach adapter) is left as it is", async () => {
+    const dir = await tempDir();
+    const stdio = {
+        mcpServers: {
+            spotfire: { type: "stdio", command: "node", args: ["node_modules/@spotfire/mods-dev-server/mcp.js", "--attach"] }
+        }
+    };
+    await write(dir, { ".mcp.json": JSON.stringify(stdio) });
+    assert.deepEqual(await rewriteMcpConfigs(dir, "http://127.0.0.1:9333/mcp", "http://127.0.0.1:9334/mcp"), []);
+    assert.deepEqual(JSON.parse(await readFile(path.join(dir, ".mcp.json"), "utf8")), stdio);
+});

@@ -9,7 +9,8 @@
 //   npm run snapshot:ads -- [--commit 216be89] [--repo <path>] [--update-lock]
 // --repo defaults to $ADS_REPO, then to sf-engr-spotfire-industry-pro-mods next to this repository. The commit is
 // read with git archive; the repository's checkout is not touched. Run `npm run snapshot` first: the starter
-// supplies AGENTS.md, CLAUDE.md, docs/, .claude/, .vscode/mcp.json and the vendored @spotfire tarballs.
+// supplies AGENTS.md, CLAUDE.md, docs/, .claude/, .mcp.json, the dev and server scripts and the vendored @spotfire
+// tarballs.
 // What changes from the mod as committed:
 // - removed: its AGENTS.md (an index of a skills kit that is not in the repository), spec/build-brief.md (how to
 //   install that kit and build the mod with it), .vscode/mcp.json (a Docker knowledge service), the showcase pages,
@@ -79,7 +80,7 @@ const gitignore = readFileSync(at(".gitignore"), "utf8");
 const eol = gitignore.includes("\r\n") ? "\r\n" : "\n";
 writeFileSync(at(".gitignore"), gitignore.split(/\r?\n/).filter((l) => !l.trim().startsWith(".claude/")).join(eol));
 
-for (const knowledge of ["AGENTS.md", "CLAUDE.md", "docs", ".claude", path.join(".vscode", "mcp.json"), "vendor"]) {
+for (const knowledge of ["AGENTS.md", "CLAUDE.md", "docs", ".claude", ".mcp.json", "vendor"]) {
     cpSync(path.join(starter, knowledge), at(knowledge), { recursive: true });
 }
 rmSync(at("docs", "spotfire-api", "index"), { recursive: true, force: true });
@@ -92,8 +93,10 @@ for (const [name, spec] of Object.entries(starterPkg.devDependencies)) {
     }
 }
 delete pkg.scripts["refresh:sdk"];
-pkg.scripts["api-index"] = starterPkg.scripts["api-index"];
-pkg.scripts.postinstall = starterPkg.scripts.postinstall;
+// The development server and its MCP relay start as in the starter (`npm run dev`).
+for (const script of ["dev", "server", "server:standalone", "api-index", "postinstall"]) {
+    pkg.scripts[script] = starterPkg.scripts[script];
+}
 writeFileSync(at("package.json"), JSON.stringify(pkg, null, 4) + "\n");
 
 if (savedLock) {

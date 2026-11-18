@@ -462,8 +462,8 @@ function parseDevServer(v: Validator, raw: unknown): DevServerConfig | null {
     }
     const o = v.object("devServer", raw, true);
     return {
-        // mods-dev-server opens a browser by default.
-        command: v.string("devServer.command", o?.command, true) ?? "npm run server -- --no-open",
+        relay: v.bool("devServer.relay", o?.relay, true) ?? true,
+        command: v.string("devServer.command", o?.command, true) ?? null,
         port: v.int("devServer.port", o?.port, { min: 1, max: 65535, optional: true }) ?? 8090,
         readyTimeoutMs: v.int("devServer.readyTimeoutMs", o?.readyTimeoutMs, { min: 0, optional: true }) ?? 60_000
     };
@@ -561,6 +561,20 @@ export class Validator {
         }
         if (typeof raw !== "string" || raw.trim() === "") {
             this.error(at, "must be a non-empty string");
+            return undefined;
+        }
+        return raw;
+    }
+
+    bool(at: string, raw: unknown, optional = false): boolean | undefined {
+        if (raw === undefined || raw === null) {
+            if (!optional) {
+                this.error(at, "is required");
+            }
+            return undefined;
+        }
+        if (typeof raw !== "boolean") {
+            this.error(at, "must be true or false");
             return undefined;
         }
         return raw;

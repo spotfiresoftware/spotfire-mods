@@ -16,11 +16,13 @@ import { exists, sha256File, tail } from "./fsUtil.js";
 import { keepMod } from "./mods.js";
 import { detectManagedSettings } from "./managedSettings.js";
 import { startMcpProxy, type McpProxy } from "./mcpProxy.js";
+import { McpClient } from "./mcpClient.js";
 import { startMockSpotfire, type MockSpotfire, type MockSpotfireSpec } from "./mockSpotfire.js";
 import { restoreNodeModules } from "./nodeModulesCache.js";
 import { applyStartingPatches, pathsVariantReplaces, startHash } from "./patches.js";
-import { killAllStarted, killProcessesUsing, killTree, runShell, startShell } from "./proc.js";
+import { killAllStarted, killPid, killProcessesUsing, killTree, runShell, startShell } from "./proc.js";
 import { resolveAgent, resolveTask } from "./placeholders.js";
+import { pairRelay, relayStates, startRelayBridge, waitForPairingUrl, type PairingUrl, type RelayBridge } from "./relay.js";
 import { createSealedEnv, findAncestorMarkers } from "./sealedEnv.js";
 import { checkLiveFixture, mockTableRef, prepareLiveSpotfire, SpotfireNotReady, type LiveSpotfire } from "./spotfireLive.js";
 import type {
@@ -91,11 +93,26 @@ export interface RunOutcome {
 
 const DEFAULT_AGENT_TIMEOUT_MS = 30 * 60_000;
 
+/** The project's development server with its MCP relay, as a user starts it; the relay picks a free port. */
+export const RELAY_COMMAND = "npm run dev -- --timeout 600000";
+/** A plain mod server, without the relay; mods-dev-server opens a browser by default. */
+export const STANDALONE_COMMAND = "npm run server:standalone -- --no-open";
+
+/** What the agent is told about the running development server, as a user would see it in its terminal. */
+export function devServerNote(serverUrl: string, relay: boolean): string {
+    return relay
+        ? `\n\nThe development server for this project is already running (\`npm run dev\`, in a terminal you can't ` +
+              `see) and Spotfire is paired with it; don't start another one. Its server URL is ${serverUrl}`
+        : `\n\nThe development server for this project is already running, in a terminal you can't see; don't start ` +
+              `another one. Its server URL is ${serverUrl}`;
+}
+
 /** A file another process holds open, e.g. a browser's profile, must not stop the experiment. */
 const REMOVE_TIMEOUT_MS = 2 * 60_000;
 
 /**
- * Adds `--no-open` to the workspace's `npm run server`, so a dev server the agent starts does not open a browser.
+ * Adds `--no-open` to the workspace's script that starts mods-dev-server's plain mod server (`server`, or
+ * `server:standalone` where `server` starts the MCP relay), so a dev server the agent starts does not open a browser.
  * The browser would run with the sealed environment, keep its profile in the run's home folder and outlive the run.
  */
 export async function disableBrowserOpening(workspaceDir: string): Promise<boolean> {
@@ -105,13 +122,18 @@ export async function disableBrowserOpening(workspaceDir: string): Promise<boole
     }
     const text = await readFile(file, "utf8");
     const pkg = JSON.parse(text) as { scripts?: Record<string, string> };
-    const server = pkg.scripts?.server;
-    if (!server || !server.includes("mods-dev-server") || /--(no-)?open\b/.test(server)) {
-        return false;
+    let changed = false;
+    for (const name of ["server", "server:standalone"]) {
+        const script = pkg.scripts?.[name];
+        if (script && /\bmods-dev-server\b(?![/\\])/.test(script) && !/--(no-)?open\b/.test(script)) {
+            pkg.scripts![name] = `${script} --no-open`;
+            changed = true;
+        }
     }
-    pkg.scripts!.server = `${server} --no-open`;
-    await writeFile(file, JSON.stringify(pkg, null, text.includes("\t") ? "\t" : 4) + "\n");
-    return true;
+    if (changed) {
+        await writeFile(file, JSON.stringify(pkg, null, text.includes("\t") ? "\t" : 4) + "\n");
+    }
+    return changed;
 }
 
 /** Stops the run; the reason is already in `infraErrors`. */
@@ -193,6 +215,12 @@ export async function runEval(task: EvalTask, opts: RunEvalOptions): Promise<Run
     let mock: MockSpotfire | null = null;
     let liveSpotfire = false;
     let devServer: ChildProcess | null = null;
+    let bridge: RelayBridge | null = null;
+    // Live Spotfire is reached through the run's own relay; a mock Spotfire has no relay to pair.
+    const useRelay = opts.devServer?.relay === true && !opts.spotfireMock;
+    const devServerCommand = opts.devServer
+        ? (opts.devServer.command ?? (useRelay ? RELAY_COMMAND : STANDALONE_COMMAND))
+        : null;
     let trajectory: TrajectoryLog | null = null;
     let agentResult: AgentRunResult | null = null;
     let checks: CheckResult[] = [];
@@ -218,7 +246,7 @@ export async function runEval(task: EvalTask, opts: RunEvalOptions): Promise<Run
                     `Pass --allow-managed-settings to run with them; they are fingerprinted in run.json.`
             );
         }
-        if (opts.devServer && (await portInUse(opts.devServer.port))) {
+        if (opts.devServer && !useRelay && (await portInUse(opts.devServer.port))) {
             abort(
                 `port ${opts.devServer.port} is already in use, so Spotfire would load another server's mod instead of ` +
                     `this run's. Stop the process listening on it (Get-NetTCPConnection -LocalPort ${opts.devServer.port}).`
@@ -276,18 +304,25 @@ export async function runEval(task: EvalTask, opts: RunEvalOptions): Promise<Run
             progress(`Spotfire ${live.serverVersion}: fixture tables ${Object.keys(live.tables).join(", ")}`);
         }
         const missing = new Set<string>();
+        // With the relay, its port is only known once it starts: {devServerUrl} is resolved then.
         const placeholders = {
             tables,
-            devServerUrl: opts.devServer ? `http://127.0.0.1:${opts.devServer.port}/` : null
+            devServerUrl: !opts.devServer ? null : useRelay ? "{devServerUrl}" : `http://127.0.0.1:${opts.devServer.port}/`
         };
+        const unresolvedTask = task;
         task = resolveTask(task, placeholders, missing);
-        const agentConfig = resolveAgent(opts.agent, placeholders, missing);
+        let agentConfig = resolveAgent(opts.agent, placeholders, missing);
         if (missing.size > 0) {
             abort(`the task or the mock agent's script uses ${[...missing].join(", ")}, which this Spotfire does not have`);
         }
+        const sealed = await createSealedEnv(workDir, { passThrough: opts.passThroughEnv });
+        if (useRelay) {
+            bridge = await startRelayBridge({ workspaceDir: ws, env: sealed.env, logFile: path.join(runDir, "relay-attach.log") });
+            upstreamUrl = bridge.url;
+        }
         proxy = await startMcpProxy({
             upstreamUrl,
-            upstreamToken: opts.spotfireToken,
+            upstreamToken: useRelay ? undefined : opts.spotfireToken,
             port: opts.proxyPort,
             allowedTools: opts.spotfireTools ?? null,
             logPath: path.join(runDir, "trajectory.json"),
@@ -308,7 +343,6 @@ export async function runEval(task: EvalTask, opts: RunEvalOptions): Promise<Run
         meta.nodeModulesCacheKey = cache.key;
         progress(`node_modules restored (${cache.hit ? "cache hit" : "cache filled"})`);
 
-        const sealed = await createSealedEnv(workDir, { passThrough: opts.passThroughEnv });
         const pkg = JSON.parse(await readFile(path.join(ws, "package.json"), "utf8"));
         if (pkg.scripts?.postinstall) {
             const missing = await missingScriptFiles(pkg.scripts, "postinstall", ws);
@@ -335,10 +369,59 @@ export async function runEval(task: EvalTask, opts: RunEvalOptions): Promise<Run
         meta.fingerprint = await fingerprintWorkspace(ws);
         await gitBaseline(ws, sealed.env);
 
-        if (opts.devServer) {
-            progress(`starting the dev server (${opts.devServer.command}), waiting for port ${opts.devServer.port}`);
+        let serverUrl: string | null = opts.devServer && !useRelay ? `http://127.0.0.1:${opts.devServer.port}/` : null;
+        let ourRelayPids: number[] = [];
+        const startRelay = async (label: string): Promise<PairingUrl> => {
+            const out = path.join(runDir, `${label}.log`);
+            const err = path.join(runDir, `${label}.err.log`);
+            const child = startShell(devServerCommand!, { cwd: ws, env: sealed.env, stdoutFile: out, stderrFile: err });
+            devServer = child;
+            return (
+                (await waitForPairingUrl([out, err], opts.devServer!.readyTimeoutMs, () => child.exitCode === null)) ??
+                abort(`the dev server (${devServerCommand}) printed no pairing URL within ${opts.devServer!.readyTimeoutMs / 1000}s`)
+            );
+        };
+        const pairAndCheck = async (relay: PairingUrl, before: number[]) => {
+            progress(`pairing Spotfire with the relay at ${relay.serverUrl}`);
+            const pairStarted = Date.now();
+            try {
+                await pairRelay(opts.spotfireUrl, opts.spotfireToken, relay.connectionUrl);
+            } catch (e) {
+                abort((e as Error).message);
+            }
+            const pairMs = Date.now() - pairStarted;
+            ourRelayPids = (await relayStates(sealed.homeDir)).map((s) => s.pid).filter((pid) => !before.includes(pid));
+            // The attach adapter finds this project's relay, and the relay reaches the analysis.
+            const checkStarted = Date.now();
+            const client = new McpClient(bridge!.url, { timeoutMs: 60_000 });
+            try {
+                await client.initialize();
+                const tools = await client.listTools();
+                if (!tools.some((t) => t.name === "connect_mod")) {
+                    abort(`the relay offers no connect_mod (${tools.map((t) => t.name).join(", ")}): is the analysis paired?`);
+                }
+                meta.relay = { serverUrl: relay.serverUrl, tools: tools.length, pairMs, checkMs: Date.now() - checkStarted };
+                progress(`paired in ${(pairMs / 1000).toFixed(1)}s; the relay offers ${tools.length} tools`);
+            } catch (e) {
+                if (e instanceof Abort) {
+                    throw e;
+                }
+                abort(`cannot reach Spotfire through the relay: ${(e as Error).message}`);
+            } finally {
+                await client.close();
+            }
+        };
+
+        if (opts.devServer && useRelay) {
+            progress(`starting the dev server and its MCP relay (${devServerCommand})`);
+            const before = (await relayStates(sealed.homeDir)).map((s) => s.pid);
+            const relay = await startRelay("dev-server");
+            serverUrl = relay.serverUrl;
+            await pairAndCheck(relay, before);
+        } else if (opts.devServer) {
+            progress(`starting the dev server (${devServerCommand}), waiting for port ${opts.devServer.port}`);
             const start = (attempt: number) =>
-                startShell(opts.devServer!.command, {
+                startShell(devServerCommand!, {
                     cwd: ws,
                     env: sealed.env,
                     stdoutFile: path.join(runDir, attempt === 1 ? "dev-server.log" : `dev-server-${attempt}.log`),
@@ -352,14 +435,22 @@ export async function runEval(task: EvalTask, opts: RunEvalOptions): Promise<Run
                 devServer = start(2);
                 meta.devServerRetried = true;
                 if (!(await waitForPort(opts.devServer.port, opts.devServer.readyTimeoutMs))) {
-                    abort(`the dev server (${opts.devServer.command}) did not listen on port ${opts.devServer.port}, twice`);
+                    abort(`the dev server (${devServerCommand}) did not listen on port ${opts.devServer.port}, twice`);
                 }
             }
+        }
+        if (useRelay) {
+            const resolved = { tables, devServerUrl: serverUrl };
+            task = resolveTask(unresolvedTask, resolved, missing);
+            agentConfig = resolveAgent(opts.agent, resolved, missing);
+        }
+        if (serverUrl) {
+            meta.promptNote = devServerNote(serverUrl, useRelay);
         }
 
         const adapter = opts.adapter ?? createAdapter(opts.agent.adapter);
         const ctx: AgentRunContext = {
-            task,
+            task: meta.promptNote ? { ...task, prompt: task.prompt + meta.promptNote } : task,
             agent: agentConfig,
             workspaceDir: ws,
             runDir,
@@ -398,13 +489,33 @@ export async function runEval(task: EvalTask, opts: RunEvalOptions): Promise<Run
         if (!trajectory.initializeSeen) {
             abort("the agent never initialized an MCP session through the proxy");
         }
-        if (infra.length === 0 && opts.devServer && !(await portInUse(opts.devServer.port))) {
+        if (infra.length === 0 && useRelay) {
+            // A relay the agent started for the same project would make the attach adapter refuse to choose.
+            const others = (await relayStates(sealed.homeDir)).filter((s) => !ourRelayPids.includes(s.pid));
+            for (const other of others) {
+                killPid(other.pid);
+            }
+            if (others.length > 0) {
+                progress(`stopped ${others.length} other relay(s) the agent started`);
+                meta.otherRelaysStopped = others.length;
+            }
+            if (devServer && (devServer as ChildProcess).exitCode !== null) {
+                // The agent stopped the relay; grading loads the mod through it, so start and pair it again.
+                progress("the dev server and its relay are gone; starting them again for grading");
+                const before = (await relayStates(sealed.homeDir)).map((s) => s.pid);
+                const relay = await startRelay("dev-server-restarted");
+                serverUrl = relay.serverUrl;
+                meta.devServerRestarted = true;
+                await pairAndCheck(relay, before);
+                task = resolveTask(unresolvedTask, { tables, devServerUrl: serverUrl }, missing);
+            }
+        } else if (infra.length === 0 && opts.devServer && !(await portInUse(opts.devServer.port))) {
             // The agent stopped the dev server (it may tidy up when it is done); grading loads the mod from it.
             progress(`the dev server is gone; starting it again for grading`);
             if (devServer) {
                 killTree(devServer);
             }
-            devServer = startShell(opts.devServer.command, {
+            devServer = startShell(devServerCommand!, {
                 cwd: ws,
                 env: sealed.env,
                 stdoutFile: path.join(runDir, "dev-server-restarted.log"),
@@ -412,7 +523,7 @@ export async function runEval(task: EvalTask, opts: RunEvalOptions): Promise<Run
             });
             meta.devServerRestarted = true;
             if (!(await waitForPort(opts.devServer.port, opts.devServer.readyTimeoutMs))) {
-                abort(`the dev server (${opts.devServer.command}) did not listen on port ${opts.devServer.port} again`);
+                abort(`the dev server (${devServerCommand}) did not listen on port ${opts.devServer.port} again`);
             }
         }
         if (infra.length === 0) {
@@ -424,8 +535,8 @@ export async function runEval(task: EvalTask, opts: RunEvalOptions): Promise<Run
                 workspaceDir: ws,
                 runDir,
                 env: sealed.env,
-                upstream: { url: upstreamUrl, token: opts.spotfireToken, mock: opts.spotfireMock != null },
-                devServerUrl: opts.devServer ? `http://127.0.0.1:${opts.devServer.port}/` : null,
+                upstream: { url: upstreamUrl, token: useRelay ? undefined : opts.spotfireToken, mock: opts.spotfireMock != null },
+                devServerUrl: serverUrl,
                 progress
             });
             checks = result.checks;
@@ -452,6 +563,7 @@ export async function runEval(task: EvalTask, opts: RunEvalOptions): Promise<Run
         if (proxy) {
             trajectory = await proxy.stop();
         }
+        await bridge?.stop();
         if (devServer) {
             killTree(devServer);
         }

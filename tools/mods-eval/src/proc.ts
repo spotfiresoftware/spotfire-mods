@@ -122,7 +122,8 @@ function processesUsing(dir: string): { pid: number; commandLine: string }[] {
     return result;
 }
 
-function killPid(pid: number): void {
+/** Kills a process and its children. */
+export function killPid(pid: number): void {
     if (process.platform === "win32") {
         spawnSync("taskkill", ["/PID", String(pid), "/T", "/F"], { stdio: "ignore" });
     } else {

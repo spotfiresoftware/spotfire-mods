@@ -184,7 +184,7 @@ test("a dev-server port that is already in use stops the run", async () => {
         const port = (busy.address() as net.AddressInfo).port;
         const { report, meta } = await runEval(
             makeTask(),
-            await options(await tempDir(), { devServer: { command: "node -e \"\"", port, readyTimeoutMs: 1000 } })
+            await options(await tempDir(), { devServer: { relay: false, command: "node -e \"\"", port, readyTimeoutMs: 1000 } })
         );
         assert.equal(report.outcome, "infra-error");
         assert.match(meta.infraErrors[0]!, new RegExp(`port ${port} is already in use`));
@@ -354,6 +354,22 @@ test("the workspace's dev server never opens a browser", async () => {
     assert.equal(await disableBrowserOpening(dir), false, "already disabled");
     await writeFile(file, JSON.stringify({ scripts: { server: "vite" } }));
     assert.equal(await disableBrowserOpening(dir), false, "not a mods dev server");
+    // The relay template: `server` runs the relay (`npm run dev`), `server:standalone` the plain mod server.
+    await writeFile(
+        file,
+        JSON.stringify({
+            scripts: {
+                dev: "node node_modules/@spotfire/mods-dev-server/dev.js",
+                server: "npm run dev --",
+                "server:standalone": "mods-dev-server --allow-project-root true"
+            }
+        })
+    );
+    assert.equal(await disableBrowserOpening(dir), true);
+    const scripts = JSON.parse(await readFile(file, "utf8")).scripts;
+    assert.equal(scripts["server:standalone"], "mods-dev-server --allow-project-root true --no-open");
+    assert.equal(scripts.server, "npm run dev --");
+    assert.equal(scripts.dev, "node node_modules/@spotfire/mods-dev-server/dev.js");
 });
 
 test("an existing run folder is not overwritten", async () => {

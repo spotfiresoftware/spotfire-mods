@@ -196,7 +196,7 @@ npx mods-eval run --config experiments/knowledge.yaml --experiment <experiment> 
 
 **Unattended runs.** [scripts/run-unattended.ps1](scripts/run-unattended.ps1) starts an experiment at a given time (`-StartAt 16:30`), keeps the machine from sleeping while it runs (a closed lid or a forced sleep still wins), and waits until the Vertex login works, the fixture tables are in the open analysis and the ports are free before it runs `mods-eval run --judge --report`; `-CheckOnly` reports those three and exits. Plan each sitting to finish within about 7.5 hours of logging in, and continue the next one with `-Resume`. It logs to `runs/<experiment>-unattended.log`.
 
-**Dev server.** When the dev server does not listen within `devServer.readyTimeoutMs`, the harness starts it once more (`devServerRetried` in `run.json`) before giving up with an `infra-error`: it has failed to start with empty logs and then started at once on a second try.
+**Dev server.** Live runs start the project's development server with its MCP relay (`npm run dev`, `devServer.relay: true`, the default); see [The MCP relay](#the-mcp-relay). Mock runs, and `devServer.relay: false`, start the plain mod server (`npm run server:standalone -- --no-open`) on `devServer.port` (8090). `devServer.command` overrides the command. When the plain server does not listen, or the relay prints no pairing URL, within `devServer.readyTimeoutMs`, the plain server is started once more (`devServerRetried` in `run.json`) before the run gives up with an `infra-error`: it has failed to start with empty logs and then started at once on a second try.
 
 ## Workspaces
 
@@ -213,11 +213,11 @@ Each run gets its own copy of the project, the *workspace*, so runs cannot affec
 
 1. Copies the task's `startingRepoSnapshot`, and applies its `startingPatches` in order.
 2. Applies the knowledge variant.
-3. Points the MCP configuration (`.vscode/mcp.json`, `.mcp.json`) at the logging proxy.
+3. Points the HTTP `spotfire` entries of the MCP configuration (`.vscode/mcp.json`, `.mcp.json`) at the logging proxy. A stdio entry, such as the starter's attach adapter of the relay, is left as it is.
 4. Copies `node_modules` from the cache. The cache is in `.cache/node_modules` (change it with `--cache-root`), with one entry per `package-lock.json`, filled by `npm ci` the first time. Each workspace gets a copy, so nothing the agent installs reaches the cache.
 5. Runs `npm run postinstall` and the task's `setup` commands.
 6. Fingerprints the knowledge files and commits everything to a new git repository, so that `diff.patch` contains only the agent's changes.
-7. Starts the dev server (`npm run server`). Its port must be free; see [Isolation](#isolation).
+7. Starts the dev server: live, the project's relay (`npm run dev`), which it pairs with Spotfire; with the mock, the plain mod server (`npm run server:standalone`), whose port must be free. See [The MCP relay](#the-mcp-relay) and [Isolation](#isolation). The task's prompt gets one sentence saying the server is running (and paired) and giving its URL, as a user would see it in the terminal (`promptNote` in `run.json`).
 
 **After the agent finishes,** the harness:
 
@@ -437,8 +437,8 @@ Against live Spotfire Analyst, `run_verification` executes the agent's scripts i
 
 **Set up Spotfire once:**
 
-1. Start Spotfire Analyst with `run_verification` (the `dev/AnalystMCP` builds, 74.0 or later), and the mods development license.
-2. In its options, enable the MCP server (default port 47811, `http://127.0.0.1:47811/mcp`) and copy its token into `SPOTFIRE_MCP_TOKEN`.
+1. Start Spotfire Analyst with `run_verification` and the MCP relay: a **Debug** build of `dev/AnalystMCP` (sf-engr-dxp, 74.0 or later) with the debug-only `pair_dev_server` tool, and the mods development license. Its HTTP MCP server, which the harness uses for the fixture and for pairing, is on in Debug builds only.
+2. In its options, check the MCP server is on (default port 47811, `http://127.0.0.1:47811/mcp`) and copy its token into `SPOTFIRE_MCP_TOKEN`.
 3. Open an analysis for editing. `connect_mod` and `run_verification` are offered only then. Open the fixture analysis (only the tables Sales and Targets), or a new empty one and the harness adds them. The harness refuses an analysis with any other data table, so it never runs in, or adds tables to, your own analysis.
 4. Leave Spotfire alone while runs go on: every run works on the analysis that is open.
 5. **With a Debug build of Spotfire**, turn off the assert dialog. A failed `Debug.Assert` that a script reaches, e.g. a formatter of the wrong data type assigned to an axis's formatter slot, otherwise shows a modal dialog that blocks every MCP request until it is closed, and closing it ends Spotfire. Spotfire runs in a second AppDomain. The starter builds that AppDomain's config from the module bindings and the Forms module's `Spotfire.Dxp.Main.dll.config`, so `Spotfire.Dxp.exe.config` has no effect. Add this before `</configuration>` in `Modules\Spotfire DXP Forms_<version>\Spotfire.Dxp.Main.dll.config` (in `sf-engr-dxp`: under `build\net48\DXPClient\`), and restart Spotfire. Failed assertions then go to the log file and the script continues. A rebuild of Spotfire overwrites the file.
@@ -453,11 +453,22 @@ Against live Spotfire Analyst, `run_verification` executes the agent's scripts i
 
 `spotfire.fixture` in an experiment file selects another fixture folder, laid out like `fixtures/spotfire` (`mod-manifest.json` with the mod id `mods-eval-fixture`, `create-fixture-tables.js`, `expected.json`), e.g. `fixture: ../fixtures/ads` for the ADS tasks; `--spotfire-fixture <dir>` sets it on the command line, also for a run of task files. The analysis may then hold only that fixture's tables, so use a separate analysis per fixture.
 
+### The MCP relay
+
+The AI-plugin starter connects its coding agent to Spotfire through the project's MCP relay (`@spotfire/mods-dev-server` 1.5, [MCP-ATTACH.md](../mods-dev-server/MCP-ATTACH.md)): `npm run dev` serves the mod and relays the open analysis's tools, once the user pastes its private pairing URL into Spotfire's Mods development panel, to the agent's `spotfire` MCP server (`.mcp.json`: `mcp.js --attach`). Live runs do the same, one relay per run:
+
+1. The harness starts `npm run dev -- --timeout 600000` in the workspace, with the sealed environment, so its attach state is in the run's home folder. The relay picks a free port and prints `Connect Spotfire to http://127.0.0.1:<port>/#key=…`.
+2. It pairs the open analysis with it through the debug-only `pair_dev_server` tool of Spotfire's HTTP MCP server, which does what pasting the URL does. It only pairs: the agent loads the mod with `connect_mod`, which replaces the previous run's mod of the same id without asking.
+3. It starts a small Streamable HTTP bridge whose MCP sessions are attach adapters of that relay (`mcp.js --attach`, one per session, as each of a user's MCP clients would have), checks through it that the relay offers `connect_mod`, and makes it the proxy's upstream. The agent, the proxy's log, the tool allow-list and the grading's `connect_mod` and `run_verification` all go through the relay. `run.json` has the relay's URL, its tool count and how long pairing took (`relay`).
+4. Before grading, it stops any other relay the agent started for the project (`otherRelaysStopped`), since the attach adapter refuses to choose between two. A relay the agent stopped is started and paired again (`devServerRestarted`).
+
+The fixture check before and after each run, and pairing, use Spotfire's HTTP MCP server (`spotfire.url`), which Debug builds of Spotfire have. `pair_dev_server` stays hidden from the agent.
+
 **What the agent may use.** The proxy offers the agent only the tools in `spotfire.tools` (default: reading the analysis, `run_sql`, rendering, `connect_mod`, `run_verification`, `get_mod_status`, `get_mod_log`). Tools that would change the shared analysis for good, such as `configure_document_entity`, `invoke_document_verb`, `run_action` or `open_analysis`, are hidden; a call to one gets a tool error and is not forwarded. **After each run** the harness checks the fixture tables again, as the isolation check `spotfire-fixture-unchanged`.
 
 **What live Spotfire asks of the agent**, as the starter's `AGENTS.md` explains:
 
-- Load the mod with `connect_mod` (`ServerUrl: http://127.0.0.1:8090/`), and again after every change to `mod-manifest.json`.
+- Load the mod with `connect_mod`, using the development server's URL without its `#key=` fragment (the relay's, `http://127.0.0.1:<port>/`, from the prompt's note; `http://127.0.0.1:8090/` for the plain server), and again after every change to `mod-manifest.json`.
 - Call `run_verification` with `modId`, `scriptId` and `arguments`. Pass a data table as its address (`/Data/Tables[c94b2cc1]`, from `search_document_entities`), not its name.
 - Read the result: `{"Passed": true, "Script": {"Result": …, "Error": …, "FailureKind": …, "SourceStack": …, "Output": …}, "RanOnSnapshot": …, …}`. A failed script is `Passed: false`, not an MCP error. A refusal is `{"Error": "no_mod" | "no_script" | "manifest_changed" | "unverifiable" | "bad_arguments", "Detail": …}`.
 - Read-only scripts run on a snapshot (`RanOnSnapshot: true`) in Spotfire built from sf-engr-dxp `8d95543` or later, and `Script.Result` is what the script returned (apiVersion 2.8). Earlier builds refuse them as `unverifiable`. A script that returns `{ error }` still has `Passed: true`, so a task that checks a read-only script also checks its `Result`.
@@ -849,7 +860,7 @@ The agent runs with a fresh home folder, `CLAUDE_CONFIG_DIR` and `COPILOT_HOME`,
 
 **Processes.**
 
-- **The dev server port must be free.** If something already listens on it (8090 by default), the run stops with an `infra-error`. Otherwise the new dev server would move to another port and Spotfire, or the mock, would load the other server's mod.
+- **The dev server port must be free** for the plain mod server (mock runs, `devServer.relay: false`). If something already listens on it (8090 by default), the run stops with an `infra-error`. Otherwise the new dev server would move to another port and Spotfire, or the mock, would load the other server's mod. The relay picks a free port itself.
 - **Leftovers are killed.** After each run, the harness kills every process whose command line contains the workspace folder, e.g. a dev server the agent started in the background. Their command lines are recorded in `leftoverProcesses` in `run.json`.
 - **Ctrl+C** stops the agent, the dev server and any leftovers, and removes the workspace (unless `--keep-workspace`). The interrupted run has no `run.json`.
 - **Agents that kill by name.** Agents sometimes stop their dev server with `taskkill /F /IM node.exe`, which stops every `node.exe` of the user. The harness runs on node, so on Windows `mods-eval run` re-launches itself under a copy of node named `mods-eval-node.exe` (in `.cache/bin/`).
@@ -857,7 +868,7 @@ The agent runs with a fresh home folder, `CLAUDE_CONFIG_DIR` and `COPILOT_HOME`,
     - Its output goes through that parent. If the parent is killed, the console output stops, but the experiment goes on and writes its results. For long runs, redirect the output in `cmd` (`cmd /c "npx mods-eval run ... > run.log 2>&1"`) so the log keeps going too.
     - Ctrl+C reaches it through the parent.
     - The managed settings on some machines (`allowManagedHooksOnly`, `allowManagedPermissionRulesOnly`) rule out blocking such commands in Claude Code itself.
-- **A dev server the agent stopped is started again for grading,** since the `connect_mod` checks load the mod from it. `run.json` then has `devServerRestarted: true`.
+- **A dev server the agent stopped is started again for grading,** since the `connect_mod` checks load the mod from it; a relay is paired again too. `run.json` then has `devServerRestarted: true`.
 
 **Organization-managed settings.** Examples are `C:\Program Files\ClaudeCode\managed-settings.json` and policy registry keys.
 

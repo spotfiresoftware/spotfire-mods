@@ -170,7 +170,15 @@ export interface JudgeConfig {
 }
 
 export interface DevServerConfig {
-    command: string;
+    /**
+     * Live Spotfire: start the project's MCP relay (`npm run dev`) on a free port, pair it with the open analysis and
+     * reach Spotfire through it, the agent and the grading alike. False, or with a mock Spotfire: a plain mod server
+     * (`npm run server:standalone`) on `port`, and Spotfire's HTTP MCP server.
+     */
+    relay: boolean;
+    /** Overrides the command of the mode in use. */
+    command: string | null;
+    /** The plain mod server's port; the relay picks a free one. */
     port: number;
     readyTimeoutMs: number;
 }
@@ -369,6 +377,12 @@ export interface RunMetadata {
     devServerRestarted?: boolean;
     /** Set when the dev server did not listen at the first start and the harness started it a second time. */
     devServerRetried?: boolean;
+    /** The run's MCP relay, paired with the open analysis: its mod server, its tools, how long pairing and checking took. */
+    relay?: { serverUrl: string; tools: number; pairMs?: number; checkMs?: number } | null;
+    /** Relays of the same project the agent started, which the harness stopped before grading. */
+    otherRelaysStopped?: number;
+    /** Added to the task's prompt: where the running development server is. */
+    promptNote?: string;
     /** Relative run-directory path of the retained loadable mod, when one was copied. */
     keptMod?: string | null;
     /** What the agent's session offered: its subagent types, skills and tools. */

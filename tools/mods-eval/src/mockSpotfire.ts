@@ -13,6 +13,12 @@ import { parseMatchers, readStructured, Validator } from "./parser.js";
 import { mockTableRef } from "./spotfireLive.js";
 import type { ValueMatcher } from "./types.js";
 
+/**
+ * How long a read from the mod's dev server may take. Real Spotfire allows connect_mod 2 minutes; a plain dev server
+ * scanning a large project can take more than a few seconds to answer.
+ */
+const DEV_SERVER_READ_TIMEOUT_MS = 30_000;
+
 export interface MockRule {
     when: ValueMatcher[];
     /** A complete MCP tool result, e.g. `{ content: [{ type: text, text: ... }], isError: false }`. */
@@ -369,7 +375,7 @@ const refusal = (error: string, detail: string) => ({ Error: error, Detail: deta
 
 async function fetchManifest(serverUrl: string): Promise<{ text: string; manifest: Manifest } | { problem: string }> {
     try {
-        const res = await fetch(new URL("mod-manifest.json", serverUrl), { signal: AbortSignal.timeout(5000) });
+        const res = await fetch(new URL("mod-manifest.json", serverUrl), { signal: AbortSignal.timeout(DEV_SERVER_READ_TIMEOUT_MS) });
         if (!res.ok) {
             return { problem: `The development server answered HTTP ${res.status} for mod-manifest.json.` };
         }
@@ -407,7 +413,7 @@ async function connectMod(state: MockState, args: Record<string, unknown>): Prom
             return refusal("not_read", `The manifest is not valid: script '${script.id}' has no file.`);
         }
         try {
-            const res = await fetch(new URL(script.file, base), { signal: AbortSignal.timeout(5000) });
+            const res = await fetch(new URL(script.file, base), { signal: AbortSignal.timeout(DEV_SERVER_READ_TIMEOUT_MS) });
             await res.body?.cancel();
             if (!res.ok) {
                 return refusal(
@@ -473,7 +479,7 @@ async function readSkill(state: MockState, args: Record<string, unknown>): Promi
     let body: string | null = null;
     if (listed) {
         try {
-            const res = await fetch(new URL(file, mod.serverUrl), { signal: AbortSignal.timeout(5000) });
+            const res = await fetch(new URL(file, mod.serverUrl), { signal: AbortSignal.timeout(DEV_SERVER_READ_TIMEOUT_MS) });
             body = res.ok ? await res.text() : null;
         } catch {
             body = null;

@@ -110,6 +110,10 @@ export async function rewriteMcpConfigs(workspaceDir: string, upstreamUrl: strin
         const servers = (config[key] ?? {}) as Record<string, Record<string, unknown>>;
         let changed = false;
         for (const [name, server] of Object.entries(servers)) {
+            // A stdio server (the relay's attach adapter) is not the HTTP server the proxy stands in for.
+            if (server.url === undefined && (server.type === "stdio" || server.command !== undefined)) {
+                continue;
+            }
             if (name === "spotfire" || sameUrl(server.url, upstreamUrl)) {
                 server.url = proxyUrl;
                 const headers = server.headers as Record<string, unknown> | undefined;
