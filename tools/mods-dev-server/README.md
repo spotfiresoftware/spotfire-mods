@@ -28,3 +28,131 @@ Here is an example of how to use the package from Node.js:
 const modsDevServer = require("@spotfire/mods-dev-server");
 modsDevServer.start({root: "./dist"});
 ```
+
+## Experimental MCP document relay
+
+The experimental `mods-dev-server-mcp` entrypoint reserves stdout for MCP JSON-RPC
+and sends all server diagnostics to stderr. The existing CLI, HTTP endpoints and
+live-reload protocol are unchanged.
+Startup discovery exposes the diagnostic resource and `relay_probe` tool, with
+no resource templates. After pairing a rebuilt
+Spotfire client using protocol version 2, tool discovery also lists that
+document view's direct C# tools. Version 1 clients remain diagnostic-only.
+Direct tools require no AI conversation; existing license and permission gates
+still apply. When the paired view has Ask Spotfire available, `ask_spotfire`
+delegates a `message` to that assistant and waits for its response. The result
+contains the answer and structured execution report, not just an acknowledgment.
+It uses the assistant's existing conversation and requires permission to export
+data. Cancellation requests stop the assistant turn. Analysis navigation remains
+excluded.
+Mod downloads use the browser-mediated connection described below.
+
+For an AI-plugin starter project, run `npm run dev`. It starts the watchers and relay and prints the private pairing URL in the terminal. The project's MCP configuration attaches the agent to that same server. The URL is valid for one connection and expires after five minutes. On disconnect a new URL is printed; press R in the terminal to replace an unused or expired URL. Stop the command with Ctrl+C.
+
+The local adapter authenticates with a separate random token stored under
+`~/.spotfire-mods-relay`, outside the served project. On Unix the directory and
+file must be private to the current user; on Windows they inherit the user's
+profile directory ACL. The state is removed on normal shutdown, and stale state
+from an exited process does not prevent a restart.
+
+For other projects, start the relay with `node node_modules/@spotfire/mods-dev-server/mcp.js --dev` and add a **stdio** MCP client that attaches to it in `.mcp.json` at the project root:
+
+```json
+{
+    "mcpServers": {
+        "spotfire": {
+            "type": "stdio",
+            "command": "node",
+            "args": [
+                "node_modules/@spotfire/mods-dev-server/mcp.js",
+                "--attach"
+            ],
+            "tools": ["*"]
+        }
+    }
+}
+```
+
+Open the mod project as the workspace. The server uses its working directory
+as the root; it must contain the manifest and referenced files. For SDK
+starter projects this is the project folder, not `build/`.
+Start the server and paste its private pairing URL into Spotfire; no Spotfire
+browser origin or Analyst port configuration is required. The fresh URL key
+is required to attach, and Spotfire still checks document permissions.
+
+With `--dev`, the operating system selects a free port by default and the terminal prints it.
+The original stdio server defaults to port 8090. An explicit `--port` fails if busy;
+`--timeout` defaults to 120000 milliseconds. For an
+additional restriction, `--origin <exact Spotfire browser origin>` remains
+optional and repeatable; when supplied, only those origins may connect.
+Wildcards are not supported. Existing configurations with `--origin` retain
+their restriction; omit it for key-only pairing.
+
+For slower tools, `--timeout` can be increased up to 600000 milliseconds. Only one backend operation
+runs at a time; concurrent calls fail as busy. Requests are limited to 64 KiB
+and backend results to 4 MiB. Disconnect and timeout request cooperative
+cancellation, not rollback; check a mutation's outcome before retrying.
+
+1. Start the development command. Its terminal output contains a fresh
+   `http://127.0.0.1:<port>/#key=...` connection URL. Allow the configured MCP server to start if prompted.
+2. In a **spike-enabled** Spotfire client, open Mods development and connect to
+   that URL. Keep the key private. No manifest or AI configuration is required.
+3. Read the MCP resource `spotfire-relay://spike/probe`. It returns a nonce,
+   client type, opaque document-webview ID and UTC timestamp produced by C#.
+   If the host's resource browser is unavailable, invoke `relay_probe` with no
+   arguments instead; it returns the same receipt without modifying the analysis.
+
+The relay binds to loopback and accepts one paired analysis at a time. Requests
+fail explicitly when no analysis is attached, on backend failure, after timeout,
+or if the connection is lost. Requests are never replayed after reconnecting.
+Restarting the server creates a new key and requires pairing again. When running
+the MCP server directly rather than through `npm run dev`, restart it to replace
+an expired unused URL.
+
+### One development connection
+
+Current spike-enabled clients discover the server through `GET /@spotfire/api/info`.
+Normal mode advertises `capabilities.developmentConnection: 1`; MCP mode also
+advertises `capabilities.mcpRelay: 2`. Older clients continue to use ordinary
+manifest serving, snapshots and literal `reload` messages on `/live-reload`.
+
+The private pairing URL now connects both MCP and the optional mod source. To
+use a nested manifest, retain the fragment on that manifest's URL, for example
+`http://127.0.0.1:8090/dist/mod-manifest.json#key=...`. Nondefault ports and
+directories are preserved; the key never goes into an HTTP request.
+
+No manifest is required to pair: Spotfire shows that it is waiting. Adding a
+manifest loads it through the existing validation and trust flow without
+reconnecting. Invalid manifests show a mod-loading error without disconnecting
+MCP. Removing a manifest retains any installed mod and shows the missing source.
+After the initial load, manifest edits still require the existing manual reload
+or `connect_mod` call. Disconnecting an individual mod leaves MCP connected.
+
+`connect_mod` reads only the explicitly paired server through the browser and
+uploads its validated files over Spotfire's existing authenticated upload
+channel. It never fetches worker-local localhost in Web Player. Downloads are
+limited to a 1 MiB manifest, 256 files and 32 MiB of aggregate file data, with
+redirects and files outside the manifest directory rejected. Attachment closure
+or cancellation prevents a late upload from being applied.
+
+The relay additionally exposes `get_mod_status` and `get_mod_log` through the
+same document-scoped catalogue. `run_verification` uses the paired browser to
+read external source maps, reports mapping failures separately, and warns that
+external maps may not match the executed bundle. The existing
+Analyst HTTP adapter retains its verification behavior. Analysis switching, inspector tunneling and mixed
+contribution manifests remain outside this slice. Browser localhost permissions,
+CSP and HTTPS-to-localhost behavior still need verification for each supported
+client; this is not a production-ready release.
+
+Run `npm test` for both existing server compatibility tests and relay integration
+tests. The latter use a simulated browser/backend; they do not prove a real
+Spotfire C# round trip. The design document records separate rebuilt-Analyst
+and local native Web Player checks of real reads, pairing, automatic mod loading,
+`connect_mod` and invalid/missing manifest handling. Web Player also verified a
+page-title mutation, explicit disconnect/reconnect, same-user two-analysis
+isolation, foreign-reference rejection and invalidation on document closure.
+Analyst also verified live authoring/data-export license withdrawal, stale-call
+rejection and image-export suppression with text-only rendering; restoring the
+licenses restored functionality without re-pairing. Remote-worker/HTTPS,
+cross-user isolation, in-flight closure cancellation, the separate authoring
+preference and Web Player live permission withdrawal remain open.

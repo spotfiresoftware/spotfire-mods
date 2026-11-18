@@ -40,13 +40,10 @@ describe("new-template", () => {
         // One skill, one read-only script and one script that changes the analysis.
         const [skill] = manifestJson["skills"];
         const scripts = manifestJson["scripts"];
-        expect(scripts.map((s: { readOnly?: boolean }) => !!s.readOnly)).toEqual([
-            true,
-            false,
-        ]);
-        expect(manifestJson["files"]).toEqual([
-            `skills/${skill.id}/SKILL.md`,
-        ]);
+        expect(
+            scripts.map((s: { readOnly?: boolean }) => !!s.readOnly)
+        ).toEqual([true, false]);
+        expect(manifestJson["files"]).toEqual([`skills/${skill.id}/SKILL.md`]);
         expect(
             existsSync(path.join(projectFolder, "skills", skill.id, "SKILL.md"))
         ).toBeTruthy();
@@ -66,6 +63,30 @@ describe("new-template", () => {
         expect(packageJson["devDependencies"]["@spotfire/mods-api"]).toEqual(
             "~2.8.0"
         );
+        expect(
+            packageJson["devDependencies"]["@spotfire/mods-dev-server"]
+        ).toEqual("^1.5.0");
+        const mcp = JSON.parse(
+            readFileSync(path.join(projectFolder, ".mcp.json"), "utf-8")
+        );
+        expect(mcp.mcpServers.spotfire).toMatchObject({
+            type: "stdio",
+            command: "node",
+            args: ["node_modules/@spotfire/mods-dev-server/mcp.js", "--attach"],
+        });
+        expect(existsSync(path.join(projectFolder, ".vscode", "mcp.json"))).toBeFalsy();
+        expect(packageJson.scripts.dev).toEqual("node node_modules/@spotfire/mods-dev-server/dev.js");
+        expect(packageJson.scripts.server).toEqual("npm run dev --");
+        const tasks = JSON.parse(
+            readFileSync(
+                path.join(projectFolder, ".vscode", "tasks.json"),
+                "utf-8"
+            )
+        );
+        const defaultTask = tasks.tasks.find(
+            (task: { label: string }) => task.label === "Start development"
+        );
+        expect(defaultTask.command).toEqual("npm run dev");
     });
 
     test("AI plugin cannot target an api version without read-only scripts", async () => {
@@ -92,12 +113,10 @@ describe("new-template", () => {
         expect(manifestJson["agents"].length).toBeGreaterThan(0);
 
         const packageJsonPath = path.join(projectFolder, "package.json");
-        const packageJson = JSON.parse(
-            readFileSync(packageJsonPath, "utf-8")
+        const packageJson = JSON.parse(readFileSync(packageJsonPath, "utf-8"));
+        expect(packageJson["devDependencies"]["@spotfire/mods-api"]).toEqual(
+            "~2.5.0"
         );
-        expect(
-            packageJson["devDependencies"]["@spotfire/mods-api"]
-        ).toEqual("~2.5.0");
     });
 
     test("skill mod starter can be created", async () => {

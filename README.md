@@ -15,7 +15,13 @@ A Spotfire action mod is a collection of actions (scripts) that are packaged tog
 
 ## To get started
 
-Creating a new Spotfire mod template is easily done user our [mods SDK](https://www.npmjs.com/package/@spotfire/mods-sdk). Just create a blank folder, run `npx @spotfire/mods-sdk new action` or `npx @spotfire/mods-sdk new visualization` and follow the instruction.
+Create a blank folder and use the [mods SDK](https://www.npmjs.com/package/@spotfire/mods-sdk):
+
+- `npx @spotfire/mods-sdk new ai-plugin` starts an AI plugin with a skill, action scripts and coding-agent guidance.
+- `npx @spotfire/mods-sdk new action` or `new visualization` starts an action or visualization mod.
+- `npx @spotfire/mods-sdk new skill` or `new agent` starts a standalone skill or agent mod.
+
+Then run `npm install` and `npm run build`, and follow the generated project's README. The AI plugin's `AGENTS.md` and project skills guide a coding agent through design and verification.
 For more info see the ["Getting started"](https://spotfiresoftware.github.io/spotfire-mods/docs/getting-started/) documentation.
 
 [Spotfire mods SDK](https://www.npmjs.com/package/@spotfire/mods-sdk)

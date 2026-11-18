@@ -2,13 +2,17 @@
     "version": "2.0.0",
     "tasks": [
         {
-            "label": "Start watchers",
+            "label": "Start development",
             "type": "shell",
-            "command": "ls",
+            "command": "npm run dev",
+            "isBackground": true,
             "group": {
                 "kind": "build",
                 "isDefault": true
-            },
+            }
+        },
+        {
+            "label": "Start watchers with standalone server",
             "dependsOn": ["TypeScript watcher", "Mods build watcher", "Mods dev server"]
         },
         {
@@ -54,7 +58,7 @@
             "label": "Mods dev server",
             "type": "shell",
             "isBackground": true,
-            "command": "npm run server"
+            "command": "npm run server:standalone"
         }
     ]
 }

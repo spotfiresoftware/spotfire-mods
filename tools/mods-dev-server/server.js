@@ -80,7 +80,7 @@ function start(settings = {}) {
     let wsServerUrl = "";
 
     settings = Object.assign({}, defaultSettings, settings);
-
+    const logger = settings.logger || console;
     const rootDirectoryAbsolutePath = path.resolve(settings.root);
     const manifestPath = path.join(rootDirectoryAbsolutePath, manifestName);
 
@@ -114,7 +114,7 @@ function start(settings = {}) {
     app.use("/@spotfire/api/info", info);
 
     app.use(checkIfPartOfManifest);
-    app.use(onlyWhenOriginIsSet(injectWebSocketSnippet(settings)));
+    app.use(onlyWhenOriginIsSet(injectWebSocketSnippet(settings), logger));
     app.use(serveStaticFiles);
 
     const server = http.createServer(app);
@@ -123,15 +123,15 @@ function start(settings = {}) {
     // Handle server startup errors
     server.on("error", (e) => {
         // @ts-ignore
-        if (e.code === "EADDRINUSE") {
+        if (e.code === "EADDRINUSE" && settings.retryPort !== false) {
             let serverUrl = "http://" + settings.host + ":" + settings.port;
-            console.log(colors.yellow("%s is already in use. Trying another port."), serverUrl);
+            logger.log(colors.yellow("%s is already in use. Trying another port."), serverUrl);
             setTimeout(function pickNewPort() {
                 server.close();
                 server.listen(0, settings.host);
             }, 500);
         } else {
-            console.error(colors.red(e.toString()));
+            logger.error(colors.red(e.toString()));
             server.close();
         }
     });
@@ -143,7 +143,7 @@ function start(settings = {}) {
         serverUrl = "http://" + address.address + ":" + address.port;
         // @ts-ignore
         wsServerUrl = "ws://" + address.address + ":" + address.port;
-        console.log(colors.green('Serving "%s" at %s'), settings.root, serverUrl);
+        logger.log(colors.green('Serving "%s" at %s'), settings.root, serverUrl);
 
         // Launch the default browser
         if (settings.open) {
@@ -167,32 +167,45 @@ function start(settings = {}) {
     server.listen(settings.port, settings.host);
 
     const reloadInstances = _.debounce(() => {
+        readExternalResources();
+        server.emit("developmentFilesChanged");
         let openConnections = [...wss.clients].filter((client) => client.readyState == ws.OPEN);
 
         if (!openConnections.length) {
-            console.log(colors.yellow("File change detected but no connected instances"));
+            logger.log(colors.yellow("File change detected but no connected instances"));
             return;
         }
 
-        readExternalResources();
-        console.log(`Reloading ${openConnections.length} connected instance${openConnections.length > 1 ? "s" : ""}.`);
+        logger.log(`Reloading ${openConnections.length} connected instance${openConnections.length > 1 ? "s" : ""}.`);
         for (const client of openConnections) {
             client.send("reload");
         }
     }, 500);
 
-    chokidar
-        .watch(settings.root, { ignored: /node_modules.*\.d\.ts/, persistent: true })
+    const watcher = chokidar
+        .watch(settings.root, {
+            ignored: settings.ignoreNodeModules ? /(^|[\\/])node_modules([\\/]|$)/ : /node_modules.*\.d\.ts/,
+            persistent: true
+        })
         .on("add", reloadInstances)
         .on("change", reloadInstances)
         .on("unlink", reloadInstances)
         .on("addDir", reloadInstances)
         .on("addDir", reloadInstances)
         .on("unlinkDir", reloadInstances)
-        .on("error", (error) => console.log(colors.red(`File watcher error: ${error}`)))
+        .on("error", (error) => logger.error(colors.red(`File watcher error: ${error}`)))
         .on("ready", () => {
-            return console.log("Initial file scan is complete. Ready for changes");
+            return logger.log("Initial file scan is complete. Ready for changes");
         });
+
+    server.on("close", () => {
+        reloadInstances.cancel();
+        watcher.close().catch(error => logger.error("Could not close file watcher.", error));
+        for (const client of wss.clients) {
+            client.terminate();
+        }
+        wss.close();
+    });
 
     return server;
 
@@ -240,7 +253,7 @@ function start(settings = {}) {
         }
 
         if (manifestFiles.length && url != manifestName && !manifestFiles.includes(url)) {
-            console.log(colors.yellow(`Mod manifest warning: '${url}' is not listed in the files list.`));
+            logger.log(colors.yellow(`Mod manifest warning: '${url}' is not listed in the files list.`));
         }
 
         next();
@@ -251,7 +264,7 @@ function start(settings = {}) {
      */
     function setupManifestListener() {
         if (!fs.existsSync(manifestPath)) {
-            console.log(
+            logger.log(
                 colors.yellow("Could not find a mod-manifest.json in the root directory"),
                 colors.yellow(rootDirectoryAbsolutePath)
             );
@@ -260,17 +273,11 @@ function start(settings = {}) {
         }
 
         readExternalResources();
-        fs.watch(manifestPath, {}, readExternalResources);
     }
 
     function readExternalResources() {
-        if (!fs.existsSync(manifestPath)) {
-            return;
-        }
-
-        let content = fs.readFileSync(manifestPath, { encoding: "utf-8" });
-
         try {
+            const content = fs.readFileSync(manifestPath, { encoding: "utf-8" });
             let json = JSON.parse(content);
             declaredExternalResourcesInManifest = json.externalResources || [];
             manifestFiles = [...(json.files || []), json.icon];
@@ -299,7 +306,13 @@ function start(settings = {}) {
                     }
                 }
             }
-        } catch (err) { }
+        } catch (err) {
+            declaredExternalResourcesInManifest = [];
+            manifestFiles = [];
+            if (err.code !== "ENOENT") {
+                logger.error("Could not read mod manifest:", err.message);
+            }
+        }
     }
 
     /**
@@ -412,7 +425,11 @@ function start(settings = {}) {
         res.write(
             JSON.stringify({
                 version: package.version,
-                allowProjectRoot: settings.allowProjectRoot
+                allowProjectRoot: settings.allowProjectRoot,
+                capabilities: {
+                    developmentConnection: 1,
+                    ...(settings.mcpRelay ? { mcpRelay: 2 } : {})
+                }
             })
         );
         res.end();
@@ -423,7 +440,7 @@ function start(settings = {}) {
  * Only use the middleware if no origin is set to prevent the middleware to be invoked in an ajax call.
  * @param {any} middleware
  */
-function onlyWhenOriginIsSet(middleware) {
+function onlyWhenOriginIsSet(middleware, logger) {
     /**
      * @param {connect.IncomingMessage} req
      * @param {http.ServerResponse} res
@@ -431,7 +448,7 @@ function onlyWhenOriginIsSet(middleware) {
      */
     return function (req, res, next) {
         if (req.method == "GET") {
-            console.log("GET", req.url);
+            logger.log("GET", req.url);
         }
 
         if (req.headers.origin) {
