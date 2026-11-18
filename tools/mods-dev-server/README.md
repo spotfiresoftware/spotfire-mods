@@ -31,11 +31,6 @@ modsDevServer.start({root: "./dist"});
 
 ## Experimental MCP document relay
 
-See [the relay design and delivery plan](MCP-RELAY-DESIGN.md) for verified scope,
-production tool dispatch, compatibility requirements and remaining decisions.
-See [stdio attachment and the credentials file](MCP-ATTACH.md) for the adapter
-architecture, credential lifetimes, restart behavior and security caveats.
-
 The experimental `mods-dev-server-mcp` entrypoint reserves stdout for MCP JSON-RPC
 and sends all server diagnostics to stderr. The existing CLI, HTTP endpoints and
 live-reload protocol are unchanged.
