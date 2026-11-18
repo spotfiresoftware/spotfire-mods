@@ -9,17 +9,44 @@
 //@ts-check
 
 const { spawn } = require("node:child_process");
+const fs = require("node:fs");
 const path = require("node:path");
 
-const children = [
-    [path.join(__dirname, "mcp.js"), "--dev", ...process.argv.slice(2)],
-    ["node_modules/@spotfire/mods-sdk/dist/index.js", "build", "--watch", "--debug"],
-    ["node_modules/typescript/bin/tsc", "--watch", "--preserveWatchOutput"]
-].map(([script, ...args]) => spawn(process.execPath, [path.resolve(script), ...args], {
-    stdio: ["inherit", "inherit", "inherit", "ipc"]
-}));
+/** @param {string} script @param {string[]} args */
+function start(script, ...args) {
+    const child = spawn(process.execPath, [path.resolve(script), ...args], {
+        stdio: ["inherit", "inherit", "inherit", "ipc"]
+    });
+    child.on("error", error => {
+        console.error("Could not start development process:", error.message);
+        stop(1);
+    });
+    child.on("exit", (code, signal) => {
+        if (!stopping) {
+            console.error(`Development process stopped unexpectedly (${signal || code}).`);
+            stop(code || 1);
+        }
+    });
+    children.push(child);
+}
 
+/** @type {import("node:child_process").ChildProcess[]} */
+const children = [];
 let stopping = false;
+start(path.join(__dirname, "mcp.js"), "--dev", ...process.argv.slice(2));
+start("node_modules/@spotfire/mods-sdk/dist/index.js", "build", "--watch", "--debug");
+
+// The scripts' types come from env.d.ts, which the first build writes. Checking before
+// it exists reports errors that are not there.
+const typesWaitStarted = Date.now();
+const typesTimer = setInterval(() => {
+    if (stopping) {
+        clearInterval(typesTimer);
+    } else if (fs.existsSync("env.d.ts") || Date.now() - typesWaitStarted > 30000) {
+        clearInterval(typesTimer);
+        start("node_modules/typescript/bin/tsc", "--watch", "--preserveWatchOutput");
+    }
+}, 100);
 const interactive = process.stdin.isTTY && typeof process.stdin.setRawMode === "function";
 const wasRaw = process.stdin.isRaw;
 if (interactive) {
@@ -60,18 +87,6 @@ function stop(code) {
     }
 }
 
-for (const child of children) {
-    child.on("error", error => {
-        console.error("Could not start development process:", error.message);
-        stop(1);
-    });
-    child.on("exit", (code, signal) => {
-        if (!stopping) {
-            console.error(`Development process stopped unexpectedly (${signal || code}).`);
-            stop(code || 1);
-        }
-    });
-}
 process.on("SIGINT", () => stop(0));
 process.on("SIGTERM", () => stop(0));
 process.on("message", message => {

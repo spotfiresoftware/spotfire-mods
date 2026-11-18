@@ -36,9 +36,11 @@ The project is set up for an AI coding agent, such as GitHub Copilot in agent mo
 
 The agent always verifies its code with `tsc` and `npm run build` (Level 1). To also run the code in Spotfire (Level 2–3), it uses the Spotfire MCP server:
 
-1. Open the project folder in Visual Studio Code and run `npm run dev` in a visible project terminal so you can see its output. Reuse an existing development process rather than starting a second one.
-2. Copy the private connection URL printed in the terminal into the Mods development panel of the open analysis in Spotfire. Keep the URL and its key private.
-3. Start the configured `spotfire` MCP server in VS Code, allowing it to start if prompted. It attaches to the running development server; it does not start another. The agent loads the mod with `connect_mod`, using the server URL **without** its `#key=...` fragment, and runs its scripts with `run_verification`, which undoes their changes.
+The development server and its MCP relay are local to this project: each project runs its own, on a free port it picks itself. Development servers or relays already running for other projects, on any port, don't count; this project needs its own.
+
+1. Open the project folder in Visual Studio Code and run `npm run dev` from it in a visible terminal so you can see its output, unless it is already running from this project folder.
+2. Copy the private connection URL printed in that terminal into the Mods development panel of the open analysis in Spotfire. Keep the URL and its key private.
+3. The coding agent's MCP client starts the configured `spotfire` MCP server; in VS Code, allow it to start if prompted. It attaches to this project's development server only; it does not start another. If it started before `npm run dev` did, restart it (**MCP: List Servers** → `spotfire` → **Restart Server**). The agent loads the mod with `connect_mod`, using the server URL printed in the terminal **without** its `#key=...` fragment, and runs its scripts with `run_verification`, which undoes their changes.
 
 The development command starts the build and TypeScript watchers and a single server for the mod and MCP. `npm run server` is an alias for it. Stop it with Ctrl+C. The MCP client attaches to that server; it does not start another. Other coding agents can run `node node_modules/@spotfire/mods-dev-server/mcp.js --attach` with the project as the working directory.
 
@@ -77,7 +79,7 @@ AGENTS.md, CLAUDE.md|Instructions for an AI coding agent, such as GitHub Copilot
 .claude/skills/|Project skills for the coding agent: from a request to the parts to build and the docs to read; expressions; pages, charts and selections; document properties.
 docs/spotfire-api/|An overview of the Spotfire API for the coding agent, how to find the parts of the API it needs, and snippets and guides with worked code per topic.
 docs/design-patterns/|Patterns for the coding agent: which part of a feature belongs in a skill, a built-in capability, a read-only script or an action script, and how to design dashboards, drill-downs and other multi-visualization features.
-.vscode/mcp.json|Registers the Spotfire MCP server for the AI coding agent in Visual Studio Code.
+.mcp.json|Registers the Spotfire MCP server for the AI coding agent, such as GitHub Copilot in Visual Studio Code or Claude Code.
 skills/calculated-columns/SKILL.md|The instructions the AI follows when it uses the skill.
 src/scripts/|Contains the entry points for each of the scripts defined in your manifest, also in subfolders. To share code between them define a function in a folder such as src/utils/ and import it.
 src/scripts/tools/describe-table.ts|The read-only script.

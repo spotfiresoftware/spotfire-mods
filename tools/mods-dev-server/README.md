@@ -33,6 +33,8 @@ modsDevServer.start({root: "./dist"});
 
 See [the relay design and delivery plan](MCP-RELAY-DESIGN.md) for verified scope,
 production tool dispatch, compatibility requirements and remaining decisions.
+See [stdio attachment and the credentials file](MCP-ATTACH.md) for the adapter
+architecture, credential lifetimes, restart behavior and security caveats.
 
 The experimental `mods-dev-server-mcp` entrypoint reserves stdout for MCP JSON-RPC
 and sends all server diagnostics to stderr. The existing CLI, HTTP endpoints and
@@ -58,19 +60,19 @@ file must be private to the current user; on Windows they inherit the user's
 profile directory ACL. The state is removed on normal shutdown, and stale state
 from an exited process does not prevent a restart.
 
-For other projects, start the relay with `node node_modules/@spotfire/mods-dev-server/mcp.js --dev` and configure VS Code to attach as a **stdio** MCP client:
+For other projects, start the relay with `node node_modules/@spotfire/mods-dev-server/mcp.js --dev` and add a **stdio** MCP client that attaches to it in `.mcp.json` at the project root:
 
 ```json
 {
-    "servers": {
-        "spotfire-relay-spike": {
+    "mcpServers": {
+        "spotfire": {
             "type": "stdio",
             "command": "node",
             "args": [
                 "node_modules/@spotfire/mods-dev-server/mcp.js",
                 "--attach"
             ],
-            "cwd": "${workspaceFolder}"
+            "tools": ["*"]
         }
     }
 }

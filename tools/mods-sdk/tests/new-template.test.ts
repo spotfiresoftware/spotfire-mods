@@ -67,17 +67,14 @@ describe("new-template", () => {
             packageJson["devDependencies"]["@spotfire/mods-dev-server"]
         ).toEqual("^1.5.0");
         const mcp = JSON.parse(
-            readFileSync(
-                path.join(projectFolder, ".vscode", "mcp.json"),
-                "utf-8"
-            )
+            readFileSync(path.join(projectFolder, ".mcp.json"), "utf-8")
         );
-        expect(mcp.servers.spotfire).toMatchObject({
+        expect(mcp.mcpServers.spotfire).toMatchObject({
             type: "stdio",
             command: "node",
-            cwd: "${workspaceFolder}",
             args: ["node_modules/@spotfire/mods-dev-server/mcp.js", "--attach"],
         });
+        expect(existsSync(path.join(projectFolder, ".vscode", "mcp.json"))).toBeFalsy();
         expect(packageJson.scripts.dev).toEqual("node node_modules/@spotfire/mods-dev-server/dev.js");
         expect(packageJson.scripts.server).toEqual("npm run dev --");
         const tasks = JSON.parse(

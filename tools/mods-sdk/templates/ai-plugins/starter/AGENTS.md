@@ -66,13 +66,17 @@ Verify each script and skill you write or change, level by level; don't go on un
 
 1. **Level 1, static:** `npx tsc` and `npm run build`; fix every error and manifest warning. Each `SKILL.md` names only
    scripts and parameters in the manifest, no built-in tool, and is listed in `files`.
-2. **Level 2, load and run (Spotfire MCP server):** open the project folder in VS Code and run `npm run dev` in a
-   visible project terminal so the user can see its output. Reuse an existing development process; do not start a
-   second one. Have the user pair the private URL printed in the terminal in Spotfire's Mods development panel;
-   keep the URL and key private. Start the project's configured `spotfire` MCP server in VS Code; it attaches to
-   the running development server instead of starting another. Do not start `npm run server:standalone` on the same
-   port. Call `connect_mod` with the server URL without the `#key=...` fragment (for example
-   `http://127.0.0.1:8090/`), again after every manifest
+2. **Level 2, load and run (Spotfire MCP server):** the development server and its MCP relay are local to this
+   project. Each project runs its own, on a free port it picks itself. Other Spotfire development servers or relays on
+   the machine, on any port, belong to other projects: never reuse, stop or connect to them. Open the project folder
+   in VS Code and run `npm run dev` from it in a visible terminal so the user can see its output, unless that command
+   is already running from this project folder. Have the user pair the private URL printed in that terminal in
+   Spotfire's Mods development panel; keep the URL and key private. The coding client starts the project's `spotfire`
+   MCP server itself; it attaches to this project's development server only. Its tools include `connect_mod` and
+   `run_verification`. If you don't see them, search your available tools for `connect_mod` before concluding they're
+   missing. If they're still missing once `npm run dev` is running, ask the user to restart the `spotfire` MCP server:
+   it may have started before the development server did. Call `connect_mod` with the server URL printed in
+   that terminal, without the `#key=...` fragment (`http://127.0.0.1:<port>/`), again after every manifest
    change. Then `run_verification` with the mod's `id`, the script id and its arguments; pass a data table as its
    address (`/Data/Tables[...]`, from `search_document_entities` with `Type: "DataTable"`), never its name. Passed
    means `"Passed": true`; otherwise read `Script.Error`, `Script.SourceStack` and any `Script.SourceMapWarning`
@@ -82,10 +86,10 @@ Verify each script and skill you write or change, level by level; don't go on un
    change before it is undone with an assertion script (`assertionScriptId`, a script of the same mod that throws when
    the change is wrong) or a rendered image (`render`).
 
-If the `spotfire` MCP server is **not available or the connection fails**, don't stop or ask; tell the user:
+If the `spotfire` MCP server is **not available or the connection fails**, don't stop; tell the user:
 
 > ⚠️ Level 2–3 verification skipped: could not connect to the Spotfire MCP server
-> (`spotfire` in `.vscode/mcp.json`).
+> (`spotfire` in `.mcp.json`).
 > Only Level 1 (TypeScript check and build) was run.
 > The script has not been executed in Spotfire.
 

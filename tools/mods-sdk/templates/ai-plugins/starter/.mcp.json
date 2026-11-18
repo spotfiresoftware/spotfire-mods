@@ -1,0 +1,10 @@
+{
+    "mcpServers": {
+        "spotfire": {
+            "type": "stdio",
+            "command": "node",
+            "args": ["node_modules/@spotfire/mods-dev-server/mcp.js", "--attach"],
+            "tools": ["*"]
+        }
+    }
+}
