@@ -85,7 +85,7 @@ is about 62,000 lines: never read it in full; search it for one name.
 
 Verify each script and skill you write or change, level by level; don't go on until the current level passes.
 
-The Spotfire MCP server (`spotfire` in `.vscode/mcp.json`) has the tools for this. Their names and arguments change
+The Spotfire MCP server (`spotfire` in `.mcp.json`) has the tools for this. Their names and arguments change
 between Spotfire versions, so this project describes them by what they do; find each among the server's tools by its
 description:
 - **the load tool**: loads the mod into Spotfire from the dev server's URL, or loads it again after a change;
@@ -100,22 +100,31 @@ description:
    scripts and parameters in the manifest, no built-in tool, and is listed in `files`. After you change a script's
    parameters in the manifest, run `npm run build` before you read type errors: it regenerates `env.d.ts`, and the
    errors before that are about the old parameters.
-2. **Level 2, load and run (Spotfire MCP server):** the dev server must answer at `http://127.0.0.1:8090/` (start it
-   with `npm run server` only if nothing answers). Load the mod from that URL with the load tool, again after every
-   manifest change. Then run the script with the verify tool: the mod's `id`, the script id and its arguments; pass a
-   data table as its address (from the table lookup tool), never its name. When it didn't pass, read the error and
-   its stack. For a **read-only script**, check the figures it returned against a total you know or one from the
-   query tool.
+2. **Level 2, load and run (Spotfire MCP server):** the development server and its MCP relay are local to this
+   project. Each project runs its own, on a free port it picks itself. Other Spotfire development servers or relays on
+   the machine, on any port, belong to other projects: never reuse, stop or connect to them. Open the project folder
+   in VS Code and run `npm run dev` from it in a visible terminal so the user can see its output, unless that command
+   is already running from this project folder. Have the user pair the private URL printed in that terminal in
+   Spotfire's Mods development panel; keep the URL and key private. The coding client starts the project's `spotfire`
+   MCP server itself; it attaches to this project's development server only. Its tools include the load tool and the
+   verify tool. If you don't see them, search your available tools for them by what they do before concluding they're
+   missing. If they're still missing once `npm run dev` is running, ask the user to restart the `spotfire` MCP server:
+   it may have started before the development server did. Load the mod with the load tool from the server URL printed
+   in that terminal, without the `#key=...` fragment (`http://127.0.0.1:<port>/`), again after every manifest
+   change. Then run the script with the verify tool: the mod's `id`, the script id and its arguments; pass a data
+   table as its address (from the table lookup tool), never its name. When it didn't pass, read the error, its stack
+   and any source-map warning or error. For a **read-only script**, check the figures it returned against a total you
+   know or one from the query tool.
 3. **Level 3, transactional:** the verify tool runs an action script in a transaction and undoes it. Check the change
    before it is undone with an assertion script (a script of the same mod that throws when the change is wrong) or a
    rendered image of the visualization. Call it as the skill will: with the defaults and empty values a skill passes
    (0, ""), not only hand-picked ones, and check a second run with other arguments in the same assertion; one call on
    hand-picked arguments hides bugs.
 
-If the `spotfire` MCP server is **not available or the connection fails**, don't stop or ask; tell the user:
+If the `spotfire` MCP server is **not available or the connection fails**, don't stop; tell the user:
 
 > ⚠️ Level 2–3 verification skipped: could not connect to the Spotfire MCP server
-> (`spotfire` in `.vscode/mcp.json`, http://127.0.0.1:47811/mcp).
+> (`spotfire` in `.mcp.json`).
 > Only Level 1 (TypeScript check and build) was run.
 > The script has not been executed in Spotfire.
 

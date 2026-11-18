@@ -9,8 +9,8 @@ tasks:
   - ../tasks/skills-v6/user-date-hierarchy.yaml
   - ../tasks/skills-v6/ads-disposition-bookmark.yaml
 variants:
-  - name: insight-skills-v5-2026-11-15
-    dir: ../variants/insight-skills-v5-2026-11-15
+  - name: insight-skills-v5-relay-2026-11-18
+    dir: ../variants/insight-skills-v5-relay-2026-11-18
     include: [docs, AGENTS.md, CLAUDE.md, .claude]
   - name: insight-skills-v5.1-2026-11-18
     dir: ../variants/insight-skills-v5.1-2026-11-18
@@ -36,6 +36,7 @@ spotfire:
   url: http://127.0.0.1:47811/mcp
   fixture: ../fixtures/ads
 proxyPort: 9334
+# Each run's own MCP relay (npm run dev), paired with the analysis through Spotfire's debug-only pair_dev_server;
+# the agent and the grading reach Spotfire through it.
 devServer:
-  command: npm run server -- --no-open
-  port: 8090
+  relay: true

@@ -28,3 +28,12 @@ wired in).
   dir: ../variants/insight-skills-v5.1-neutral-2026-11-18
   include: [docs, AGENTS.md, CLAUDE.md, .claude]
 ```
+
+## 2026-11-18: the MCP relay
+
+AGENTS.md's Level 2 item, and the notice when the Spotfire MCP server is missing, have the AI-plugin template's text
+for the MCP relay (`spike/mcp-relay` `06f549cc`, merged into `dev/mods-eval`): the project's `npm run dev` starts
+the development server and its relay on a free port, the user pairs it in Spotfire's Mods development panel, and the
+coding client's `spotfire` server (`.mcp.json`) attaches to it; `connect_mod` takes the URL printed in that terminal.
+It replaces the dev server at `http://127.0.0.1:8090/` and Spotfire's MCP server at `:47811` in `.vscode/mcp.json`.
+Every skills-v6 arm has the same change; nothing else changed.

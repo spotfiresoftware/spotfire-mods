@@ -1,7 +1,7 @@
 # skills-v6: v5 against v5.1, its neutral-rules arm and its capability-wording arm, on six held-out tasks written by a
 # separate author (tasks/skills-v6, frozen at 7552449e; v5.1 at dea959e6 was written before they were seen). Live, with
 # the ADS fixture analysis (CodingAgentTestFixture-ADS.dxp) open. Runs are judged as they finish.
-#   pwsh -NoProfile -File scripts/run-unattended.ps1 -Config experiments/skills-v6.yaml -Experiment skills-v6-<date> -Baseline insight-skills-v5-2026-11-15
+#   pwsh -NoProfile -File scripts/run-unattended.ps1 -Config experiments/skills-v6.yaml -Experiment skills-v6-<date> -Baseline insight-skills-v5-relay-2026-11-18
 # 6 tasks x 4 variants x 3 trials = 72 runs, about $150 and 11-12 hours: two sittings of about 6 hours, each started
 # right after a Vertex login; the second with -Resume.
 #
@@ -21,8 +21,8 @@ tasks:
   - ../tasks/skills-v6/user-date-hierarchy.yaml
   - ../tasks/skills-v6/ads-disposition-bookmark.yaml
 variants:
-  - name: insight-skills-v5-2026-11-15
-    dir: ../variants/insight-skills-v5-2026-11-15
+  - name: insight-skills-v5-relay-2026-11-18
+    dir: ../variants/insight-skills-v5-relay-2026-11-18
     include: [docs, AGENTS.md, CLAUDE.md, .claude]
   - name: insight-skills-v5.1-2026-11-18
     dir: ../variants/insight-skills-v5.1-2026-11-18
@@ -48,6 +48,7 @@ spotfire:
   url: http://127.0.0.1:47811/mcp
   fixture: ../fixtures/ads
 proxyPort: 9334
+# Each run's own MCP relay (npm run dev), paired with the analysis through Spotfire's debug-only pair_dev_server;
+# the agent and the grading reach Spotfire through it.
 devServer:
-  command: npm run server -- --no-open
-  port: 8090
+  relay: true
