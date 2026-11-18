@@ -1,0 +1,53 @@
+# skills-v6: v5 against v5.1, its neutral-rules arm and its capability-wording arm, on six held-out tasks written by a
+# separate author (tasks/skills-v6, frozen at 7552449e; v5.1 at dea959e6 was written before they were seen). Live, with
+# the ADS fixture analysis (CodingAgentTestFixture-ADS.dxp) open. Runs are judged as they finish.
+#   pwsh -NoProfile -File scripts/run-unattended.ps1 -Config experiments/skills-v6.yaml -Experiment skills-v6-<date> -Baseline insight-skills-v5-2026-11-15
+# 6 tasks x 4 variants x 3 trials = 72 runs, about $150 and 11-12 hours: two sittings of about 6 hours, each started
+# right after a Vertex login; the second with -Resume.
+#
+# Conditions (set before the run, 2026-11-18; the user decides after seeing the results):
+#   a. v5.1 passes at least 15% more runs than v5 in total, and no task loses more than 1 pass;
+#   b. v5.1 beats v5.1-neutral by at least 2 passes in total (otherwise its rules' content is not what helps);
+#   c. v5.1-caps is within 1 pass of v5.1 on every task, and the agents still load and verify the mod in at least 90%
+#      of its runs (then capability wording is adopted);
+#   d. v5.1's pooled cost ratio against v5 is at most 1.3.
+#   Report pass^3 per task with the pass counts.
+name: skills-v6
+tasks:
+  - ../tasks/skills-v6/ads-npv-double-count.yaml
+  - ../tasks/skills-v6/ads-recording-fanout.yaml
+  - ../tasks/skills-v6/ads-two-actions.yaml
+  - ../tasks/skills-v6/user-filter-panel.yaml
+  - ../tasks/skills-v6/user-date-hierarchy.yaml
+  - ../tasks/skills-v6/ads-disposition-bookmark.yaml
+variants:
+  - name: insight-skills-v5-2026-11-15
+    dir: ../variants/insight-skills-v5-2026-11-15
+    include: [docs, AGENTS.md, CLAUDE.md, .claude]
+  - name: insight-skills-v5.1-2026-11-18
+    dir: ../variants/insight-skills-v5.1-2026-11-18
+    include: [docs, AGENTS.md, CLAUDE.md, .claude]
+  - name: insight-skills-v5.1-neutral-2026-11-18
+    dir: ../variants/insight-skills-v5.1-neutral-2026-11-18
+    include: [docs, AGENTS.md, CLAUDE.md, .claude]
+  - name: insight-skills-v5.1-caps-2026-11-18
+    dir: ../variants/insight-skills-v5.1-caps-2026-11-18
+    include: [docs, AGENTS.md, CLAUDE.md, .claude]
+trials: 3
+agent:
+  adapter: claude-code
+  model: claude-sonnet-5-5
+  reasoningEffort: medium
+  disallowedTools: [WebSearch, WebFetch]
+  settingsFile: claude-settings.json
+keepMods: all
+judge:
+  model: claude-opus-5-5
+  votes: 3
+spotfire:
+  url: http://127.0.0.1:47811/mcp
+  fixture: ../fixtures/ads
+proxyPort: 9334
+devServer:
+  command: npm run server -- --no-open
+  port: 8090

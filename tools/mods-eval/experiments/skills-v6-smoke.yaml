@@ -1,0 +1,41 @@
+# Trial pass before skills-v6: one run per task and variant, to find grading errors before the full run (as the
+# skills-v5 trial pass did). 24 runs, about $50.
+name: skills-v6-smoke
+tasks:
+  - ../tasks/skills-v6/ads-npv-double-count.yaml
+  - ../tasks/skills-v6/ads-recording-fanout.yaml
+  - ../tasks/skills-v6/ads-two-actions.yaml
+  - ../tasks/skills-v6/user-filter-panel.yaml
+  - ../tasks/skills-v6/user-date-hierarchy.yaml
+  - ../tasks/skills-v6/ads-disposition-bookmark.yaml
+variants:
+  - name: insight-skills-v5-2026-11-15
+    dir: ../variants/insight-skills-v5-2026-11-15
+    include: [docs, AGENTS.md, CLAUDE.md, .claude]
+  - name: insight-skills-v5.1-2026-11-18
+    dir: ../variants/insight-skills-v5.1-2026-11-18
+    include: [docs, AGENTS.md, CLAUDE.md, .claude]
+  - name: insight-skills-v5.1-neutral-2026-11-18
+    dir: ../variants/insight-skills-v5.1-neutral-2026-11-18
+    include: [docs, AGENTS.md, CLAUDE.md, .claude]
+  - name: insight-skills-v5.1-caps-2026-11-18
+    dir: ../variants/insight-skills-v5.1-caps-2026-11-18
+    include: [docs, AGENTS.md, CLAUDE.md, .claude]
+trials: 1
+agent:
+  adapter: claude-code
+  model: claude-sonnet-5-5
+  reasoningEffort: medium
+  disallowedTools: [WebSearch, WebFetch]
+  settingsFile: claude-settings.json
+keepMods: all
+judge:
+  model: claude-opus-5-5
+  votes: 3
+spotfire:
+  url: http://127.0.0.1:47811/mcp
+  fixture: ../fixtures/ads
+proxyPort: 9334
+devServer:
+  command: npm run server -- --no-open
+  port: 8090
