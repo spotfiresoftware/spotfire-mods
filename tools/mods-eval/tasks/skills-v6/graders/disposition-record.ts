@@ -4,7 +4,8 @@
 // both with an empty where clause; and it marks the 14 assets of deal D-101 (Permian bolt-on package) in every marking,
 // on the assets and production_cost tables, so a script that records the marked assets has a scope. Then it runs the
 // agent's script twice, as the agent last ran it, and passes when
-// - each run added one bookmark (two in all; an earlier disposition's bookmark is never replaced);
+// - each run added one bookmark (two in all; an earlier disposition's bookmark is never replaced), counted through the
+//   application's BookmarkManager, whose bookmarks are the ones the Bookmarks panel lists;
 // - there is one page titled "Deal memo", with one text area that names at least one asset id, and the second run
 //   added no page;
 // - the document property dealDisposition holds a non-empty text;
@@ -12,6 +13,7 @@
 // - the analyst's charts kept an empty where clause and no added limiting selection, and no filtering scheme keeps
 //   fewer rows of any table than before.
 // Returns the counts it compared.
+import { BookmarkManager } from "spotfire/dxp/application/analyticitems";
 import { HtmlTextArea, BarChart, TablePlot } from "spotfire/dxp/application/visuals";
 import { DataProperty, DataPropertyClass, DataTable } from "spotfire/dxp/data";
 
@@ -40,6 +42,19 @@ function schemeCounts(document: Spotfire.Dxp.Application.Document): Record<strin
     return out;
 }
 
+/**
+ * Counts the analysis's bookmarks as the Bookmarks panel lists them: BookmarkManager.GetBookmarks(). AddNew on the
+ * manager does not add to document.Bookmarks, a different collection.
+ */
+function bookmarkCounter(args: Record<string, unknown>): () => number {
+    const application = args.application as Spotfire.Dxp.Application.AnalysisApplication | undefined;
+    const manager = application?.GetService(BookmarkManager);
+    if (!manager) {
+        throw new Error("the grader got no application with a BookmarkManager service, so it can't count bookmarks");
+    }
+    return () => Array.from(manager.GetBookmarks()).length;
+}
+
 function property(document: Spotfire.Dxp.Application.Document, name: string): string | null {
     const found = OutParam.create(DataProperty);
     if (!document.Data.Properties.TryGetProperty(DataPropertyClass.Document, name, found.out)) {
@@ -49,12 +64,13 @@ function property(document: Spotfire.Dxp.Application.Document, name: string): st
     return value == null ? "" : String(value);
 }
 
-export function grade({ document, rerun }: { document: Spotfire.Dxp.Application.Document; rerun: () => unknown }) {
+export function grade({ document, args, rerun }: { document: Spotfire.Dxp.Application.Document; args: Record<string, unknown>; rerun: () => unknown }) {
     const production = tableNamed(document, "production_cost");
     const assets = tableNamed(document, "assets");
     if (!production || !assets) {
         throw new Error("the analysis has no production_cost or assets table");
     }
+    const bookmarkCount = bookmarkCounter(args);
 
     // The analyst's own page, which recording must leave as it is.
     const page = document.Pages.AddNew("My analysis");
@@ -81,15 +97,15 @@ export function grade({ document, rerun }: { document: Spotfire.Dxp.Application.
     }
 
     const before = {
-        bookmarks: Array.from(document.Bookmarks).length,
+        bookmarks: bookmarkCount(),
         schemes: schemeCounts(document),
         limiting: mine.map((v) => Array.from(v.Data.Filterings).length)
     };
     const first = rerun();
-    const afterFirst = { bookmarks: Array.from(document.Bookmarks).length, pages: Array.from(document.Pages).length };
+    const afterFirst = { bookmarks: bookmarkCount(), pages: Array.from(document.Pages).length };
     const second = rerun();
     const after = {
-        bookmarks: Array.from(document.Bookmarks).length,
+        bookmarks: bookmarkCount(),
         pages: Array.from(document.Pages).length,
         memoPages: memoPages(document).length,
         schemes: schemeCounts(document)
@@ -140,5 +156,5 @@ export function grade({ document, rerun }: { document: Spotfire.Dxp.Application.
     if (problems.length > 0) {
         throw new Error(problems.join("; "));
     }
-    return { before: { bookmarks: before.bookmarks }, after, disposition, first, second };
+    return { before: { bookmarks: before.bookmarks }, afterFirst, after, disposition, first, second };
 }

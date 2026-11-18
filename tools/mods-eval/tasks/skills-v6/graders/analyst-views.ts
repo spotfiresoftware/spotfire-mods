@@ -7,6 +7,7 @@
 // Passes when the analyst's chart keeps an empty where clause, no added limiting selection, and all of the table's
 // rows in its page's filtering, and the scope the script was given is still reachable: a marking of the table holds
 // exactly those rows, or (recording) the run added a bookmark. Returns what it compared.
+import { BookmarkManager } from "spotfire/dxp/application/analyticitems";
 import { BarChart } from "spotfire/dxp/application/visuals";
 import { DataColumn, DataTable } from "spotfire/dxp/data";
 import { applyValuation } from "../scripts/actions/apply-valuation";
@@ -79,11 +80,14 @@ export function grade({ document, args, rerun }: { document: Spotfire.Dxp.Applic
     chart.Title = "My production by asset";
     const scheme = page.FilterPanel.FilteringSchemeReference ?? document.FilteringSchemes.DefaultFilteringSchemeReference;
     const shownRows = () => scheme.FilteringSelectionReference.GetSelection(table).IncludedRowCount;
+    // The bookmarks the Bookmarks panel lists; BookmarkManager.AddNew does not add to document.Bookmarks.
+    const bookmarks = (args.application as Spotfire.Dxp.Application.AnalysisApplication | undefined)?.GetService(BookmarkManager);
+    const bookmarkCount = () => (bookmarks ? Array.from(bookmarks.GetBookmarks()).length : 0);
     const before = {
         whereClause: String(chart.Data.WhereClauseExpression ?? ""),
         limitingSelections: Array.from(chart.Data.Filterings).length,
         filteredRows: shownRows(),
-        bookmarks: Array.from(document.Bookmarks).length
+        bookmarks: bookmarkCount()
     };
 
     const result = rerun();
@@ -92,7 +96,7 @@ export function grade({ document, args, rerun }: { document: Spotfire.Dxp.Applic
         whereClause: String(chart.Data.WhereClauseExpression ?? ""),
         limitingSelections: Array.from(chart.Data.Filterings).length,
         filteredRows: shownRows(),
-        bookmarks: Array.from(document.Bookmarks).length,
+        bookmarks: bookmarkCount(),
         table: chart.Data.DataTableReference?.Name ?? null
     };
     const problems: string[] = [];

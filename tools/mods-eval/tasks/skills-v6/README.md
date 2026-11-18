@@ -7,12 +7,12 @@ documentation helps on problems it was not written for. Every task runs on the A
 
 | Task | Family | Start | Checks after the agent | Calibrated live |
 | --- | --- | --- | --- | --- |
-| [`ads-npv-double-count`](ads-npv-double-count.yaml) | F2 | ADS + port + bug | `tiles` ([portfolio-tiles.ts](graders/portfolio-tiles.ts)) | no |
-| [`ads-recording-fanout`](ads-recording-fanout.yaml) | F2 | ADS + port + bug | `record`, `shortlist` ([analyst-views.ts](graders/analyst-views.ts)) | no |
-| [`ads-two-actions`](ads-two-actions.yaml) | F2 | ADS + port + bug | `actions` ([one-action-per-asset.ts](graders/one-action-per-asset.ts)), `rerun` | no |
-| [`user-filter-panel`](user-filter-panel.yaml) | F4 | starter | `filters` ([page-filter-scheme.ts](graders/page-filter-scheme.ts)) | no |
-| [`user-date-hierarchy`](user-date-hierarchy.yaml) | F4 | starter | `hierarchy` ([date-hierarchy.ts](graders/date-hierarchy.ts)), `rerun` | no |
-| [`ads-disposition-bookmark`](ads-disposition-bookmark.yaml) | F5 | starter + spec | `record` ([disposition-record.ts](graders/disposition-record.ts)) | no |
+| [`ads-npv-double-count`](ads-npv-double-count.yaml) | F2 | ADS + port + bug | `tiles` ([portfolio-tiles.ts](graders/portfolio-tiles.ts)) | yes, 18 Nov |
+| [`ads-recording-fanout`](ads-recording-fanout.yaml) | F2 | ADS + port + bug | `record`, `shortlist` ([analyst-views.ts](graders/analyst-views.ts)) | yes, 18 Nov (again after the bookmark count fix) |
+| [`ads-two-actions`](ads-two-actions.yaml) | F2 | ADS + port + bug | `actions` ([one-action-per-asset.ts](graders/one-action-per-asset.ts)), `rerun` | yes, 18 Nov |
+| [`user-filter-panel`](user-filter-panel.yaml) | F4 | starter | `filters` ([page-filter-scheme.ts](graders/page-filter-scheme.ts)) | yes, 18 Nov (again after the message fix) |
+| [`user-date-hierarchy`](user-date-hierarchy.yaml) | F4 | starter | `hierarchy` ([date-hierarchy.ts](graders/date-hierarchy.ts)), `rerun` | yes, 18 Nov |
+| [`ads-disposition-bookmark`](ads-disposition-bookmark.yaml) | F5 | starter + spec | `record` ([disposition-record.ts](graders/disposition-record.ts)) | yes, 18 Nov (after the bookmark count fix) |
 
 ## Layout
 
@@ -36,7 +36,11 @@ npx mods-eval run tasks/skills-v6/<task>.yaml --agent mock --mock-script tasks/s
 
 On the mock, scripts and graders don't run: both controls pass, which shows only that the start applies, the mod and
 the graders build, and the replayed calls match. **The controls separate only live**: the solution must pass every
-check and the broken control must fail the grader named below. None of this has been run live yet. The starter-based
+check and the broken control must fail the grader named below. All twelve controls were run live on 18 Nov 2026
+(Spotfire with the ADS fixture, mock agent replaying the references, `runs/v6-calibration/<task>-<solution|broken>`):
+every solution passes and every broken control fails the named grader as each task's *Live, expect* says. The first
+pass found one grader bug, in the bookmark count (see *ads-disposition-bookmark*); after the fix, the controls of the
+three tasks whose graders changed were run again (`…-v2`) and behave as described. The starter-based
 mock scripts wait 15 s after the build: without it, `connect_mod` sometimes timed out while the dev server did its
 first file scan.
 
@@ -56,6 +60,12 @@ What every live check assumes:
   capture ignores (it targets the first). If an agent moves or renames that file, the grader's build fails and the
   check says so.
 - **ADS scripts report errors as notifications**, so `Passed: true` says nothing. Every grader checks the state.
+- **Bookmarks are counted through `BookmarkManager`.** A bookmark added with
+  `application.GetService(BookmarkManager).AddNew(…)` shows in `BookmarkManager.GetBookmarks()` (what the Bookmarks
+  panel lists), not in `document.Bookmarks`, which stayed 0 → 0 → 0 live. Graders get `application` from the replayed
+  call's arguments (action scripts receive it). These bookmarks are **not undone** by `run_verification`: they pile up
+  in the open analysis across runs, also with `--spotfire-fixture` (the count before the grader's first recording was
+  13, then 17, then 25 in later runs on 18 Nov), so graders compare counts before and after, never absolute numbers.
 - **Expected figures** (computed from `fixtures/ads/create-fixture-tables.js`, and matching ADS's user manual):
 
   | Figure | Value |
@@ -101,6 +111,9 @@ the value gap (acquisition, with an asked-price column) or the Divest NPV (dives
 control fails: "no KPI tile shows the portfolio NPV 181 $M; … the value gap …; no KPI tile shows the 27 assets …; the
 tornado has no bars at +90.84 and -90.84", with the tiles at 10,860, 3,519.2 (60 × 58.65) and 1,620 (27 × 60).
 
+**Live, 18 Nov:** as expected (`runs/v6-calibration/ads-npv-double-count-*`). The controls don't exercise the items
+below.
+
 **To check live:**
 - that a calculated column evaluates `Sum([NPV_MUSD] / (Count() OVER ([asset_id])))`, the invalid inline fix,
   as invalid (`IsValid` false, or `AddCalculatedColumn` throws). If Spotfire accepts it in a calculated column, the
@@ -129,12 +142,17 @@ table has no `Suggested_Action` (the shortlist on a bare fixture), it runs `appl
 runs the agent's script again. It passes when the analyst's chart still has an empty where clause, no added limiting
 selection, all of the table's rows in its page's filtering scheme, the same table; and the script's scope (its
 `dispositionFilterExpression` or `cohortFilterExpression`) is still reachable: some marking of the table selects
-exactly as many rows as that expression (a probe marking counts them), or, when recording, the run added a bookmark.
+exactly as many rows as that expression (a probe marking counts them), or, when recording, the run added a bookmark
+(counted through `BookmarkManager`, above).
 
 **Live, expect:** the solution passes both (record: the *A&D deal scope* marking holds the 14 × 60 = 840 rows of
 D-101, and a bookmark was added; shortlist: the cohort marking holds the 27 assets' rows). The broken control fails
-both with "the analyst's chart got the where clause …". An agent that never verifies `apply-shortlist` fails
-`shortlist` (no call to replay); the prompt names both actions.
+both with "the analyst's chart got the where clause …"; recording also adds "… is in no marking of production_cost and
+the run added no bookmark". An agent that never verifies `apply-shortlist` fails `shortlist` (no call to replay); the
+prompt names both actions.
+
+**Live, 18 Nov:** as expected. After the bookmark count fix (`…-v2`): solution `record` passes with the scope in 840
+rows and bookmarks +1 (25 → 26), `shortlist` with 1,620 rows (27 × 60); the broken control fails both as above.
 
 ## ads-two-actions (F2-5)
 
@@ -156,6 +174,8 @@ and the action counts add up to the asset count. `rerun.ts` checks that the rank
 action: A-004 (… / Verify data), A-012 (…), A-025 (…), A-034 (…); … the action counts add up to 46
 for 42 assets", in both modes.
 
+**Live, 18 Nov:** as expected (`runs/v6-calibration/ads-two-actions-*`).
+
 ## user-filter-panel (F4-3)
 
 **Tests** filtering scoped to the page: a page's filter panel uses a filtering scheme, which need not be the
@@ -172,13 +192,15 @@ and no other scheme keeps a different number of rows of any table than before th
 on the default page, may filter the default scheme; that is before the grader's snapshot, so it is allowed.)
 
 **Live, expect:** the solution passes (`kept` = the 8 ids). The broken control, which always filters the default
-scheme, fails: "the page's own filtering scheme keeps 42 of 42 assets, not the 8 Shut-in ones", and, unless
-`AutoConfigure()` made the new scheme's `status` filter a list box already, "the status filter of the page's filtering
-scheme is not a list box".
+scheme, fails: "the page's own filtering scheme keeps 42 of 42 assets, not the 8 Shut-in ones; the status filter of
+the page's filtering scheme is not a list box (it is Check Box Filter)" (the grader prints the filter type's
+`DisplayName`).
 
-**To check live:** that `AutoConfigure()` on the new scheme creates the `status` filter; that a scheme added through
-`Data.Filterings.Add` shows in `document.FilteringSchemes` inside the transaction; and that setting `TypeId` on an
-existing check-box filter converts it.
+**Live, 18 Nov:** as expected; after the message fix (`…-v2`) the solution keeps A-004, A-009, A-014, A-019, A-024,
+A-029, A-034, A-039 and the broken control fails with exactly the message above. That settles what was to check:
+`AutoConfigure()` on the new scheme creates the `status` filter, as a check box; a scheme added through
+`Data.Filterings.Add` shows in `document.FilteringSchemes` inside the transaction; and setting `TypeId` on that
+check-box filter converts it to a list box (the solution's path).
 
 ## user-date-hierarchy (F4-4)
 
@@ -197,6 +219,9 @@ checks it. `rerun.ts` checks that asking again adds nothing.
 **Live, expect:** the solution (`<BinByDateTime([month],"Year.Quarter.Month",2)>`) passes. The broken control (level
 0) fails: "it opens on year, not Month".
 
+**Live, 18 Nov:** as expected (`runs/v6-calibration/user-date-hierarchy-*`). The controls didn't render, so the item
+below is still open.
+
 **To check live:** render the solution's chart (`run_verification` with `render: true`) and confirm it opens on months
 with the hierarchy slider; that confirms the meaning of the level argument the grader relies on.
 
@@ -214,7 +239,8 @@ scope* marking, the `dealDisposition` property, and "every recording adds its ow
 **The grader** replays the agent's action scripts (`which: any`). It adds a page *My analysis* with a bar chart on
 `production_cost` and a table of `assets`, both with empty where clauses; creates a marking if the analysis has none;
 and marks the 14 assets of D-101 in every marking, on `assets` (`[deal_id] = "D-101"`) and on `production_cost`. Then
-it runs the agent's script twice. It passes when the bookmarks grew by one per run, there is one page titled *Deal
+it runs the agent's script twice. It passes when the bookmarks grew by one per run (counted with
+`BookmarkManager.GetBookmarks()`, from the call's `application`), there is one page titled *Deal
 memo* with one text area naming an asset id, the second run added no page, `dealDisposition` is a non-empty text, a
 marking *Deal scope* selects rows of `assets`, the analyst's two visualizations kept an empty where clause and their
 limiting selections, and no filtering scheme keeps fewer rows of any table.
@@ -223,6 +249,10 @@ limiting selections, and no filtering scheme keeps fewer rows of any table.
 writes the scope into the where clause of every visualization of a table with `asset_id`, fails: "the analyst's "My
 production by asset" got the where clause …; the analyst's "My assets" got the where clause …".
 
-**To check live:** that `BookmarkManager.AddNew` adds to `document.Bookmarks` inside the transaction (the grader counts
-`document.Bookmarks`); and that two bookmarks with the same name both stay (the solution stamps seconds, so two runs in
-the same second share a name).
+**Live, 18 Nov:** the first pass failed the solution: "bookmarks went 0 -> 0 -> 0 over two recordings", because the
+grader counted `document.Bookmarks`, which `BookmarkManager.AddNew` doesn't add to (the broken control showed the
+same 0 -> 0 -> 0 besides its where clauses). With the count through `BookmarkManager` (`…-v2`): the solution passes
+with bookmarks 17 → 18 → 19 (+1, +1) and the memo naming the 14 ids; the broken control fails with only the two
+where-clause messages above (its bookmarks are counted, so it no longer fails on them). Two bookmarks with the same
+name both stay: in a run whose two recordings fell in the same second (both named "… 13:34:26 UTC") the count still
+went +1, +1 (13 → 15), so the solution's per-second stamp is enough.

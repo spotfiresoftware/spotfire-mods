@@ -97,7 +97,9 @@ export function grade({ document, rerun }: { document: Spotfire.Dxp.Application.
     if (!statusFilter) {
         problems.push(`the page's filtering scheme has no filter on ${COLUMN}`);
     } else if (!statusFilter.As(ListBoxFilter)) {
-        problems.push(`the ${COLUMN} filter of the page's filtering scheme is not a list box (${String(statusFilter.TypeId)})`);
+        const type = statusFilter.TypeId;
+        const typeName = type ? String(type.DisplayName || type.Name) : "no type";
+        problems.push(`the ${COLUMN} filter of the page's filtering scheme is not a list box (it is ${typeName})`);
     }
     const after = schemeCounts(document, name);
     const changed = Object.keys(after).filter((key) => after[key] !== before[key]);
