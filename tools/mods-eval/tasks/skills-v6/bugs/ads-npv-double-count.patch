@@ -1,0 +1,474 @@
+diff --git a/USER_MANUAL.md b/USER_MANUAL.md
+index f17ce32..288ae7d 100644
+--- a/USER_MANUAL.md
++++ b/USER_MANUAL.md
+@@ -57,15 +57,15 @@ Scripts are internal: the assistant runs them as the skill directs.
+ | Value portfolio | reads | Values every asset or a package at a deck, rate and mode: NPV, asked price, value gap, action mix, the ranking, the actionable cohort. |
+ | Read disposition evidence | reads | Reads the deal scope (marked assets, else the actionable cohort), the six sensitivity readings, the dominant driver and the disposition entry the evidence supports. Needs the valuation applied. |
+ | Add data quality evidence | changes | Adds the *Data quality* page: a cause chart, a table of the suspect rows, and the marking that selects them. Running it again rebuilds the page. |
+-| Apply valuation | changes | Adds the eight valuation calculated columns, registers the four steering document properties and builds the *Screening ranking* page. |
++| Apply valuation | changes | Adds the seven valuation calculated columns, registers the four steering document properties and builds the *Screening ranking* page. |
+ | Apply shortlist | changes | Marks the actionable cohort (or the top-ranked assets) so the sensitivity page re-scopes. |
+ | Show disposition drivers | changes | Builds the *Sensitivity and KPIs* page. Nothing on it is persisted: the bars and tiles are axis expressions. |
+ | Record disposition | changes | Saves a bookmark of the deal scope, writes the *Deal memo* and the `dealDisposition` document property, in one undo step. |
+ 
+ The assistant tells you what a script will add before it runs it, unless you asked for exactly that.
+ 
+-**Effect of Apply valuation.** Eight columns appear on your asset-months table: `Deck_Price_USD`, `Net_CF_USD`,
+-`Asset_Row_Share`, `NPV_MUSD`, `PV10_MUSD`, `Breakeven_USDbbl`, `Payback_Months` and `Suggested_Action`. Four document
++**Effect of Apply valuation.** Seven columns appear on your asset-months table: `Deck_Price_USD`, `Net_CF_USD`,
++`NPV_MUSD`, `PV10_MUSD`, `Breakeven_USDbbl`, `Payback_Months` and `Suggested_Action`. Four document
+ properties are registered. The *Screening ranking* page has a ranked bar chart coloured by recommended action and an
+ action-mix chart beside it; click an action bar to narrow the ranking to it. Your own columns are untouched.
+ 
+diff --git a/mod-manifest.json b/mod-manifest.json
+index b2dc1b0..d2db9ac 100644
+--- a/mod-manifest.json
++++ b/mod-manifest.json
+@@ -280,7 +280,7 @@
+         {
+             "id": "apply-valuation",
+             "name": "Apply valuation",
+-            "description": "Add the eight valuation calculated columns, register the four steering document properties, and build the ranking page.",
++            "description": "Add the seven valuation calculated columns, register the four steering document properties, and build the ranking page.",
+             "file": "build/actions/apply-valuation.js",
+             "visibility": "internal",
+             "parameters": [
+diff --git a/resources/text/strings.en.json b/resources/text/strings.en.json
+index 09c952c..ece853f 100644
+--- a/resources/text/strings.en.json
++++ b/resources/text/strings.en.json
+@@ -67,7 +67,7 @@
+       "maxLength": null
+     },
+     "script.apply-valuation.description": {
+-      "value": "Add the eight valuation calculated columns, register the four steering document properties, and build the ranking page.",
++      "value": "Add the seven valuation calculated columns, register the four steering document properties, and build the ranking page.",
+       "description": "Action description shown in the Spotfire action configuration dialog.",
+       "maxLength": null
+     },
+diff --git a/skills/ad-screening-playbook/SKILL.md b/skills/ad-screening-playbook/SKILL.md
+index a71e761..5a6ede6 100644
+--- a/skills/ad-screening-playbook/SKILL.md
++++ b/skills/ad-screening-playbook/SKILL.md
+@@ -90,7 +90,7 @@ Run **Value portfolio** for the whole portfolio (no `assetIds`). Branch on the r
+ - If `belowRankingFloor` is true, say how many assets passed the gate (`minAssetsForRanking` is the floor), and stop.
+ - If `shortHistory.assets` is not empty, name those assets and the floor in `minMonthsPerAsset`.
+ 
+-Say what will be added: the eight valuation calculated columns on the asset-months table, the four document
++Say what will be added: the seven valuation calculated columns on the asset-months table, the four document
+ properties (`screenMode`, `discountRate`, `priceDeck`, `breakevenThreshold`) and the *Screening ranking* page. The user
+ asked for the screen, so then run **Apply valuation** with the same columns, `screenMode`, `priceDeck`,
+ `discountRate`, `inputs.breakevenThresholdUsdPerBoe` as `breakevenThreshold`, and `referenceLineValue`. Pass
+diff --git a/skills/ad-screening-playbook/references/thresholds.md b/skills/ad-screening-playbook/references/thresholds.md
+index 84d1286..8d8f7e7 100644
+--- a/skills/ad-screening-playbook/references/thresholds.md
++++ b/skills/ad-screening-playbook/references/thresholds.md
+@@ -25,7 +25,7 @@ behind an explicit confirmation, so it is never silent.
+ 
+ ## What re-flows without re-running anything
+ 
+-The eight valuation columns reference `DocumentProperty("discountRate")`,
++The seven valuation columns reference `DocumentProperty("discountRate")`,
+ `DocumentProperty("priceDeck")` and `DocumentProperty("breakevenThreshold")` **as expressions**, not
+ as baked-in values. So:
+ 
+diff --git a/spec/acquisition-divestiture-screening-brs.md b/spec/acquisition-divestiture-screening-brs.md
+index 4e7fc37..fcd54c5 100644
+--- a/spec/acquisition-divestiture-screening-brs.md
++++ b/spec/acquisition-divestiture-screening-brs.md
+@@ -489,7 +489,7 @@ than starting a new one:
+      Corporate Low, 10 % — Bid 6 · Bid contingent 21 · Pass 9 · Verify data 6. Narrow the analysis to
+      the 27 assets that clear the bid test? Narrow and continue · Continue on the full package ·
+      Re-run at another deck · Focus one of the top assets." The runbook **ends its turn** again: the
+-     eight calculated columns and four document properties have just landed, the analyst reviews the
++     seven calculated columns and four document properties have just landed, the analyst reviews the
+      valuation before `disposition-writer` runs, and the `Screening shortlist` recommendation is put
+      to them here — narrowing before the sensitivity is what makes the tornado describe the
+      shortlist rather than the whole package.
+diff --git a/spec/acquisition-divestiture-screening-tdd.md b/spec/acquisition-divestiture-screening-tdd.md
+index 6e8cdd5..8fa9a1f 100644
+--- a/spec/acquisition-divestiture-screening-tdd.md
++++ b/spec/acquisition-divestiture-screening-tdd.md
+@@ -85,7 +85,7 @@ the solution.
+ | `A2` | **No data function.** No Python and no `.sfd` ships in this solution. Every persisted number is a Spotfire calculated column; every transient number is an axis expression. The project is held at "Tier A — Spotfire expressions only". | `BRS §Agent kind / assumptions` | `agent-vs-builtin-tools` | `datafunction/` must not exist. `src/utils/` must contain **no numerical utility** — see §8. The `init-project` Python virtual environment and root `requirements.txt` were deliberately skipped for the same reason. |
+ | `A3` | **Built-in tools considered.** The valuation is delivered by a custom agent because three capabilities have no built-in orchestrator tool: adding a calculated column, setting a document property, and holding loaded data across a blocking mid-run prompt. The disposition is delivered by a custom agent because a filter + text-area + document-property write must land as **one** accepted action in a single undo step. Everything else in the workflow — entity discovery, flat aggregation, chart construction, axis expressions, colouring, layout, marking, chart read-back — is done by the skill runbook with built-in tools. | `TDD design decision` | `agent-vs-builtin-tools` | A third agent would have to land on a named residual row of the pattern's matrix or it must be a reflective write instead. |
+ | `A4` | **The asset-months fact table is denormalised.** It carries the working interest, the three deck oil prices, the basis differential, and the asked price alongside the monthly volume and cost columns. | `TDD design decision` | `agent-vs-builtin-tools` · `join-flags-on-source` | **Forced, not chosen.** The DataFlow API exposes no join or union, and the documented workaround — a multi-input Python data function — is prohibited by `A2`. A Spotfire calculated column cannot reach across tables. Every input the valuation expressions reference must therefore already be on the row. `assets`, `price_decks` and `deals` remain as analyst-facing register / reference tables. Recorded here so a reviewer does not read the denormalisation as sloppiness. |
+-| `A5` | **The agent additively mutates the asset-months table's schema**, appending eight calculated columns (`Deck_Price_USD`, `Net_CF_USD`, `Asset_Row_Share`, `NPV_MUSD`, `PV10_MUSD`, `Breakeven_USDbbl`, `Payback_Months`, `Suggested_Action`). Existing columns and their formatters are untouched. The analyst accepts this side effect by accepting the `npv_ranking` card. | `BRS §4 / NPV ranking` | `join-flags-on-source` | The allow-list is exactly those eight names, exported as `VALUATION_COLUMNS` from `src/utils/screening.ts`. Downstream visuals colour and filter on `[Suggested_Action]` directly — no CSV-of-IDs parameter is ever passed to an action script. `Asset_Row_Share` is plumbing rather than a metric — see §5.1. |
++| `A5` | **The agent additively mutates the asset-months table's schema**, appending seven calculated columns (`Deck_Price_USD`, `Net_CF_USD`, `NPV_MUSD`, `PV10_MUSD`, `Breakeven_USDbbl`, `Payback_Months`, `Suggested_Action`). Existing columns and their formatters are untouched. The analyst accepts this side effect by accepting the `npv_ranking` card. | `BRS §4 / NPV ranking` | `join-flags-on-source` | The allow-list is exactly those seven names, exported as `VALUATION_COLUMNS` from `src/utils/screening.ts`. Downstream visuals colour and filter on `[Suggested_Action]` directly — no CSV-of-IDs parameter is ever passed to an action script. |
+ | `A6` | **Goal — visuals re-categorise automatically on a property edit.** Because the valuation columns reference `DocumentProperty("discountRate")`, `DocumentProperty("priceDeck")` and `DocumentProperty("breakevenThreshold")`, editing any of the three re-flows the ranking chart, the tornado and the KPI tiles **without re-running the agent**. | `BRS §4 / NPV ranking — "what the analyst can then observe"` | `join-flags-on-source` · `editable-document-property` | This is the primary user-facing benefit of persisting the valuation as expressions rather than as values, and it is why the design does not materialise a supporting DataTable of numbers. |
+ | `A7` | Volume is expressed in **barrels of oil equivalent** and valued at a single oil-equivalent price net of the basis differential. Gas price is carried on the `price_decks` reference table for charting but does not enter the valuation. | `TDD design decision` | — | Keeps the cash-flow expression single-term and auditable in the *Add Calculated Column* dialog. A two-stream (oil + gas) valuation would need a second volume column on the fact table and is a scope change. |
+ | `A8` | The **abandonment liability is a terminal scalar**, present on the final month's row of each asset and zero elsewhere, and is subtracted inside the monthly net cash flow. | `BRS §Open decisions` (build brief §15 default) | — | The build brief left this open with "terminal scalar" as the default; this TDD takes the default. |
+@@ -216,7 +216,7 @@ Domain vocabulary, translated to Spotfire operations (from the KS industry scena
+ 
+ | Table | Key Columns | Description |
+ |---|---|---|
+-| `production_cost` (**the fact table**) | `asset_id` (String), `month` (Date), `month_index` (Integer), `volume_boe` (Real, nullable), `opex_usd` (Real), `capex_usd` (Real), `abandonment_usd` (Real), `wi` (Real), `oil_price_strip_usd_bbl` (Real), `oil_price_corp_low_usd_bbl` (Real), `oil_price_corp_high_usd_bbl` (Real), `differential_usd_bbl` (Real), `asked_price_musd` (Real, nullable) | One row per asset-month. 42 assets × 60 months = 2 520 rows. Denormalised per `A4` — every input the valuation expressions reference is on the row, because there is no join available. This is the table the eight calculated columns are added to. |
++| `production_cost` (**the fact table**) | `asset_id` (String), `month` (Date), `month_index` (Integer), `volume_boe` (Real, nullable), `opex_usd` (Real), `capex_usd` (Real), `abandonment_usd` (Real), `wi` (Real), `oil_price_strip_usd_bbl` (Real), `oil_price_corp_low_usd_bbl` (Real), `oil_price_corp_high_usd_bbl` (Real), `differential_usd_bbl` (Real), `asked_price_musd` (Real, nullable) | One row per asset-month. 42 assets × 60 months = 2 520 rows. Denormalised per `A4` — every input the valuation expressions reference is on the row, because there is no join available. This is the table the seven calculated columns are added to. |
+ | `assets` | `asset_id` (String), `asset_name` (String), `field` (String), `operator` (String), `WI` (Real), `status` (String), `first_prod_date` (Date), `deal_id` (String) | The asset register. Related to `production_cost` on `asset_id` so marking propagates. Supplies display names and the `field` / `operator` grouping for the details visualisation. |
+ | `price_decks` | `date` (Date), `deck_name` (String), `oil_usd_bbl` (Real), `gas_usd_mcf` (Real), `differential_usd_bbl` (Real) | The three decks — `Strip`, `Corporate Low`, `Corporate High` — in tall form, for charting the deck comparison. Reference only; the valuation reads the denormalised deck columns on the fact table. |
+ | `deals` (optional) | `deal_id` (String), `deal_name` (String), `counterparty` (String), `close_date` (Date), `asked_price_musd` (Real) | The candidate packages. Optional — see `A23`. When present, `asked_price_musd` is also denormalised onto the fact table so the acquisition bid branch can reference it. |
+@@ -246,7 +246,7 @@ open. They ask the chat orchestrator to run the A&D screening playbook.
+ **Agent behavior:** The runbook asks *"acquisition or divestiture?"* and *"discount rate?"*, runs the
+ `run_sql` data-quality count, marks the suspects, and checkpoints. On continue it dispatches
+ `portfolio-valuation`, answering its price-deck prompt with `Corporate Low`. The agent resolves the
+-fact table by shape, builds a read-only DataFlow carrying the eight valuation expressions, reads the
++fact table by shape, builds a read-only DataFlow carrying the seven valuation expressions, reads the
+ per-asset results, ranks by `NPV_MUSD` descending, and emits the ranking card, up to four ranked
+ asset sub-cards, and the shortlist card. The runbook auto-applies the `npv_ranking` card only — the
+ sub-cards are navigation and are offered rather than applied, since each rebuilds the same page —
+@@ -415,7 +415,7 @@ fires first in `Suggested_Action`, so no defective asset can be recommended for
+   `context.Visual` is not read.
+ 
+ - **Insight Phase logic:**
+-  1. **Dynamic column resolution**, as above, plus the eight valuation columns from `A5`. Those
++  1. **Dynamic column resolution**, as above, plus the seven valuation columns from `A5`. Those
+      seven may be referenced by hardcoded name because the agent created them — but their *presence*
+      is checked, and when they are absent the agent fires a `TextInsight` telling the analyst to run
+      the valuation first.
+@@ -607,7 +607,7 @@ fires first in `Suggested_Action`, so no defective asset can be recommended for
+ 
+ | Script name | ID | Purpose | Consumed by cards | What it does to the document |
+ |---|---|---|---|---|
+-| Apply valuation | `apply_valuation` | `explanation` | `portfolio_valuation.npv_ranking`, `portfolio_valuation.asset_detail_1` … `asset_detail_4` | Adds the eight valuation calculated columns to the fact table, registers four document properties, creates the *Screening ranking* page with a ranked bar chart and an action-mix bar chart, relates the fact table to the asset register. |
++| Apply valuation | `apply_valuation` | `explanation` | `portfolio_valuation.npv_ranking`, `portfolio_valuation.asset_detail_1` … `asset_detail_4` | Adds the seven valuation calculated columns to the fact table, registers four document properties, creates the *Screening ranking* page with a ranked bar chart and an action-mix bar chart, relates the fact table to the asset register. |
+ | Apply shortlist | `apply_shortlist` | `recommendation` | `portfolio_valuation.screening_shortlist` | Marks the actionable cohort; the sensitivity page's visuals are limited by that marking and re-scope with it. Writes no `WhereClauseExpression` and creates no visualization. **Order-dependent:** its predicate reads `Suggested_Action`, so `apply_valuation` must have run first; the script checks for the column and refuses with a diagnostic rather than writing an expression over a column that does not exist. |
+ | Show disposition drivers | `show_disposition_drivers` | `explanation` | `disposition_writer.disposition_drivers` | Creates the *Sensitivity and KPIs* and *Deal memo* pages; adds the six-bar tornado chart, the three KPI tiles, and the work-queue cross table that marks into both. |
+ | Record disposition | `record_disposition` | `recommendation` | `disposition_writer.deal_disposition` | **One atomic action:** applies the disposition filter, writes the sentence into a text area on the deal-memo page, and writes `dealDisposition`. Single undo step. |
+@@ -634,9 +634,6 @@ Deck_Price_USD
+ Net_CF_USD
+   [wi] * ([Deck_Price_USD] * [volume_boe] - [opex_usd] - [capex_usd] - [abandonment_usd])
+ 
+-Asset_Row_Share
+-  1 / (Count() OVER ([asset_id]))
+-
+ NPV_MUSD
+   Sum([Net_CF_USD] / Power(1 + DocumentProperty("discountRate") / 12, [month_index]))
+     OVER ([asset_id]) / 1000000
+@@ -693,16 +690,6 @@ Notes on the derivation, recorded so a reviewer can check the design rather than
+ - **`Deck_Price_USD` and `Net_CF_USD` are helper columns**, two beyond the five the BRS names. They
+   exist so each of the five headline columns fits on a screen in the *Add Calculated Column* dialog.
+   Both are in the `A5` allow-list.
+-- **`Asset_Row_Share` is plumbing, not a metric.** `NPV_MUSD` and `PV10_MUSD` are `OVER ([asset_id])`
+-  windows, so each asset's value repeats on every one of its monthly rows; summing one across the
+-  portfolio multiplies it by the month count. Weighting each row by `1 / (Count() OVER ([asset_id]))`
+-  fixes that — `Sum([NPV_MUSD] * [Asset_Row_Share])` is the portfolio NPV, and the weight
+-  re-evaluates against the visible rows, so it survives filtering. It exists **as a column** because
+-  Spotfire rejects the same divisor written inline: `Sum([NPV_MUSD] / (Count() OVER ([asset_id])))`
+-  is not a valid axis expression. `perAssetOnce()` in `src/utils/screening.ts` composes the
+-  multiplication; it applies to the analyst's asked-price column too, which is per-asset for the same
+-  reason. A chart whose category axis is already the asset needs none of this — plain `Avg(...)` says
+-  the same thing (§ *Per-script specification*, `apply_valuation` step 6).
+ - **`PV10_MUSD` and `Breakeven_USDbbl` discount at a fixed 10 %**, deliberately — they are the
+   rate-independent comparators. Only `NPV_MUSD` follows `discountRate`.
+ - **The monthly discount factor is `Power(1 + r/12, month_index)`.** The build brief wrote
+@@ -742,16 +729,9 @@ shocked term:
+ ```
+ Sum([wi] * ([Deck_Price_USD] * 1.1 * [volume_boe] - [opex_usd] - [capex_usd] - [abandonment_usd])
+       / Power(1 + DocumentProperty("discountRate") / 12, [month_index])) / 1000000
+-- Sum([NPV_MUSD] * [Asset_Row_Share])
++- Sum([NPV_MUSD])
+ ```
+ 
+-**The baseline term is weighted by `Asset_Row_Share` on purpose.** `NPV_MUSD` is an
+-`OVER ([asset_id])` window, so it repeats on every monthly row; a bare `Sum([NPV_MUSD])` returns the
+-portfolio NPV multiplied by the month count (~60×), while the shocked term above is a genuine
+-row-level sum. Subtracting the two then yields ≈ −(portfolio NPV) for every bar, which reads as "all
+-six drivers are catastrophic and identical" — the signature of this bug. The weight is a calculated
+-column rather than an inline divisor because the inline form is not a valid expression (§5.1).
+-
+ | Bar | Shocked term |
+ |---|---|
+ | Price +10 % | `[Deck_Price_USD] * 1.1` |
+@@ -768,16 +748,14 @@ plotted ΔNPV values back to name the dominant driver in prose (BRS §2, step 7)
+ 
+ | Mode | Tile | Expression |
+ |---|---|---|
+-| Acquisition | Portfolio NPV ($M) | `Sum([NPV_MUSD] * [Asset_Row_Share])` |
+-| Acquisition | Value gap vs. ask ($M) | `Sum([NPV_MUSD] * [Asset_Row_Share]) - Sum([asked_price_musd] * [Asset_Row_Share])` |
+-| Acquisition | Assets clearing the bid test | `UniqueCount(If([Suggested_Action] = "Bid" or [Suggested_Action] = "Bid contingent", [asset_id]))` |
+-| Divestiture | Portfolio NPV ($M) | `Sum([NPV_MUSD] * [Asset_Row_Share])` |
+-| Divestiture | NPV released by divest cohort ($M) | `Sum(If([Suggested_Action] = "Divest", [NPV_MUSD] * [Asset_Row_Share]))` |
+-| Divestiture | Assets to divest | `UniqueCount(If([Suggested_Action] = "Divest", [asset_id]))` |
++| Acquisition | Portfolio NPV ($M) | `Sum([NPV_MUSD])` |
++| Acquisition | Value gap vs. ask ($M) | `Sum([NPV_MUSD]) - Sum([asked_price_musd])` |
++| Acquisition | Assets clearing the bid test | `Count(If([Suggested_Action] = "Bid" or [Suggested_Action] = "Bid contingent", [asset_id]))` |
++| Divestiture | Portfolio NPV ($M) | `Sum([NPV_MUSD])` |
++| Divestiture | NPV released by divest cohort ($M) | `Sum(If([Suggested_Action] = "Divest", [NPV_MUSD]))` |
++| Divestiture | Assets to divest | `Count(If([Suggested_Action] = "Divest", [asset_id]))` |
+ 
+-All three tiles are `axis-level` formatted per `A21`. The `Asset_Row_Share` weight and `UniqueCount`
+-are both there for the same reason: the fact table is asset-**months**, so a per-asset value summed
+-raw is inflated by the month count and a row count is not an asset count.
++All three tiles are `axis-level` formatted per `A21`.
+ 
+ ### Per-script specification
+ 
+@@ -831,7 +809,7 @@ raw is inflated by the month count and a row count is not an asset count.
+    `TryGetProperty` first and seeds only when absent, so a second run never overwrites the analyst's
+    edit (`A11`–`A14`). Skip `breakevenThreshold` when the received value is `0`.
+    **This script owns these four registrations** — no other script and no agent may register them.
+-3. **Add the eight calculated columns.** Call
++3. **Add the seven calculated columns.** Call
+    `buildValuationExpressions(resolvedNames, { screenMode, hasAskedPrice }, "documentProperty")` and
+    for each returned `{ name, expression }`: probe `sourceTable.Columns.TryGetValue(name, …)`; when
+    present, assign `.Expression` (so a re-run with a different `screenMode` rewrites
+@@ -845,11 +823,9 @@ raw is inflated by the month count and a row count is not an asset count.
+ 5. **Resolve the ranking page** with `addOrFindPage(document, T("script.apply_valuation.page.title"))`
+    (`A20`). Set the page layout to side-by-side.
+ 6. **Add the ranking bar chart.** `page.Visuals.AddNew(BarChart)`, bound to `sourceTable`.
+-   X axis `categoricalAxis(assetIdColumn)`; Y axis `Avg([NPV_MUSD])` in acquisition mode,
+-   `Avg([PV10_MUSD]) / Sum([${volumeColumn}])` in divestiture mode — `Avg` rather than `Sum` because
+-   the category axis already groups by asset and every valuation column is constant across that
+-   asset's monthly rows (§5.2). `SortedBars = true` sorts by value. Colour by
+-   `categoricalAxis("Suggested_Action")`.
++   X axis `categoricalAxis(assetIdColumn)`; Y axis `Sum([NPV_MUSD])` in acquisition mode,
++   `Sum([PV10_MUSD]) / Sum([${volumeColumn}])` in divestiture mode. `SortedBars = true` sorts by
++   value. Colour by `categoricalAxis("Suggested_Action")`.
+ 
+    Two deviations from the original design, both recorded rather than silently applied:
+ 
+diff --git a/src/scripts/actions/apply-valuation.ts b/src/scripts/actions/apply-valuation.ts
+index 0096ac3..9a29d0b 100644
+--- a/src/scripts/actions/apply-valuation.ts
++++ b/src/scripts/actions/apply-valuation.ts
+@@ -1,7 +1,7 @@
+ /**
+  * @spec-id action_scripts.apply_valuation
+  *
+- * Adds the eight valuation calculated columns to the analyst's asset-months
++ * Adds the seven valuation calculated columns to the analyst's asset-months
+  * table, registers the four steering document properties, and builds the
+  * screening ranking page.
+  *
+@@ -122,7 +122,7 @@ export function applyValuation({
+         );
+         document.Properties.Set(DISCOUNT_RATE_DOCUMENT_PROPERTY, discountRate);
+ 
+-        // Step 2 — add the eight calculated columns, in dependency order.
++        // Step 2 — add the seven calculated columns, in dependency order.
+         const cols: ResolvedValuationColumns = {
+             assetIdColumn,
+             monthIndexColumn,
+@@ -206,11 +206,9 @@ export function applyValuation({
+         ranking.Data.DataTableReference = sourceTable;
+         ranking.Orientation = BarChartOrientation.Horizontal;
+         ranking.XAxis.Expression = categoricalAxis(assetIdColumn);
+-        // Avg, not Sum: the category axis is already the asset, and every
+-        // valuation column is constant across that asset's monthly rows.
+         ranking.YAxis.Expression = isDivestiture
+-            ? `Avg([${COL_PV10}]) / Sum([${volumeColumn}])`
+-            : `Avg([${COL_NPV}])`;
++            ? `Sum([${COL_PV10}]) / Sum([${volumeColumn}])`
++            : `Sum([${COL_NPV}])`;
+         // The cohort is the message, not a legend.
+         ranking.ColorAxis.Expression = categoricalAxis(COL_SUGGESTED_ACTION); // lint:keep-default-palette
+         ranking.SortedBars = true;
+diff --git a/src/utils/portfolioReadout.ts b/src/utils/portfolioReadout.ts
+index ed702fb..e43d8fb 100644
+--- a/src/utils/portfolioReadout.ts
++++ b/src/utils/portfolioReadout.ts
+@@ -3,7 +3,7 @@
+  *
+  * The figures the read-only scripts return, read once, in one place:
+  *
+- *  - the per-asset valuation (the eight valuation expressions, evaluated by the
++ *  - the per-asset valuation (the seven valuation expressions, evaluated by the
+  *    Spotfire expression engine in a read-only DataFlow, so the figures are the
+  *    ones the calculated columns show once **Apply valuation** has run);
+  *  - the deal-scope reading and the six ΔNPV readings behind the tornado.
+diff --git a/src/utils/screening.ts b/src/utils/screening.ts
+index 8887e8d..b60ba3d 100644
+--- a/src/utils/screening.ts
++++ b/src/utils/screening.ts
+@@ -111,8 +111,6 @@ export function readDealDispositionFromDocument(
+ 
+ export const COL_DECK_PRICE = "Deck_Price_USD";
+ export const COL_NET_CF = "Net_CF_USD";
+-/** Each row's fraction of its asset: `1 / months in the asset`. See {@link perAssetOnce}. */
+-export const COL_ASSET_ROW_SHARE = "Asset_Row_Share";
+ export const COL_NPV = "NPV_MUSD";
+ export const COL_PV10 = "PV10_MUSD";
+ export const COL_BREAKEVEN = "Breakeven_USDbbl";
+@@ -126,7 +124,6 @@ export const COL_SUGGESTED_ACTION = "Suggested_Action";
+ export const VALUATION_COLUMNS = [
+     COL_DECK_PRICE,
+     COL_NET_CF,
+-    COL_ASSET_ROW_SHARE,
+     COL_NPV,
+     COL_PV10,
+     COL_BREAKEVEN,
+@@ -281,7 +278,7 @@ function pv10Factor(cols: ResolvedValuationColumns): string {
+ }
+ 
+ /**
+- * Build the eight calculated-column expressions, in dependency order.
++ * Build the seven calculated-column expressions, in dependency order.
+  *
+  * Both scripts call this: the read-only script renders with `"literal"` into a
+  * read-only DataFlow, the `apply-valuation` action script renders with
+@@ -308,10 +305,6 @@ export function buildValuationExpressions(
+         `Sum(${ref(COL_NET_CF)} / ${discountFactor(cols, params, rendering)})` +
+         ` OVER (${ref(cols.assetIdColumn)}) / 1000000`;
+ 
+-    // Carries the windowed row count into a column, because an axis expression
+-    // may not nest `Count() OVER (...)` inside an aggregation.
+-    const assetRowShare = `1 / (Count() OVER (${ref(cols.assetIdColumn)}))`;
+-
+     const pv10 =
+         `Sum(${ref(COL_NET_CF)} / ${pv10Factor(cols)})` +
+         ` OVER (${ref(cols.assetIdColumn)}) / 1000000`;
+@@ -332,7 +325,6 @@ export function buildValuationExpressions(
+     return [
+         { name: COL_DECK_PRICE, expression: deckPrice },
+         { name: COL_NET_CF, expression: netCf },
+-        { name: COL_ASSET_ROW_SHARE, expression: assetRowShare },
+         { name: COL_NPV, expression: npv },
+         { name: COL_PV10, expression: pv10 },
+         { name: COL_BREAKEVEN, expression: breakeven },
+@@ -401,36 +393,6 @@ export interface ShockParameters {
+     rateShockPoints: number;
+ }
+ 
+-/**
+- * One asset's worth of a per-asset column, per row — for aggregates that span
+- * assets.
+- *
+- * `NPV_MUSD`, `PV10_MUSD` and the asked price are constant within an asset — the
+- * first two because they are `OVER ([asset_id])` windows — so they repeat on
+- * every monthly row. Summing one of them across a portfolio multiplies it by the
+- * month count (~60× here). Weighting each row by {@link COL_ASSET_ROW_SHARE}
+- * (`1 / months in the asset`) makes the sum come out per asset.
+- *
+- * **The weight is a calculated column, so it is computed over the whole table
+- * and does not re-evaluate under a filter or a limiting marking.** The sum stays
+- * exact only while every selection is asset-grained — all of an asset's months
+- * or none. Every selection in this mod is: the cohort filter and the disposition
+- * filter are `Suggested_Action` predicates, and the work queue's finest markable
+- * unit is one `<Suggested_Action NEST asset_id>` row. A month-grained selection
+- * would under-count by the fraction of months it drops.
+- *
+- * It is a calculated column rather than an inline divisor because Spotfire
+- * rejects `Count() OVER (...)` nested inside an aggregation in an axis
+- * expression — `Sum([NPV_MUSD] / (Count() OVER ([asset_id])))` is not a valid
+- * expression.
+- *
+- * Not for a chart whose category axis is already the asset: plain `Avg(...)`
+- * says the same thing there.
+- */
+-export function perAssetOnce(columnName: string): string {
+-    return `${ref(columnName)} * ${ref(COL_ASSET_ROW_SHARE)}`;
+-}
+-
+ /**
+  * The six ΔNPV expressions plotted on the tornado, each measured against the
+  * persisted NPV_MUSD. Transient — nothing here is ever written to the document.
+@@ -441,7 +403,7 @@ export function buildTornadoExpressions(
+     shocks: ShockParameters,
+     rendering: ExpressionRendering
+ ): TornadoBar[] {
+-    const baseline = `Sum(${perAssetOnce(COL_NPV)})`;
++    const baseline = `Sum(${ref(COL_NPV)})`;
+ 
+     const shocked = (price: string, opex: string, rate: string): string =>
+         `Sum(${ref(cols.workingInterestColumn)} * (${price} * ${ref(cols.volumeColumn)}` +
+@@ -487,7 +449,7 @@ export function buildKpiExpressions(
+ ): KpiExpression[] {
+     const portfolioNpv: KpiExpression = {
+         tileKey: "portfolioNpv",
+-        expression: `Sum(${perAssetOnce(COL_NPV)})`,
++        expression: `Sum(${ref(COL_NPV)})`,
+     };
+ 
+     if (screenMode === SCREEN_MODE_DIVESTITURE) {
+@@ -495,13 +457,11 @@ export function buildKpiExpressions(
+             portfolioNpv,
+             {
+                 tileKey: "npvReleased",
+-                expression:
+-                    `Sum(If(${ref(COL_SUGGESTED_ACTION)} = "Divest",` +
+-                    ` ${perAssetOnce(COL_NPV)}))`,
++                expression: `Sum(If(${ref(COL_SUGGESTED_ACTION)} = "Divest", ${ref(COL_NPV)}))`,
+             },
+             {
+                 tileKey: "divestCount",
+-                expression: `UniqueCount(If(${ref(COL_SUGGESTED_ACTION)} = "Divest", ${ref(cols.assetIdColumn)}))`,
++                expression: `Count(If(${ref(COL_SUGGESTED_ACTION)} = "Divest", ${ref(cols.assetIdColumn)}))`,
+             },
+         ];
+     }
+@@ -510,15 +470,13 @@ export function buildKpiExpressions(
+     if (cols.askedPriceColumn) {
+         tiles.push({
+             tileKey: "valueGap",
+-            expression:
+-                `Sum(${perAssetOnce(COL_NPV)})` +
+-                ` - Sum(${perAssetOnce(cols.askedPriceColumn)})`,
++            expression: `Sum(${ref(COL_NPV)}) - Sum(${ref(cols.askedPriceColumn)})`,
+         });
+     }
+     tiles.push({
+         tileKey: "bidCount",
+         expression:
+-            `UniqueCount(If(${ref(COL_SUGGESTED_ACTION)} = "Bid"` +
++            `Count(If(${ref(COL_SUGGESTED_ACTION)} = "Bid"` +
+             ` or ${ref(COL_SUGGESTED_ACTION)} = "Bid contingent", ${ref(cols.assetIdColumn)}))`,
+     });
+     return tiles;
+diff --git a/src/utils/valuationFlows.ts b/src/utils/valuationFlows.ts
+index dc45706..121f7ae 100644
+--- a/src/utils/valuationFlows.ts
++++ b/src/utils/valuationFlows.ts
+@@ -34,7 +34,7 @@ export const TORNADO_COLUMN_PREFIX = "Tornado_";
+ export const SEED_THRESHOLD_COLUMN = "Seed_Threshold_USD";
+ 
+ /**
+- * Evaluate the eight valuation expressions over `table` and return the rows.
++ * Evaluate the seven valuation expressions over `table` and return the rows.
+  * Read-only: the document is never mutated.
+  */
+ export function evaluateValuationFlow(
+diff --git a/tests/utils/screening.test.ts b/tests/utils/screening.test.ts
+index 8f1d3bd..0201dbb 100644
+--- a/tests/utils/screening.test.ts
++++ b/tests/utils/screening.test.ts
+@@ -17,7 +17,6 @@ import "../spotfire-stub.ts";
+ 
+ import {
+     ACTION_VERIFY_DATA,
+-    COL_ASSET_ROW_SHARE,
+     COL_BREAKEVEN,
+     COL_DECK_PRICE,
+     COL_NET_CF,
+@@ -69,12 +68,11 @@ const PARAMS: ValuationParameters = {
+ };
+ 
+ describe("buildValuationExpressions", () => {
+-    it("emits the eight allow-listed columns in dependency order", () => {
++    it("emits the seven allow-listed columns in dependency order", () => {
+         const names = buildValuationExpressions(COLS, PARAMS, "literal").map((e) => e.name);
+         assert.deepEqual(names, [
+             COL_DECK_PRICE,
+             COL_NET_CF,
+-            COL_ASSET_ROW_SHARE,
+             COL_NPV,
+             COL_PV10,
+             COL_BREAKEVEN,
+@@ -193,15 +191,9 @@ describe("buildTornadoExpressions", () => {
+         );
+     });
+ 
+-    it("measures every bar against one row's worth of the persisted NPV column", () => {
++    it("measures every bar against the persisted NPV column", () => {
+         for (const bar of buildTornadoExpressions(COLS, PARAMS, shocks, "literal")) {
+-            assert.match(bar.expression, /- Sum\(\[NPV_MUSD\] \* \[Asset_Row_Share\]\)$/);
+-        }
+-    });
+-
+-    it("never nests a windowed count inside an aggregation", () => {
+-        for (const bar of buildTornadoExpressions(COLS, PARAMS, shocks, "literal")) {
+-            assert.doesNotMatch(bar.expression, /Count\(\) OVER/);
++            assert.match(bar.expression, /- Sum\(\[NPV_MUSD\]\)$/);
+         }
+     });
+ 

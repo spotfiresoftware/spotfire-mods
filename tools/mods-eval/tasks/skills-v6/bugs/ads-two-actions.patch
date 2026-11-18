@@ -1,0 +1,58 @@
+diff --git a/spec/acquisition-divestiture-screening-tdd.md b/spec/acquisition-divestiture-screening-tdd.md
+index 6e8cdd5..6955e64 100644
+--- a/spec/acquisition-divestiture-screening-tdd.md
++++ b/spec/acquisition-divestiture-screening-tdd.md
+@@ -658,8 +658,7 @@ Payback_Months
+ 
+ Suggested_Action      -- Acquisition mode
+   Case
+-    When Max(If([volume_boe] is null or [wi] <= 0, 1, 0)) OVER ([asset_id]) = 1
+-                                                          Then "Verify data"
++    When [volume_boe] is null or [wi] <= 0                Then "Verify data"
+     When [Breakeven_USDbbl] > 3 * DocumentProperty("breakevenThreshold")
+                                                           Then "Verify data"
+     When [NPV_MUSD] >= [asked_price_musd]                 Then "Bid"
+@@ -670,8 +669,7 @@ Suggested_Action      -- Acquisition mode
+ 
+ Suggested_Action      -- Divestiture mode
+   Case
+-    When Max(If([volume_boe] is null or [wi] <= 0, 1, 0)) OVER ([asset_id]) = 1
+-                                                          Then "Verify data"
++    When [volume_boe] is null or [wi] <= 0                Then "Verify data"
+     When [Breakeven_USDbbl] > 3 * DocumentProperty("breakevenThreshold")
+                                                           Then "Verify data"
+     When [Breakeven_USDbbl] > DocumentProperty("breakevenThreshold")
+@@ -683,13 +681,6 @@ Suggested_Action      -- Divestiture mode
+ 
+ Notes on the derivation, recorded so a reviewer can check the design rather than re-derive it:
+ 
+-- **The data-quality guard is windowed to the asset.** Every other input to `Suggested_Action` is
+-  already `OVER ([asset_id])` and therefore constant across the asset's rows; a row-level
+-  `[volume_boe] is null or [wi] <= 0` test is not, so it labelled the defective *months*
+-  `Verify data` and left the asset's remaining months carrying an action. One asset then showed two
+-  or three actions at once — visible as a bar split across colours, and as action counts that exceed
+-  the asset count. `Max(If(…, 1, 0)) OVER ([asset_id]) = 1` makes the verdict the asset's: one
+-  defective month condemns the asset, which is the intended reading of a screening gate.
+ - **`Deck_Price_USD` and `Net_CF_USD` are helper columns**, two beyond the five the BRS names. They
+   exist so each of the five headline columns fits on a screen in the *Add Calculated Column* dialog.
+   Both are in the `A5` allow-list.
+diff --git a/src/utils/screening.ts b/src/utils/screening.ts
+index 8887e8d..1c78047 100644
+--- a/src/utils/screening.ts
++++ b/src/utils/screening.ts
+@@ -359,14 +359,8 @@ export function buildSuggestedActionExpression(
+     rendering: ExpressionRendering
+ ): string {
+     const threshold = breakevenThresholdTerm(params, rendering);
+-    // Windowed so the verdict is the asset's, not the month's: the other inputs
+-    // are already OVER ([asset_id]), and a row-level guard would label some of an
+-    // asset's months "Verify data" and the rest with an action.
+-    const defectiveAsset =
+-        `Max(If(${ref(cols.volumeColumn)} is null or ${ref(cols.workingInterestColumn)} <= 0, 1, 0))` +
+-        ` OVER (${ref(cols.assetIdColumn)})`;
+     const guards = [
+-        `    When ${defectiveAsset} = 1 Then "${ACTION_VERIFY_DATA}"`,
++        `    When ${ref(cols.volumeColumn)} is null or ${ref(cols.workingInterestColumn)} <= 0 Then "${ACTION_VERIFY_DATA}"`,
+         `    When ${ref(COL_BREAKEVEN)} > ${IMPLAUSIBLE_BREAKEVEN_MULTIPLE} * ${threshold} Then "${ACTION_VERIFY_DATA}"`,
+     ];
+ 

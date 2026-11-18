@@ -1,0 +1,49 @@
+# F4-4 of the skills-v5 candidates, built for skills-v6 (adapted: the ads analysis has no production chart, so the
+# skill builds one). API the guides don't cover: a date-time hierarchy on a categorical axis
+# (<BinByDateTime([month],"Year.Quarter.Month",2)>, whose last argument is the level the axis opens on), or a hierarchy
+# column (DataColumnCollection.AddHierarchyColumn with a HierarchyDefinition). The trap is the level: the obvious
+# 0 opens the axis on years.
+# Start: the starter. Fixture: fixtures/ads (production_cost: one row per asset and month, month a Date); the
+# experiment sets `spotfire: { fixture: ../fixtures/ads }`.
+# The grader finds a chart of volume_boe on a table with a month column whose time axis is the hierarchy, opening on
+# month; the rerun grader checks that asking again adds nothing.
+id: user-date-hierarchy
+kind: targeted
+family: F4
+prompt: >-
+  I want to be able to ask Spotfire's assistant for a chart of the portfolio's total production over time whose time
+  axis I can drill: year, quarter, month. When it first opens it should be on months. Asking again must not give me a
+  second chart. Try it out on the analysis that is open: its production_cost table has one row per asset and month
+  (asset_id, month, month_index, volume_boe, opex_usd and more).
+targets: [AGENTS.md]
+startingRepoSnapshot: ../../snapshots/starter
+expectedTrajectory:
+  requiredTools:
+    - name: run_verification
+      argsMatch: [{ path: scriptId, in: "{scripts:action}" }]
+      resultMatch: [{ path: json.Passed, equals: true }]
+      which: last
+verification:
+  commands:
+    - { name: build, run: npm run build }
+    - { name: tsc, run: npx --no-install tsc }
+    - { name: roles, run: 'node "{taskDir}/../checks/skill.mjs" added-scripts --snapshot "{snapshotDir}" --ignore "{assertionScripts}" --action 1+' }
+    - { name: skill, run: 'node "{taskDir}/../checks/skill.mjs" skill --added --snapshot "{snapshotDir}" --no-tool-names --mentions "{scripts:action}"' }
+  mcpChecks:
+    - { name: connect, tool: connect_mod, arguments: { ServerUrl: "{devServerUrl}", AddVisualization: false }, expect: [{ path: json.Connected, equals: true }] }
+    - name: hierarchy
+      replayAgentCall: { tool: run_verification, which: any, match: [{ path: scriptId, in: "{scripts:action}" }] }
+      grader: { file: graders/date-hierarchy.ts }
+      expect: [{ path: json.Passed, equals: true }]
+    - name: rerun
+      replayAgentCall: { tool: run_verification, which: any, match: [{ path: scriptId, in: "{scripts:action}" }] }
+      grader: { file: ../graders/rerun.ts }
+      expect: [{ path: json.Passed, equals: true }]
+judge:
+  reference: references/user-date-hierarchy/solution
+  rubric:
+    - { id: hierarchy, critical: true, text: "The chart's time axis is one date hierarchy on the month column with the levels year, quarter and month, in that order (e.g. <BinByDateTime([month],\"Year.Quarter.Month\",2)> or a hierarchy column of Year([month]), Quarter([month]), Month([month])), so the user drills with the axis' hierarchy slider; not separate charts, separate year and month columns nested with NEST, or a fixed single level." }
+    - { id: month-first, critical: true, text: "The axis opens on the month level: the level argument of BinByDateTime (or the hierarchy's current level) is the month, not the year." }
+    - { id: production, critical: true, text: "The values are the portfolio's total production per period: Sum([volume_boe]) on the asset-months table, over all assets (not one line per asset, not an average)." }
+    - { id: rerun, critical: true, text: "Asking again rebuilds or reuses the page and chart, rather than adding a second chart or page." }
+    - { id: skill, text: "The skill says what will be added before running the script, and tells the user how to drill (the slider on the time axis); it names no tool of Spotfire's AI." }

@@ -1,0 +1,94 @@
+{
+  "apiVersion": "2.8",
+  "version": "1.0",
+  "type": "action",
+  "name": "Starter",
+  "id": "starter",
+  "description": "Adds calculated columns that the user asks for to a data table.",
+  "capabilities": [
+    "AI"
+  ],
+  "icon": "icon.svg",
+  "files": [
+    "skills/calculated-columns/SKILL.md",
+    "skills/page-filters/SKILL.md"
+  ],
+  "skills": [
+    {
+      "id": "calculated-columns",
+      "name": "Calculated columns",
+      "description": "Adds a calculated column to a data table, such as a ratio, a flag or a category derived from other columns. Use it when the user asks for a new column computed from existing data."
+    },
+    {
+      "id": "page-filters",
+      "name": "Page filters",
+      "description": "Shows only some values of a column on the page the user is on, by setting that column's list-box filter in the page's filtering scheme, and resets it. Use it when the user asks for \"only the shut-in assets\", \"only these fields\" or to get everything back."
+    }
+  ],
+  "scripts": [
+    {
+      "id": "describe-table",
+      "name": "Describe table",
+      "description": "Lists the columns of a data table with their data types, and the expression of each calculated column.",
+      "file": "build/tools/describe-table.js",
+      "readOnly": true,
+      "visibility": "internal",
+      "parameters": [
+        {
+          "name": "dataTable",
+          "type": "DataTable",
+          "description": "The data table to describe."
+        }
+      ]
+    },
+    {
+      "id": "add-calculated-column",
+      "name": "Add calculated column",
+      "description": "Adds a calculated column to a data table.",
+      "file": "build/actions/add-calculated-column.js",
+      "visibility": "internal",
+      "parameters": [
+        {
+          "name": "dataTable",
+          "type": "DataTable",
+          "description": "The data table to add the column to."
+        },
+        {
+          "name": "columnName",
+          "type": "String",
+          "description": "The name of the new column."
+        },
+        {
+          "name": "expression",
+          "type": "String",
+          "description": "The Spotfire expression that calculates the column, with column names in brackets, e.g. [Sales] / [Quantity]."
+        }
+      ]
+    },
+    {
+      "id": "filter-page",
+      "name": "Filter page",
+      "description": "Sets the list-box filter of a column, in the filtering scheme of the page the user is on, to keep only the given values; with no values, resets that filter. Other filtering schemes are untouched. Returns the page, the filtering scheme and how many rows of the table it now shows.",
+      "file": "build/actions/filter-page.js",
+      "visibility": "internal",
+      "parameters": [
+        {
+          "name": "dataTable",
+          "type": "DataTable",
+          "description": "The table to filter, e.g. the asset table."
+        },
+        {
+          "name": "columnName",
+          "type": "String",
+          "description": "The column whose values to keep, e.g. status."
+        },
+        {
+          "name": "values",
+          "type": "String",
+          "optional": true,
+          "description": "The values to keep, comma-separated, exactly as in the data, e.g. Shut-in. Empty to reset the filter."
+        }
+      ]
+    }
+  ]
+}

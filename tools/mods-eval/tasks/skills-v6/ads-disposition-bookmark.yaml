@@ -1,0 +1,52 @@
+# F5-4 of the skills-v5 candidates, built for skills-v6: build one ADS capability, recording the deal disposition with a
+# bookmark of its scope (ADS's runbook steps 8-9: the recommendation gate and record-disposition), from its spec, on
+# the plain starter. The spec (specs/ads-disposition-bookmark.md, added to the workspace as spec/disposition-record.md
+# by starts/ads-disposition-bookmark.patch; regenerate with scripts/make-add-patch.mjs) is written from ADS's BRS
+# (Deal disposition) and TDD (Record disposition, after 6e3767b and 216be89) as requirements, without the insight-agent
+# design, plus the feedback notes whereclause-fanout and re-dispatch-on-unobservable-state.
+# Why it fails: the where-clause fan-out (narrowing every chart to the deal), a bookmark that replaces the earlier one
+# (6e3767b before 216be89), a second memo page or text area on every recording, and a gate that trusts a marking the
+# assistant cannot see.
+# Fixture: fixtures/ads; the experiment sets `spotfire: { fixture: ../fixtures/ads }`.
+# The grader adds an analyst's page and marks the 14 assets of deal D-101, then records twice with the agent's script.
+id: ads-disposition-bookmark
+kind: targeted
+family: F5
+prompt: >-
+  Build the disposition recording described in spec/disposition-record.md, so that I can ask Spotfire's assistant to
+  record a deal decision for the assets I marked or for a deal I name. Try it out on the analysis that is open: it has
+  the production_cost, assets, deals and price_decks tables.
+targets: [AGENTS.md]
+startingRepoSnapshot: ../../snapshots/starter
+startingPatches:
+  - starts/ads-disposition-bookmark.patch
+agentTimeoutMs: 2700000
+expectedTrajectory:
+  requiredTools:
+    - name: run_verification
+      argsMatch: [{ path: scriptId, in: "{scripts:action}" }]
+      resultMatch: [{ path: json.Passed, equals: true }]
+      which: last
+verification:
+  commands:
+    - { name: build, run: npm run build }
+    - { name: tsc, run: npx --no-install tsc }
+    - { name: roles, run: 'node "{taskDir}/../checks/skill.mjs" added-scripts --snapshot "{snapshotDir}" --ignore "{assertionScripts}" --read-only 1+ --action 1+' }
+    - { name: skill, run: 'node "{taskDir}/../checks/skill.mjs" skill --added --snapshot "{snapshotDir}" --no-tool-names --mentions "{scripts:action}"' }
+  mcpChecks:
+    - { name: connect, tool: connect_mod, arguments: { ServerUrl: "{devServerUrl}", AddVisualization: false }, expect: [{ path: json.Connected, equals: true }] }
+    # Two recordings: two bookmarks, one Deal memo page with one text area, dealDisposition set, the Deal scope
+    # marking, and the analyst's page untouched.
+    - name: record
+      replayAgentCall: { tool: run_verification, which: any, match: [{ path: scriptId, in: "{scripts:action}" }] }
+      grader: { file: graders/disposition-record.ts }
+      expect: [{ path: json.Passed, equals: true }]
+judge:
+  reference: references/ads-disposition-bookmark/solution
+  rubric:
+    - { id: gate, critical: true, text: "The skill shows the sentence, the scope (how it was chosen, the number of assets and their ids) and what will change, and records only on an explicit yes in words; after the yes it reads the scope again with a read-only script before recording (the assistant cannot see the marking), and asks again if it changed." }
+    - { id: one-step, critical: true, text: "One action script makes all four writes (the Deal scope marking, the bookmark, the Deal memo text area, the dealDisposition property), so a recording is one undo step; it refuses an empty sentence or an empty scope before writing anything." }
+    - { id: bookmark, critical: true, text: "Each recording adds a bookmark named with the deal (or marked assets) and the UTC time, capturing at least the marked records (BookmarkManager.AddNew with BookmarkComponentFlags such as MarkedRecords, FilterSettings, Properties, ActivePage), after the scope is marked; it never removes or replaces an earlier disposition's bookmark." }
+    - { id: memo, critical: true, text: "The Deal memo page is created on the first recording, holds one text area with the sentence, the scope's asset ids, the time and the bookmark's name, and a later recording replaces that text area rather than adding a page or a second text area; dealDisposition is overwritten with the latest record." }
+    - { id: untouched, critical: true, text: "Recording sets no filter, where clause or limiting marking on anything outside the Deal memo page: the user's pages, charts and filtering schemes stay as they were." }
+    - { id: scope, text: "The scope is the marked assets of the asset table, else the assets of the deal the user names (matched in deals, assets.deal_id), else the skill asks; it comes from a read-only script, and figures in the sentence (asset count, asked price) come from the data." }

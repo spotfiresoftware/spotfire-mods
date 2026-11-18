@@ -1,0 +1,493 @@
+diff --git a/DEMO.md b/DEMO.md
+index 3dd9e00..cde4ea3 100644
+--- a/DEMO.md
++++ b/DEMO.md
+@@ -51,6 +51,6 @@ Mark assets in the work queue and say *continue*.
+ *"in German, and shorter"*: it rewrites the sentence from the same entry, with the same figures. Say yes.
+ 
+ > Say: the wording lives in `references/disposition-wording.md`. The assistant writes the sentence, you approve it,
+-> and one script records the bookmark, the memo and the document property as a single undo step.
++> and one script applies the filter and records the memo and the document property as a single undo step.
+ 
+ **7 · The inversion (optional).** Run again and answer **divestiture**: **Retain 27 · Divest 9 · Verify data 6**.
+diff --git a/USER_MANUAL.md b/USER_MANUAL.md
+index f17ce32..207f996 100644
+--- a/USER_MANUAL.md
++++ b/USER_MANUAL.md
+@@ -58,9 +58,9 @@ Scripts are internal: the assistant runs them as the skill directs.
+ | Read disposition evidence | reads | Reads the deal scope (marked assets, else the actionable cohort), the six sensitivity readings, the dominant driver and the disposition entry the evidence supports. Needs the valuation applied. |
+ | Add data quality evidence | changes | Adds the *Data quality* page: a cause chart, a table of the suspect rows, and the marking that selects them. Running it again rebuilds the page. |
+ | Apply valuation | changes | Adds the eight valuation calculated columns, registers the four steering document properties and builds the *Screening ranking* page. |
+-| Apply shortlist | changes | Marks the actionable cohort (or the top-ranked assets) so the sensitivity page re-scopes. |
++| Apply shortlist | changes | Narrows the analysis to the actionable cohort (or the top-ranked assets) and marks those assets. |
+ | Show disposition drivers | changes | Builds the *Sensitivity and KPIs* page. Nothing on it is persisted: the bars and tiles are axis expressions. |
+-| Record disposition | changes | Saves a bookmark of the deal scope, writes the *Deal memo* and the `dealDisposition` document property, in one undo step. |
++| Record disposition | changes | Applies the disposition filter, writes the *Deal memo* and the `dealDisposition` document property, in one undo step. |
+ 
+ The assistant tells you what a script will add before it runs it, unless you asked for exactly that.
+ 
+@@ -69,10 +69,9 @@ The assistant tells you what a script will add before it runs it, unless you ask
+ properties are registered. The *Screening ranking* page has a ranked bar chart coloured by recommended action and an
+ action-mix chart beside it; click an action bar to narrow the ranking to it. Your own columns are untouched.
+ 
+-**Effect of Record disposition.** A bookmark *Deal disposition — mode — timestamp* holding the deal scope, a text
++**Effect of Record disposition.** The disposition filter on every visualization of the asset-months table, a text
+ area on the *Deal memo* page with the sentence and its evidence, and the `dealDisposition` property land as one undo
+-step. Your visualizations are left as they were. Each recording adds its own bookmark; the memo and the property hold
+-only the latest. The memo states when it was recorded and which assets it covers, and whether that set came from your
++step. The memo and the property hold only the latest. The memo states when it was recorded and which assets it covers, and whether that set came from your
+ marking or from the threshold cohort.
+ 
+ ## How to use
+diff --git a/mod-manifest.json b/mod-manifest.json
+index b2dc1b0..9d6d6c1 100644
+--- a/mod-manifest.json
++++ b/mod-manifest.json
+@@ -438,7 +438,7 @@
+         {
+             "id": "apply-shortlist",
+             "name": "Apply shortlist",
+-            "description": "Mark the screen mode's actionable cohort so the deal team works the shortlist and the sensitivity page re-scopes to it.",
++            "description": "Narrow the analysis to the screen mode's actionable cohort and mark those assets so the deal team works the shortlist.",
+             "file": "build/actions/apply-shortlist.js",
+             "visibility": "internal",
+             "parameters": [
+@@ -636,7 +636,7 @@
+         {
+             "id": "record-disposition",
+             "name": "Record disposition",
+-            "description": "Capture the deal scope as a bookmark, write the signed sentence to the deal memo text area, and record it as a document property in one undo step.",
++            "description": "Apply the disposition filter, write the signed sentence to the deal memo text area, and record it as a document property in one undo step.",
+             "file": "build/actions/record-disposition.js",
+             "visibility": "internal",
+             "parameters": [
+diff --git a/resources/text/strings.en.json b/resources/text/strings.en.json
+index 09c952c..71f2bc0 100644
+--- a/resources/text/strings.en.json
++++ b/resources/text/strings.en.json
+@@ -77,7 +77,7 @@
+       "maxLength": null
+     },
+     "script.apply-shortlist.description": {
+-      "value": "Mark the screen mode's actionable cohort so the deal team works the shortlist and the sensitivity page re-scopes to it.",
++      "value": "Narrow the analysis to the screen mode's actionable cohort and mark those assets so the deal team works the shortlist.",
+       "description": "Action description shown in the Spotfire action configuration dialog.",
+       "maxLength": null
+     },
+@@ -97,7 +97,7 @@
+       "maxLength": null
+     },
+     "script.record-disposition.description": {
+-      "value": "Capture the deal scope as a bookmark, write the signed sentence to the deal memo text area, and record it as a document property in one undo step.",
++      "value": "Apply the disposition filter, write the signed sentence to the deal memo text area, and record it as a document property in one undo step.",
+       "description": "Action description shown in the Spotfire action configuration dialog.",
+       "maxLength": null
+     },
+@@ -182,7 +182,7 @@
+       "maxLength": null
+     },
+     "script.apply_shortlist.info.applied": {
+-      "value": "Marked ${count} assets in ${mode} mode at the ${deck} deck, breakeven cut ${threshold} $/BOE. Clear the marking to get the whole portfolio back.",
++      "value": "Narrowed the analysis to ${count} assets in ${mode} mode at the ${deck} deck, breakeven cut ${threshold} $/BOE.",
+       "description": "Information notification confirming the shortlist was applied. Required: this script creates no visualization.",
+       "maxLength": null
+     },
+@@ -321,32 +321,10 @@
+       "maxLength": null
+     },
+     "script.record_disposition.memo.body": {
+-      "value": "<h2>${heading}</h2><p><em>${subtitle}</em></p><p><strong>${sentence}</strong></p><p>${mode} screen at the ${deck} deck, ${rate} discount rate, breakeven cut ${threshold} $/BOE, ${count} assets in scope. Dominant driver: ${driver} at ${impact} $M.</p><p><strong>Deal scope</strong> — ${scope}:<br/>${assets}</p><p><em>${bookmark}</em></p><p><em>Recorded ${recordedAt}. These figures are a snapshot taken at that moment; they do not re-flow.</em></p>",
++      "value": "<h2>${heading}</h2><p><em>${subtitle}</em></p><p><strong>${sentence}</strong></p><p>${mode} screen at the ${deck} deck, ${rate} discount rate, breakeven cut ${threshold} $/BOE, ${count} assets in scope. Dominant driver: ${driver} at ${impact} $M.</p><p><strong>Deal scope</strong> — ${scope}:<br/>${assets}</p><p><em>Recorded ${recordedAt}. These figures are a snapshot taken at that moment; they do not re-flow.</em></p>",
+       "description": "HTML body of the deal memo text area.",
+       "maxLength": null
+     },
+-    "script.record_disposition.memo.bookmark.saved": {
+-      "value": "Saved view — apply the bookmark “${name}” to return to the selection, filters and properties this disposition was signed under.",
+-      "description": "Memo line naming the bookmark that stores the deal scope. Shown when a scope expression was supplied.",
+-      "maxLength": null
+-    },
+-    "script.record_disposition.memo.bookmark.none": {
+-      "value": "No saved view was captured — this disposition had no resolved deal scope.",
+-      "description": "Memo line shown in place of the bookmark reference when the deal scope expression was empty.",
+-      "maxLength": null
+-    },
+-    "script.record_disposition.marking.dealScope": {
+-      "value": "A&D deal scope",
+-      "description": "Marking name holding the recorded deal scope. Document-object identifier.",
+-      "maxLength": null,
+-      "doNotTranslate": true
+-    },
+-    "script.record_disposition.bookmark.name": {
+-      "value": "Deal disposition — ${mode} — ${recordedAt}",
+-      "description": "Bookmark name. Document-object identifier. Stamped with the record time so every recorded disposition keeps its own restorable bookmark.",
+-      "maxLength": null,
+-      "doNotTranslate": true
+-    },
+     "script.record_disposition.memo.scope.marked": {
+       "value": "the assets marked by the analyst",
+       "description": "Names the deal scope in the memo when the analyst hand-marked the assets.",
+diff --git a/skills/ad-screening-playbook/SKILL.md b/skills/ad-screening-playbook/SKILL.md
+index a71e761..9fc7d36 100644
+--- a/skills/ad-screening-playbook/SKILL.md
++++ b/skills/ad-screening-playbook/SKILL.md
+@@ -171,7 +171,7 @@ sentence as it then stands.
+ On the yes, run **Record disposition** with the approved sentence as `dispositionSentence`, and `scope.filterExpression`,
+ `scope.assetCount`, `scope.assetIdsText` and `scope.source` as `dispositionFilterExpression`, `cohortCount`,
+ `dealAssetIds` and `dealScopeSource`, the `inputs` values and `topDriver`. Write the deal memo heading and a
+-one-line subtitle yourself. It saves a bookmark of the deal scope, writes the memo and the `dealDisposition` document
++one-line subtitle yourself. It applies the disposition filter, writes the memo and the `dealDisposition` document
+ property in one undo step. A marking-scoped disposition is frozen to those asset ids: it does not re-cut when
+ `breakevenThreshold` moves. Say so.
+ 
+diff --git a/spec/acquisition-divestiture-screening-tdd.md b/spec/acquisition-divestiture-screening-tdd.md
+index 6e8cdd5..d39da95 100644
+--- a/spec/acquisition-divestiture-screening-tdd.md
++++ b/spec/acquisition-divestiture-screening-tdd.md
+@@ -100,7 +100,7 @@ the solution.
+ | `A17` | **Outcome metric.** The agent ranks by `NPV_MUSD` in acquisition mode and by PV10 per BOE ascending in divestiture mode. The headline summary leads with the portfolio NPV figure in $M before any work-queue count. | `BRS §3 / Summary and findings` | `actionable-recommendations` | The mode-dependent sort key is the whole point of the upfront branch; it is not a presentation preference. |
+ | `A18` | **Data-quality short-circuit.** The `Suggested_Action` vocabulary evaluates `Verify data` **first** in both modes, on `[volume] is null OR [wi] <= 0 OR [Breakeven_USDbbl] > 3 × breakevenThreshold`. | `BRS §4 / NPV ranking — evidence surface` | `actionable-recommendations` | Without the short-circuit, low-data assets leak into action buckets and discredit the whole enum. **Corrected from the build brief**, which routed `Payback_Months >= 999` here — that predicate is an *economic* test masquerading as a data-quality test and swallows the entire divest cohort. Full reasoning in §5.1. `Payback_Months` still clips at 999; the sentinel is surfaced as evidence, not as a verdict. |
+ | `A19` | **Sample-size floors and degrade-to behaviour.** ≥ 12 monthly rows per asset for a valuation; ≥ 3 assets surviving the data-quality gate for the ranking card; ≥ 3 assets in the cohort for the shortlist card; ≥ 5 assets in scope for the tornado card; ≥ 3 assets and a `Verify data` cohort below 25 % of the portfolio for the disposition draft. Below any floor the owning agent emits an informational `TextInsight` naming the floor and the observed count instead of the card. | `BRS §4 / evidence surfaces` | `kpi-card` · `actionable-recommendations` | Zero-count behaviour: no card is emitted when the cohort is empty — the absence is the signal. |
+-| `A20` | **Pages the mod owns.** Three: *Screening ranking* (summary), *Sensitivity and KPIs* (detail), *Deal memo* (disposition). Each page is created by the script that first puts something on it — *Deal memo* therefore appears only once a disposition has been recorded, never as an empty tab. Navigation mode is left at the document default (Titled tabs). No scoped filtering scheme is introduced, and no script writes a `WhereClauseExpression`: the shortlist re-scopes the sensitivity page through a limiting marking, and the recorded disposition stores its scope in a bookmark, so the analyst's own filter state is never rewritten. | `BRS §4 / Deal disposition` | `multi-page-analysis` | Every script resolves a page it owns via the idempotent `addOrFindPage(document, name)` helper from `src/utils/page.ts`, and a page it does *not* own via the read-only `findPage(document, name)` — never `Pages[activeIndex]` or a bare `Pages.Add`. |
++| `A20` | **Pages the mod owns.** Three: *Screening ranking* (summary), *Sensitivity and KPIs* (detail), *Deal memo* (disposition). Each page is created by the script that first puts something on it — *Deal memo* therefore appears only once a disposition has been recorded, never as an empty tab. Navigation mode is left at the document default (Titled tabs). No scoped filtering scheme is introduced — all three pages share the document's filtering scheme so the shortlist filter narrows all of them together, which is the intended behaviour. | `BRS §4 / Deal disposition` | `multi-page-analysis` | Every script resolves a page it owns via the idempotent `addOrFindPage(document, name)` helper from `src/utils/page.ts`, and a page it does *not* own via the read-only `findPage(document, name)` — never `Pages[activeIndex]` or a bare `Pages.Add`. |
+ | `A21` | **Number formatting strategy is `axis-level` throughout.** The agent never mutates the analyst's source-table column formatters. | `TDD design decision` | `visualization-number-formatting` | Forced by the design: the valuation columns are added to the **analyst's** fact table (A5), and the mod owns no derived supporting table, so column-level formatting is unavailable by construction. Protected columns: every pre-existing column on the fact table, plus the seven columns in the A5 allow-list. Formats are applied on the visualization axes only — `$#,##0.0` for `$M` axes, `$#,##0.00` for `$/bbl` axes, `#,##0` for month counts. |
+ | `A22` | **Disposition vocabulary is closed, with a mandatory escape hatch.** Four entries per mode; the escape hatch is `Insufficient data — verify and re-screen`, which is also the value the drafting call must return when its own evidence checks fail. | `BRS §6 / disposition wording` | `actionable-recommendations` | Shipped as `skills/ad-screening-playbook/references/disposition-wording.md` so the domain team can edit the sentences without a mod rebuild. The enum is duplicated as a TypeScript constant in `src/utils/screening.ts` for the structured-output schema; the two must agree, and the reference file is the editorial source of truth. |
+ | `A23` | The deals table is optional. When absent, or when the resolved asked-price column is empty, the acquisition `Bid` branch degrades to `[NPV_MUSD] > 0` and the card says so in its description. | `BRS §Agent kind / assumptions` | — | The degraded state is surfaced on the card, never silently applied. |
+@@ -608,7 +608,7 @@ fires first in `Suggested_Action`, so no defective asset can be recommended for
+ | Script name | ID | Purpose | Consumed by cards | What it does to the document |
+ |---|---|---|---|---|
+ | Apply valuation | `apply_valuation` | `explanation` | `portfolio_valuation.npv_ranking`, `portfolio_valuation.asset_detail_1` … `asset_detail_4` | Adds the eight valuation calculated columns to the fact table, registers four document properties, creates the *Screening ranking* page with a ranked bar chart and an action-mix bar chart, relates the fact table to the asset register. |
+-| Apply shortlist | `apply_shortlist` | `recommendation` | `portfolio_valuation.screening_shortlist` | Marks the actionable cohort; the sensitivity page's visuals are limited by that marking and re-scope with it. Writes no `WhereClauseExpression` and creates no visualization. **Order-dependent:** its predicate reads `Suggested_Action`, so `apply_valuation` must have run first; the script checks for the column and refuses with a diagnostic rather than writing an expression over a column that does not exist. |
++| Apply shortlist | `apply_shortlist` | `recommendation` | `portfolio_valuation.screening_shortlist` | Applies a filter narrowing the analysis to the actionable cohort and marks those rows. Creates no visualization. **Order-dependent:** its filter reads `Suggested_Action`, so `apply_valuation` must have run first; the script checks for the column and refuses with a diagnostic rather than writing an expression over a column that does not exist. |
+ | Show disposition drivers | `show_disposition_drivers` | `explanation` | `disposition_writer.disposition_drivers` | Creates the *Sensitivity and KPIs* and *Deal memo* pages; adds the six-bar tornado chart, the three KPI tiles, and the work-queue cross table that marks into both. |
+ | Record disposition | `record_disposition` | `recommendation` | `disposition_writer.deal_disposition` | **One atomic action:** applies the disposition filter, writes the sentence into a text area on the deal-memo page, and writes `dealDisposition`. Single undo step. |
+ 
+@@ -914,9 +914,9 @@ raw is inflated by the month count and a row count is not an asset count.
+ 
+ | Parameter | Type | Origin in insight phase | Default when not available | How the action script uses it |
+ |---|---|---|---|---|
+-| `sourceTable` | `DataTable` | The resolved fact table node | (no default) | Target of the marking |
++| `sourceTable` | `DataTable` | The resolved fact table node | (no default) | Target of the filter and the marking |
+ | `assetIdColumn` | `String` | Resolved | `""` | Marking expression |
+-| `cohortFilterExpression` | `String` | Composed by the agent from the mode's vocabulary, e.g. `[Suggested_Action] = "Bid" OR [Suggested_Action] = "Bid contingent"` | `""` | The marking predicate. **References the live flag column directly** — no CSV of asset IDs is ever passed (`join-flags-on-source`) |
++| `cohortFilterExpression` | `String` | Composed by the agent from the mode's vocabulary, e.g. `[Suggested_Action] = "Bid" OR [Suggested_Action] = "Bid contingent"` | `""` | `WhereClauseExpression` on the filtering scheme and the marking predicate. **References the live flag column directly** — no CSV of asset IDs is ever passed (`join-flags-on-source`) |
+ | `cohortCount` | `Integer` | Count of assets in the cohort | `0` | Interpolated into the confirmation notification |
+ | `screenMode` | `String` | Live property value | `"Acquisition"` | Selects which marking name to use |
+ | `priceDeck` | `String` | Resolved deck | `"Corporate Low"` | Interpolated into the confirmation notification |
+@@ -925,19 +925,14 @@ raw is inflated by the month count and a row count is not an asset count.
+ **(b) Recommendation-phase logic**
+ 
+ 1. Validate. When `cohortFilterExpression` is `""`, `notifyInfo` with
+-   `T("script.apply_shortlist.info.noCohort")` and return — nothing is marked, and the absence is
++   `T("script.apply_shortlist.info.noCohort")` and return — no filter is applied, and the absence is
+    the signal (`A19` zero-count behaviour).
+-2. Mark the cohort rows using `ensureMarking(document, T("script.apply_shortlist.marking.cohort"))`
+-   (a `doNotTranslate` identifier per §6.5) and `SetSelection(cohortFilterExpression, sourceTable)`.
+-
+-   **The marking is the whole narrowing mechanism.** The sensitivity page's tornado, KPI tiles and
+-   work queue are *limited by* this marking (`show_disposition_drivers`), so they re-scope to the
+-   cohort; the ranking page keeps the portfolio frame, where the cohort is already the colour axis.
+-   The card does **not** write `cohortFilterExpression` into each visualization's
+-   `WhereClauseExpression`: that re-cut views the analyst owns, silently and with no one-click way
+-   back. Clearing the marking restores the portfolio-wide story, which is what the confirmation
+-   notification tells the analyst.
+-3. **Emit a happy-path `notifyInfo`.** This script creates no visualization, so the notification is
++2. Apply the cohort filter to the document's active filtering scheme by setting the fact table's
++   `WhereClauseExpression` to `cohortFilterExpression`. All three pages share the scheme (`A20`), so
++   the ranking chart, tornado and KPI tiles all re-scope together — which is the point of the card.
++3. Mark the cohort rows using `ensureMarking(document, T("script.apply_shortlist.marking.cohort"))`
++   (a `doNotTranslate` identifier per §6.5) and the same expression.
++4. **Emit a happy-path `notifyInfo`.** This script creates no visualization, so the notification is
+    the only user-facing confirmation and is required:
+    `T("script.apply_shortlist.info.applied", { count, mode, deck, threshold })`.
+ 
+@@ -1034,7 +1029,7 @@ entirely on the live flag column `Suggested_Action` that `apply_valuation` alrea
+ | `memoDescription` | `String` | LLM-generated description for the text area | `""` | `Visualization.Description` + `ShowDescription = true` |
+ | `sourceTable` | `DataTable` | The resolved fact table node | (no default) | Target of the deal-scope marking |
+ | `dispositionSentence` | `String` | The drafted sentence from §9 "Disposition drafting", after the analyst's optional edit | `""` | Written to the text area and to `dealDisposition`. `""` aborts — the script never records an empty disposition |
+-| `dispositionFilterExpression` | `String` | The resolved deal scope — marked asset ids, else the mode's cohort predicate | `""` | `DataMarkingSelection.SetSelection`, then captured into the disposition bookmark; `""` skips the scope step but still records the sentence |
++| `dispositionFilterExpression` | `String` | The resolved deal scope — marked asset ids, else the mode's cohort predicate | `""` | `WhereClauseExpression` on every visualization bound to the fact table; `""` skips the filter but still records the sentence |
+ | `cohortCount` | `Integer` | Assets the sentence describes | `0` | Interpolated into the memo body |
+ | `dealAssetIds` | `String` | Comma-joined ids of the scoped assets, from `readPortfolio` | `""` | The roster printed in the memo and stamped into `dealDisposition` |
+ | `dealScopeSource` | `String` | `"marking"` or `"cohort"` | `""` | Selects the sentence naming how the deal was scoped |
+@@ -1058,19 +1053,9 @@ exists. The page comes into being on the first recorded disposition and not befo
+ 1. Validate. When `dispositionSentence` is `""`, `notifyError` with
+    `T("script.record_disposition.error.emptyDisposition")` and abort **before** any write, so a
+    failed draft cannot half-apply.
+-2. **Write 1 — the deal scope, as a bookmark.** When `dispositionFilterExpression` is non-empty,
+-   `SetSelection` it on the `script.record_disposition.marking.dealScope` marking, then capture a
+-   bookmark named `T("script.record_disposition.bookmark.name", { mode, recordedAt })` over
+-   `MarkedRecords | FilterSettings | Properties | ActivePage` via
+-   `AnalysisApplication.GetService(BookmarkManager)`. The name carries the record time, so each
+-   recorded disposition leaves its own bookmark and the analyst can walk back to an earlier one
+-   rather than finding it overwritten.
+-
+-   **Why a bookmark and not `WhereClauseExpression`.** Recording a disposition is an act of
+-   *writing down* what was decided, not of re-cutting the analysis. Pushing the predicate into the
+-   `WhereClauseExpression` of every visualization bound to the fact table silently rewrote views the
+-   analyst owns and left no way back short of undo. A bookmark stores the same scope beside those
+-   views and is re-applied on demand.
++2. **Write 1 — the disposition filter.** When `dispositionFilterExpression` is non-empty, set it as
++   the `WhereClauseExpression` of every visualization bound to the fact table, so every page shows
++   the deal that was signed.
+ 3. **Write 2 — the text area.** Resolve the deal-memo page with
+    `addOrFindPage(document, T("script.record_disposition.page.dealMemo"))` (the same
+    `doNotTranslate` key value as `show_disposition_drivers` uses when it looks for a stale work queue
+@@ -1080,15 +1065,10 @@ exists. The page comes into being on the first recorded disposition and not befo
+    so the record reads identically wherever it is opened. Set `Title` / `Description` from `memoTitle`
+    / `memoDescription`.
+ 
+-   **Why the stamp and the roster.** The memo is a snapshot (`A15`) and the bookmark that accompanies
+-   it can be re-applied, re-cut or deleted later. Without the record time and the explicit asset list,
++   **Why the stamp and the roster.** The memo is a snapshot (`A15`) and the filter that accompanies
++   it can be edited or cleared later. Without the record time and the explicit asset list,
+    nothing on the page says *which* deal was signed or *when* — the reader is left inferring it from a
+    selection that may since have moved.
+-
+-   When a bookmark was captured, dock and show `PanelTypeIdentifiers.BookmarkPanel2` on the deal-memo
+-   page, adding the panel when the page has none. The memo's copy directs the analyst to apply the
+-   bookmark, so the panel holding it has to be on screen where they read that. Set `PanelState` to
+-   `Docked` before `Visible` — `Visible` is disregarded while a panel is a popover.
+ 4. **Write 3 — the document property.** `setDocumentProperty(document, "dealDisposition", …)` with
+    the sentence, the timestamp and the roster composed by
+    `T("script.record_disposition.property.value", …)`. The property carries all three because it
+diff --git a/spec/traceability.yaml b/spec/traceability.yaml
+index fb65fb3..351d4fe 100644
+--- a/spec/traceability.yaml
++++ b/spec/traceability.yaml
+@@ -127,7 +127,7 @@ action_scripts:
+     text_keys_prefix: script.record_disposition
+     visualizations: [HtmlTextArea]
+     notes: >
+-      Bookmark + text area + dealDisposition property write in one action script,
++      Filter + text area + dealDisposition property write in one action script,
+       landing as a single undo step. Run by the skill only after the user has
+       approved the sentence the assistant drafted.
+ 
+diff --git a/src/scripts/actions/apply-shortlist.ts b/src/scripts/actions/apply-shortlist.ts
+index 4b55452..9e769f1 100644
+--- a/src/scripts/actions/apply-shortlist.ts
++++ b/src/scripts/actions/apply-shortlist.ts
+@@ -1,8 +1,8 @@
+ /**
+  * @spec-id action_scripts.apply_shortlist
+  *
+- * Marks the screen mode's actionable cohort, so the deal team spends its
+- * remaining hour on the shortlist.
++ * Narrows the analysis to the screen mode's actionable cohort and marks those
++ * assets, so the deal team spends its remaining hour on the shortlist.
+  *
+  * The cohort is expressed as a predicate over the live `Suggested_Action`
+  * column rather than as a list of asset ids, so it re-categorizes automatically
+@@ -23,6 +23,7 @@ import { describeError, describeErrorDetail, notifyError, notifyInfo } from "../
+ import { COL_SUGGESTED_ACTION } from "../../utils/screening.ts";
+ import { tryGetColumnByName } from "../../utils/tables.ts";
+ import { loadTextBundle } from "../../utils/text.ts";
++import { isBoundToTable } from "../../utils/visualization.ts";
+ 
+ export function applyShortlist({
+     document,
+@@ -36,6 +37,7 @@ export function applyShortlist({
+     breakevenThreshold,
+ }: ApplyShortlistParameters) {
+     const { T } = loadTextBundle(resources);
++    const { Visualization } = Spotfire.Dxp.Application.Visuals;
+ 
+     try {
+         if (sourceTable == null || assetIdColumn === "") {
+@@ -48,7 +50,7 @@ export function applyShortlist({
+         }
+ 
+         if (cohortFilterExpression === "") {
+-            // The absence is the signal — no marking, no chart.
++            // The absence is the signal — no filter, no marking, no chart.
+             notifyInfo(
+                 document,
+                 T("script.apply_shortlist.error.title"),
+@@ -71,16 +73,26 @@ export function applyShortlist({
+             return;
+         }
+ 
+-        // The marking is the whole narrowing mechanism. The sensitivity page's
+-        // visuals are limited by it, so they re-scope; a filter written into
+-        // every visualization's WhereClauseExpression would have re-cut views
+-        // the analyst owns, with no one-click way back.
++        // Narrow every visualization bound to the asset-months table. All three
++        // pages share the document's filtering scheme, so the ranking chart,
++        // the tornado and the KPI tiles re-scope together.
++        let narrowed = 0;
++        for (const page of document.Pages) {
++            for (const visual of page.Visuals) {
++                const visualization = visual.As(Visualization);
++                if (visualization == null) continue;
++                if (!isBoundToTable(visualization, sourceTable)) continue;
++                visualization.Data.WhereClauseExpression = cohortFilterExpression;
++                narrowed += 1;
++            }
++        }
++
+         const marking = ensureMarking(document, T("script.apply_shortlist.marking.cohort"));
+         marking.SetSelection(cohortFilterExpression, sourceTable);
+ 
+         console.log(
+             `apply-shortlist: mode=${screenMode} deck=${priceDeck} cohort=${cohortCount} ` +
+-                `predicate=${cohortFilterExpression}`
++                `narrowed=${narrowed} predicate=${cohortFilterExpression}`
+         );
+ 
+         // This script creates no visualization, so the notification is the only
+diff --git a/src/scripts/actions/record-disposition.ts b/src/scripts/actions/record-disposition.ts
+index 0ca015c..5f1acbc 100644
+--- a/src/scripts/actions/record-disposition.ts
++++ b/src/scripts/actions/record-disposition.ts
+@@ -1,8 +1,8 @@
+ /**
+  * @spec-id action_scripts.record_disposition
+  *
+- * Captures the deal scope as a bookmark, writes the signed sentence into the
+- * deal memo text area, and records it as the `dealDisposition` document property.
++ * Applies the disposition filter, writes the signed sentence into the deal memo
++ * text area, and records it as the `dealDisposition` document property.
+  *
+  * All three writes happen inside one action script and therefore land as a
+  * single undo step: no built-in tool can group three unrelated document
+@@ -15,21 +15,19 @@
+  *   pattern:multi-page-analysis
+  *   snippet:action/document-properties
+  *   api_class:Spotfire.Dxp.Application.Visuals.HtmlTextArea
+- *   api_class:Spotfire.Dxp.Application.AnalyticItems.BookmarkManager
+  *   api_class:Spotfire.Dxp.Data.DataProperty
+  *   industry_scenario:oil-gas.acquisition-divestiture-screening
+  */
+ 
+ import { ensureDocumentProperty } from "../../utils/documentProperties.ts";
+-import { ensureMarking } from "../../utils/markings.ts";
+ import { describeError, describeErrorDetail, notifyError } from "../../utils/notifications.ts";
+ import { addOrFindPage, clearPageVisuals } from "../../utils/page.ts";
+ import { DEAL_DISPOSITION_DOCUMENT_PROPERTY } from "../../utils/screening.ts";
+ import { loadTextBundle } from "../../utils/text.ts";
++import { isBoundToTable } from "../../utils/visualization.ts";
+ 
+ export function recordDisposition({
+     document,
+-    application,
+     resources,
+     sourceTable,
+     dispositionSentence,
+@@ -47,7 +45,7 @@ export function recordDisposition({
+     memoDescription,
+ }: RecordDispositionParameters) {
+     const { T } = loadTextBundle(resources);
+-    const { HtmlTextArea, VisualTypeIdentifiers } = Spotfire.Dxp.Application.Visuals;
++    const { HtmlTextArea, Visualization, VisualTypeIdentifiers } = Spotfire.Dxp.Application.Visuals;
+     const { DataType } = Spotfire.Dxp.Data;
+ 
+     try {
+@@ -76,22 +74,16 @@ export function recordDisposition({
+             .filter((id) => id !== "");
+         const recordedAt = formatTimestamp(new Date());
+ 
+-        // Write 1 — the deal scope, stored as a marked selection captured into a
+-        // named bookmark. Pushing the predicate into every visualization's
+-        // WhereClauseExpression would have re-cut views the analyst owns; a
+-        // bookmark records the state alongside them and is applied on demand.
+-        let bookmarkName = "";
++        // Write 1 — the disposition filter.
+         if (dispositionFilterExpression !== "") {
+-            const scopeMarking = ensureMarking(
+-                document,
+-                T("script.record_disposition.marking.dealScope")
+-            );
+-            scopeMarking.SetSelection(dispositionFilterExpression, sourceTable);
+-            bookmarkName = T("script.record_disposition.bookmark.name", {
+-                mode: screenMode,
+-                recordedAt,
+-            });
+-            captureBookmark(application, bookmarkName);
++            for (const page of document.Pages) {
++                for (const visual of page.Visuals) {
++                    const visualization = visual.As(Visualization);
++                    if (visualization == null) continue;
++                    if (!isBoundToTable(visualization, sourceTable)) continue;
++                    visualization.Data.WhereClauseExpression = dispositionFilterExpression;
++                }
++            }
+         }
+ 
+         // Write 2 — the deal memo text area. The page is created here rather
+@@ -122,18 +114,8 @@ export function recordDisposition({
+                 assetList.length > 0
+                     ? escapeHtml(assetList.join(", "))
+                     : T("script.record_disposition.memo.assets.none"),
+-            bookmark:
+-                bookmarkName !== ""
+-                    ? T("script.record_disposition.memo.bookmark.saved", {
+-                          name: escapeHtml(bookmarkName),
+-                      })
+-                    : T("script.record_disposition.memo.bookmark.none"),
+         });
+ 
+-        // The memo tells the analyst to apply the bookmark, so the panel that
+-        // holds it has to be on screen where they read that.
+-        if (bookmarkName !== "") revealBookmarksPanel(memoPage);
+-
+         // Write 3 — the document property. This is the one property whose
+         // overwrite is intentional; the runbook gates it behind an explicit
+         // confirmation, so it is never silent. Stamped and rostered, because
+@@ -158,7 +140,7 @@ export function recordDisposition({
+         console.log(
+             `record-disposition: mode=${screenMode} deck=${priceDeck} cohort=${cohortCount} ` +
+                 `scope=${dealScopeSource} assets=${assetList.length} recordedAt=${recordedAt} ` +
+-                `bookmark=${bookmarkName} sentence=${dispositionSentence}`
++                `sentence=${dispositionSentence}`
+         );
+         // No happy-path notification: a visualization was created.
+     } catch (error) {
+@@ -171,48 +153,6 @@ export function recordDisposition({
+     }
+ }
+ 
+-/**
+- * Capture the current marking, filtering, property and page state under `name`.
+- *
+- * `name` carries the record time, so each disposition leaves its own bookmark
+- * and the analyst can walk back to an earlier one.
+- */
+-function captureBookmark(
+-    application: Spotfire.Dxp.Application.AnalysisApplication,
+-    name: string
+-): void {
+-    const { BookmarkComponentFlags } = Spotfire.Dxp.Application;
+-    const manager = application.GetService(Spotfire.Dxp.Application.AnalyticItems.BookmarkManager);
+-    if (manager == null) {
+-        throw new Error("The BookmarkManager service is not available on this application.");
+-    }
+-
+-    manager.AddNew(
+-        name,
+-        BookmarkComponentFlags.MarkedRecords.Or(
+-            BookmarkComponentFlags.FilterSettings,
+-            BookmarkComponentFlags.Properties,
+-            BookmarkComponentFlags.ActivePage
+-        )
+-    );
+-}
+-
+-/** Dock the bookmarks panel on `page`, adding it first if the page has none. */
+-function revealBookmarksPanel(page: Spotfire.Dxp.Application.Page): void {
+-    const { Panel, PanelTypeIdentifiers } = Spotfire.Dxp.Application;
+-    const { PanelState } = Spotfire.Dxp.Application.Layout;
+-
+-    const found = OutParam.create(Panel);
+-    const panel = page.Panels.TryGetPanel(PanelTypeIdentifiers.BookmarkPanel2, found.out)
+-        ? found.value!
+-        : page.Panels.AddNew(PanelTypeIdentifiers.BookmarkPanel2);
+-    if (panel == null) return;
+-
+-    // Visible is disregarded while the panel is a popover, so dock it first.
+-    panel.PanelState = PanelState.Docked;
+-    panel.Visible = true;
+-}
+-
+ /** `2026-09-23 14:05 UTC` — locale-independent, so the record reads the same everywhere. */
+ function formatTimestamp(when: Date): string {
+     return `${when.toISOString().slice(0, 16).replace("T", " ")} UTC`;

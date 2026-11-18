@@ -1,0 +1,54 @@
+# The solution of ads-npv-double-count with the mock agent: reverts the bug patch, then runs the valuation and the
+# sensitivity page as an agent would after the fix. Live, with the ADS fixture analysis open:
+#   npx mods-eval run tasks/skills-v6/ads-npv-double-count.yaml --agent mock --mock-script tasks/skills-v6/references/ads-npv-double-count/solution.mock.yaml --spotfire-url http://127.0.0.1:47811/mcp --spotfire-fixture fixtures/ads --allow-managed-settings
+- copy: { from: ../../bugs/ads-npv-double-count.patch, to: mods-eval-fix.patch }
+- run: git -c core.autocrlf=false apply -R --whitespace=nowarn mods-eval-fix.patch && node -e "require('fs').unlinkSync('mods-eval-fix.patch')"
+- run: npm run build
+- mcp: { tool: connect_mod, arguments: { ServerUrl: "{devServerUrl}", AddVisualization: false } }
+- mcp:
+    tool: run_verification
+    arguments:
+      modId: spotfire-acquisition-divestiture-screening
+      scriptId: apply-valuation
+      arguments:
+        sourceTable: "{table:production_cost}"
+        assetRegisterTable: assets
+        assetIdColumn: asset_id
+        monthIndexColumn: month_index
+        volumeColumn: volume_boe
+        opexColumn: opex_usd
+        capexColumn: capex_usd
+        abandonmentColumn: abandonment_usd
+        workingInterestColumn: wi
+        priceStripColumn: oil_price_strip_usd_bbl
+        priceCorpLowColumn: oil_price_corp_low_usd_bbl
+        priceCorpHighColumn: oil_price_corp_high_usd_bbl
+        differentialColumn: differential_usd_bbl
+        askedPriceColumn: asked_price_musd
+        screenMode: Acquisition
+        priceDeck: Corporate Low
+        discountRate: 0.1
+        breakevenThreshold: 0
+        referenceLineValue: 0
+- mcp:
+    tool: run_verification
+    arguments:
+      modId: spotfire-acquisition-divestiture-screening
+      scriptId: show-disposition-drivers
+      arguments:
+        sourceTable: "{table:production_cost}"
+        assetIdColumn: asset_id
+        monthIndexColumn: month_index
+        volumeColumn: volume_boe
+        opexColumn: opex_usd
+        capexColumn: capex_usd
+        abandonmentColumn: abandonment_usd
+        workingInterestColumn: wi
+        askedPriceColumn: asked_price_musd
+        screenMode: Acquisition
+        discountRate: 0.1
+        priceShockPct: 0.1
+        opexShockPct: 0.1
+        rateShockPoints: 0.01
+        topDriverName: Price down
+        topDriverImpactMusd: -90.8

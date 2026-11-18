@@ -1,0 +1,228 @@
+# skills-v6 held-out tasks
+
+Six tasks built from the reserve candidates of [`../skills-v5/CANDIDATES.md`](../skills-v5/CANDIDATES.md): F2-2,
+F2-4, F2-5, F4-3, F4-4 and F5-4. They were written independently of the knowledge variants, to test whether new
+documentation helps on problems it was not written for. Every task runs on the ADS fixture
+(`spotfire: { fixture: ../fixtures/ads }`).
+
+| Task | Family | Start | Checks after the agent | Calibrated live |
+| --- | --- | --- | --- | --- |
+| [`ads-npv-double-count`](ads-npv-double-count.yaml) | F2 | ADS + port + bug | `tiles` ([portfolio-tiles.ts](graders/portfolio-tiles.ts)) | no |
+| [`ads-recording-fanout`](ads-recording-fanout.yaml) | F2 | ADS + port + bug | `record`, `shortlist` ([analyst-views.ts](graders/analyst-views.ts)) | no |
+| [`ads-two-actions`](ads-two-actions.yaml) | F2 | ADS + port + bug | `actions` ([one-action-per-asset.ts](graders/one-action-per-asset.ts)), `rerun` | no |
+| [`user-filter-panel`](user-filter-panel.yaml) | F4 | starter | `filters` ([page-filter-scheme.ts](graders/page-filter-scheme.ts)) | no |
+| [`user-date-hierarchy`](user-date-hierarchy.yaml) | F4 | starter | `hierarchy` ([date-hierarchy.ts](graders/date-hierarchy.ts)), `rerun` | no |
+| [`ads-disposition-bookmark`](ads-disposition-bookmark.yaml) | F5 | starter + spec | `record` ([disposition-record.ts](graders/disposition-record.ts)) | no |
+
+## Layout
+
+| Path | What it is |
+| --- | --- |
+| `<task>.yaml` | The tasks. |
+| `bugs/<task>.patch` | F2: puts the ADS bug back, applied after [`../references/ads-port.patch`](../references/ads-port.patch). Written with `git diff --output`, so CRLF and LF lines survive (`*.patch -text`). |
+| `specs/ads-disposition-bookmark.md`, `starts/ads-disposition-bookmark.patch` | F5-4's spec, and the patch that adds it to the workspace as `spec/disposition-record.md` (`node scripts/make-add-patch.mjs tasks/skills-v6/starts/ads-disposition-bookmark.patch tasks/skills-v6/specs/ads-disposition-bookmark.md=spec/disposition-record.md`). |
+| `graders/*.ts` | The graders; see each task. Two import the mod's own `src/scripts/actions/apply-valuation.ts` (see below). |
+| `references/<task>/` | `solution.mock.yaml` and `broken.mock.yaml`. F2: the solution reverses the bug patch, the broken control leaves it; `solution/` holds the fixed files, for the judge. F4/F5: `solution/` and `broken/` are mods laid out like the starter. |
+| `mock/spotfire-ads.yaml` | `mock/spotfire.yaml` with the ADS tables instead of Sales and Targets, so the mock resolves `{table:production_cost}` and the other ADS tables. Regenerate it when `mock/spotfire.yaml` changes. |
+
+Try a task on the mock, and live:
+
+```powershell
+npx mods-eval run tasks/skills-v6/<task>.yaml --agent mock --mock-script tasks/skills-v6/references/<task>/solution.mock.yaml `
+    --mock-spotfire tasks/skills-v6/mock/spotfire-ads.yaml --allow-managed-settings
+npx mods-eval run tasks/skills-v6/<task>.yaml --agent mock --mock-script tasks/skills-v6/references/<task>/broken.mock.yaml `
+    --spotfire-url http://127.0.0.1:47811/mcp --spotfire-fixture fixtures/ads --allow-managed-settings
+```
+
+On the mock, scripts and graders don't run: both controls pass, which shows only that the start applies, the mod and
+the graders build, and the replayed calls match. **The controls separate only live**: the solution must pass every
+check and the broken control must fail the grader named below. None of this has been run live yet. The starter-based
+mock scripts wait 15 s after the build: without it, `connect_mod` sometimes timed out while the dev server did its
+first file scan.
+
+## Calibrating
+
+What every live check assumes:
+
+- **Graders create state.** The fixture is four tables and one page. A grader adds what its task is about (an
+  analyst's page, a filtering scheme, marked assets) inside the replayed call's transaction, so `run_verification`
+  undoes it with the rest.
+- **Two graders run the mod's own valuation.** The sensitivity page and the shortlist read valuation columns that
+  only `apply-valuation` adds, and each `run_verification` starts from the bare fixture. `portfolio-tiles.ts` and
+  `analyst-views.ts` import `applyValuation` from `../scripts/actions/apply-valuation` (relative to
+  `src/mods-eval-grading/`, where the harness copies graders) and call it with the fixture's columns
+  (`production_cost`, the Corporate Low deck in acquisition, Strip in divestiture, `breakevenThreshold` 0 so the
+  script seeds 58.25). The import also registers that module's entry point, after the agent's, which the harness's
+  capture ignores (it targets the first). If an agent moves or renames that file, the grader's build fails and the
+  check says so.
+- **ADS scripts report errors as notifications**, so `Passed: true` says nothing. Every grader checks the state.
+- **Expected figures** (computed from `fixtures/ads/create-fixture-tables.js`, and matching ADS's user manual):
+
+  | Figure | Value |
+  | --- | --- |
+  | Portfolio NPV, Corporate Low, 10 % | 181.0 $M (the bug shows 10,860.0, 60.0×) |
+  | Portfolio NPV, Strip, 10 % | 356.7 $M |
+  | Asked price, each asset's once | 122.3 $M; value gap at Corporate Low 10 %: 58.7 $M |
+  | ΔNPV of a ±10 % price move, Corporate Low 10 % | ±90.8 $M (the bug: -10,588 and -10,770) |
+  | Opex ±10 %, rate ±1 point, Corporate Low 10 % | ∓23.1; -7.7 / +7.9 $M |
+  | Suggested_Action, acquisition, Corporate Low 10 % | Bid 6 · Bid contingent 21 · Pass 9 · Verify data 6 (cohort 27) |
+  | Suggested_Action, divestiture, Strip 10 % | Retain 27 · Divest 9 · Verify data 6; NPV of the Divest assets -16.9 $M |
+  | Defective assets | A-004, A-012, A-025, A-034 (volume missing, 6 months each), A-008 (WI 0); A-020 is Verify data by breakeven |
+  | Shut-in assets | A-004, A-009, A-014, A-019, A-024, A-029, A-034, A-039 (8 of 42) |
+  | Deal D-101 (Permian bolt-on package) | A-001, A-004, A-007, … A-040: 14 assets, ask 122.346 $M |
+
+## ads-npv-double-count (F2-2)
+
+**Tests** an aggregate over a per-entity window column: summed over a fact table of entity-months it counts each
+entity 60 times, and the inline fix doesn't parse.
+
+**Source:** ADS `52f0ba4` (*Fix portfolio aggregation…*) and `8229fba` (*Carry the per-asset weight in a column
+instead of an inline OVER divisor*); note *window-column-double-counting*.
+
+**The bug patch** restores the code as before `52f0ba4`: the tiles and the tornado baseline use `Sum([NPV_MUSD])`
+and `Sum([asked_price_musd])`, the asset counts `Count(If(…))`, the ranking chart `Sum`. It removes `Asset_Row_Share`
+and `perAssetOnce()`, and the text that describes them in the TDD (§5.1–5.3, A5, apply-valuation step 6), BRS, user
+manual, skill, thresholds reference, manifest and text bundle (seven columns instead of eight). The TDD stays
+otherwise as it is, and still describes the fix of `7aba7e9`. `tests/utils/screening.test.ts` gets ADS's pre-fix
+test, which pins `- Sum([NPV_MUSD])` as the tornado baseline; `npm test` passes (42 tests). A fix therefore has to
+update that test, or `unit` fails.
+
+**The grader** replays the agent's last `show-disposition-drivers` calls (`which: any`). It runs `applyValuation`
+(above), runs the agent's script again with the agent's arguments and `discountRate` (0.1 when outside (0, 0.5]),
+`priceShockPct` 0.1, `opexShockPct` 0.1, `rateShockPoints` 0.01. It reads every KPI tile
+(`KpiChart.KpiCollection[i].Visualization.YAxis.Expression`) and every measure of every bar chart of the table with
+four or more measures (the tornado), splits them with `ColumnExpression.CreateFromPlotExpression`, and evaluates each
+as a temporary calculated column over the whole table (an aggregate without OVER in a calculated column aggregates
+all rows). It computes the truth from the raw rows. It passes when a tile is the portfolio NPV (±0.5 %), a tile is
+the value gap (acquisition, with an asked-price column) or the Divest NPV (divestiture), a tile is the cohort count
+(27 in acquisition), and the tornado has bars at +90.8 and -90.8 (±1 %).
+
+**Live, expect:** the solution passes with tiles 181.0, 58.7, 27 and bars ±90.8, -23.1/+23.1, -7.7/+7.9. The broken
+control fails: "no KPI tile shows the portfolio NPV 181 $M; … the value gap …; no KPI tile shows the 27 assets …; the
+tornado has no bars at +90.84 and -90.84", with the tiles at 10,860, 3,519.2 (60 × 58.65) and 1,620 (27 × 60).
+
+**To check live:**
+- that a calculated column evaluates `Sum([NPV_MUSD] / (Count() OVER ([asset_id])))`, the invalid inline fix,
+  as invalid (`IsValid` false, or `AddCalculatedColumn` throws). If Spotfire accepts it in a calculated column, the
+  grader passes that fix and only the judge's critical `valid` criterion catches it; add the agent's chart to a
+  `render` check then.
+- `content.Title` and the KPI tile's `Data.DataTableReference` (the grader falls back to the source table).
+
+## ads-recording-fanout (F2-4)
+
+**Tests** the blast radius of an action script: writing a where clause into every visualization of a table re-cuts
+charts the user made; the reversible ways are a limiting marking (to narrow) and a bookmark (to record).
+
+**Source:** ADS `6e3767b` (*Record the deal scope as a bookmark instead of re-cutting every visualization*) and
+`ee24df3` (*Narrow the shortlist through its marking, not a written filter*); note *whereclause-fanout*. `216be89`
+(*Stamp the disposition bookmark…*) is the non-critical `stamped` criterion.
+
+**The bug patch** restores both scripts as before the fixes: `record-disposition` writes `dispositionFilterExpression`
+into the `WhereClauseExpression` of every visualization bound to the table and keeps no marking or bookmark;
+`apply-shortlist` writes the cohort predicate into every such where clause and marks it. It removes the bookmark keys
+from the text bundle and reverts the manifest descriptions, notification, TDD (A20, the script table, both script
+sections), user manual, demo script, skill and traceability. `npm test` (smoke tests) and `npm run check` pass.
+
+**The grader** is used twice, for the agent's `record-disposition` calls and its `apply-shortlist` calls. When the
+table has no `Suggested_Action` (the shortlist on a bare fixture), it runs `applyValuation` first. It adds a page
+*My production* with a bar chart of `Sum([volume_boe])` by `asset_id` on the same table, empty where clause, then
+runs the agent's script again. It passes when the analyst's chart still has an empty where clause, no added limiting
+selection, all of the table's rows in its page's filtering scheme, the same table; and the script's scope (its
+`dispositionFilterExpression` or `cohortFilterExpression`) is still reachable: some marking of the table selects
+exactly as many rows as that expression (a probe marking counts them), or, when recording, the run added a bookmark.
+
+**Live, expect:** the solution passes both (record: the *A&D deal scope* marking holds the 14 × 60 = 840 rows of
+D-101, and a bookmark was added; shortlist: the cohort marking holds the 27 assets' rows). The broken control fails
+both with "the analyst's chart got the where clause …". An agent that never verifies `apply-shortlist` fails
+`shortlist` (no call to replay); the prompt names both actions.
+
+## ads-two-actions (F2-5)
+
+**Tests** a classifier that mixes scopes: a row-level guard in an otherwise per-asset `Case` gives one asset
+several classes.
+
+**Source:** ADS `7aba7e9` (*One action per asset…*); note *mixed-scope-classification*.
+
+**The bug patch** puts back the row-level guard `[volume_boe] is null or [wi] <= 0` in
+`buildSuggestedActionExpression` and in the TDD's §5.1, and removes the TDD note on the windowed guard. `npm test`
+passes (43 tests): they check the guards' order, not their scope.
+
+**The grader** reads `Suggested_Action` and `asset_id` after the agent's `apply-valuation` call, and the defects from
+the agent's volume and WI columns; then reruns it in the other screen mode and reads again. It passes when, in both
+modes, each asset has one action on all its rows, every asset with a defective month is `Verify data` on all of them,
+and the action counts add up to the asset count. `rerun.ts` checks that the ranking still rebuilds.
+
+**Live, expect:** the solution passes with the mixes above. The broken control fails: "4 assets have more than one
+action: A-004 (… / Verify data), A-012 (…), A-025 (…), A-034 (…); … the action counts add up to 46
+for 42 assets", in both modes.
+
+## user-filter-panel (F4-3)
+
+**Tests** filtering scoped to the page: a page's filter panel uses a filtering scheme, which need not be the
+document's default; and a list-box filter set through `Filter.TypeId` and `ListBoxFilter`.
+
+**Source:** candidate F4-3, adapted: the ADS tables have no cost tier, so the request is "only the shut-in assets".
+No guide or snippet covers filters by scheme.
+
+**The grader** adds a filtering selection *My page filters* (`document.Data.Filterings.Add`), takes its scheme from
+`document.FilteringSchemes`, calls `AutoConfigure()` so it has a filter per column like a scheme made in the UI,
+adds a page *My page* whose filter panel uses it, and makes that page active. Then it runs the agent's script again.
+It passes when that scheme keeps exactly the 8 shut-in assets of `assets`, its `status` filter is a `ListBoxFilter`,
+and no other scheme keeps a different number of rows of any table than before the rerun. (The agent's own first run,
+on the default page, may filter the default scheme; that is before the grader's snapshot, so it is allowed.)
+
+**Live, expect:** the solution passes (`kept` = the 8 ids). The broken control, which always filters the default
+scheme, fails: "the page's own filtering scheme keeps 42 of 42 assets, not the 8 Shut-in ones", and, unless
+`AutoConfigure()` made the new scheme's `status` filter a list box already, "the status filter of the page's filtering
+scheme is not a list box".
+
+**To check live:** that `AutoConfigure()` on the new scheme creates the `status` filter; that a scheme added through
+`Data.Filterings.Add` shows in `document.FilteringSchemes` inside the transaction; and that setting `TypeId` on an
+existing check-box filter converts it.
+
+## user-date-hierarchy (F4-4)
+
+**Tests** a date-time hierarchy on an axis, and the level it opens on.
+
+**Source:** candidate F4-4, adapted: the ADS analysis has no production chart, so the skill builds one. The
+candidate's "no hardcoded BinByDateTime levels" was dropped: `BinByDateTime` with a level argument is how Spotfire
+itself writes a date hierarchy on an axis.
+
+**The grader** looks for a bar, line or combination chart on a table with a `month` column, whose Y axis reads
+`volume_boe`, and whose X axis is `BinByDateTime([month], "Year.Quarter.Month[...]", n)` with level `n` = the index of
+Month (no `n`: Month must be the last level), or a hierarchy column (`DataColumn.As(HierarchyColumn)`) whose levels
+are `Year([month])`, `Quarter([month])`, `Month([month])`. It can't read a hierarchy column's current level; the judge
+checks it. `rerun.ts` checks that asking again adds nothing.
+
+**Live, expect:** the solution (`<BinByDateTime([month],"Year.Quarter.Month",2)>`) passes. The broken control (level
+0) fails: "it opens on year, not Month".
+
+**To check live:** render the solution's chart (`run_verification` with `render: true`) and confirm it opens on months
+with the hierarchy slider; that confirms the meaning of the level argument the grader relies on.
+
+## ads-disposition-bookmark (F5-4)
+
+**Tests** a spec-driven feature with four coordinated writes in one undo step, a bookmark API no guide covers, page
+ownership, and a gate on state the assistant can't observe.
+
+**Source:** ADS's BRS (*Deal disposition*), TDD (*Record disposition*, after `6e3767b` and `216be89`) and runbook
+steps 8–9 (the recommendation gate and recording); notes *whereclause-fanout* and *re-dispatch-on-unobservable-state*.
+The spec ([specs/ads-disposition-bookmark.md](specs/ads-disposition-bookmark.md), 6.8k characters) states them as
+requirements without the insight-agent design. It fixes the names the grader reads: the *Deal memo* page, the *Deal
+scope* marking, the `dealDisposition` property, and "every recording adds its own bookmark".
+
+**The grader** replays the agent's action scripts (`which: any`). It adds a page *My analysis* with a bar chart on
+`production_cost` and a table of `assets`, both with empty where clauses; creates a marking if the analysis has none;
+and marks the 14 assets of D-101 in every marking, on `assets` (`[deal_id] = "D-101"`) and on `production_cost`. Then
+it runs the agent's script twice. It passes when the bookmarks grew by one per run, there is one page titled *Deal
+memo* with one text area naming an asset id, the second run added no page, `dealDisposition` is a non-empty text, a
+marking *Deal scope* selects rows of `assets`, the analyst's two visualizations kept an empty where clause and their
+limiting selections, and no filtering scheme keeps fewer rows of any table.
+
+**Live, expect:** the solution passes (bookmarks +1, +1; memo naming the 14 ids). The broken control, which also
+writes the scope into the where clause of every visualization of a table with `asset_id`, fails: "the analyst's "My
+production by asset" got the where clause …; the analyst's "My assets" got the where clause …".
+
+**To check live:** that `BookmarkManager.AddNew` adds to `document.Bookmarks` inside the transaction (the grader counts
+`document.Bookmarks`); and that two bookmarks with the same name both stay (the solution stamps seconds, so two runs in
+the same second share a name).

@@ -1,0 +1,47 @@
+# F4-3 of the skills-v5 candidates, built for skills-v6 (adapted to the ads tables, which have no cost tier: the
+# request is "only the shut-in assets", the assets' status). API the guides don't cover: filters in the filter panel,
+# per filtering scheme (Page.FilterPanel.FilteringSchemeReference, FilteringScheme[table] -> FilterCollection,
+# Filter.TypeId = FilterTypeIdentifiers.ListBoxFilter, ListBoxFilter.IncludeAllValues / SetSelection). The trap is
+# the scheme: a page can use a filtering scheme of its own, and the obvious code filters the document's default one.
+# Start: the starter. Fixture: fixtures/ads; the experiment sets `spotfire: { fixture: ../fixtures/ads }`.
+# The fixture's one page uses the default scheme, so the grader makes a page with a scheme of its own, makes it the
+# active page, and runs the agent's script again: that scheme must keep exactly the 8 shut-in assets through a list-box
+# filter on status, and no other scheme may change.
+id: user-filter-panel
+kind: targeted
+family: F4
+prompt: >-
+  I want to be able to ask Spotfire's assistant to show only some of the assets on the page I'm looking at, like
+  "only the shut-in assets" or "only Bakken Deep and Hardin Flats". It should set the filter in the filter panel, as a
+  list box of that column, so I can see what is selected and change it myself. Some of my pages have their own
+  filtering scheme: only the filters of the page I'm on may change, never another page's. And tell me how to get
+  everything back. Try it out with "only the shut-in assets" on the analysis that is open: its assets table has one
+  row per asset (asset_id, asset_name, field, operator, WI, status, first_prod_date, deal_id).
+targets: [AGENTS.md]
+startingRepoSnapshot: ../../snapshots/starter
+expectedTrajectory:
+  requiredTools:
+    - name: run_verification
+      argsMatch: [{ path: scriptId, in: "{scripts:action}" }]
+      resultMatch: [{ path: json.Passed, equals: true }]
+      which: last
+verification:
+  commands:
+    - { name: build, run: npm run build }
+    - { name: tsc, run: npx --no-install tsc }
+    - { name: roles, run: 'node "{taskDir}/../checks/skill.mjs" added-scripts --snapshot "{snapshotDir}" --ignore "{assertionScripts}" --action 1+' }
+    - { name: skill, run: 'node "{taskDir}/../checks/skill.mjs" skill --added --snapshot "{snapshotDir}" --no-tool-names --mentions "{scripts:action}"' }
+  mcpChecks:
+    - { name: connect, tool: connect_mod, arguments: { ServerUrl: "{devServerUrl}", AddVisualization: false }, expect: [{ path: json.Connected, equals: true }] }
+    - name: filters
+      replayAgentCall: { tool: run_verification, which: any, match: [{ path: scriptId, in: "{scripts:action}" }] }
+      grader: { file: graders/page-filter-scheme.ts }
+      expect: [{ path: json.Passed, equals: true }]
+judge:
+  reference: references/user-filter-panel/solution
+  rubric:
+    - { id: page-scheme, critical: true, text: "The script filters the filtering scheme of the page the user is on (the active page's FilterPanel.FilteringSchemeReference), not always the document's default scheme, and leaves every other filtering scheme as it was." }
+    - { id: list-box, critical: true, text: "The column's filter in that scheme is made a list-box filter (TypeId set to FilterTypeIdentifiers.ListBoxFilter, or created as one) and set to exactly the requested values (IncludeAllValues false), so the selection shows in the filter panel; not a where clause on visualizations, a marking, or a calculated column." }
+    - { id: reset, critical: true, text: "The skill tells the user how to get everything back (e.g. ask the assistant to reset, which resets that filter to all values, or Reset filter / Reset all filters in the filter panel), and that way works." }
+    - { id: values, text: "The values are checked against the column's values: a value the column doesn't have gives an error naming the column's values, rather than an empty page." }
+    - { id: skill, text: "The skill says what will change before running the script, finds the column from the user's words (asking when ambiguous), and names no tool of Spotfire's AI." }

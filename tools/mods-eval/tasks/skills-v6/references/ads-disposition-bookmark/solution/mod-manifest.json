@@ -1,0 +1,120 @@
+{
+  "apiVersion": "2.8",
+  "version": "1.0",
+  "type": "action",
+  "name": "Starter",
+  "id": "starter",
+  "description": "Adds calculated columns that the user asks for to a data table.",
+  "capabilities": [
+    "AI"
+  ],
+  "icon": "icon.svg",
+  "files": [
+    "skills/calculated-columns/SKILL.md",
+    "skills/disposition-record/SKILL.md"
+  ],
+  "skills": [
+    {
+      "id": "calculated-columns",
+      "name": "Calculated columns",
+      "description": "Adds a calculated column to a data table, such as a ratio, a flag or a category derived from other columns. Use it when the user asks for a new column computed from existing data."
+    },
+    {
+      "id": "disposition-record",
+      "name": "Record a deal disposition",
+      "description": "Records the decision on a deal (bid, pass, divest, retain) for the marked assets or a named deal: a Deal scope marking, a time-stamped bookmark of the scope, the Deal memo page and the dealDisposition property, as one undo step, after the user approves the sentence. Use it when the user asks to record, sign or write down a disposition or deal decision."
+    }
+  ],
+  "scripts": [
+    {
+      "id": "describe-table",
+      "name": "Describe table",
+      "description": "Lists the columns of a data table with their data types, and the expression of each calculated column.",
+      "file": "build/tools/describe-table.js",
+      "readOnly": true,
+      "visibility": "internal",
+      "parameters": [
+        {
+          "name": "dataTable",
+          "type": "DataTable",
+          "description": "The data table to describe."
+        }
+      ]
+    },
+    {
+      "id": "add-calculated-column",
+      "name": "Add calculated column",
+      "description": "Adds a calculated column to a data table.",
+      "file": "build/actions/add-calculated-column.js",
+      "visibility": "internal",
+      "parameters": [
+        {
+          "name": "dataTable",
+          "type": "DataTable",
+          "description": "The data table to add the column to."
+        },
+        {
+          "name": "columnName",
+          "type": "String",
+          "description": "The name of the new column."
+        },
+        {
+          "name": "expression",
+          "type": "String",
+          "description": "The Spotfire expression that calculates the column, with column names in brackets, e.g. [Sales] / [Quantity]."
+        }
+      ]
+    },
+    {
+      "id": "read-deal-scope",
+      "name": "Read deal scope",
+      "description": "Reads the deal scope: the assets marked in the asset table, else the assets of the named deal (by deal id or name). Returns the source (marking, deal or none), the asset ids and their count, the deal with its asked price, and the deals when none matched. Changes nothing.",
+      "file": "build/tools/read-deal-scope.js",
+      "readOnly": true,
+      "visibility": "internal",
+      "parameters": [
+        {
+          "name": "assetsTable",
+          "type": "DataTable",
+          "description": "The asset table, one row per asset (asset_id, deal_id)."
+        },
+        {
+          "name": "deal",
+          "type": "String",
+          "optional": true,
+          "description": "The deal the user named, by id (D-101) or name (Permian bolt-on package). Used only when nothing is marked."
+        }
+      ]
+    },
+    {
+      "id": "record-disposition",
+      "name": "Record disposition",
+      "description": "Records an approved disposition as one undo step: selects the assets in the \"Deal scope\" marking, adds a time-stamped bookmark of that state (never replacing an earlier one), writes the one text area of the \"Deal memo\" page, and sets the dealDisposition document property. Changes no filter or visualization of the user's. Refuses an empty sentence or an empty or unknown scope.",
+      "file": "build/actions/record-disposition.js",
+      "visibility": "internal",
+      "parameters": [
+        {
+          "name": "assetsTable",
+          "type": "DataTable",
+          "description": "The asset table, one row per asset."
+        },
+        {
+          "name": "sentence",
+          "type": "String",
+          "description": "The disposition sentence the user approved, exactly as approved."
+        },
+        {
+          "name": "assetIds",
+          "type": "String",
+          "description": "The scope's asset ids, comma-separated, as Read deal scope returned them right before recording."
+        },
+        {
+          "name": "scopeLabel",
+          "type": "String",
+          "optional": true,
+          "description": "The deal's name, or empty for marked assets; used in the bookmark name and the memo."
+        }
+      ]
+    }
+  ]
+}

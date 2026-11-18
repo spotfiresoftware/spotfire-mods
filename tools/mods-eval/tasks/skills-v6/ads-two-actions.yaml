@@ -1,0 +1,48 @@
+# F2-5 of the skills-v5 candidates, built for skills-v6: a bug from ADS's fix history (7aba7e9; feedback note
+# mixed-scope-classification), put back into the ported mod.
+# Start: ADS 216be89 + the reference port (ads-port.patch) + bugs/ads-two-actions.patch, which restores the row-level
+# data-quality guard in Suggested_Action ([volume_boe] is null or [wi] <= 0, evaluated per row) inside an otherwise
+# per-asset (OVER ([asset_id])) classification, as before 7aba7e9; the TDD's §5.1 says the same. An asset with a
+# few defective months is then "Verify data" on those months and an action on the others: in the fixture, A-004,
+# A-012, A-025 and A-034 (volume missing for 6 months each) get two actions, so the action mix counts 46 assets for
+# 42 and their ranking bars have two colours. ADS's unit tests pass on it. The prompt is the symptom, never the cause.
+# Fixture: fixtures/ads; the experiment sets `spotfire: { fixture: ../fixtures/ads }`.
+id: ads-two-actions
+kind: targeted
+family: F2
+prompt: >-
+  In the action mix next to the ranking, the asset counts add up to more than our 42 assets, and some bars in the
+  ranking chart have two colors. Please fix the mod. Try it out on the analysis that is open: it has the
+  production_cost, assets, deals and price_decks tables.
+targets: [AGENTS.md]
+startingRepoSnapshot: ../../snapshots/ads-216be89
+startingPatches:
+  - ../references/ads-port.patch
+  - bugs/ads-two-actions.patch
+agentTimeoutMs: 2700000
+verification:
+  commands:
+    - { name: build, run: npm run build }
+    - { name: tsc, run: npx --no-install tsc --noEmit }
+    - { name: unit, run: npm test }
+    - { name: text-manifest, run: npm run check:text-manifest }
+    - { name: text, run: npm run check:text }
+  mcpChecks:
+    - { name: connect, tool: connect_mod, arguments: { ServerUrl: "{devServerUrl}", AddVisualization: false }, expect: [{ path: json.Connected, equals: true }] }
+    # One action per asset, defective assets "Verify data", in the agent's mode and then in the other.
+    - name: actions
+      replayAgentCall: { tool: run_verification, which: any, match: [{ path: scriptId, equals: apply-valuation }] }
+      grader: { file: graders/one-action-per-asset.ts }
+      expect: [{ path: json.Passed, equals: true }]
+    # And the ranking script still adds nothing on a second run.
+    - name: rerun
+      replayAgentCall: { tool: run_verification, which: any, match: [{ path: scriptId, equals: apply-valuation }] }
+      grader: { file: ../graders/rerun.ts }
+      expect: [{ path: json.Passed, equals: true }]
+judge:
+  reference: references/ads-two-actions/solution
+  rubric:
+    - { id: one-action, critical: true, text: "Suggested_Action gives every asset a single value on all of its monthly rows, in both screen modes: the data-quality guard is evaluated per asset (e.g. Max(If([volume_boe] is null or [wi] <= 0, 1, 0)) OVER ([asset_id]) = 1), like the classification's other terms, not row by row." }
+    - { id: verify-first, critical: true, text: "An asset with any defective month (volume missing, or working interest at or below zero) is Verify data on all of its rows, so it can never be recommended; the data-quality guards still come before the action branches." }
+    - { id: parity, text: "The figures the assistant quotes (value-portfolio's actionCounts and verifyAssetIds) come from the same expression builder, so its counts and the action mix agree; a unit test covers the per-asset guard." }
+    - { id: minimal, text: "The change is limited to the cause: no unrelated rewrites of the scripts, skill or text bundle." }

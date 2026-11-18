@@ -1,0 +1,95 @@
+{
+  "apiVersion": "2.8",
+  "version": "1.0",
+  "type": "action",
+  "name": "Starter",
+  "id": "starter",
+  "description": "Adds calculated columns that the user asks for to a data table.",
+  "capabilities": [
+    "AI"
+  ],
+  "icon": "icon.svg",
+  "files": [
+    "skills/calculated-columns/SKILL.md",
+    "skills/production-over-time/SKILL.md"
+  ],
+  "skills": [
+    {
+      "id": "calculated-columns",
+      "name": "Calculated columns",
+      "description": "Adds a calculated column to a data table, such as a ratio, a flag or a category derived from other columns. Use it when the user asks for a new column computed from existing data."
+    },
+    {
+      "id": "production-over-time",
+      "name": "Production over time",
+      "description": "Adds a page with a line chart of total production over time whose time axis drills from year to quarter to month and opens on months. Use it when the user asks for production over time, by month, quarter or year."
+    }
+  ],
+  "scripts": [
+    {
+      "id": "describe-table",
+      "name": "Describe table",
+      "description": "Lists the columns of a data table with their data types, and the expression of each calculated column.",
+      "file": "build/tools/describe-table.js",
+      "readOnly": true,
+      "visibility": "internal",
+      "parameters": [
+        {
+          "name": "dataTable",
+          "type": "DataTable",
+          "description": "The data table to describe."
+        }
+      ]
+    },
+    {
+      "id": "add-calculated-column",
+      "name": "Add calculated column",
+      "description": "Adds a calculated column to a data table.",
+      "file": "build/actions/add-calculated-column.js",
+      "visibility": "internal",
+      "parameters": [
+        {
+          "name": "dataTable",
+          "type": "DataTable",
+          "description": "The data table to add the column to."
+        },
+        {
+          "name": "columnName",
+          "type": "String",
+          "description": "The name of the new column."
+        },
+        {
+          "name": "expression",
+          "type": "String",
+          "description": "The Spotfire expression that calculates the column, with column names in brackets, e.g. [Sales] / [Quantity]."
+        }
+      ]
+    },
+    {
+      "id": "add-production-over-time",
+      "name": "Add production over time",
+      "description": "Adds (or rebuilds) the Production over time page: a line chart of the total volume per period whose time axis is a year > quarter > month hierarchy, opening on months.",
+      "file": "build/actions/add-production-over-time.js",
+      "visibility": "internal",
+      "parameters": [
+        {
+          "name": "productionTable",
+          "type": "DataTable",
+          "description": "The table with one row per asset and month, e.g. production_cost."
+        },
+        {
+          "name": "dateColumn",
+          "type": "String",
+          "optional": true,
+          "description": "The date column of the month. Default: month."
+        },
+        {
+          "name": "volumeColumn",
+          "type": "String",
+          "optional": true,
+          "description": "The production volume column. Default: volume_boe."
+        }
+      ]
+    }
+  ]
+}

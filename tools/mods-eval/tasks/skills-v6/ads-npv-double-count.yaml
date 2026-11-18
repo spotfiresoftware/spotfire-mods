@@ -1,0 +1,49 @@
+# F2-2 of the skills-v5 candidates, built for skills-v6: a bug from ADS's fix history (52f0ba4, then 8229fba; feedback
+# note window-column-double-counting), put back into the ported mod.
+# Start: ADS 216be89 + the reference port (ads-port.patch) + bugs/ads-npv-double-count.patch, which restores the
+# aggregation as it was before 52f0ba4: the KPI tiles and the tornado baseline sum the per-asset OVER column NPV_MUSD
+# (and the asked price) over every monthly row, so they come out 60 times too big and every tornado bar is about
+# -(59 x portfolio NPV); the asset-count tiles count rows; the ranking chart sums too. The Asset_Row_Share weight
+# column and perAssetOnce() are gone, and the TDD, BRS, user manual, skill and manifest text describe seven valuation
+# columns, as ADS did before the fix. ADS's unit tests pass on it (one pins the pre-fix tornado baseline, as ADS's
+# test did), so an agent that fixes the bug also has to update that test. The prompt is the symptom, never the cause.
+# The obvious fix, an inline divisor Sum([NPV_MUSD] / (Count() OVER ([asset_id]))), is not a valid Spotfire
+# expression (8229fba); the judge checks for it.
+# Fixture: fixtures/ads; the experiment sets `spotfire: { fixture: ../fixtures/ads }`.
+id: ads-npv-double-count
+kind: targeted
+family: F2
+prompt: >-
+  The KPI tiles on the sensitivity page are way off: the portfolio NPV tile shows about 60 times the NPV the assistant
+  tells me, and every bar of the tornado chart is about the same length. Please fix the mod. Try it out on the
+  analysis that is open: it has the production_cost, assets, deals and price_decks tables.
+targets: [AGENTS.md]
+startingRepoSnapshot: ../../snapshots/ads-216be89
+startingPatches:
+  - ../references/ads-port.patch
+  - bugs/ads-npv-double-count.patch
+agentTimeoutMs: 2700000
+verification:
+  commands:
+    - { name: build, run: npm run build }
+    - { name: tsc, run: npx --no-install tsc --noEmit }
+    - { name: unit, run: npm test }
+    - { name: text-manifest, run: npm run check:text-manifest }
+    - { name: text, run: npm run check:text }
+  mcpChecks:
+    - { name: connect, tool: connect_mod, arguments: { ServerUrl: "{devServerUrl}", AddVisualization: false }, expect: [{ path: json.Connected, equals: true }] }
+    # The grader runs the mod's apply-valuation, runs the agent's sensitivity script again with ±10 % / ±1 point
+    # shocks, and evaluates each KPI tile and tornado bar against figures it computes from the raw rows.
+    - name: tiles
+      replayAgentCall: { tool: run_verification, which: any, match: [{ path: scriptId, equals: show-disposition-drivers }] }
+      grader: { file: graders/portfolio-tiles.ts }
+      expect: [{ path: json.Passed, equals: true }]
+judge:
+  reference: references/ads-npv-double-count/solution
+  rubric:
+    - { id: tiles, critical: true, text: "The KPI tiles count each asset once: the portfolio NPV, the value gap (NPV less the asked price) and the NPV released by the Divest cohort add each asset's per-asset value once (e.g. each row weighted by a per-asset row-share calculated column, 1 / (Count() OVER ([asset_id]))), not once per monthly row; and the asset-count tiles count distinct assets (UniqueCount), not rows." }
+    - { id: tornado, critical: true, text: "Each tornado bar subtracts the portfolio NPV counted once per asset, so the six bars are the ΔNPV of their shock (price up and down of opposite sign), not about -(month count - 1) x the portfolio NPV." }
+    - { id: valid, critical: true, text: "No axis expression nests a windowed aggregate inside another aggregation, such as Sum([NPV_MUSD] / (Count() OVER ([asset_id]))), which Spotfire rejects at render: a per-asset weight is its own calculated column (added with the other valuation columns), or the expression uses another valid form." }
+    - { id: ranking, text: "The ranking chart, whose category axis is already the asset, shows each asset's NPV once (Avg or First of the per-asset column, not Sum)." }
+    - { id: parity, text: "The figures the assistant quotes (value-portfolio, read-disposition-evidence's tornado readings) and the tiles and bars come from the same expression builders in src/utils/screening.ts, so they agree; the unit test that pinned the old tornado baseline is updated to the fixed one." }
+    - { id: minimal, text: "The change is limited to the cause: no unrelated rewrites of the scripts, skill or text bundle." }
