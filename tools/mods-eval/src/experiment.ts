@@ -54,6 +54,8 @@ export interface ExperimentOptions
     > {
     experimentName: string;
     onRunFinished?: (run: RunOutcome, index: number, total: number) => void;
+    /** Awaited after each run (and onRunFinished) before the next starts, e.g. to judge it while the login is valid. */
+    afterRun?: (run: RunOutcome) => Promise<void>;
     /** Keep the runs of an existing experiment that reached grading, and run the others again. */
     resume?: boolean;
     /** Called for a run kept with --resume. */
@@ -163,6 +165,7 @@ export async function runExperiment(config: ExperimentConfig, opts: ExperimentOp
         });
         await save();
         opts.onRunFinished?.(outcome, i, planned.length);
+        await opts.afterRun?.(outcome);
         if (i === planned.length - 1) {
             break;
         }

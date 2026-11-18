@@ -151,7 +151,7 @@ Run, judge, compare and report in one command:
 npx mods-eval run --config experiments/knowledge.yaml --judge --report
 ```
 
-- `--judge` judges the runs after they finish, with `judge.model` from the experiment file, or `--judge-model <id>`. It is checked before the first run, so a missing judge model does not surface after an hour of runs.
+- `--judge` judges each run as soon as it finishes, then, after the last run, whatever has no judgment yet (e.g. one that failed), with `judge.model` from the experiment file, or `--judge-model <id>`. Judging as runs finish keeps the judge within the login: a Vertex login lasts about 8 hours, and judging only at the end of a long sitting can outlast it. The judge model is checked before the first run, so a missing one does not surface after an hour of runs.
 - `--report` then compares every other variant with the baseline, prints each comparison, and writes `runs/<experiment>/report/`: see [The report and the CSV tables](#the-report-and-the-csv-tables). The baseline is the experiment's first variant, or `--baseline <variant>`.
 - Exit code: `1` also when a judgment failed, `2` also when the judge failed on a trial.
 
@@ -193,6 +193,10 @@ npx mods-eval run --config experiments/knowledge.yaml --experiment <experiment> 
 ```
 
 `--resume` keeps every run that reached grading, and runs the others again: the missing ones, and those that ended in an `infra-error` or `config-error`. A run it runs again is moved to `<experiment>/superseded/`, where reports and the judge don't look. `--judge` judges only what has no up-to-date judgment, so it also retries judgments that failed. Runs made by a different harness build don't compare without `--force`: after changing the harness, either start a new experiment or check that the change doesn't affect how runs are graded.
+
+**Unattended runs.** [scripts/run-unattended.ps1](scripts/run-unattended.ps1) starts an experiment at a given time (`-StartAt 16:30`), keeps the machine from sleeping while it runs (a closed lid or a forced sleep still wins), and waits until the Vertex login works, the fixture tables are in the open analysis and the ports are free before it runs `mods-eval run --judge --report`; `-CheckOnly` reports those three and exits. Plan each sitting to finish within about 7.5 hours of logging in, and continue the next one with `-Resume`. It logs to `runs/<experiment>-unattended.log`.
+
+**Dev server.** When the dev server does not listen within `devServer.readyTimeoutMs`, the harness starts it once more (`devServerRetried` in `run.json`) before giving up with an `infra-error`: it has failed to start with empty logs and then started at once on a second try.
 
 ## Workspaces
 
@@ -711,7 +715,7 @@ verification:                           # Tier 2: the result
 - **`tasks/checks/skill.mjs`** checks skills and what the agent added; see its header. `added-scripts --snapshot "{snapshotDir}" --read-only 1 --action 0` counts the scripts the agent added by kind (`1+` for at least one), and `skill --added --snapshot "{snapshotDir}"` checks the single skill it added.
 - **`mcpChecks`** call a tool after the agent finishes, in order, directly against Spotfire (or the mock), and match the result with `expect`. They check the end state, independent of what the agent did. The knowledge tasks use two: `connect_mod` loads the agent's mod from `{devServerUrl}`, and `run_verification` runs its script with the task's arguments, so a script the agent never verified, or verified with other arguments, is still executed.
     - **`replayAgentCall`** instead of `arguments` calls the tool again with the arguments of the agent's last call of it that matches, and got a response. Use it when the prompt leaves the inputs to the agent, e.g. its own threshold or table: the check then sees what the agent's script does with what the agent chose. The check's message names the replayed call.
-      `which: any` replays the agent's distinct matching calls, newest first and at most five, and passes on the first whose result matches: agents often end with an edge case on purpose (a year without sales, a threshold no product falls below), and the last call then says nothing about the figures. The default, `which: last`, replays only the last. `which: each` replays the last call of every script still in the agent's mod, and passes when each of them matches; a call Spotfire refuses with `bad_arguments` (the agent changed the script's parameters after making it) is skipped and named in the message, and the check fails only when no call could be replayed.
+      `which: any` replays the agent's distinct matching calls, newest first and at most five, and passes on the first whose result matches: agents often end with an edge case on purpose (a year without sales, a threshold no product falls below), and the last call then says nothing about the figures. The default, `which: last`, replays only the last. `which: each` replays the last call of every script still in the agent's mod, and passes when each of them matches. It leaves out scripts whose manifest description marks them for verification only ("for verification only", "test-only", "never run it for a user"): agents keep such tests in the mod, and one that runs the mod twice itself would fail a rerun grader. A call Spotfire refuses with `bad_arguments` (the agent changed the script's parameters after making it) is skipped and named in the message, and the check fails only when no call could be replayed. Every check call that Spotfire refuses with `manifest_changed` (the dev server reloaded the mod after the graders were installed) loads the mod again and is retried once.
 
       ```yaml
       - name: figures

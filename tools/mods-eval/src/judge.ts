@@ -114,6 +114,8 @@ export interface JudgeRunOptions {
     rejudge: boolean;
     backend: JudgeBackend;
     workRoot?: string;
+    /** Judge only this trial folder (e.g. right after its run finished). */
+    trialDir?: string;
     onJudged?: (j: Judgment, trialDir: string) => void;
 }
 
@@ -121,6 +123,14 @@ export interface JudgeRunOptions {
 export async function judgeExperiment(opts: JudgeRunOptions): Promise<Judgment[]> {
     const results: Judgment[] = [];
     const taskCache = new Map<string, EvalTask | Error>();
+    if (opts.trialDir) {
+        if (await exists(path.join(opts.trialDir, "report.json"))) {
+            const judgment = await judgeTrial(opts.trialDir, opts, taskCache);
+            results.push(judgment);
+            opts.onJudged?.(judgment, opts.trialDir);
+        }
+        return results;
+    }
     for (const variant of await subdirs(opts.experimentDir)) {
         if (variant === "inputs" || variant === "report" || variant === SUPERSEDED_DIR || (opts.variant && variant !== opts.variant)) {
             continue;

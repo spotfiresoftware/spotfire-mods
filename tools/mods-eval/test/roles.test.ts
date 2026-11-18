@@ -41,12 +41,25 @@ test("roles are the scripts and skills the agent added, by kind and sorted by id
         action: ["a-add-chart", "z-add-page"],
         skills: ["margins"],
         assertion: [],
-        scripts: ["describe-table", "add-calculated-column", "margin-check", "z-add-page", "a-add-chart"]
+        scripts: ["describe-table", "add-calculated-column", "margin-check", "z-add-page", "a-add-chart"],
+        verificationOnly: []
     });
     assert.equal(
         describeRoles(rolesOf(FINAL, START)),
         "read-only scripts: margin-check; action scripts: a-add-chart, z-add-page; skills: margins"
     );
+});
+
+test("scripts whose description keeps them from users are marked verification-only", () => {
+    const final = {
+        scripts: [
+            ...START.scripts,
+            { id: "show-ranking", description: "Builds the ranking page. Running it again rebuilds the page." },
+            { id: "assert-rerun", description: "For verification only, never run it for a user: runs the screen twice." },
+            { id: "probe", description: "Test-only probe of the marking." }
+        ]
+    };
+    assert.deepEqual(rolesOf(final, START).verificationOnly, ["assert-rerun", "probe"]);
 });
 
 test("role placeholders resolve to one id, or explain why not", () => {

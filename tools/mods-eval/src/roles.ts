@@ -28,14 +28,19 @@ export interface AgentRoles {
     assertion?: string[];
     /** Every script id in the agent's final manifest. */
     scripts?: string[];
+    /** Scripts whose manifest description says they are for verification or testing only, never for a user. */
+    verificationOnly?: string[];
     /** Why the roles are unknown, e.g. the manifest is not valid JSON; then every role placeholder fails. */
     error?: string;
 }
 
 interface ManifestLike {
-    scripts?: { id?: unknown; readOnly?: unknown }[];
+    scripts?: { id?: unknown; readOnly?: unknown; description?: unknown }[];
     skills?: { id?: unknown }[];
 }
+
+/** A description that keeps a script out of a user's hands: for checking the mod, not for a skill to run. */
+const VERIFICATION_ONLY = /\b(?:(?:for|only for) (?:verification|testing)(?: only)?|verification[- ]only|test[- ]only|never run (?:it |this )?for (?:a |the )?user)\b/i;
 
 const ROLE = /\{(scripts?:(?:readOnly|action)(?::\d+)?|skill(?::\d+)?|assertionScripts)\}/g;
 
@@ -73,7 +78,11 @@ export function rolesOf(final: ManifestLike, start: ManifestLike, verificationCa
         action: roles.filter((s) => s.readOnly !== true).map((s) => s.id as string).sort(),
         skills: ids(final.skills).filter((id) => !startSkills.has(id)).sort(),
         assertion: added.filter((s) => assertions.has(s.id as string)).map((s) => s.id as string).sort(),
-        scripts: all.map((s) => s.id as string)
+        scripts: all.map((s) => s.id as string),
+        verificationOnly: added
+            .filter((s) => typeof s.description === "string" && VERIFICATION_ONLY.test(s.description))
+            .map((s) => s.id as string)
+            .sort()
     };
 }
 

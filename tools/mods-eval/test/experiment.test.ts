@@ -131,11 +131,25 @@ test("--resume keeps the runs that reached grading and runs the others again, mo
         // Spotfire is back (here: the mock), so the rest can run.
         const mocked: ExperimentConfig = { ...config, spotfireMock: defaultMockSpec };
         const kept: string[] = [];
+        // afterRun is awaited after each run, before the next starts (the CLI judges each run there).
+        const events: string[] = [];
         const resumed = await runExperiment(
             mocked,
-            options(root, "e1", { resume: true, onRunKept: (r) => kept.push(`${r.variant.name}/${r.trial}`) })
+            options(root, "e1", {
+                resume: true,
+                onRunKept: (r) => kept.push(`${r.variant.name}/${r.trial}`),
+                onRunFinished: (r) => events.push(`finished ${r.meta.variant.name}/${r.meta.trial}`),
+                afterRun: async (r) => {
+                    await new Promise((resolve) => setTimeout(resolve, 5));
+                    events.push(`after ${r.meta.variant.name}/${r.meta.trial}`);
+                }
+            })
         );
         assert.equal(kept.length, 0);
+        assert.deepEqual(
+            events,
+            resumed.runs.flatMap((r) => [`finished ${r.variant}/${r.trial}`, `after ${r.variant}/${r.trial}`])
+        );
         assert.deepEqual(
             resumed.runs.map((r) => r.outcome),
             ["pass", "pass", "pass", "pass"]

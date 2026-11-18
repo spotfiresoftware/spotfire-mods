@@ -308,7 +308,7 @@ async function runMcpChecks(input: EvaluationInput, roles: AgentRoles): Promise<
                         input.progress?.(`Tier 2 MCP check ${spec.name}: ${spec.tool}${attempt.label}`);
                         const script = String(attempt.args.scriptId);
                         try {
-                            const result = await client.callTool(spec.tool, attempt.args);
+                            const result = await callCheck(client, spec.tool, attempt.args, input.devServerUrl);
                             results.push(result);
                             // The call was made before the agent changed the script's parameters: it tests nothing.
                             const refused = refusedArguments(result);
@@ -345,7 +345,7 @@ async function runMcpChecks(input: EvaluationInput, roles: AgentRoles): Promise<
                     let result: unknown;
                     input.progress?.(`Tier 2 MCP check ${spec.name}: ${spec.tool}${attempt.label}`);
                     try {
-                        result = await client.callTool(spec.tool, attempt.args);
+                        result = await callCheck(client, spec.tool, attempt.args, input.devServerUrl);
                     } catch (e) {
                         outcome = { status: "fail", message: `${spec.tool} failed: ${(e as Error).message}${attempt.label}` };
                         continue;
@@ -392,6 +392,25 @@ export function assertionError(result: unknown): string | null {
     } catch {
         return null;
     }
+}
+
+/**
+ * A check's call. When Spotfire refuses it because the mod's manifest changed since it was loaded (the dev server
+ * reloads the mod a moment after the graders are installed), loads the mod again and retries once.
+ */
+export async function callCheck(
+    client: Pick<McpClient, "callTool">,
+    tool: string,
+    args: Record<string, unknown>,
+    devServerUrl: string | null | undefined
+): Promise<unknown> {
+    const result = await client.callTool(tool, args);
+    const error = getPath(result, "json.Error");
+    if (!devServerUrl || !error.found || error.value !== "manifest_changed") {
+        return result;
+    }
+    await client.callTool("connect_mod", { ServerUrl: devServerUrl, AddVisualization: false });
+    return client.callTool(tool, args);
 }
 
 /** Spotfire's `bad_arguments` refusal of a call (e.g. a required parameter the call doesn't pass): its detail, else null. */
@@ -500,9 +519,14 @@ export function replayCandidates(
     for (const c of calls) {
         const args = replayArguments(c.arguments, roles);
         if (replay.which === "each") {
-            // One per script, and only scripts still in the agent's mod: not its temporary ones.
+            // One per script, and only scripts still in the agent's mod: not its temporary ones, nor those it marked for
+            // verification only (they test the mod, e.g. by running it twice themselves).
             const script = String(args.scriptId);
-            if (seen.has(script) || (roles.scripts && !roles.scripts.includes(script))) {
+            if (
+                seen.has(script) ||
+                (roles.scripts && !roles.scripts.includes(script)) ||
+                (roles.verificationOnly ?? []).includes(script)
+            ) {
                 continue;
             }
             seen.add(script);

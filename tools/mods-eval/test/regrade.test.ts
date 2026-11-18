@@ -62,6 +62,14 @@ test("which: each replays the agent's last call of each script still in its mod"
     const spec: McpCheck = { name: "x", tool: "run_verification", arguments: {}, replayAgentCall: { match: [], which: "each" }, expect: [] };
     const each = replayCandidates(trajectory(calls), spec, { ...ROLES, action: ["page"], scripts: ["growth", "page"] });
     assert.deepEqual(each.map((c) => [c.seq, c.args.scriptId]), [[4, "page"], [2, "growth"]]);
+    // A script the agent marked for verification only (e.g. one that runs the mod twice itself) is not replayed.
+    const product = replayCandidates(trajectory(calls), spec, {
+        ...ROLES,
+        action: ["page"],
+        scripts: ["growth", "page"],
+        verificationOnly: ["growth"]
+    });
+    assert.deepEqual(product.map((c) => c.args.scriptId), ["page"]);
 });
 
 const OLD_TASK = `id: t

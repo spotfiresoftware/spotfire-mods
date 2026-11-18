@@ -337,14 +337,23 @@ export async function runEval(task: EvalTask, opts: RunEvalOptions): Promise<Run
 
         if (opts.devServer) {
             progress(`starting the dev server (${opts.devServer.command}), waiting for port ${opts.devServer.port}`);
-            devServer = startShell(opts.devServer.command, {
-                cwd: ws,
-                env: sealed.env,
-                stdoutFile: path.join(runDir, "dev-server.log"),
-                stderrFile: path.join(runDir, "dev-server.err.log")
-            });
+            const start = (attempt: number) =>
+                startShell(opts.devServer!.command, {
+                    cwd: ws,
+                    env: sealed.env,
+                    stdoutFile: path.join(runDir, attempt === 1 ? "dev-server.log" : `dev-server-${attempt}.log`),
+                    stderrFile: path.join(runDir, attempt === 1 ? "dev-server.err.log" : `dev-server-${attempt}.err.log`)
+                });
+            devServer = start(1);
             if (!(await waitForPort(opts.devServer.port, opts.devServer.readyTimeoutMs))) {
-                abort(`the dev server (${opts.devServer.command}) did not listen on port ${opts.devServer.port}`);
+                // It sometimes fails to start with empty logs, then starts at once on a second try.
+                progress(`the dev server did not listen on port ${opts.devServer.port}; starting it again`);
+                killTree(devServer);
+                devServer = start(2);
+                meta.devServerRetried = true;
+                if (!(await waitForPort(opts.devServer.port, opts.devServer.readyTimeoutMs))) {
+                    abort(`the dev server (${opts.devServer.command}) did not listen on port ${opts.devServer.port}, twice`);
+                }
             }
         }
 

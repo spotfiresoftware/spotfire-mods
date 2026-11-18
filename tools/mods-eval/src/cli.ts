@@ -251,7 +251,18 @@ async function run(args: string[]): Promise<number> {
             for (const c of r.report.checks.filter((c) => c.status !== "pass")) {
                 console.log(`    ${c.status} ${c.id}: ${c.message.split("\n")[0]}`);
             }
-        }
+        },
+        // Judged as each run finishes, so judging doesn't wait for the end and outlast the login; the pass after the
+        // runs judges only what is missing (e.g. a judgment that failed).
+        afterRun: values.judge
+            ? async (r) => {
+                  await judgeAndPrint(path.join(runsDir, experimentName), config.judge!, {
+                      trialDir: r.runDir,
+                      quiet: true,
+                      workRoot: values["work-root"] ? path.resolve(values["work-root"]) : undefined
+                  }).catch((e: Error) => console.log(`    judge: ${e.message}`));
+              }
+            : undefined
     });
     console.log(`\nResults: ${summary.experimentDir}`);
     const outcomes = summary.runs.map((r) => r.outcome);
@@ -449,7 +460,7 @@ async function judge(args: string[]): Promise<number> {
 async function judgeAndPrint(
     experimentDir: string,
     config: JudgeConfig,
-    opts: { variant?: string; task?: string; rejudge?: boolean; workRoot?: string }
+    opts: { variant?: string; task?: string; rejudge?: boolean; workRoot?: string; trialDir?: string; quiet?: boolean }
 ): Promise<{ errors: number; failed: number }> {
     let errors = 0;
     const results = await judgeExperiment({
@@ -460,6 +471,7 @@ async function judgeAndPrint(
         rejudge: opts.rejudge ?? false,
         backend: claudeCodeJudge,
         workRoot: opts.workRoot,
+        trialDir: opts.trialDir,
         onJudged: (j) => {
             if (j.outcome === "error") {
                 errors++;
@@ -471,6 +483,9 @@ async function judgeAndPrint(
         }
     });
     const judged = results.filter((r) => r.outcome === "pass" || r.outcome === "fail");
+    if (opts.quiet) {
+        return { errors, failed: judged.filter((r) => r.outcome === "fail").length };
+    }
     console.log(
         `\nJudged ${judged.length} trial(s) with ${config.model} (${config.votes} vote(s)): ` +
             `${judged.filter((r) => r.outcome === "pass").length} passed, ` +

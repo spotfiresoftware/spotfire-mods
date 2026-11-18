@@ -367,6 +367,8 @@ export interface RunMetadata {
     postinstallSkipped?: string;
     /** Set when the agent stopped the dev server and the harness started it again before grading. */
     devServerRestarted?: boolean;
+    /** Set when the dev server did not listen at the first start and the harness started it a second time. */
+    devServerRetried?: boolean;
     /** Relative run-directory path of the retained loadable mod, when one was copied. */
     keptMod?: string | null;
     /** What the agent's session offered: its subagent types, skills and tools. */
