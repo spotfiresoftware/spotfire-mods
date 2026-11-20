@@ -15,7 +15,8 @@ const path = require("node:path");
 /** @param {string} script @param {string[]} args */
 function start(script, ...args) {
     const child = spawn(process.execPath, [path.resolve(script), ...args], {
-        stdio: ["inherit", "inherit", "inherit", "ipc"]
+        stdio: ["inherit", "inherit", "inherit", "ipc"],
+        env: { ...process.env, SPOTFIRE_MODS_DEV_PID: String(process.pid) }
     });
     child.on("error", error => {
         console.error("Could not start development process:", error.message);
@@ -28,12 +29,15 @@ function start(script, ...args) {
         }
     });
     children.push(child);
+    return child;
 }
 
 /** @type {import("node:child_process").ChildProcess[]} */
 const children = [];
 let stopping = false;
-start(path.join(__dirname, "mcp.js"), "--dev", ...process.argv.slice(2));
+// The relay asks for this when `npm run dev:stop` is run in another terminal.
+start(path.join(__dirname, "mcp.js"), "--dev", ...process.argv.slice(2))
+    .on("message", message => message === "stop-request" && stop(0));
 start("node_modules/@spotfire/mods-sdk/dist/index.js", "build", "--watch", "--debug");
 
 // The scripts' types come from env.d.ts, which the first build writes. Checking before
@@ -89,6 +93,7 @@ function stop(code) {
 
 process.on("SIGINT", () => stop(0));
 process.on("SIGTERM", () => stop(0));
+process.on("SIGHUP", () => stop(0));
 process.on("message", message => {
     if (message === "stop") {
         stop(0);

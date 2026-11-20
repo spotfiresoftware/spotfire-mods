@@ -76,6 +76,11 @@ describe("new-template", () => {
         });
         expect(existsSync(path.join(projectFolder, ".vscode", "mcp.json"))).toBeFalsy();
         expect(packageJson.scripts.dev).toEqual("node node_modules/@spotfire/mods-dev-server/dev.js");
+        for (const command of ["status", "pair", "stop"]) {
+            expect(packageJson.scripts[`dev:${command}`]).toEqual(
+                `node node_modules/@spotfire/mods-dev-server/mcp.js --${command}`
+            );
+        }
         expect(packageJson.scripts.server).toEqual("npm run dev --");
         const tasks = JSON.parse(
             readFileSync(

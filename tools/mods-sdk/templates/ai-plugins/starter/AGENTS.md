@@ -68,15 +68,16 @@ Verify each script and skill you write or change, level by level; don't go on un
    scripts and parameters in the manifest, no built-in tool, and is listed in `files`.
 2. **Level 2, load and run (Spotfire MCP server):** the development server and its MCP relay are local to this
    project. Each project runs its own, on a free port it picks itself. Other Spotfire development servers or relays on
-   the machine, on any port, belong to other projects: never reuse, stop or connect to them. Open the project folder
-   in VS Code and run `npm run dev` from it in a visible terminal so the user can see its output, unless that command
-   is already running from this project folder. Have the user pair the private URL printed in that terminal in
-   Spotfire's Mods development panel; keep the URL and key private. The coding client starts the project's `spotfire`
-   MCP server itself; it attaches to this project's development server only. Its tools include `connect_mod` and
-   `run_verification`. If you don't see them, search your available tools for `connect_mod` before concluding they're
-   missing. If they're still missing once `npm run dev` is running, ask the user to restart the `spotfire` MCP server:
-   it may have started before the development server did. Call `connect_mod` with the server URL printed in
-   that terminal, without the `#key=...` fragment (`http://127.0.0.1:<port>/`), again after every manifest
+   the machine, on any port, belong to other projects: never reuse, stop or connect to them, and don't look for them
+   among processes or ports. Run `npm run dev:status` in the project: it says whether this project's server runs and
+   at which URL. If it doesn't, run `npm run dev` from the project folder in a visible terminal so the user can see
+   its output. Have the user pair the private URL printed in that terminal in Spotfire's Mods development panel; if
+   it has expired or the terminal can't be found, `npm run dev:pair` prints a new one. Keep the URL and key private.
+   The coding client starts the project's `spotfire` MCP server itself; it attaches to this project's development
+   server whenever that runs. Its tools include `connect_mod` and `run_verification`. If you don't see them, search
+   your available tools for `connect_mod` before concluding they're missing; if `npm run dev:status` shows the
+   server running and they're still missing, ask the user to restart the `spotfire` MCP server. Call `connect_mod`
+   with the server URL from `npm run dev:status`, without any `#key=...` fragment (`http://127.0.0.1:<port>/`), again after every manifest
    change. Then `run_verification` with the mod's `id`, the script id and its arguments; pass a data table as its
    address (`/Data/Tables[...]`, from `search_document_entities` with `Type: "DataTable"`), never its name. Passed
    means `"Passed": true`; otherwise read `Script.Error`, `Script.SourceStack` and any `Script.SourceMapWarning`

@@ -32,9 +32,20 @@ async function main() {
             origin: { type: "string", multiple: true },
             timeout: { type: "string", default: "120000" },
             dev: { type: "boolean", default: false },
-            attach: { type: "boolean", default: false }
+            attach: { type: "boolean", default: false },
+            status: { type: "boolean", default: false },
+            stop: { type: "boolean", default: false },
+            pair: { type: "boolean", default: false }
         }
     });
+    const commands = /** @type {const} */ (["status", "stop", "pair"]).filter(name => values[name]);
+    if (commands.length) {
+        if (commands.length > 1 || values.dev || values.attach) {
+            throw new Error("Use one of --status, --stop and --pair on its own.");
+        }
+        process.exitCode = await localMcp.command(values.root, commands[0]);
+        return;
+    }
     if (values.attach) {
         if (values.dev) {
             throw new Error("--attach and --dev cannot be combined.");
@@ -49,6 +60,10 @@ async function main() {
         throw new Error("Specify --port 0..65535 and --timeout 1..600000 ms.");
     }
     const origins = values.origin || [];
+    if (values.dev) {
+        // Before serving, so a duplicate does not print a URL of its own.
+        await localMcp.assertNotRunning(values.root);
+    }
     const http = devServer.start({
         root: values.root, port, host: "127.0.0.1", open: false,
         retryPort: false, logger, mcpRelay: true, ignoreNodeModules: values.dev
@@ -76,7 +91,7 @@ async function main() {
 
     function issuePairingKey() {
         if (stopping || target) {
-            return;
+            return undefined;
         }
         const address = http.address();
         if (!address || typeof address === "string") {
@@ -88,11 +103,15 @@ async function main() {
         keyTimer = setTimeout(() => {
             key = undefined;
             logger.log(values.dev && process.connected
-                ? "Pairing URL expired. Press R to generate a new URL."
-                : "Pairing URL expired. Restart the relay to generate a new URL.");
+                ? "Pairing URL expired. Press R here, or run `npm run dev:pair`, for a new URL."
+                : values.dev
+                    ? "Pairing URL expired. Run `npm run dev:pair` for a new URL."
+                    : "Pairing URL expired. Restart the relay to generate a new URL.");
         }, pairingLifetime);
         keyTimer.unref();
-        logger.log("Connect Spotfire to http://127.0.0.1:%s/#key=%s", address.port, key);
+        const url = `http://127.0.0.1:${address.port}/#key=${key}`;
+        logger.log("Connect Spotfire to %s", url);
+        return url;
     }
 
     /** @param {string} filename */
@@ -146,16 +165,66 @@ async function main() {
         await Promise.all([...clients].map(client => client.close()));
     }
 
+    // dev.js sets this, so a stop requested from another terminal stops the watchers too.
+    const devPid = Number(process.env.SPOTFIRE_MODS_DEV_PID) || process.pid;
+    const supervised = values.dev && Boolean(process.env.SPOTFIRE_MODS_DEV_PID);
+
+    function stopAndDisconnect() {
+        void stop().then(() => {
+            if (process.connected) {
+                process.disconnect();
+            }
+        });
+    }
+
+    function requestStop() {
+        if (supervised && process.connected) {
+            process.send("stop-request");
+            setTimeout(stopAndDisconnect, 3000).unref();
+        } else {
+            stopAndDisconnect();
+        }
+    }
+
+    /** @param {string} command */
+    async function control(command) {
+        const address = http.address();
+        const base = {
+            ok: true, pid: process.pid, devPid, root: fs.realpathSync(values.root),
+            url: address && typeof address !== "string" ? `http://127.0.0.1:${address.port}/` : undefined
+        };
+        if (command === "ping") {
+            return { ok: true };
+        }
+        if (command === "status") {
+            const minutes = Math.ceil((keyExpiresAt - Date.now()) / 60000);
+            return {
+                ...base, spotfire: target ? "connected"
+                    : key && Date.now() < keyExpiresAt
+                        ? `not connected; pairing URL valid for ${minutes} more minute${minutes === 1 ? "" : "s"}`
+                        : "not connected; pairing URL expired (run `npm run dev:pair` for a new one)"
+            };
+        }
+        if (command === "pair") {
+            if (target) {
+                return { ok: false, error: "Spotfire is connected. Disconnect it in Spotfire before pairing again." };
+            }
+            return { ...base, pairingUrl: issuePairingKey() };
+        }
+        if (command === "stop") {
+            logger.log("Stopping: requested from another terminal.");
+            setImmediate(requestStop);
+            return base;
+        }
+        throw new Error("Unknown command.");
+    }
+
     if (!values.dev) {
         process.stdin.once("end", () => { void stop(); });
     } else {
         process.on("message", message => {
             if (message === "stop") {
-                void stop().then(() => {
-                    if (process.connected) {
-                        process.disconnect();
-                    }
-                });
+                stopAndDisconnect();
             } else if (message === "renew-pairing") {
                 if (target) {
                     logger.log("Disconnect Spotfire before generating another pairing URL.");
@@ -168,6 +237,8 @@ async function main() {
     }
     process.once("SIGINT", () => { void stop(); });
     process.once("SIGTERM", () => { void stop(); });
+    // Closing the terminal window; Windows ends the process shortly after.
+    process.once("SIGHUP", () => { void stop().finally(() => process.exit(0)); });
 
     http.on("upgrade", (request, socket, head) => {
         if (request.url !== "/mcp-relay") {
@@ -427,10 +498,15 @@ async function main() {
             http.once("error", reject);
         });
         if (values.dev) {
-            closeLocal = await localMcp.listen(values.root, async socket => {
-                const transport = new StdioServerTransport(socket, socket);
-                socket.once("close", () => { void transport.close(); });
-                await connectClient(transport);
+            const address = http.address();
+            closeLocal = await localMcp.listen(values.root, {
+                connected: async socket => {
+                    const transport = new StdioServerTransport(socket, socket);
+                    socket.once("close", () => { void transport.close(); });
+                    await connectClient(transport);
+                },
+                control,
+                details: { httpPort: address && typeof address !== "string" ? address.port : 0, devPid }
             }, logger);
         } else {
             await connectClient(new StdioServerTransport());
@@ -448,4 +524,8 @@ async function main() {
 main().catch(error => {
     logger.error("Relay startup failed:", error.message);
     process.exitCode = 1;
+    // The IPC channel to dev.js would keep this process alive, and dev.js would not notice.
+    if (process.connected) {
+        process.disconnect();
+    }
 });
