@@ -22,6 +22,7 @@ import { defaultApiDts, defaultCacheRoot, defaultKeptModsDir, defaultMockSpec, d
 import { followParentInterrupts, ignoreClosedOutput, reexecUnderRenamedNode } from "./renamedNode.js";
 import { regradeExperiment } from "./regrade.js";
 import { stopInterruptedRuns } from "./runner.js";
+import { DEFAULT_SPOTFIRE_CLI, SpotfireCli } from "./spotfireCli.js";
 import type { ExperimentConfig, JudgeConfig, RunMetadata } from "./types.js";
 
 const USAGE = `Usage:
@@ -48,7 +49,8 @@ Run options:
   --knowledge <dir|name=dir> Knowledge variant folder; repeatable (ad-hoc runs)
   --mock-script <file>       Steps for the mock agent (YAML or JSON list)
   --settings-file <file>     Claude Code settings file passed with --settings (ad-hoc runs)
-  --spotfire-url <url>       Live Spotfire MCP server (default http://127.0.0.1:47811/mcp); overrides a mock
+  --spotfire-cli <exe>       spotfire-cli.exe of Spotfire Analyst (default: SPOTFIRE_CLI, or spotfire-cli on the PATH)
+  --spotfire-url <url>       An MCP server to use as Spotfire instead of the relay, e.g. a test server; overrides a mock
   --mock-spotfire <spec>     Use a mock Spotfire MCP server built from <spec> instead of a live one
   --spotfire-fixture <dir>   Live Spotfire: the fixture mod folder (default fixtures/spotfire), e.g. fixtures/ads
   --proxy-port <port>        Fixed port of the logging proxy (default 9334)
@@ -86,7 +88,7 @@ Report options:
   Writes <experiment-dir>/report/report.md and CSV tables (runs, checks, criteria, knowledge-reads, requests,
   api-lookups, mcp-calls, comparison) keyed by run_id, for loading into Spotfire.
 Environment:
-  SPOTFIRE_MCP_TOKEN    Developer token for the Spotfire MCP server (added by the proxy)
+  SPOTFIRE_CLI          spotfire-cli.exe of Spotfire Analyst (build/net48/DXPClient/spotfire-cli.exe of sf-engr-dxp)
   ANTHROPIC_API_KEY     For --agent claude-code
   CLAUDE_CODE_USE_VERTEX=1, ANTHROPIC_VERTEX_PROJECT_ID, CLOUD_ML_REGION, GOOGLE_APPLICATION_CREDENTIALS
                         For --agent claude-code through Google Vertex AI instead of an API key
@@ -149,6 +151,7 @@ async function run(args: string[]): Promise<number> {
             knowledge: { type: "string", multiple: true },
             "mock-script": { type: "string" },
             "settings-file": { type: "string" },
+            "spotfire-cli": { type: "string" },
             "spotfire-url": { type: "string" },
             "mock-spotfire": { type: "string" },
             "spotfire-fixture": { type: "string" },
@@ -232,7 +235,7 @@ async function run(args: string[]): Promise<number> {
         runsDir,
         workRoot: path.resolve(values["work-root"] ?? defaultWorkRoot),
         cacheRoot: path.resolve(values["cache-root"] ?? defaultCacheRoot),
-        spotfireToken: process.env.SPOTFIRE_MCP_TOKEN,
+        spotfireCli: new SpotfireCli(values["spotfire-cli"] ?? DEFAULT_SPOTFIRE_CLI),
         allowManagedSettings: values["allow-managed-settings"],
         keepWorkspace: values["keep-workspace"],
         resume: values.resume,

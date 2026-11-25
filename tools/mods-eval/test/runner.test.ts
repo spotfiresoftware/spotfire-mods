@@ -112,7 +112,6 @@ async function options(runsDir: string, overrides: Partial<RunEvalOptions> = {})
         workRoot,
         cacheRoot: path.join(root, "cache"),
         spotfireUrl: upstream.url,
-        spotfireToken: "tok",
         // The fake upstream is not Spotfire: it has no fixture tables.
         spotfireFixture: false,
         proxyPort: 0,
@@ -151,7 +150,6 @@ test("end to end: a passing run records the trajectory, diff, fingerprint and re
     assert.equal(saved.harness.sourceHash.length, 64);
     assert.equal(saved.snapshotSha256.length, 64);
     assert.equal(await exists(meta.workspaceDir), false, "the workspace is removed");
-    assert.ok(upstream.authHeaders.includes("Bearer tok"));
 });
 
 test("progress messages cover setup, MCP calls, grading and cleanup", async () => {
@@ -191,6 +189,12 @@ test("a dev-server port that is already in use stops the run", async () => {
     } finally {
         busy.close();
     }
+});
+
+test("live Spotfire without the relay stops the run", async () => {
+    const { report, meta } = await runEval(makeTask(), await options(await tempDir(), { spotfireUrl: null }));
+    assert.equal(report.outcome, "infra-error");
+    assert.match(meta.infraErrors[0]!, /only through the run's MCP relay/);
 });
 
 test("processes the agent leaves running in the workspace are killed and recorded", async () => {

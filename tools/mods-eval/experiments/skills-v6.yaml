@@ -45,10 +45,9 @@ judge:
   model: claude-opus-5-5
   votes: 3
 spotfire:
-  url: http://127.0.0.1:47811/mcp
   fixture: ../fixtures/ads
 proxyPort: 9334
-# Each run's own MCP relay (npm run dev), paired with the analysis through Spotfire's debug-only pair_dev_server;
+# Each run's own MCP relay (npm run dev), paired with the analysis through spotfire-cli pair-relay;
 # the agent and the grading reach Spotfire through it.
 devServer:
   relay: true

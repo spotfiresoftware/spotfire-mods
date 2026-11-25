@@ -192,8 +192,12 @@ export interface ExperimentConfig {
     variants: KnowledgeVariant[];
     trials: number;
     agent: AgentConfig;
-    spotfireUrl: string;
-    /** Absolute path of a mock Spotfire spec; when set, runs use the mock instead of `spotfireUrl`. */
+    /**
+     * An MCP server that stands in for Spotfire instead of the relay, e.g. a test server; null for Spotfire Analyst,
+     * which runs reach only through their relay.
+     */
+    spotfireUrl: string | null;
+    /** Absolute path of a mock Spotfire spec; when set, runs use the mock instead of the relay or `spotfireUrl`. */
     spotfireMock: string | null;
     /** Live Spotfire: the folder of the fixture mod that builds the tables (default `fixtures/spotfire`). */
     spotfireFixtureDir?: string | null;

@@ -10,7 +10,7 @@ import path from "node:path";
 import YAML from "yaml";
 import { isInside, sha256 } from "./fsUtil.js";
 import { patchProblem } from "./patches.js";
-import { DEFAULT_AGENT_TOOLS, DEFAULT_SPOTFIRE_URL } from "./spotfireLive.js";
+import { DEFAULT_AGENT_TOOLS } from "./spotfireLive.js";
 import type {
     AdapterName,
     AgentConfig,
@@ -97,7 +97,7 @@ export async function parseExperiment(
         variants: [],
         trials: v.int("trials", o?.trials, { min: 1, optional: true }) ?? 3,
         agent: parseAgent(v, "agent", o?.agent, base),
-        spotfireUrl: v.url("spotfire.url", spotfire?.url, true) ?? DEFAULT_SPOTFIRE_URL,
+        spotfireUrl: v.url("spotfire.url", spotfire?.url, true) ?? null,
         spotfireMock: mock ? path.resolve(base, mock) : null,
         spotfireFixtureDir: (() => {
             const dir = v.string("spotfire.fixture", spotfire?.fixture, true);

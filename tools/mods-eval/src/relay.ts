@@ -5,8 +5,8 @@
  */
 
 // A run's MCP relay: the project's development server (`npm run dev`, @spotfire/mods-dev-server 1.5) relays Spotfire's
-// document tools from the paired analysis. The harness pairs it with Spotfire through the debug-only
-// `pair_dev_server` tool of Spotfire's HTTP MCP server, and reaches it, as the agent's MCP client would, through the
+// document tools from the paired analysis. The harness pairs it with Spotfire through spotfire-cli (`pair-relay`), and
+// reaches it, as the agent's MCP client would, through the
 // relay's attach adapter (`mcp.js --attach`) behind a small Streamable HTTP bridge, so the proxy, its log and the
 // grading talk to it as to any MCP server.
 import { spawn, type ChildProcess } from "node:child_process";
@@ -15,11 +15,6 @@ import { appendFile, readdir, readFile } from "node:fs/promises";
 import http, { type IncomingMessage, type ServerResponse } from "node:http";
 import path from "node:path";
 import { exists } from "./fsUtil.js";
-import { McpClient } from "./mcpClient.js";
-import { toolJson } from "./spotfireLive.js";
-
-/** The harness's tool on Spotfire's HTTP MCP server (debug builds) that pairs the open analysis with a relay. */
-export const PAIR_TOOL = "pair_dev_server";
 
 /** Where a relay writes the attach adapter's port and token, under the home folder of the user who runs it. */
 export const RELAY_STATE_DIR = ".spotfire-mods-relay";
@@ -68,35 +63,6 @@ export async function waitForPairingUrl(
             return null;
         }
         await new Promise((r) => setTimeout(r, 250));
-    }
-}
-
-/**
- * Pairs the analysis open in Spotfire with a relay, through `pair_dev_server` on Spotfire's HTTP MCP server
- * (`controlUrl`). It only pairs: the agent loads the mod with connect_mod, which replaces an earlier run's mod of the
- * same id without asking. Throws with Spotfire's reason when it does not pair.
- */
-export async function pairRelay(controlUrl: string, token: string | undefined, connectionUrl: string): Promise<void> {
-    const client = new McpClient(controlUrl, { token, timeoutMs: 90_000 });
-    try {
-        await client.initialize();
-        const tools = await client.listTools();
-        if (!tools.some((t) => t.name === PAIR_TOOL)) {
-            throw new Error(
-                `Spotfire at ${controlUrl} has no ${PAIR_TOOL} tool: pairing a relay needs a debug build of Spotfire ` +
-                    `with it (sf-engr-dxp dev/AnalystMCP)`
-            );
-        }
-        const answer = toolJson(await client.callTool(PAIR_TOOL, { ConnectionUrl: connectionUrl, LoadMod: false })) as {
-            Paired?: boolean;
-            Error?: string;
-            Detail?: string;
-        };
-        if (answer?.Paired !== true) {
-            throw new Error(`Spotfire did not pair with the relay: ${answer?.Detail ?? answer?.Error ?? JSON.stringify(answer)}`);
-        }
-    } finally {
-        await client.close();
     }
 }
 

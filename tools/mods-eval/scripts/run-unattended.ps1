@@ -5,7 +5,7 @@
 #        [-StartAt 16:30] [-Resume] [-CheckOnly] [-WaitHours 3] [-Tables assets,production_cost,deals,price_decks]
 # A Vertex login lasts about 8 hours: start a sitting soon after logging in, and plan it to end within 7.5 hours. Runs
 # are judged as they finish (--judge). Continue a later sitting with -Resume.
-# The Spotfire MCP token is read from VS Code's agent session data into this process's environment only.
+# Spotfire is checked through spotfire-cli: SPOTFIRE_CLI, or spotfire-cli on the PATH.
 param(
     [Parameter(Mandatory)] [string] $Config,
     [Parameter(Mandatory)] [string] $Experiment,
@@ -15,7 +15,7 @@ param(
     [switch] $CheckOnly,
     [double] $WaitHours = 3,
     [string[]] $Tables = @("assets", "production_cost", "deals", "price_decks"),
-    [string] $SpotfireUrl = "http://127.0.0.1:47811/mcp"
+    [string] $SpotfireCli = $(if ($env:SPOTFIRE_CLI) { $env:SPOTFIRE_CLI } else { "spotfire-cli" })
 )
 $ErrorActionPreference = "Stop"
 $harness = Split-Path $PSScriptRoot -Parent
@@ -36,9 +36,7 @@ function Set-RunEnv {
         if ($v) { Set-Item "env:$k" $v }
     }
     $env:GOOGLE_APPLICATION_CREDENTIALS = "$env:APPDATA\gcloud\application_default_credentials.json"
-    $tokenFile = Get-ChildItem "$env:APPDATA\Code\agentSessionData" -Recurse -Filter file_Untitled-1.txt -ErrorAction SilentlyContinue |
-        Select-Object -First 1
-    if ($tokenFile) { $env:SPOTFIRE_MCP_TOKEN = (Get-Content $tokenFile.FullName -Raw).Trim() }
+    $env:SPOTFIRE_CLI = $SpotfireCli
 }
 
 function Test-Adc {
@@ -47,18 +45,8 @@ function Test-Adc {
 }
 
 function Test-Fixture {
-    $script = @"
-// A script read from stdin may get "-" as argv[1]; the two arguments are always last.
-const [client, url] = process.argv.slice(-2);
-const { McpClient } = await import(client);
-const c = new McpClient(url, { token: process.env.SPOTFIRE_MCP_TOKEN });
-await c.initialize();
-const r = await c.callTool('search_document_entities', { Type: 'DataTable' });
-console.log((r.content || []).map((b) => b.text || '').join('\n'));
-await c.close();
-"@
-    $client = "file:///" + ((Join-Path $harness "dist\src\mcpClient.js") -replace '\\', '/')
-    $out = $script | node --input-type=module - $client $SpotfireUrl 2>&1 | Out-String
+    # The arguments go on stdin: Windows PowerShell mangles JSON with quotes in a native command's arguments.
+    $out = '{"Type":"DataTable"}' | & $SpotfireCli call search_entities - 2>&1 | Out-String
     $missing = @($Tables | Where-Object { $out -notmatch "`"$_`"" })
     if ($missing.Count -gt 0) { Log "Spotfire: missing tables $($missing -join ', ')" }
     return $missing.Count -eq 0

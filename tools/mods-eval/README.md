@@ -59,12 +59,12 @@ The diagram's source is [docs/architecture.svg](docs/architecture.svg). For a fi
 
     | Variable | Used for |
     | --- | --- |
-    | `SPOTFIRE_MCP_TOKEN` | Spotfire developer token. The proxy adds it, so it never appears in the workspace. |
+    | `SPOTFIRE_CLI` | `spotfire-cli.exe` of Spotfire Analyst, through which the harness checks the fixture and pairs each run's relay (or pass `--spotfire-cli`). Not needed when it is on the `PATH`. |
     | `ANTHROPIC_API_KEY` | `claude-code` adapter, logging in with an Anthropic API key |
     | `CLAUDE_CODE_USE_VERTEX=1`, `ANTHROPIC_VERTEX_PROJECT_ID`, `CLOUD_ML_REGION`, `GOOGLE_APPLICATION_CREDENTIALS` | `claude-code` adapter through Google Vertex AI. See [Claude Code through Google Vertex AI](#claude-code-through-google-vertex-ai). |
     | `COPILOT_GITHUB_TOKEN` | `copilot-cli` adapter: a fine-grained token with the Copilot Requests permission |
 
-4. For live runs, start Spotfire Analyst with its MCP server enabled; see [Live Spotfire](#live-spotfire). Without Spotfire, run against the [mock](#mock-spotfire). Either way, the harness starts `npm run server` in each workspace.
+4. For live runs, start Spotfire Analyst and open the fixture analysis; see [Live Spotfire](#live-spotfire). Without Spotfire, run against the [mock](#mock-spotfire). Either way, the harness starts the project's dev server in each workspace.
 
 ## Claude Code through Google Vertex AI
 
@@ -196,7 +196,7 @@ npx mods-eval run --config experiments/knowledge.yaml --experiment <experiment> 
 
 **Unattended runs.** [scripts/run-unattended.ps1](scripts/run-unattended.ps1) starts an experiment at a given time (`-StartAt 16:30`), keeps the machine from sleeping while it runs (a closed lid or a forced sleep still wins), and waits until the Vertex login works, the fixture tables are in the open analysis and the ports are free before it runs `mods-eval run --judge --report`; `-CheckOnly` reports those three and exits. Plan each sitting to finish within about 7.5 hours of logging in, and continue the next one with `-Resume`. It logs to `runs/<experiment>-unattended.log`.
 
-**Dev server.** Live runs start the project's development server with its MCP relay (`npm run dev`, `devServer.relay: true`, the default); see [The MCP relay](#the-mcp-relay). Mock runs, and `devServer.relay: false`, start the plain mod server (`npm run server:standalone -- --no-open`) on `devServer.port` (8090). `devServer.command` overrides the command. When the plain server does not listen, or the relay prints no pairing URL, within `devServer.readyTimeoutMs`, the plain server is started once more (`devServerRetried` in `run.json`) before the run gives up with an `infra-error`: it has failed to start with empty logs and then started at once on a second try.
+**Dev server.** Live runs start the project's development server with its MCP relay (`npm run dev`, `devServer.relay: true`, the default); see [The MCP relay](#the-mcp-relay). The relay is the only way a run reaches live Spotfire, so a live run with `devServer.relay: false` stops with an `infra-error`. Mock runs start the plain mod server (`npm run server:standalone -- --no-open`) on `devServer.port` (8090). `devServer.command` overrides the command. When the plain server does not listen, or the relay prints no pairing URL, within `devServer.readyTimeoutMs`, the plain server is started once more (`devServerRetried` in `run.json`) before the run gives up with an `infra-error`: it has failed to start with empty logs and then started at once on a second try.
 
 ## Workspaces
 
@@ -437,9 +437,9 @@ Against live Spotfire Analyst, `run_verification` executes the agent's scripts i
 
 **Set up Spotfire once:**
 
-1. Start Spotfire Analyst with `run_verification` and the MCP relay: a **Debug** build of `dev/AnalystMCP` (sf-engr-dxp, 74.0 or later) with the debug-only `pair_dev_server` tool, and the mods development license. Its HTTP MCP server, which the harness uses for the fixture and for pairing, is on in Debug builds only.
-2. In its options, check the MCP server is on (default port 47811, `http://127.0.0.1:47811/mcp`) and copy its token into `SPOTFIRE_MCP_TOKEN`.
-3. Open an analysis for editing. `connect_mod` and `run_verification` are offered only then. Open the fixture analysis (only the tables Sales and Targets), or a new empty one and the harness adds them. The harness refuses an analysis with any other data table, so it never runs in, or adds tables to, your own analysis.
+1. Start Spotfire Analyst with `run_verification`, the MCP relay and `spotfire-cli`: a build of `dev/AnalystMCP` (sf-engr-dxp) that is not Official (Debug or Release), and the mods development license. Point `SPOTFIRE_CLI` at its `spotfire-cli.exe` (in `sf-engr-dxp`: `build\net48\DXPClient\spotfire-cli.exe`). The harness checks the fixture tables and pairs each run's relay through it; `spotfire-cli status` shows whether it reaches Spotfire.
+2. Make the fixture analysis, once per fixture. In a new, empty analysis, serve the fixture mod with `npx mods-dev-server fixtures/spotfire --open false` (from `tools/mods-eval`; port 8090), connect it in the Mods development panel, and run its action **Create mods-eval fixture tables** from the Actions flyout. Then disconnect the mod and save the analysis, e.g. as `mods-eval-fixture.dxp`.
+3. Open the fixture analysis for editing. `connect_mod` and `run_verification` are offered only then. The harness refuses an analysis with any data table besides the fixture's, so it never runs in your own analysis.
 4. Leave Spotfire alone while runs go on: every run works on the analysis that is open.
 5. **With a Debug build of Spotfire**, turn off the assert dialog. A failed `Debug.Assert` that a script reaches, e.g. a formatter of the wrong data type assigned to an axis's formatter slot, otherwise shows a modal dialog that blocks every MCP request until it is closed, and closing it ends Spotfire. Spotfire runs in a second AppDomain. The starter builds that AppDomain's config from the module bindings and the Forms module's `Spotfire.Dxp.Main.dll.config`, so `Spotfire.Dxp.exe.config` has no effect. Add this before `</configuration>` in `Modules\Spotfire DXP Forms_<version>\Spotfire.Dxp.Main.dll.config` (in `sf-engr-dxp`: under `build\net48\DXPClient\`), and restart Spotfire. Failed assertions then go to the log file and the script continues. A rebuild of Spotfire overwrites the file.
 
@@ -449,20 +449,20 @@ Against live Spotfire Analyst, `run_verification` executes the agent's scripts i
     </system.diagnostics>
     ```
 
-**Before each run** the harness checks that Spotfire answers and offers `connect_mod` and `run_verification`. It also checks the fixture tables, Sales (1,200 orders) and Targets (four regions; Central has no target). An analysis with any other data table stops the run with an `infra-error`. When the fixture tables are missing from an empty analysis, it adds them with the fixture mod in [fixtures/spotfire](fixtures/spotfire), through `connect_mod` and `run_action`. It compares their row counts, column counts and totals with [expected.json](fixtures/spotfire/expected.json), and stops the run with an `infra-error` when they differ. Spotfire's version, the fixture's hash and the tables' addresses go into `run.json`, and `compare` refuses to mix runs from different Spotfire versions or fixtures.
+**Before each run** the harness checks, through `spotfire-cli`, that Spotfire answers, and checks the fixture tables, Sales (1,200 orders) and Targets (four regions; Central has no target). An analysis with any other data table, or without the fixture tables, stops the run with an `infra-error`. It compares their row counts, column counts and totals with [expected.json](fixtures/spotfire/expected.json), and stops the run with an `infra-error` when they differ. After pairing, it checks that the relay offers `connect_mod`. Spotfire's version, the fixture's hash and the tables' addresses go into `run.json`, and `compare` refuses to mix runs from different Spotfire versions or fixtures.
 
-`spotfire.fixture` in an experiment file selects another fixture folder, laid out like `fixtures/spotfire` (`mod-manifest.json` with the mod id `mods-eval-fixture`, `create-fixture-tables.js`, `expected.json`), e.g. `fixture: ../fixtures/ads` for the ADS tasks; `--spotfire-fixture <dir>` sets it on the command line, also for a run of task files. The analysis may then hold only that fixture's tables, so use a separate analysis per fixture.
+`spotfire.fixture` in an experiment file selects another fixture folder, laid out like `fixtures/spotfire` (`mod-manifest.json` with the mod id `mods-eval-fixture`, `create-fixture-tables.js`, `expected.json`), e.g. `fixture: ../fixtures/ads` for the ADS tasks; `--spotfire-fixture <dir>` sets it on the command line, also for a run of task files. The analysis may then hold only that fixture's tables, so make a separate fixture analysis per fixture, from its folder (step 2 above).
 
 ### The MCP relay
 
 The AI-plugin starter connects its coding agent to Spotfire through the project's MCP relay (`@spotfire/mods-dev-server` 1.5, [MCP-ATTACH.md](../mods-dev-server/MCP-ATTACH.md)): `npm run dev` serves the mod and relays the open analysis's tools, once the user pastes its private pairing URL into Spotfire's Mods development panel, to the agent's `spotfire` MCP server (`.mcp.json`: `mcp.js --attach`). Live runs do the same, one relay per run:
 
 1. The harness starts `npm run dev -- --timeout 600000` in the workspace, with the sealed environment, so its attach state is in the run's home folder. The relay picks a free port and prints `Connect Spotfire to http://127.0.0.1:<port>/#key=…`.
-2. It pairs the open analysis with it through the debug-only `pair_dev_server` tool of Spotfire's HTTP MCP server, which does what pasting the URL does. It only pairs: the agent loads the mod with `connect_mod`, which replaces the previous run's mod of the same id without asking.
+2. It pairs the open analysis with it through `spotfire-cli pair-relay <url>`, which does what pasting the URL does. It only pairs: the agent loads the mod with `connect_mod`, which replaces the previous run's mod of the same id without asking.
 3. It starts a small Streamable HTTP bridge whose MCP sessions are attach adapters of that relay (`mcp.js --attach`, one per session, as each of a user's MCP clients would have), checks through it that the relay offers `connect_mod`, and makes it the proxy's upstream. The agent, the proxy's log, the tool allow-list and the grading's `connect_mod` and `run_verification` all go through the relay. `run.json` has the relay's URL, its tool count and how long pairing took (`relay`).
 4. Before grading, it stops any other relay the agent started for the project (`otherRelaysStopped`), since the attach adapter refuses to choose between two. A relay the agent stopped is started and paired again (`devServerRestarted`).
 
-The fixture check before and after each run, and pairing, use Spotfire's HTTP MCP server (`spotfire.url`), which Debug builds of Spotfire have. `pair_dev_server` stays hidden from the agent.
+The fixture check before and after each run, and pairing, go through `spotfire-cli`, which talks to Spotfire over a named pipe of the current user in builds that are not Official. The agent has no access to it.
 
 **What the agent may use.** The proxy offers the agent only the tools in `spotfire.tools` (default: reading the analysis, `run_sql`, rendering, `connect_mod`, `run_verification`, `get_mod_status`, `get_mod_log`). Tools that would change the shared analysis for good, such as `configure_document_entity`, `invoke_document_verb`, `run_action` or `open_analysis`, are hidden; a call to one gets a tool error and is not forwarded. **After each run** the harness checks the fixture tables again, as the isolation check `spotfire-fixture-unchanged`.
 
@@ -474,14 +474,14 @@ The fixture check before and after each run, and pairing, use Spotfire's HTTP MC
 - Read-only scripts run on a snapshot (`RanOnSnapshot: true`) in Spotfire built from sf-engr-dxp `8d95543` or later, and `Script.Result` is what the script returned (apiVersion 2.8). Earlier builds refuse them as `unverifiable`. A script that returns `{ error }` still has `Passed: true`, so a task that checks a read-only script also checks its `Result`.
 
 ```sh
-$env:SPOTFIRE_MCP_TOKEN = "<token>"
+$env:SPOTFIRE_CLI = "<sf-engr-dxp>\build\net48\DXPClient\spotfire-cli.exe"
 npx mods-eval run --config experiments/knowledge.yaml --judge --report --allow-managed-settings
-npx mods-eval run tasks/knowledge/ranked-bar.yaml --agent mock --mock-script tasks/references/ranked-bar/solution.mock.yaml --spotfire-url http://127.0.0.1:47811/mcp
+npx mods-eval run tasks/knowledge/ranked-bar.yaml --agent mock --mock-script tasks/references/ranked-bar/solution.mock.yaml
 ```
 
-`--spotfire-url` runs against live Spotfire even when the experiment file names a mock.
+A run of task files without `--mock-spotfire` runs against live Spotfire. `--spotfire-url` makes another MCP server stand in for Spotfire instead of the relay, even when the experiment file names a mock; live Spotfire Analyst has no such server.
 
-**If Spotfire stops answering.** A modal dialog in Spotfire blocks every MCP request, and every run after it would fail after a 3-minute timeout. In a Debug build of Spotfire, that includes a failed `Debug.Assert` reached from a script, such as a formatter of the wrong data type assigned to an axis's formatter slot. So after a live run that ends in an `infra-error` or fails its isolation checks, the harness checks that Spotfire still answers. If it doesn't, the experiment stops (`stopped` in `summary.json`, exit code 2). Close the dialog or restart Spotfire, then continue with `--resume` (see [Running](#running)).
+**If Spotfire stops answering.** A modal dialog in Spotfire blocks every tool call, and every run after it would fail after a 3-minute timeout. In a Debug build of Spotfire, that includes a failed `Debug.Assert` reached from a script, such as a formatter of the wrong data type assigned to an axis's formatter slot. So after a live run that ends in an `infra-error` or fails its isolation checks, the harness checks that Spotfire still answers. If it doesn't, the experiment stops (`stopped` in `summary.json`, exit code 2). Close the dialog or restart Spotfire, then continue with `--resume` (see [Running](#running)).
 
 ## Mock Spotfire
 
@@ -838,7 +838,7 @@ When there isn't exactly one (or no n-th), the check that uses it fails and says
     npx mods-eval run tasks/knowledge/ranked-bar.yaml --agent mock --mock-script tasks/references/ranked-bar/solution.mock.yaml --mock-spotfire mock/spotfire.yaml --allow-managed-settings
     ```
 
-    Against live Spotfire (`--spotfire-url http://127.0.0.1:47811/mcp`), the scripts run, so this also shows whether the reference solution works.
+    Against live Spotfire (the same command without `--mock-spotfire`), the scripts run, so this also shows whether the reference solution works.
 
 3. **For a judged task,** judge the run, and check that the judge passes the good version and fails the broken one.
 4. **Run it once with the real agent** before adding it to an experiment, and read `report.json`.

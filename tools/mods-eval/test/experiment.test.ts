@@ -70,8 +70,8 @@ async function smallExperiment(root: string): Promise<ExperimentConfig> {
         ],
         trials: 2,
         agent: { adapter: "mock", model: "mock", mockSteps: [{ mcp: { tool: "get_current_context" } }] },
-        // Nothing listens here, so preparing Spotfire fails at once.
-        spotfireUrl: "http://127.0.0.1:1/mcp",
+        // Live Spotfire without the relay: every run stops at once.
+        spotfireUrl: null,
         spotfireMock: null,
         spotfireTools: [],
         proxyPort: 0,
@@ -111,10 +111,10 @@ test("an experiment stops once live Spotfire stops answering, or the same infras
         assert.equal(stopped.runs[0]!.outcome, "infra-error");
         assert.match(stopped.stopped!, /stopped answering after run 1 of 4.*modal dialog.*--experiment stopped --resume/);
 
-        // Spotfire answers the check, but every run fails to prepare it in the same way.
+        // Spotfire answers the check, but every run fails to start in the same way.
         const repeated = await runExperiment(config, options(root, "repeated", { spotfireResponds: async () => true }));
         assert.equal(repeated.runs.length, MAX_SAME_INFRA_ERRORS);
-        assert.match(repeated.stopped!, /3 runs in a row ended in the same infrastructure error: cannot reach Spotfire at .*token\. Fix it/);
+        assert.match(repeated.stopped!, /3 runs in a row ended in the same infrastructure error: live Spotfire is reached only .*\. Fix it/);
     } finally {
         await rm(workRoot, { recursive: true, force: true });
         await rm(root, { recursive: true, force: true });

@@ -22,9 +22,17 @@ import { restoreNodeModules } from "./nodeModulesCache.js";
 import { applyStartingPatches, pathsVariantReplaces, startHash } from "./patches.js";
 import { killAllStarted, killPid, killProcessesUsing, killTree, runShell, startShell } from "./proc.js";
 import { resolveAgent, resolveTask } from "./placeholders.js";
-import { pairRelay, relayStates, startRelayBridge, waitForPairingUrl, type PairingUrl, type RelayBridge } from "./relay.js";
+import { relayStates, startRelayBridge, waitForPairingUrl, type PairingUrl, type RelayBridge } from "./relay.js";
 import { createSealedEnv, findAncestorMarkers } from "./sealedEnv.js";
-import { checkLiveFixture, mockTableRef, prepareLiveSpotfire, SpotfireNotReady, type LiveSpotfire } from "./spotfireLive.js";
+import { SpotfireCli } from "./spotfireCli.js";
+import {
+    checkLiveFixture,
+    DEFAULT_SPOTFIRE_URL,
+    mockTableRef,
+    prepareLiveSpotfire,
+    SpotfireNotReady,
+    type LiveSpotfire
+} from "./spotfireLive.js";
 import type {
     AgentConfig,
     AgentRunResult,
@@ -52,6 +60,9 @@ import {
     saveFinalFiles
 } from "./workspace.js";
 
+/** What run.json records as the url of live Spotfire Analyst, which a run reaches through its relay. */
+const LIVE_VIA_RELAY = "relay";
+
 export interface RunEvalOptions {
     experiment: string;
     trial: number;
@@ -61,13 +72,15 @@ export interface RunEvalOptions {
     /** Parent of the temporary workspaces. Its ancestors must not contain agent instruction files. */
     workRoot: string;
     cacheRoot: string;
-    spotfireUrl: string;
-    spotfireToken?: string;
-    /** When set, a mock server built from this spec replaces the Spotfire at `spotfireUrl`. */
+    /** An MCP server standing in for Spotfire instead of the relay, e.g. in tests; see `ExperimentConfig.spotfireUrl`. */
+    spotfireUrl?: string | null;
+    /** How the harness reaches live Spotfire Analyst: the fixture check and pairing the relay. */
+    spotfireCli?: SpotfireCli;
+    /** When set, a mock server built from this spec replaces Spotfire. */
     spotfireMock?: MockSpotfireSpec | null;
     /** The Spotfire tools the agent may use; all when unset. */
     spotfireTools?: string[] | null;
-    /** Live Spotfire only: check, and add when missing, the fixture tables in the open analysis. Default true. */
+    /** Live Spotfire only: check the fixture tables in the open analysis. Default true. */
     spotfireFixture?: boolean;
     /** Live Spotfire: the fixture mod's folder; `fixtures/spotfire` when unset. */
     spotfireFixtureDir?: string | null;
@@ -166,6 +179,9 @@ export async function runEval(task: EvalTask, opts: RunEvalOptions): Promise<Run
     const progress = opts.onProgress ?? (() => {});
     progress(`${task.id} ${opts.variant.name} trial ${opts.trial}: preparing the workspace ${ws}`);
 
+    // Live Spotfire is reached through the run's own relay; a mock Spotfire has no relay to pair.
+    const useRelay = opts.devServer?.relay === true && !opts.spotfireMock;
+    const liveUrl = useRelay || !opts.spotfireUrl ? LIVE_VIA_RELAY : opts.spotfireUrl;
     const meta: RunMetadata = {
         experiment: opts.experiment,
         taskId: task.id,
@@ -190,7 +206,7 @@ export async function runEval(task: EvalTask, opts: RunEvalOptions): Promise<Run
                   specSha256: opts.spotfireMock.sourceSha256,
                   ...(opts.spotfireTools ? { agentTools: opts.spotfireTools } : {})
               }
-            : { mode: "live", url: opts.spotfireUrl, ...(opts.spotfireTools ? { agentTools: opts.spotfireTools } : {}) },
+            : { mode: "live", url: liveUrl, ...(opts.spotfireTools ? { agentTools: opts.spotfireTools } : {}) },
         fingerprint: null,
         managed: null,
         nodeModulesCacheKey: null,
@@ -216,8 +232,7 @@ export async function runEval(task: EvalTask, opts: RunEvalOptions): Promise<Run
     let liveSpotfire = false;
     let devServer: ChildProcess | null = null;
     let bridge: RelayBridge | null = null;
-    // Live Spotfire is reached through the run's own relay; a mock Spotfire has no relay to pair.
-    const useRelay = opts.devServer?.relay === true && !opts.spotfireMock;
+    const cli = opts.spotfireCli ?? new SpotfireCli();
     const devServerCommand = opts.devServer
         ? (opts.devServer.command ?? (useRelay ? RELAY_COMMAND : STANDALONE_COMMAND))
         : null;
@@ -246,6 +261,12 @@ export async function runEval(task: EvalTask, opts: RunEvalOptions): Promise<Run
                     `Pass --allow-managed-settings to run with them; they are fingerprinted in run.json.`
             );
         }
+        if (!opts.spotfireMock && !useRelay && !opts.spotfireUrl) {
+            abort(
+                `live Spotfire is reached only through the run's MCP relay: set devServer.relay to true, or use a mock ` +
+                    `Spotfire (--mock-spotfire)`
+            );
+        }
         if (opts.devServer && !useRelay && (await portInUse(opts.devServer.port))) {
             abort(
                 `port ${opts.devServer.port} is already in use, so Spotfire would load another server's mod instead of ` +
@@ -268,7 +289,7 @@ export async function runEval(task: EvalTask, opts: RunEvalOptions): Promise<Run
         }
         await applyVariant(opts.variant, ws);
         await disableBrowserOpening(ws);
-        let upstreamUrl = opts.spotfireUrl;
+        let upstreamUrl = opts.spotfireUrl ?? "";
         let tables: Record<string, string>;
         if (opts.spotfireMock) {
             mock = await startMockSpotfire(opts.spotfireMock, { port: 0 });
@@ -278,16 +299,10 @@ export async function runEval(task: EvalTask, opts: RunEvalOptions): Promise<Run
         } else if (opts.spotfireFixture === false) {
             tables = {};
         } else {
-            progress(`checking Spotfire at ${opts.spotfireUrl} and the fixture tables`);
+            progress(`checking Spotfire through ${cli.exe} and the fixture tables`);
             let live: LiveSpotfire;
             try {
-                live = await prepareLiveSpotfire({
-                    url: opts.spotfireUrl,
-                    token: opts.spotfireToken,
-                    create: true,
-                    fixtureDir: opts.spotfireFixtureDir ?? undefined,
-                    progress
-                });
+                live = await prepareLiveSpotfire({ cli, fixtureDir: opts.spotfireFixtureDir ?? undefined });
             } catch (e) {
                 return abort(e instanceof SpotfireNotReady ? e.message : `cannot prepare Spotfire: ${(e as Error).message}`);
             }
@@ -295,7 +310,7 @@ export async function runEval(task: EvalTask, opts: RunEvalOptions): Promise<Run
             tables = live.tables;
             meta.spotfire = {
                 mode: "live",
-                url: opts.spotfireUrl,
+                url: liveUrl,
                 serverVersion: live.serverVersion,
                 fixtureSha256: live.fixtureSha256,
                 tables: live.tables,
@@ -322,7 +337,6 @@ export async function runEval(task: EvalTask, opts: RunEvalOptions): Promise<Run
         }
         proxy = await startMcpProxy({
             upstreamUrl,
-            upstreamToken: useRelay ? undefined : opts.spotfireToken,
             port: opts.proxyPort,
             allowedTools: opts.spotfireTools ?? null,
             logPath: path.join(runDir, "trajectory.json"),
@@ -332,7 +346,7 @@ export async function runEval(task: EvalTask, opts: RunEvalOptions): Promise<Run
                         `(${((c.durationMs ?? 0) / 1000).toFixed(1)}s)`
                 )
         });
-        await rewriteMcpConfigs(ws, opts.spotfireUrl, proxy.url);
+        await rewriteMcpConfigs(ws, opts.spotfireUrl ?? DEFAULT_SPOTFIRE_URL, proxy.url);
         progress("restoring node_modules (on a cache miss this runs npm ci first)");
         const cache = await restoreNodeModules({
             snapshotDir: task.startingRepoSnapshot,
@@ -385,7 +399,7 @@ export async function runEval(task: EvalTask, opts: RunEvalOptions): Promise<Run
             progress(`pairing Spotfire with the relay at ${relay.serverUrl}`);
             const pairStarted = Date.now();
             try {
-                await pairRelay(opts.spotfireUrl, opts.spotfireToken, relay.connectionUrl);
+                await cli.pairRelay(relay.connectionUrl);
             } catch (e) {
                 abort((e as Error).message);
             }
@@ -535,7 +549,7 @@ export async function runEval(task: EvalTask, opts: RunEvalOptions): Promise<Run
                 workspaceDir: ws,
                 runDir,
                 env: sealed.env,
-                upstream: { url: upstreamUrl, token: useRelay ? undefined : opts.spotfireToken, mock: opts.spotfireMock != null },
+                upstream: { url: upstreamUrl, mock: opts.spotfireMock != null },
                 devServerUrl: serverUrl,
                 progress
             });
@@ -544,11 +558,7 @@ export async function runEval(task: EvalTask, opts: RunEvalOptions): Promise<Run
         }
         if (liveSpotfire) {
             // The proxy hides the tools that change the analysis for good, so this should never fail.
-            const problems = await checkLiveFixture({
-                url: opts.spotfireUrl,
-                token: opts.spotfireToken,
-                fixtureDir: opts.spotfireFixtureDir ?? undefined
-            });
+            const problems = await checkLiveFixture({ cli, fixtureDir: opts.spotfireFixtureDir ?? undefined });
             meta.isolationChecks.push({
                 name: "spotfire-fixture-unchanged",
                 status: problems.length === 0 ? "pass" : "fail",

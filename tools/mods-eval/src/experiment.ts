@@ -11,6 +11,7 @@ import { loadMockSpec } from "./mockSpotfire.js";
 import { loadTask } from "./parser.js";
 import { SUPERSEDED_DIR } from "./paths.js";
 import { runEval, type RunEvalOptions, type RunOutcome } from "./runner.js";
+import { SpotfireCli } from "./spotfireCli.js";
 import { spotfireResponds } from "./spotfireLive.js";
 import type { EvalTask, ExperimentConfig, KnowledgeVariant, Outcome } from "./types.js";
 
@@ -61,7 +62,7 @@ export interface ExperimentOptions
     /** Called for a run kept with --resume. */
     onRunKept?: (run: PlannedRun, outcome: Outcome, index: number, total: number) => void;
     /** Checks that live Spotfire still answers; replaceable in tests. */
-    spotfireResponds?: (url: string, token: string | undefined) => Promise<boolean>;
+    spotfireResponds?: () => Promise<boolean>;
 }
 
 export interface ExperimentSummary {
@@ -123,7 +124,7 @@ export async function runExperiment(config: ExperimentConfig, opts: ExperimentOp
     }
 
     const planned = planRuns(tasks, config.variants, config.trials);
-    const respond = opts.spotfireResponds ?? spotfireResponds;
+    const respond = opts.spotfireResponds ?? (() => spotfireResponds(opts.spotfireCli ?? new SpotfireCli()));
     const summary: ExperimentSummary = { experiment: opts.experimentName, experimentDir, runs: [] };
     const save = () => writeFile(path.join(experimentDir, "summary.json"), JSON.stringify(summary, null, 2));
     const streak: { message: string | null; count: number } = { message: null, count: 0 };
@@ -171,11 +172,11 @@ export async function runExperiment(config: ExperimentConfig, opts: ExperimentOp
         }
         const resume = `Fix it, then run the rest with --experiment ${opts.experimentName} --resume.`;
         const suspect = outcome.report.outcome === "infra-error" || outcome.meta.isolation === "failed";
-        if (!spotfireMock && suspect && !(await respond(config.spotfireUrl, opts.spotfireToken))) {
+        if (!spotfireMock && suspect && !(await respond())) {
             summary.stopped =
-                `Spotfire at ${config.spotfireUrl} stopped answering after run ${i + 1} of ${planned.length} ` +
+                `Spotfire stopped answering after run ${i + 1} of ${planned.length} ` +
                 `(${run.task.id}, ${run.variant.name}, trial ${run.trial}). Look for a dialog in Spotfire: a modal dialog, ` +
-                `such as a failed debug assertion, blocks every MCP request. ${resume}`;
+                `such as a failed debug assertion, blocks every tool call. ${resume}`;
             await save();
             break;
         }
