@@ -59,6 +59,13 @@ test("a call Spotfire refused for its arguments is not replayed", () => {
     assert.deepEqual(replayCandidates(trajectory(calls), spec, ROLES).map((c) => c.seq), [1]);
 });
 
+test("which: any does not replay a script the agent marked for verification only", () => {
+    const calls = [call(1, { scriptId: "growth", arguments: {} }, "{}"), call(2, { scriptId: "verify-twice", arguments: {} }, "{}")];
+    const spec: McpCheck = { name: "x", tool: "run_verification", arguments: {}, replayAgentCall: { match: [], which: "any" }, expect: [] };
+    const roles = { ...ROLES, scripts: ["growth", "verify-twice"], verificationOnly: ["verify-twice"] };
+    assert.deepEqual(replayCandidates(trajectory(calls), spec, roles).map((c) => c.seq), [1]);
+});
+
 test("which: each replays the agent's last call of each script still in its mod", () => {
     const calls = [
         call(1, { scriptId: "page", arguments: { n: 1 } }, "{}"),

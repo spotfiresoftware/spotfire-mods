@@ -524,20 +524,18 @@ export function replayCandidates(
         .filter((c) => c.tool === spec.tool && !c.rpcError && replay.match.every((m) => matchValue(c.arguments, m).ok))
         // A call Spotfire refused for its arguments ran nothing, and its replay would test nothing.
         .filter((c) => refusedArguments(c.result) === null)
+        // A script the agent marked for verification only tests the mod its own way (e.g. by running it twice), and a
+        // grader rerunning it tests that script rather than the mod.
+        .filter((c) => !(roles.verificationOnly ?? []).includes(String((c.arguments as { scriptId?: unknown } | null)?.scriptId)))
         .reverse();
     const out: { seq: number; args: Record<string, unknown>; call: TrajectoryEntry }[] = [];
     const seen = new Set<string>();
     for (const c of calls) {
         const args = replayArguments(c.arguments, roles);
         if (replay.which === "each") {
-            // One per script, and only scripts still in the agent's mod: not its temporary ones, nor those it marked for
-            // verification only (they test the mod, e.g. by running it twice themselves).
+            // One per script, and only scripts still in the agent's mod: not its temporary ones.
             const script = String(args.scriptId);
-            if (
-                seen.has(script) ||
-                (roles.scripts && !roles.scripts.includes(script)) ||
-                (roles.verificationOnly ?? []).includes(script)
-            ) {
+            if (seen.has(script) || (roles.scripts && !roles.scripts.includes(script))) {
                 continue;
             }
             seen.add(script);
