@@ -430,6 +430,9 @@ export interface RunMetadata {
     otherRelaysStopped?: number;
     /** Runs in which the agent starts the relay itself: what the simulated user did and what the agent started. */
     agentRelay?: AgentRelayRecord | null;
+    /** Every relay the harness started (for the user or for grading): its log name, how long until it printed its
+     * pairing URL or was given up on, and whether it printed one. */
+    relayStarts?: { log: string; ms: number; printedUrl: boolean }[];
     /** Added to the task's prompt: where the running development server is. */
     promptNote?: string;
     /** Relative run-directory path of the retained loadable mod, when one was copied. */

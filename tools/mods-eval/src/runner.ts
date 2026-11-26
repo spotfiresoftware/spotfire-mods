@@ -417,20 +417,35 @@ export async function runEval(task: EvalTask, opts: RunEvalOptions): Promise<Run
 
         let serverUrl: string | null = opts.devServer && !useRelay ? `http://127.0.0.1:${opts.devServer.port}/` : null;
         let ourRelayPids: number[] = [];
+        const relayStartCount = new Map<string, number>();
+        meta.relayStarts = [];
+        // A relay starts a build, a type checker and the relay: right after an agent's run that takes a minute or
+        // more, and grading must not lose the run to it. One that prints no URL in time is stopped, with its build
+        // and type checker, and started once more: left running, it would make the next one refuse to start.
         const startRelay = async (label: string): Promise<PairingUrl> => {
-            const out = path.join(runDir, `${label}.log`);
-            const err = path.join(runDir, `${label}.err.log`);
-            const child = startShell(devServerCommand!, { cwd: ws, env: sealed.env, stdoutFile: out, stderrFile: err });
-            devServer = child;
-            // A relay starts a build, a type checker and the relay: right after an agent's run that takes a minute or
-            // more, and grading must not lose the run to it.
             const timeoutMs = Math.max(opts.devServer!.readyTimeoutMs, RELAY_READY_TIMEOUT_MS);
-            const started = Date.now();
-            const url =
-                (await waitForPairingUrl([out, err], timeoutMs, () => child.exitCode === null)) ??
-                abort(`the dev server (${devServerCommand}) printed no pairing URL within ${timeoutMs / 1000}s`);
-            progress(`${label}: pairing URL after ${((Date.now() - started) / 1000).toFixed(1)}s`);
-            return url;
+            for (let attempt = 1; ; attempt++) {
+                const n = (relayStartCount.get(label) ?? 0) + 1;
+                relayStartCount.set(label, n);
+                const name = n === 1 ? label : `${label}-${n}`;
+                const out = path.join(runDir, `${name}.log`);
+                const err = path.join(runDir, `${name}.err.log`);
+                const started = Date.now();
+                const child = startShell(devServerCommand!, { cwd: ws, env: sealed.env, stdoutFile: out, stderrFile: err });
+                devServer = child;
+                const url = await waitForPairingUrl([out, err], timeoutMs, () => child.exitCode === null);
+                const ms = Date.now() - started;
+                meta.relayStarts!.push({ log: name, ms, printedUrl: url !== null });
+                if (url) {
+                    progress(`${name}: pairing URL after ${(ms / 1000).toFixed(1)}s`);
+                    return url;
+                }
+                killTree(child);
+                if (attempt >= 2) {
+                    return abort(`the dev server (${devServerCommand}) printed no pairing URL within ${timeoutMs / 1000}s, twice`);
+                }
+                progress(`${name}: no pairing URL within ${timeoutMs / 1000}s; stopping it and starting it again`);
+            }
         };
         const pairAndCheck = async (relay: PairingUrl, before: number[]) => {
             progress(`pairing Spotfire with the relay at ${relay.serverUrl}`);
