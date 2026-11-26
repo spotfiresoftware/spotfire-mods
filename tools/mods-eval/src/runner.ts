@@ -112,6 +112,8 @@ const DEFAULT_AGENT_TIMEOUT_MS = 30 * 60_000;
 export const RELAY_COMMAND = "npm run dev -- --timeout 600000";
 /** A plain mod server, without the relay; mods-dev-server opens a browser by default. */
 export const STANDALONE_COMMAND = "npm run server:standalone -- --no-open";
+/** The least time a relay gets to print its pairing URL, whatever `devServer.readyTimeoutMs` says. */
+const RELAY_READY_TIMEOUT_MS = 180_000;
 
 /** The harness's stand-in for the project's spotfire MCP server, which the agent's client starts. */
 export const SHIM_SCRIPT = fileURLToPath(new URL("./relayShim.js", import.meta.url));
@@ -420,10 +422,15 @@ export async function runEval(task: EvalTask, opts: RunEvalOptions): Promise<Run
             const err = path.join(runDir, `${label}.err.log`);
             const child = startShell(devServerCommand!, { cwd: ws, env: sealed.env, stdoutFile: out, stderrFile: err });
             devServer = child;
-            return (
-                (await waitForPairingUrl([out, err], opts.devServer!.readyTimeoutMs, () => child.exitCode === null)) ??
-                abort(`the dev server (${devServerCommand}) printed no pairing URL within ${opts.devServer!.readyTimeoutMs / 1000}s`)
-            );
+            // A relay starts a build, a type checker and the relay: right after an agent's run that takes a minute or
+            // more, and grading must not lose the run to it.
+            const timeoutMs = Math.max(opts.devServer!.readyTimeoutMs, RELAY_READY_TIMEOUT_MS);
+            const started = Date.now();
+            const url =
+                (await waitForPairingUrl([out, err], timeoutMs, () => child.exitCode === null)) ??
+                abort(`the dev server (${devServerCommand}) printed no pairing URL within ${timeoutMs / 1000}s`);
+            progress(`${label}: pairing URL after ${((Date.now() - started) / 1000).toFixed(1)}s`);
+            return url;
         };
         const pairAndCheck = async (relay: PairingUrl, before: number[]) => {
             progress(`pairing Spotfire with the relay at ${relay.serverUrl}`);
