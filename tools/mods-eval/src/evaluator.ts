@@ -522,6 +522,8 @@ export function replayCandidates(
     const replay = spec.replayAgentCall!;
     const calls = trajectory.calls
         .filter((c) => c.tool === spec.tool && !c.rpcError && replay.match.every((m) => matchValue(c.arguments, m).ok))
+        // A call Spotfire refused for its arguments ran nothing, and its replay would test nothing.
+        .filter((c) => refusedArguments(c.result) === null)
         .reverse();
     const out: { seq: number; args: Record<string, unknown>; call: TrajectoryEntry }[] = [];
     const seen = new Set<string>();

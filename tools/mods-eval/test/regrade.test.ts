@@ -52,6 +52,13 @@ test("which: any replays the agent's distinct calls newest first, at most MAX_RE
     assert.deepEqual(last.map((c) => c.seq), [8]);
 });
 
+test("a call Spotfire refused for its arguments is not replayed", () => {
+    const refused = JSON.stringify({ Error: "bad_arguments", Detail: "`topDriverName` is missing: text." });
+    const calls = [call(1, { scriptId: "growth", arguments: { from: 2024 } }, "{}"), call(2, { scriptId: "growth", arguments: { from: "" } }, refused)];
+    const spec: McpCheck = { name: "x", tool: "run_verification", arguments: {}, replayAgentCall: { match: [], which: "any" }, expect: [] };
+    assert.deepEqual(replayCandidates(trajectory(calls), spec, ROLES).map((c) => c.seq), [1]);
+});
+
 test("which: each replays the agent's last call of each script still in its mod", () => {
     const calls = [
         call(1, { scriptId: "page", arguments: { n: 1 } }, "{}"),
