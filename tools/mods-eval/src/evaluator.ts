@@ -287,17 +287,17 @@ async function runMcpChecks(input: EvaluationInput, roles: AgentRoles): Promise<
                         continue;
                     }
                     attempts = agentCalls.map((c) => ({ args: c.args, label: ` (the agent's call #${c.seq} replayed)` }));
-                    if (spec.grader) {
-                        attempts = attempts.map((a) => {
-                            const grader = graders?.ids.get(`${spec.name}\u0000${String(a.args.scriptId)}`);
-                            return grader
-                                ? {
-                                      args: { ...a.args, assertionScriptId: grader, assertionArguments: a.args.arguments ?? {} },
-                                      label: `${a.label} with grader ${path.basename(spec.grader!.file)}`
-                                  }
-                                : a;
-                        });
-                    }
+                }
+                if (spec.grader) {
+                    attempts = attempts.map((a) => {
+                        const grader = graders?.ids.get(`${spec.name}\u0000${String(a.args.scriptId)}`);
+                        return grader
+                            ? {
+                                  args: { ...a.args, assertionScriptId: grader, assertionArguments: a.args.arguments ?? {} },
+                                  label: `${a.label} with grader ${path.basename(spec.grader!.file)}`
+                              }
+                            : a;
+                    });
                 }
                 let outcome: { status: "pass" | "fail"; message: string } | null = null;
                 if (spec.replayAgentCall?.which === "each") {
@@ -438,8 +438,7 @@ async function prepareGraders(
     const ids = new Map<string, string>();
     for (const unresolved of specs.filter((s) => s.grader)) {
         const spec = resolveRoles(unresolved, roles, new Set<string>());
-        const targets = new Set(replayCandidates(input.trajectory, spec, roles).map((c) => String(c.args.scriptId)));
-        for (const target of targets) {
+        for (const target of graderTargets(input.trajectory, spec, roles)) {
             const id = `mods-eval-grader-${spec.name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${wanted.length + 1}`;
             wanted.push({ id, file: spec.grader!.file, targetScriptId: target });
             ids.set(`${spec.name}\u0000${target}`, id);
@@ -481,6 +480,16 @@ async function prepareGraders(
     }
     await connect();
     return { ids, problem: null, restore };
+}
+
+/**
+ * The scripts a grader check's grader asserts on: those of the agent's calls it replays, or, with the task's own
+ * arguments, the script they name, whether or not the agent ever ran it.
+ */
+export function graderTargets(trajectory: TrajectoryLog, spec: McpCheck, roles: AgentRoles): string[] {
+    return spec.replayAgentCall
+        ? [...new Set(replayCandidates(trajectory, spec, roles).map((c) => String(c.args.scriptId)))]
+        : [String(spec.arguments.scriptId)];
 }
 
 /**

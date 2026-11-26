@@ -10,7 +10,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { evaluateTrajectory, expandCommand, lastMatchingCall, replayArguments } from "../src/evaluator.js";
+import { evaluateTrajectory, expandCommand, graderTargets, lastMatchingCall, replayArguments } from "../src/evaluator.js";
 import { loadTask } from "../src/parser.js";
 import { describeRoles, readRoles, resolveRoles, rolesOf } from "../src/roles.js";
 import { matchValue } from "../src/evaluator.js";
@@ -232,6 +232,33 @@ ${extra}      expect: [{ path: json.Passed, equals: true }]
     assert.deepEqual(check.replayAgentCall, { match: [{ path: "scriptId", equals: "{script:readOnly}", contains: undefined, matches: undefined }] });
     await writeFile(path.join(dir, "bad.yaml"), body("      arguments: { scriptId: x }\n"));
     await assert.rejects(loadTask(path.join(dir, "bad.yaml")), /not allowed with replayAgentCall/);
+});
+
+test("a grader with the task's own arguments runs on the script they name, whether or not the agent ran it", async () => {
+    const dir = await tempDir();
+    await mkdir(path.join(dir, "snapshot"));
+    await writeFile(path.join(dir, "g.ts"), "export function grade() {}");
+    const body = (args: string) => `
+id: t
+kind: targeted
+prompt: p
+startingRepoSnapshot: ./snapshot
+verification:
+  mcpChecks:
+    - name: tiles
+      tool: run_verification
+      arguments: ${args}
+      grader: { file: g.ts }
+      expect: [{ path: json.Passed, equals: true }]
+`;
+    await writeFile(path.join(dir, "ok.yaml"), body('{ scriptId: show-drivers, arguments: { table: "{table:Sales}" } }'));
+    const check = (await loadTask(path.join(dir, "ok.yaml"))).verification.mcpChecks[0]!;
+    assert.equal(check.grader?.file, path.join(dir, "g.ts"));
+    assert.equal(check.replayAgentCall, undefined);
+    const noCalls = { upstreamUrl: "", startedAt: "", stoppedAt: "", initializeSeen: true, listedTools: null, calls: [], methodCounts: {}, httpErrors: [] };
+    assert.deepEqual(graderTargets(noCalls, check, { readOnly: [], action: [], skills: [], assertion: [] }), ["show-drivers"]);
+    await writeFile(path.join(dir, "bad.yaml"), body("{ arguments: {} }"));
+    await assert.rejects(loadTask(path.join(dir, "bad.yaml")), /needs the script to run in arguments\.scriptId/);
 });
 
 const SKILL_CHECK = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../tasks/checks/skill.mjs");

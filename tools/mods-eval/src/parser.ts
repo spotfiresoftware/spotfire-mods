@@ -294,30 +294,28 @@ function parseOrdering(v: Validator, at: string, raw: unknown): OrderingRule {
     return { before: v.string(`${at}.before`, o?.before) ?? "", after: v.string(`${at}.after`, o?.after) ?? "" };
 }
 
+function parseGrader(v: Validator, at: string, raw: unknown, base: string, tool: string): McpCheck["grader"] {
+    const g = v.object(`${at}.grader`, raw);
+    const file = path.resolve(base, v.string(`${at}.grader.file`, g?.file) ?? "");
+    if (tool !== "run_verification") {
+        v.error(`${at}.grader`, "only run_verification can run a grader");
+    }
+    if (!existsSync(file) || !/\.ts$/.test(file)) {
+        v.error(`${at}.grader.file`, `not a TypeScript file: ${file}`);
+    }
+    return { file };
+}
+
 function parseMcpCheck(v: Validator, at: string, raw: unknown, base: string): McpCheck {
     const o = v.object(at, raw);
     const replay = o?.replayAgentCall === undefined ? undefined : v.object(`${at}.replayAgentCall`, o.replayAgentCall);
-    if (o?.grader !== undefined && !replay) {
-        v.error(`${at}.grader`, "needs replayAgentCall: a grader runs as the assertion of the agent's replayed call");
-    }
     if (replay) {
         // `replayAgentCall: { tool: run_verification, match: [...] }`; the tool may also be given at the top.
         const tool = v.string(`${at}.replayAgentCall.tool`, replay.tool, true) ?? v.string(`${at}.tool`, o?.tool) ?? "";
         if (o?.arguments !== undefined) {
             v.error(`${at}.arguments`, "not allowed with replayAgentCall, which uses the agent's arguments");
         }
-        let grader: McpCheck["grader"];
-        if (o?.grader !== undefined) {
-            const g = v.object(`${at}.grader`, o.grader);
-            const file = path.resolve(base, v.string(`${at}.grader.file`, g?.file) ?? "");
-            if (tool !== "run_verification") {
-                v.error(`${at}.grader`, "only run_verification can run a grader");
-            }
-            if (!existsSync(file) || !/\.ts$/.test(file)) {
-                v.error(`${at}.grader.file`, `not a TypeScript file: ${file}`);
-            }
-            grader = { file };
-        }
+        const grader = o?.grader === undefined ? undefined : parseGrader(v, at, o.grader, base, tool);
         return {
             name: v.string(`${at}.name`, o?.name) ?? "",
             tool,
@@ -333,10 +331,21 @@ function parseMcpCheck(v: Validator, at: string, raw: unknown, base: string): Mc
             expectLive: parseMatchers(v, `${at}.expectLive`, o?.expectLive)
         };
     }
+    const tool = v.string(`${at}.tool`, o?.tool) ?? "";
+    const args = v.object(`${at}.arguments`, o?.arguments, true) ?? {};
+    let grader: McpCheck["grader"];
+    if (o?.grader !== undefined) {
+        // With the task's own arguments, the grader asserts on the script they name, whether or not the agent ran it.
+        grader = parseGrader(v, at, o.grader, base, tool);
+        if (typeof args.scriptId !== "string" || !args.scriptId) {
+            v.error(`${at}.arguments.scriptId`, "a grader without replayAgentCall needs the script to run in arguments.scriptId");
+        }
+    }
     return {
         name: v.string(`${at}.name`, o?.name) ?? "",
-        tool: v.string(`${at}.tool`, o?.tool) ?? "",
-        arguments: v.object(`${at}.arguments`, o?.arguments, true) ?? {},
+        tool,
+        arguments: args,
+        ...(grader ? { grader } : {}),
         expect: parseMatchers(v, `${at}.expect`, o?.expect),
         expectLive: parseMatchers(v, `${at}.expectLive`, o?.expectLive)
     };
