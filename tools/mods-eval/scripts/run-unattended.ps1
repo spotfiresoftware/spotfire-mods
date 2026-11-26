@@ -5,7 +5,8 @@
 #        [-StartAt 16:30] [-Resume] [-CheckOnly] [-WaitHours 3] [-Tables assets,production_cost,deals,price_decks]
 # A Vertex login lasts about 8 hours: start a sitting soon after logging in, and plan it to end within 7.5 hours. Runs
 # are judged as they finish (--judge). Continue a later sitting with -Resume.
-# Spotfire is checked through spotfire-cli: SPOTFIRE_CLI, or spotfire-cli on the PATH.
+# Spotfire is checked through spotfire-cli: SPOTFIRE_CLI, or spotfire-cli on the PATH. With several Spotfire Analyst
+# clients running, -SpotfirePid (or SPOTFIRE_PID) picks the one with the fixture analysis.
 param(
     [Parameter(Mandatory)] [string] $Config,
     [Parameter(Mandatory)] [string] $Experiment,
@@ -15,7 +16,8 @@ param(
     [switch] $CheckOnly,
     [double] $WaitHours = 3,
     [string[]] $Tables = @("assets", "production_cost", "deals", "price_decks"),
-    [string] $SpotfireCli = $(if ($env:SPOTFIRE_CLI) { $env:SPOTFIRE_CLI } else { "spotfire-cli" })
+    [string] $SpotfireCli = $(if ($env:SPOTFIRE_CLI) { $env:SPOTFIRE_CLI } else { "spotfire-cli" }),
+    [string] $SpotfirePid = $env:SPOTFIRE_PID
 )
 $ErrorActionPreference = "Stop"
 $harness = Split-Path $PSScriptRoot -Parent
@@ -37,6 +39,7 @@ function Set-RunEnv {
     }
     $env:GOOGLE_APPLICATION_CREDENTIALS = "$env:APPDATA\gcloud\application_default_credentials.json"
     $env:SPOTFIRE_CLI = $SpotfireCli
+    if ($SpotfirePid) { $env:SPOTFIRE_PID = $SpotfirePid }
 }
 
 function Test-Adc {
@@ -46,7 +49,8 @@ function Test-Adc {
 
 function Test-Fixture {
     # The arguments go on stdin: Windows PowerShell mangles JSON with quotes in a native command's arguments.
-    $out = '{"Type":"DataTable"}' | & $SpotfireCli call search_entities - 2>&1 | Out-String
+    $pidArgs = if ($SpotfirePid) { @("--pid", $SpotfirePid) } else { @() }
+    $out = '{"Type":"DataTable"}' | & $SpotfireCli call search_entities - @pidArgs 2>&1 | Out-String
     $missing = @($Tables | Where-Object { $out -notmatch "`"$_`"" })
     if ($missing.Count -gt 0) { Log "Spotfire: missing tables $($missing -join ', ')" }
     return $missing.Count -eq 0

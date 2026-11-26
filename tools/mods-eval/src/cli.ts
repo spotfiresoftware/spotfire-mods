@@ -22,7 +22,7 @@ import { defaultApiDts, defaultCacheRoot, defaultKeptModsDir, defaultMockSpec, d
 import { followParentInterrupts, ignoreClosedOutput, reexecUnderRenamedNode } from "./renamedNode.js";
 import { regradeExperiment } from "./regrade.js";
 import { stopInterruptedRuns } from "./runner.js";
-import { DEFAULT_SPOTFIRE_CLI, SpotfireCli } from "./spotfireCli.js";
+import { DEFAULT_SPOTFIRE_CLI, DEFAULT_SPOTFIRE_PID, SpotfireCli } from "./spotfireCli.js";
 import type { ExperimentConfig, JudgeConfig, RunMetadata } from "./types.js";
 
 const USAGE = `Usage:
@@ -50,6 +50,7 @@ Run options:
   --mock-script <file>       Steps for the mock agent (YAML or JSON list)
   --settings-file <file>     Claude Code settings file passed with --settings (ad-hoc runs)
   --spotfire-cli <exe>       spotfire-cli.exe of Spotfire Analyst (default: SPOTFIRE_CLI, or spotfire-cli on the PATH)
+  --spotfire-pid <pid>       The Spotfire Analyst client to use when several run (default: SPOTFIRE_PID)
   --spotfire-url <url>       An MCP server to use as Spotfire instead of the relay, e.g. a test server; overrides a mock
   --mock-spotfire <spec>     Use a mock Spotfire MCP server built from <spec> instead of a live one
   --spotfire-fixture <dir>   Live Spotfire: the fixture mod folder (default fixtures/spotfire), e.g. fixtures/ads
@@ -89,6 +90,7 @@ Report options:
   api-lookups, mcp-calls, comparison) keyed by run_id, for loading into Spotfire.
 Environment:
   SPOTFIRE_CLI          spotfire-cli.exe of Spotfire Analyst (build/net48/DXPClient/spotfire-cli.exe of sf-engr-dxp)
+  SPOTFIRE_PID          The Spotfire Analyst client to use when several run (spotfire-cli --pid)
   ANTHROPIC_API_KEY     For --agent claude-code
   CLAUDE_CODE_USE_VERTEX=1, ANTHROPIC_VERTEX_PROJECT_ID, CLOUD_ML_REGION, GOOGLE_APPLICATION_CREDENTIALS
                         For --agent claude-code through Google Vertex AI instead of an API key
@@ -152,6 +154,7 @@ async function run(args: string[]): Promise<number> {
             "mock-script": { type: "string" },
             "settings-file": { type: "string" },
             "spotfire-cli": { type: "string" },
+            "spotfire-pid": { type: "string" },
             "spotfire-url": { type: "string" },
             "mock-spotfire": { type: "string" },
             "spotfire-fixture": { type: "string" },
@@ -235,7 +238,7 @@ async function run(args: string[]): Promise<number> {
         runsDir,
         workRoot: path.resolve(values["work-root"] ?? defaultWorkRoot),
         cacheRoot: path.resolve(values["cache-root"] ?? defaultCacheRoot),
-        spotfireCli: new SpotfireCli(values["spotfire-cli"] ?? DEFAULT_SPOTFIRE_CLI),
+        spotfireCli: new SpotfireCli(values["spotfire-cli"] ?? DEFAULT_SPOTFIRE_CLI, undefined, values["spotfire-pid"] ?? DEFAULT_SPOTFIRE_PID),
         allowManagedSettings: values["allow-managed-settings"],
         keepWorkspace: values["keep-workspace"],
         resume: values.resume,

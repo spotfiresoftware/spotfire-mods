@@ -11,6 +11,8 @@ import { execFile } from "node:child_process";
 
 /** spotfire-cli.exe: SPOTFIRE_CLI, or spotfire-cli on the PATH. */
 export const DEFAULT_SPOTFIRE_CLI = process.env.SPOTFIRE_CLI || "spotfire-cli";
+/** The Spotfire Analyst client to use when several run (spotfire-cli --pid): SPOTFIRE_PID, else the only one. */
+export const DEFAULT_SPOTFIRE_PID = process.env.SPOTFIRE_PID || null;
 
 export interface CliResult {
     /** 0 success, 1 a tool error or no client, 2 a usage error. */
@@ -28,11 +30,15 @@ export interface CliToolResult {
 export class SpotfireCli {
     constructor(
         readonly exe: string = DEFAULT_SPOTFIRE_CLI,
-        private readonly timeoutMs = 180_000
+        private readonly timeoutMs = 180_000,
+        readonly pid: string | null = DEFAULT_SPOTFIRE_PID
     ) {}
 
     /** Runs spotfire-cli with `args`, writing `stdin` to it; rejects only when it cannot be started or times out. */
     run(args: string[], stdin?: string, timeoutMs = this.timeoutMs): Promise<CliResult> {
+        if (this.pid && args[0] !== "status") {
+            args = [...args, "--pid", this.pid];
+        }
         return new Promise((resolve, reject) => {
             const child = execFile(
                 this.exe,
@@ -61,9 +67,15 @@ export class SpotfireCli {
     /** The version of the Spotfire Analyst that answers, from its window title, e.g. `15.3.0`; throws when none does. */
     async version(): Promise<string> {
         const status = await this.run(["status"]);
-        const ready = status.stdout.split(/\r?\n/).filter((line) => line.split("\t").length >= 4);
+        const ready = status.stdout
+            .split(/\r?\n/)
+            .filter((line) => line.split("\t").length >= 4 && (!this.pid || line.split("\t")[0] === this.pid));
         if (ready.length === 0) {
-            throw new Error((status.stderr || status.stdout).trim() || "no Spotfire Analyst answers spotfire-cli");
+            throw new Error(
+                this.pid
+                    ? `Spotfire Analyst ${this.pid} (SPOTFIRE_PID) does not answer spotfire-cli`
+                    : (status.stderr || status.stdout).trim() || "no Spotfire Analyst answers spotfire-cli"
+            );
         }
         return /\((\d+(?:\.\d+)+)[^()]*\)\s*$/.exec(ready[0]!.split("\t")[2]!)?.[1] ?? "";
     }

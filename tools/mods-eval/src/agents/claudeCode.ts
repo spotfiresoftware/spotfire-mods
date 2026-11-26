@@ -598,7 +598,8 @@ function claudeIsolationChecks(
             | { status?: unknown }
             | undefined;
         const onlySpotfire = names.length === 1 && names[0] === MCP_SERVER_NAME;
-        const started = spotfire?.status === "connected" || (projectServer && spotfire?.status === "failed");
+        const started =
+            spotfire?.status === "connected" || (projectServer && (spotfire?.status === "failed" || spotfire?.status === "pending"));
         checks.push({
             name: "mcp servers",
             status: onlySpotfire && started ? "pass" : "fail",
