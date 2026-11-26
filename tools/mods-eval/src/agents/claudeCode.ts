@@ -119,6 +119,8 @@ export class ClaudeCodeAdapter implements AgentAdapter {
         const describe = (line: string) =>
             ctx.progress ? describeClaudeEvent(line, ctx.workspaceDir).forEach((m) => ctx.progress!(m)) : undefined;
         let driver: ClaudeConversation | null = null;
+        // Set when the harness stopped Claude Code after the conversation ended: the exit code is then the kill's.
+        let stoppedAfterEnd = false;
         const result = await runProcess(bin.command, [...bin.prefixArgs, ...this.args(ctx, ctx.task.prompt)], {
             cwd: ctx.workspaceDir,
             env: this.env(ctx),
@@ -134,7 +136,10 @@ export class ClaudeCodeAdapter implements AgentAdapter {
                           () => {
                               child.stdin?.end();
                               // Background commands (the agent's dev server) can keep Claude Code from exiting.
-                              setTimeout(() => killTree(child), END_GRACE_MS).unref();
+                              setTimeout(() => {
+                                  stoppedAfterEnd = child.exitCode === null;
+                                  killTree(child);
+                              }, END_GRACE_MS).unref();
                           }
                       );
                       driver.start(ctx.task.prompt);
@@ -164,7 +169,8 @@ export class ClaudeCodeAdapter implements AgentAdapter {
         }
         return {
             adapter: this.name,
-            exitCode: result.exitCode,
+            // A conversation that ended without an error finished the task, however Claude Code then exited.
+            exitCode: stoppedAfterEnd && (driver as ClaudeConversation | null)?.endedCleanly ? 0 : result.exitCode,
             timedOut: result.timedOut,
             durationMs: result.durationMs,
             usage: parsed.usage,
@@ -244,6 +250,8 @@ const END_GRACE_MS = 60_000;
 export class ClaudeConversation {
     private lastText = "";
     private ended = false;
+    /** The conversation ended because the user had nothing more to say, not on an error turn. */
+    endedCleanly = false;
     private readonly pendingControls = new Map<string, () => void>();
     private nextControl = 1;
 
@@ -321,6 +329,7 @@ export class ClaudeConversation {
               });
         if (reply === null) {
             this.ended = true;
+            this.endedCleanly = !failed;
             this.end();
         } else {
             this.say(reply);

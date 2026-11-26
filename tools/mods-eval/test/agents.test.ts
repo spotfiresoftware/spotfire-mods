@@ -362,4 +362,5 @@ test("claude conversation: the prompt first, background outputs, a reply per tur
         ["Build the mod.", "mcp_reconnect", "restarted after: Please restart the spotfire MCP server."]
     );
     assert.equal(ended, true);
+    assert.equal(conversation.endedCleanly, true, "the user had nothing more to say");
 });
