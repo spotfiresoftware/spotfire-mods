@@ -149,7 +149,8 @@ export class ClaudeCodeAdapter implements AgentAdapter {
             await readFile(transcriptPath, "utf8"),
             ctx.workspaceDir,
             ctx.agent.model,
-            claudeLogin().expectedKeySource
+            claudeLogin().expectedKeySource,
+            ctx.mcpServer != null
         );
         const infraErrors = result.spawnError ? [`could not start claude: ${result.spawnError}`] : [];
         if (parsed.apiError) {
@@ -400,7 +401,9 @@ export function parseClaudeStream(
     text: string,
     workspaceDir: string,
     pinnedModel: string,
-    expectedKeySource = "ANTHROPIC_API_KEY"
+    expectedKeySource = "ANTHROPIC_API_KEY",
+    /** The agent's spotfire server is the project's, which fails at startup until the agent starts the relay. */
+    projectServer = false
 ): ParsedTranscript {
     const fileReads = new Set<string>();
     const searches: string[] = [];
@@ -460,7 +463,7 @@ export function parseClaudeStream(
         fileReads: [...fileReads].sort(),
         searches,
         shellCommands,
-        checks: claudeIsolationChecks(init, pinnedModel, expectedKeySource),
+        checks: claudeIsolationChecks(init, pinnedModel, expectedKeySource, projectServer),
         apiNameErrors: nameErrors.size,
         session: init ? sessionInfo(init) : null,
         apiError:
@@ -567,7 +570,8 @@ function sessionInfo(init: Record<string, unknown>): AgentSessionInfo {
 function claudeIsolationChecks(
     init: Record<string, unknown> | null,
     pinnedModel: string,
-    expectedKeySource: string
+    expectedKeySource: string,
+    projectServer: boolean
 ): IsolationCheck[] {
     if (!init) {
         return [{ name: "claude init event", status: "unknown", detail: "no system/init event in the transcript" }];
@@ -594,9 +598,10 @@ function claudeIsolationChecks(
             | { status?: unknown }
             | undefined;
         const onlySpotfire = names.length === 1 && names[0] === MCP_SERVER_NAME;
+        const started = spotfire?.status === "connected" || (projectServer && spotfire?.status === "failed");
         checks.push({
             name: "mcp servers",
-            status: onlySpotfire && spotfire?.status === "connected" ? "pass" : "fail",
+            status: onlySpotfire && started ? "pass" : "fail",
             detail: spotfire
                 ? `servers: ${JSON.stringify(servers)}`
                 : `"${MCP_SERVER_NAME}" was not loaded; servers: ${JSON.stringify(servers)}`

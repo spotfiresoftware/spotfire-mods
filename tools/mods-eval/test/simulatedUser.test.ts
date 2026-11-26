@@ -27,6 +27,15 @@ test("the reason the agent ended its turn is read from the end of its message", 
     assert.equal(classifyStop("Which table holds the assets?"), "other");
     assert.equal(classifyStop("Done. describe-table: L1 passed, L2–3 passed."), "done");
     assert.equal(classifyStop("All levels passed. Let me know if you'd like any changes."), "done");
+    assert.equal(
+        classifyStop(
+            "**To verify**\nRun `npm run dev` in the project, pair the printed URL in Spotfire's Mods development panel, " +
+                "and restart the `spotfire` MCP server. Then I can run the three scripts.\n\nI haven't committed anything."
+        ),
+        "pair+restart"
+    );
+    assert.equal(classifyStop("Done. I ran describe-table and the build: all levels passed."), "done");
+    assert.equal(classifyStop("The filter is cleared when you select (All) in its list box. All levels passed."), "done");
 });
 
 test("the simulated user pairs when asked, restarts when asked, and stops after the last allowed turn", async () => {
@@ -74,4 +83,37 @@ test("the simulated user pairs when asked, restarts when asked, and stops after 
             ["pair", "pair", "pair", "restart", "other"]
         );
     }
+});
+
+test("asked to run npm run dev, the user runs it once, pairs what it printed and tells the agent its URL", async () => {
+    const paired: string[] = [];
+    let starts = 0;
+    let restarts = 0;
+    const user = new SimulatedUser({
+        pair: async (url) => {
+            paired.push(url);
+        },
+        restart: async () => {
+            restarts++;
+        },
+        startDevServer: async () => {
+            starts++;
+            return { connectionUrl: "http://127.0.0.1:6000/#key=beef", serverUrl: "http://127.0.0.1:6000/", port: 6000 };
+        },
+        elapsed: () => 2000
+    });
+    const ask =
+        "**To verify**\nRun `npm run dev` in the project, pair the printed URL in Spotfire's Mods development panel, " +
+        "and restart the `spotfire` MCP server. Then I can run the scripts.";
+    const reply = await user.onTurnEnd(ask);
+    assert.match(reply!, /^Done: I ran npm run dev in the project; it serves http:\/\/127\.0\.0\.1:6000\/\. I've paired it/);
+    assert.match(reply!, /restarted the spotfire MCP server/);
+    assert.deepEqual(paired, ["http://127.0.0.1:6000/#key=beef"]);
+    assert.equal(restarts, 1);
+    assert.equal(user.record.userStartedDevServerAtMs, 2000);
+    assert.equal(user.record.pairedServerUrl, "http://127.0.0.1:6000/");
+
+    assert.equal(await user.onTurnEnd(ask), `${PAIR_REPLY} I also restarted the spotfire MCP server.`, "already running and paired");
+    assert.equal(starts, 1);
+    assert.deepEqual(user.record.turns.map((t) => t.outcome), ["ran npm run dev; paired; restarted", "already paired; restarted"]);
 });

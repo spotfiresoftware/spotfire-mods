@@ -462,7 +462,7 @@ export async function runEval(task: EvalTask, opts: RunEvalOptions): Promise<Run
             const relay = await startRelay("dev-server");
             serverUrl = relay.serverUrl;
             await pairAndCheck(relay, before);
-        } else if (opts.devServer) {
+        } else if (opts.devServer && !useRelay) {
             progress(`starting the dev server (${devServerCommand}), waiting for port ${opts.devServer.port}`);
             const start = (attempt: number) =>
                 startShell(devServerCommand!, {
@@ -497,15 +497,38 @@ export async function runEval(task: EvalTask, opts: RunEvalOptions): Promise<Run
         const agentStarted = Date.now();
         let conversationControls: ConversationControls | null = null;
         if (agentStartsRelay) {
+            // Relays the user started when the agent asked; not counted as the agent's.
+            const userRelayPids = new Set<number>();
+            let userStarting = false;
             user = new SimulatedUser({
                 pair: (connectionUrl) => cli.pairRelay(connectionUrl),
                 restart: async () => conversationControls?.restartMcpServer(),
+                startDevServer: async () => {
+                    userStarting = true;
+                    try {
+                        const before = new Set((await relayStates(sealed.homeDir)).map((s) => s.pid));
+                        progress(`the agent asked the user to run npm run dev; starting it (${devServerCommand})`);
+                        const relay = await startRelay("dev-server-user");
+                        for (const s of await relayStates(sealed.homeDir)) {
+                            if (!before.has(s.pid)) {
+                                userRelayPids.add(s.pid);
+                                agentRelays.delete(s.pid);
+                            }
+                        }
+                        return relay;
+                    } finally {
+                        userStarting = false;
+                    }
+                },
                 elapsed: () => Date.now() - agentStarted,
                 progress
             });
             const watch = async () => {
+                if (userStarting) {
+                    return;
+                }
                 for (const s of await relayStates(sealed.homeDir)) {
-                    if (!agentRelays.has(s.pid)) {
+                    if (!agentRelays.has(s.pid) && !userRelayPids.has(s.pid)) {
                         agentRelays.set(s.pid, Date.now() - agentStarted);
                         progress(`the agent started a relay (pid ${s.pid})`);
                     }

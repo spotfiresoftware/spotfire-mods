@@ -25,10 +25,14 @@ export type StopReason = UserTurn["reason"] | "done";
 export function classifyStop(text: string): StopReason {
     const tail = text.slice(-1500);
     const request =
-        /\b(please|could you|can you|would you|once you|after you|when you|you('ll| will)? need to|you have to|ask(ing)? you|let me know when|tell me when|waiting for you)\b/i;
+        /\b(please|could you|can you|would you|(once|after|when) you('ve| have)|you('ll| will)? need to|you have to|ask(ing)? you|let me know when|tell me when|waiting for you)\b/i;
     const pair = /\bpair(ing|ed)?\b/i.test(tail) && /(spotfire|url|key|mods development|panel)/i.test(tail);
     const restart = /\b(restart|reconnect|reload)\b/i.test(tail) && /\b(mcp|spotfire server|spotfire mcp)\b/i.test(tail);
-    const asks = request.test(tail) || /\?\s*$/.test(tail.trim());
+    const asks =
+        request.test(tail) ||
+        /\?\s*$/.test(tail.trim()) ||
+        // An instruction to the user, e.g. "Run `npm run dev`, pair the printed URL ..., and restart ...".
+        /(^|[.:!]\s+|\n\s*(?:[-*]|\d+\.)?\s*)(run|start|pair|paste|restart|reconnect)\b[^.\n]*\b(npm run dev|pair|url|spotfire|mcp)/im.test(tail);
     if (!asks) {
         return "done";
     }
@@ -48,20 +52,36 @@ export function classifyStop(text: string): StopReason {
     return "other";
 }
 
+/** Whether the agent asks the user to run `npm run dev`, as the starter's AGENTS.md has it run in a visible terminal. */
+export function asksToRunDev(text: string): boolean {
+    return /\b(run|start|launch)\b[^.\n]{0,40}npm run dev/i.test(text.slice(-1500)) && classifyStop(text) !== "done";
+}
+
 export interface SimulatedUserOptions {
     /** Pairs the open analysis with a relay, as pasting its connection URL does (spotfire-cli pair-relay); throws why not. */
     pair: (connectionUrl: string) => Promise<void>;
     /** Restarts the agent's MCP server (Claude Code: mcp_reconnect). */
     restart: () => Promise<void>;
+    /** Runs `npm run dev` in the project, as the user would in a terminal of their own; resolves with what it printed. */
+    startDevServer?: () => Promise<PairingUrl>;
     /** Milliseconds since the agent started. */
     elapsed: () => number;
     progress?: (message: string) => void;
 }
 
 export class SimulatedUser {
-    readonly record: SimulatedUserRecord = { turns: [], capHit: false, pairedAtMs: null, pairedServerUrl: null, restarts: 0 };
+    readonly record: SimulatedUserRecord = {
+        turns: [],
+        capHit: false,
+        pairedAtMs: null,
+        pairedServerUrl: null,
+        restarts: 0,
+        userStartedDevServerAtMs: null
+    };
     private readonly outputs = new Set<string>();
     private pairedConnectionUrl: string | null = null;
+    /** The relay the user started when asked to; its URL is in the user's terminal, not the agent's output. */
+    private userRelay: PairingUrl | null = null;
 
     constructor(private readonly opts: SimulatedUserOptions) {}
 
@@ -71,7 +91,7 @@ export class SimulatedUser {
     }
 
     /** The latest pairing URL any of the agent's background commands printed, from the most recently written file. */
-    async latestPairingUrl(): Promise<PairingUrl | null> {
+    async agentPairingUrl(): Promise<PairingUrl | null> {
         let best: { url: PairingUrl; mtime: number } | null = null;
         for (const file of this.outputs) {
             try {
@@ -87,6 +107,11 @@ export class SimulatedUser {
         return best?.url ?? null;
     }
 
+    /** The URL to pair: the agent's latest relay, else the one the user started. */
+    async latestPairingUrl(): Promise<PairingUrl | null> {
+        return (await this.agentPairingUrl()) ?? this.userRelay;
+    }
+
     /** The reply to the agent's turn-ending message, or null when it is done (or the turns are used up). */
     async onTurnEnd(text: string): Promise<string | null> {
         const reason = classifyStop(text);
@@ -99,6 +124,17 @@ export class SimulatedUser {
         }
         const outcomes: string[] = [];
         let reply = OTHER_REPLY;
+        let started: string | null = null;
+        if (this.opts.startDevServer && !this.userRelay && asksToRunDev(text) && !(await this.agentPairingUrl())) {
+            try {
+                this.userRelay = await this.opts.startDevServer();
+                this.record.userStartedDevServerAtMs = this.opts.elapsed();
+                outcomes.push("ran npm run dev");
+                started = `I ran npm run dev in the project; it serves ${this.userRelay.serverUrl}`;
+            } catch (e) {
+                outcomes.push(`npm run dev failed: ${(e as Error).message}`);
+            }
+        }
         if (reason === "pair" || reason === "pair+restart") {
             const paired = await this.pair();
             outcomes.push(paired.outcome);
@@ -109,6 +145,9 @@ export class SimulatedUser {
             this.record.restarts++;
             outcomes.push("restarted");
             reply = reason === "restart" ? RESTART_REPLY : `${reply} I also restarted the spotfire MCP server.`;
+        }
+        if (started) {
+            reply = reply === OTHER_REPLY ? `Done: ${started}. Continue.` : `Done: ${started}. ${reply.replace(/^Done: /, "")}`;
         }
         const turn: UserTurn = {
             turn: this.record.turns.length + 1,

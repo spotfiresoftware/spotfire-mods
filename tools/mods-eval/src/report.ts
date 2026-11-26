@@ -282,6 +282,7 @@ export const CSV_COLUMNS = {
         "seconds_to_first_relay",
         "seconds_to_pair",
         "mcp_restarts",
+        "seconds_to_user_dev_server",
         "connect_mod_used_relay_url",
         "relay_pair_seconds"
     ],
@@ -816,6 +817,7 @@ export function agentRelayColumns(meta: RunMetadata): Row {
         seconds_to_first_relay: secs(a?.firstRelayAtMs),
         seconds_to_pair: secs(a?.pairedAtMs),
         mcp_restarts: a ? a.restarts : "",
+        seconds_to_user_dev_server: secs(a?.userStartedDevServerAtMs),
         connect_mod_used_relay_url: a?.connectModUsedPairedUrl ?? "",
         relay_pair_seconds: secs(meta.relay?.pairMs)
     };

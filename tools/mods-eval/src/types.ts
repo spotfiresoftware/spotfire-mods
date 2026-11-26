@@ -308,6 +308,8 @@ export interface SimulatedUserRecord {
     pairedServerUrl: string | null;
     /** MCP server restarts the user did. */
     restarts: number;
+    /** When the user ran `npm run dev` because the agent asked, ms since the agent started; null if never. */
+    userStartedDevServerAtMs?: number | null;
 }
 
 export interface AgentRelayRecord extends SimulatedUserRecord {
