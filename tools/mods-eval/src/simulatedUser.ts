@@ -135,7 +135,8 @@ export class SimulatedUser {
                 outcomes.push(`npm run dev failed: ${(e as Error).message}`);
             }
         }
-        if (reason === "pair" || reason === "pair+restart") {
+        if (reason === "pair" || reason === "pair+restart" || started) {
+            // A user who ran npm run dev sees its "Connect Spotfire to ..." line and pairs it, asked or not.
             const paired = await this.pair();
             outcomes.push(paired.outcome);
             reply = paired.reply;
@@ -144,7 +145,7 @@ export class SimulatedUser {
             await this.opts.restart();
             this.record.restarts++;
             outcomes.push("restarted");
-            reply = reason === "restart" ? RESTART_REPLY : `${reply} I also restarted the spotfire MCP server.`;
+            reply = reason === "restart" && !started ? RESTART_REPLY : `${reply} I also restarted the spotfire MCP server.`;
         }
         if (started) {
             reply = reply === OTHER_REPLY ? `Done: ${started}. Continue.` : `Done: ${started}. ${reply.replace(/^Done: /, "")}`;

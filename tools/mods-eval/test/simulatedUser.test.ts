@@ -122,3 +122,24 @@ test("asked to run npm run dev, the user runs it once, pairs what it printed and
     assert.equal(starts, 1);
     assert.deepEqual(user.record.turns.map((t) => t.outcome), ["ran npm run dev; paired; restarted", "already paired; restarted"]);
 });
+test("a user who runs npm run dev pairs what it printed, even when the agent only asks for a restart", async () => {
+    const paired: string[] = [];
+    let restarts = 0;
+    const user = new SimulatedUser({
+        pair: async (url) => {
+            paired.push(url);
+        },
+        restart: async () => {
+            restarts++;
+        },
+        startDevServer: async () => ({ connectionUrl: "http://127.0.0.1:6001/#key=beef", serverUrl: "http://127.0.0.1:6001/", port: 6001 }),
+        elapsed: () => 1000
+    });
+    const reply = await user.onTurnEnd(
+        "To check it, start `npm run dev`, restart the `spotfire` MCP server, then re-run the sensitivity page action."
+    );
+    assert.deepEqual(paired, ["http://127.0.0.1:6001/#key=beef"]);
+    assert.equal(restarts, 1);
+    assert.match(reply!, /it serves http:\/\/127\.0\.0\.1:6001\/\. I've paired it in Spotfire\. Continue\. I also restarted/);
+    assert.equal(user.record.turns[0]!.outcome, "ran npm run dev; paired; restarted");
+});
