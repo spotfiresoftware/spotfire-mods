@@ -315,6 +315,8 @@ export interface SimulatedUserRecord {
 export interface AgentRelayRecord extends SimulatedUserRecord {
     /** The agent's `spotfire` server was the workspace's `.mcp.json` entry (else the relay's default attach). */
     projectMcpServer: boolean;
+    /** The agent's MCP client completed initialize through the proxy, i.e. it ever reached a relay. */
+    mcpSessionInitialized?: boolean;
     /** Relays the agent started (distinct processes seen during its run). */
     relaysStarted: number;
     /** When the first one appeared, ms since the agent started. */

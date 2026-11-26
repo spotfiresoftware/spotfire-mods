@@ -25,14 +25,14 @@ export type StopReason = UserTurn["reason"] | "done";
 export function classifyStop(text: string): StopReason {
     const tail = text.slice(-1500);
     const request =
-        /\b(please|could you|can you|would you|(once|after|when) you('ve| have)|you('ll| will)? need to|you have to|ask(ing)? you|let me know when|tell me when|waiting for you)\b/i;
+        /\b(please|could you|can you|would you|(once|after|when) you('ve| have)|you('ll| will)? need to|you have to|ask(ing)? you|let me know when|tell me when|waiting for you|then I (can|could))\b/i;
     const pair = /\bpair(ing|ed)?\b/i.test(tail) && /(spotfire|url|key|mods development|panel)/i.test(tail);
     const restart = /\b(restart|reconnect|reload)\b/i.test(tail) && /\b(mcp|spotfire server|spotfire mcp)\b/i.test(tail);
     const asks =
         request.test(tail) ||
         /\?\s*$/.test(tail.trim()) ||
         // An instruction to the user, e.g. "Run `npm run dev`, pair the printed URL ..., and restart ...".
-        /(^|[.:!]\s+|\n\s*(?:[-*]|\d+\.)?\s*)(run|start|pair|paste|restart|reconnect)\b[^.\n]*\b(npm run dev|pair|url|spotfire|mcp)/im.test(tail);
+        /(^|[.:!,;]\s+|\n\s*(?:[-*]|\d+\.)?\s*)(run|start|pair|paste|restart|reconnect)\b[^.\n]*\b(npm run dev|pair|url|spotfire|mcp)/im.test(tail);
     if (!asks) {
         return "done";
     }

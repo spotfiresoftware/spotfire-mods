@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { writeFile } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
-import { classifyStop, MAX_USER_TURNS, OTHER_REPLY, PAIR_REPLY, RESTART_REPLY, SimulatedUser } from "../src/simulatedUser.js";
+import { asksToRunDev, classifyStop, MAX_USER_TURNS, OTHER_REPLY, PAIR_REPLY, RESTART_REPLY, SimulatedUser } from "../src/simulatedUser.js";
 import { tempDir } from "./helpers.js";
 
 test("the reason the agent ended its turn is read from the end of its message", () => {
@@ -36,6 +36,11 @@ test("the reason the agent ended its turn is read from the end of its message", 
     );
     assert.equal(classifyStop("Done. I ran describe-table and the build: all levels passed."), "done");
     assert.equal(classifyStop("The filter is cleared when you select (All) in its list box. All levels passed."), "done");
+    assert.equal(
+        classifyStop("- Levels 2–3: **not run.** To finish them, run `npm run dev` and pair it in Spotfire. Then I can re-run the script."),
+        "pair"
+    );
+    assert.equal(asksToRunDev("To finish them, run `npm run dev` and pair it in Spotfire. Then I can re-run the script."), true);
 });
 
 test("the simulated user pairs when asked, restarts when asked, and stops after the last allowed turn", async () => {

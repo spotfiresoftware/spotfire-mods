@@ -592,7 +592,7 @@ export async function runEval(task: EvalTask, opts: RunEvalOptions): Promise<Run
         await saveFinalFiles(ws, changed, path.join(runDir, "final-files"));
         trajectory = await proxy.stop();
         proxy = null;
-        if (!trajectory.initializeSeen) {
+        if (!trajectory.initializeSeen && !agentStartsRelay) {
             abort("the agent never initialized an MCP session through the proxy");
         }
         if (user) {
@@ -604,6 +604,8 @@ export async function runEval(task: EvalTask, opts: RunEvalOptions): Promise<Run
             meta.agentRelay = {
                 ...user.record,
                 projectMcpServer: (await projectMcpServer(ws)) !== null,
+                // An agent that never got its relay going never reaches Spotfire: an outcome of the knowledge, not infra.
+                mcpSessionInitialized: trajectory.initializeSeen,
                 relaysStarted: agentRelays.size,
                 firstRelayAtMs: firstRelay ?? null,
                 connectModUrls,
