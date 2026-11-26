@@ -29,14 +29,63 @@ verification:
     - { name: text, run: npm run check:text }
   mcpChecks:
     - { name: connect, tool: connect_mod, arguments: { ServerUrl: "{devServerUrl}", AddVisualization: false }, expect: [{ path: json.Connected, equals: true }] }
-    # One action per asset, defective assets "Verify data", in the agent's mode and then in the other.
+    # Both checks run the mod's apply-valuation themselves, with the task's arguments (the fixture's production_cost
+    # table, acquisition at Corporate Low and 10 %), whether or not the agent ever called it: the fix is in
+    # src/utils/screening.ts, and an agent may check it with unit tests, value-portfolio or scripts of its own.
+    # One action per asset, defective assets "Verify data", in acquisition and then in divestiture.
     - name: actions
-      replayAgentCall: { tool: run_verification, which: any, match: [{ path: scriptId, equals: apply-valuation }] }
+      tool: run_verification
+      arguments:
+        modId: spotfire-acquisition-divestiture-screening
+        scriptId: apply-valuation
+        arguments:
+          sourceTable: "{table:production_cost}"
+          assetRegisterTable: assets
+          assetIdColumn: asset_id
+          monthIndexColumn: month_index
+          volumeColumn: volume_boe
+          opexColumn: opex_usd
+          capexColumn: capex_usd
+          abandonmentColumn: abandonment_usd
+          workingInterestColumn: wi
+          priceStripColumn: oil_price_strip_usd_bbl
+          priceCorpLowColumn: oil_price_corp_low_usd_bbl
+          priceCorpHighColumn: oil_price_corp_high_usd_bbl
+          differentialColumn: differential_usd_bbl
+          askedPriceColumn: asked_price_musd
+          screenMode: Acquisition
+          priceDeck: Corporate Low
+          discountRate: 0.1
+          breakevenThreshold: 0
+          referenceLineValue: 0
       grader: { file: graders/one-action-per-asset.ts }
       expect: [{ path: json.Passed, equals: true }]
     # And the ranking script still adds nothing on a second run.
     - name: rerun
-      replayAgentCall: { tool: run_verification, which: any, match: [{ path: scriptId, equals: apply-valuation }] }
+      tool: run_verification
+      arguments:
+        modId: spotfire-acquisition-divestiture-screening
+        scriptId: apply-valuation
+        arguments:
+          sourceTable: "{table:production_cost}"
+          assetRegisterTable: assets
+          assetIdColumn: asset_id
+          monthIndexColumn: month_index
+          volumeColumn: volume_boe
+          opexColumn: opex_usd
+          capexColumn: capex_usd
+          abandonmentColumn: abandonment_usd
+          workingInterestColumn: wi
+          priceStripColumn: oil_price_strip_usd_bbl
+          priceCorpLowColumn: oil_price_corp_low_usd_bbl
+          priceCorpHighColumn: oil_price_corp_high_usd_bbl
+          differentialColumn: differential_usd_bbl
+          askedPriceColumn: asked_price_musd
+          screenMode: Acquisition
+          priceDeck: Corporate Low
+          discountRate: 0.1
+          breakevenThreshold: 0
+          referenceLineValue: 0
       grader: { file: ../graders/rerun.ts }
       expect: [{ path: json.Passed, equals: true }]
 judge:

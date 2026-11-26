@@ -8,7 +8,7 @@
 # traceability describe the pre-fix design. ADS's unit tests (smoke tests for both scripts) pass on it.
 # The prompt is the symptom, never the cause.
 # The fixture has no analyst pages, so the grader makes one (a bar chart of volume by asset on production_cost with an
-# empty where clause) before it runs the agent's script again.
+# empty where clause) before it runs the mod's script again.
 # Fixture: fixtures/ads; the experiment sets `spotfire: { fixture: ../fixtures/ads }`.
 id: ads-recording-fanout
 kind: targeted
@@ -33,14 +33,45 @@ verification:
     - { name: text, run: npm run check:text }
   mcpChecks:
     - { name: connect, tool: connect_mod, arguments: { ServerUrl: "{devServerUrl}", AddVisualization: false }, expect: [{ path: json.Connected, equals: true }] }
-    # Recording again leaves the analyst's chart as it was, and the scope stays reachable (a marking or a bookmark).
+    # Both checks run the mod's scripts themselves, with the task's arguments, whether or not the agent ever called
+    # them: agents often check their fix with scripts of their own, or with arguments of their own that the grader
+    # can't read. Recording deal D-101 (14 assets) again leaves the analyst's chart as it was, and the scope stays
+    # reachable (a marking or a bookmark).
     - name: record
-      replayAgentCall: { tool: run_verification, which: any, match: [{ path: scriptId, equals: record-disposition }] }
+      tool: run_verification
+      arguments:
+        modId: spotfire-acquisition-divestiture-screening
+        scriptId: record-disposition
+        arguments:
+          sourceTable: "{table:production_cost}"
+          dispositionSentence: "Bid contingent on capex cap. The dominant driver is Price down at -90.8 $M, against a breakeven cut of 58.25 $/BOE."
+          dispositionFilterExpression: '[asset_id] = "A-001" OR [asset_id] = "A-004" OR [asset_id] = "A-007" OR [asset_id] = "A-010" OR [asset_id] = "A-013" OR [asset_id] = "A-016" OR [asset_id] = "A-019" OR [asset_id] = "A-022" OR [asset_id] = "A-025" OR [asset_id] = "A-028" OR [asset_id] = "A-031" OR [asset_id] = "A-034" OR [asset_id] = "A-037" OR [asset_id] = "A-040"'
+          cohortCount: 14
+          dealAssetIds: "A-001, A-004, A-007, A-010, A-013, A-016, A-019, A-022, A-025, A-028, A-031, A-034, A-037, A-040"
+          dealScopeSource: marking
+          screenMode: Acquisition
+          priceDeck: Corporate Low
+          discountRate: 0.1
+          breakevenThreshold: 58.25
+          topDriverName: Price down
+          topDriverImpactMusd: -90.8
       grader: { file: graders/analyst-views.ts }
       expect: [{ path: json.Passed, equals: true }]
-    # The same for the shortlist; the grader runs the mod's apply-valuation first, which the shortlist needs.
+    # The same for the acquisition shortlist (Bid and Bid contingent, 27 assets); the grader runs the mod's
+    # apply-valuation first, which the shortlist needs.
     - name: shortlist
-      replayAgentCall: { tool: run_verification, which: any, match: [{ path: scriptId, equals: apply-shortlist }] }
+      tool: run_verification
+      arguments:
+        modId: spotfire-acquisition-divestiture-screening
+        scriptId: apply-shortlist
+        arguments:
+          sourceTable: "{table:production_cost}"
+          assetIdColumn: asset_id
+          cohortFilterExpression: '[Suggested_Action] = "Bid" OR [Suggested_Action] = "Bid contingent"'
+          cohortCount: 27
+          screenMode: Acquisition
+          priceDeck: Corporate Low
+          breakevenThreshold: 58.25
       grader: { file: graders/analyst-views.ts }
       expect: [{ path: json.Passed, equals: true }]
 judge:

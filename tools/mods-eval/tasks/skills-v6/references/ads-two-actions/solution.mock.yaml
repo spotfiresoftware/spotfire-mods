@@ -1,5 +1,6 @@
-# The solution of ads-two-actions with the mock agent: reverts the bug patch, then runs the ranking script as an agent
-# would after the fix. Live, with the ADS fixture analysis open:
+# The solution of ads-two-actions with the mock agent: reverts the bug patch, then reads the action counts with
+# value-portfolio. It never calls apply-valuation: the actions and rerun checks run it themselves. Live, with the ADS
+# fixture analysis open:
 #   npx mods-eval run tasks/skills-v6/ads-two-actions.yaml --agent mock --mock-script tasks/skills-v6/references/ads-two-actions/solution.mock.yaml --spotfire-url http://127.0.0.1:47811/mcp --spotfire-fixture fixtures/ads --allow-managed-settings
 - copy: { from: ../../bugs/ads-two-actions.patch, to: mods-eval-fix.patch }
 - run: git -c core.autocrlf=false apply -R --whitespace=nowarn mods-eval-fix.patch && node -e "require('fs').unlinkSync('mods-eval-fix.patch')"
@@ -9,10 +10,9 @@
     tool: run_verification
     arguments:
       modId: spotfire-acquisition-divestiture-screening
-      scriptId: apply-valuation
+      scriptId: value-portfolio
       arguments:
         sourceTable: "{table:production_cost}"
-        assetRegisterTable: assets
         assetIdColumn: asset_id
         monthIndexColumn: month_index
         volumeColumn: volume_boe
@@ -29,4 +29,4 @@
         priceDeck: Corporate Low
         discountRate: 0.1
         breakevenThreshold: 0
-        referenceLineValue: 0
+        topCount: 3

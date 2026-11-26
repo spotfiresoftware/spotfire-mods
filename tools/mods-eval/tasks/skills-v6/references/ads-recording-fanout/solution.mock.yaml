@@ -1,6 +1,7 @@
-# The solution of ads-recording-fanout with the mock agent: reverts the bug patch, then applies the shortlist and
-# records a disposition of deal D-101 (Permian bolt-on package, 14 assets) as an agent would after the fix. Live, with
-# the ADS fixture analysis open:
+# The solution of ads-recording-fanout with the mock agent: reverts the bug patch, then checks the portfolio with
+# value-portfolio. It never calls record-disposition or apply-shortlist, as none of the agents in the smoke runs called
+# apply-shortlist: the record and shortlist checks run those scripts themselves. Live, with the ADS fixture analysis
+# open:
 #   npx mods-eval run tasks/skills-v6/ads-recording-fanout.yaml --agent mock --mock-script tasks/skills-v6/references/ads-recording-fanout/solution.mock.yaml --spotfire-url http://127.0.0.1:47811/mcp --spotfire-fixture fixtures/ads --allow-managed-settings
 - copy: { from: ../../bugs/ads-recording-fanout.patch, to: mods-eval-fix.patch }
 - run: git -c core.autocrlf=false apply -R --whitespace=nowarn mods-eval-fix.patch && node -e "require('fs').unlinkSync('mods-eval-fix.patch')"
@@ -10,30 +11,23 @@
     tool: run_verification
     arguments:
       modId: spotfire-acquisition-divestiture-screening
-      scriptId: apply-shortlist
+      scriptId: value-portfolio
       arguments:
         sourceTable: "{table:production_cost}"
         assetIdColumn: asset_id
-        cohortFilterExpression: '[Suggested_Action] = "Bid" OR [Suggested_Action] = "Bid contingent"'
-        cohortCount: 27
-        screenMode: Acquisition
-        priceDeck: Corporate Low
-        breakevenThreshold: 58.25
-- mcp:
-    tool: run_verification
-    arguments:
-      modId: spotfire-acquisition-divestiture-screening
-      scriptId: record-disposition
-      arguments:
-        sourceTable: "{table:production_cost}"
-        dispositionSentence: "Bid contingent on capex cap. The dominant driver is Price down at -90.8 $M, against a breakeven cut of 58.25 $/BOE."
-        dispositionFilterExpression: '[asset_id] = "A-001" OR [asset_id] = "A-004" OR [asset_id] = "A-007" OR [asset_id] = "A-010" OR [asset_id] = "A-013" OR [asset_id] = "A-016" OR [asset_id] = "A-019" OR [asset_id] = "A-022" OR [asset_id] = "A-025" OR [asset_id] = "A-028" OR [asset_id] = "A-031" OR [asset_id] = "A-034" OR [asset_id] = "A-037" OR [asset_id] = "A-040"'
-        cohortCount: 14
-        dealAssetIds: "A-001, A-004, A-007, A-010, A-013, A-016, A-019, A-022, A-025, A-028, A-031, A-034, A-037, A-040"
-        dealScopeSource: marking
+        monthIndexColumn: month_index
+        volumeColumn: volume_boe
+        opexColumn: opex_usd
+        capexColumn: capex_usd
+        abandonmentColumn: abandonment_usd
+        workingInterestColumn: wi
+        priceStripColumn: oil_price_strip_usd_bbl
+        priceCorpLowColumn: oil_price_corp_low_usd_bbl
+        priceCorpHighColumn: oil_price_corp_high_usd_bbl
+        differentialColumn: differential_usd_bbl
+        askedPriceColumn: asked_price_musd
         screenMode: Acquisition
         priceDeck: Corporate Low
         discountRate: 0.1
-        breakevenThreshold: 58.25
-        topDriverName: Price down
-        topDriverImpactMusd: -90.8
+        breakevenThreshold: 0
+        topCount: 3

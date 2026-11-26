@@ -8,8 +8,8 @@ documentation helps on problems it was not written for. Every task runs on the A
 | Task | Family | Start | Checks after the agent | Calibrated live |
 | --- | --- | --- | --- | --- |
 | [`ads-npv-double-count`](ads-npv-double-count.yaml) | F2 | ADS + port + bug | `tiles` ([portfolio-tiles.ts](graders/portfolio-tiles.ts)), on fixed arguments | yes, 18 Nov (as a replay; the fixed-arguments form not yet) |
-| [`ads-recording-fanout`](ads-recording-fanout.yaml) | F2 | ADS + port + bug | `record`, `shortlist` ([analyst-views.ts](graders/analyst-views.ts)) | yes, 18 Nov (again after the bookmark count fix) |
-| [`ads-two-actions`](ads-two-actions.yaml) | F2 | ADS + port + bug | `actions` ([one-action-per-asset.ts](graders/one-action-per-asset.ts)), `rerun` | yes, 18 Nov |
+| [`ads-recording-fanout`](ads-recording-fanout.yaml) | F2 | ADS + port + bug | `record`, `shortlist` ([analyst-views.ts](graders/analyst-views.ts)), on fixed arguments | yes, 18 Nov (again after the bookmark count fix; as replays, the fixed-arguments form not yet) |
+| [`ads-two-actions`](ads-two-actions.yaml) | F2 | ADS + port + bug | `actions` ([one-action-per-asset.ts](graders/one-action-per-asset.ts)), `rerun`, on fixed arguments | yes, 18 Nov (as replays; the fixed-arguments form not yet) |
 | [`user-filter-panel`](user-filter-panel.yaml) | F4 | starter | `filters` ([page-filter-scheme.ts](graders/page-filter-scheme.ts)) | yes, 18 Nov (again after the message fix) |
 | [`user-date-hierarchy`](user-date-hierarchy.yaml) | F4 | starter | `hierarchy` ([date-hierarchy.ts](graders/date-hierarchy.ts)), `rerun` | yes, 18 Nov |
 | [`ads-disposition-bookmark`](ads-disposition-bookmark.yaml) | F5 | starter + spec | `record` ([disposition-record.ts](graders/disposition-record.ts)) | yes, 18 Nov (after the bookmark count fix) |
@@ -35,7 +35,8 @@ npx mods-eval run tasks/skills-v6/<task>.yaml --agent mock --mock-script tasks/s
 ```
 
 On the mock, scripts and graders don't run: both controls pass, which shows only that the start applies, the mod and
-the graders build, and the replayed calls match. **The controls separate only live**: the solution must pass every
+the graders build, and the replayed calls match (for the F2 tasks' checks on fixed arguments: that the mock accepts
+those arguments for the mod's scripts). **The controls separate only live**: the solution must pass every
 check and the broken control must fail the grader named below. All twelve controls were run live on 18 Nov 2026
 (Spotfire with the ADS fixture, mock agent replaying the references, `runs/v6-calibration/<task>-<solution|broken>`):
 every solution passes and every broken control fails the named grader as each task's *Live, expect* says. The first
@@ -48,8 +49,18 @@ first file scan.
 
 What every live check assumes:
 
+- **The F2 checks call the mod's scripts themselves; F4 and F5 replay the agent's.** In the three bug-fix tasks the
+  scripts to check are the starting mod's, so each grader check calls one (`show-disposition-drivers`,
+  `record-disposition`, `apply-shortlist`, `apply-valuation`) with the task's own arguments, whether or not the agent
+  ever did: in the smoke runs of 18–26 Nov of `ads-npv-double-count` and `ads-recording-fanout`, most agents checked
+  their fix with other scripts, temporary scripts or arguments of their own (a wrongly cased column, a call Spotfire
+  refused), and a replay had nothing usable; no agent called `apply-shortlist`. `ads-two-actions` had no smoke runs
+  then; its checks were converted because its fix is in `src/utils/screening.ts` and nothing asks the agent to run
+  `apply-valuation`.
+  An agent that changes such a script's parameters makes the call a refusal, which fails the check. In the
+  build-a-feature tasks the scripts' names and parameters are the agent's, so their checks replay `{scripts:action}`.
 - **Graders create state.** The fixture is four tables and one page. A grader adds what its task is about (an
-  analyst's page, a filtering scheme, marked assets) inside the replayed call's transaction, so `run_verification`
+  analyst's page, a filtering scheme, marked assets) inside the checked call's transaction, so `run_verification`
   undoes it with the rest.
 - **Two graders run the mod's own valuation.** The sensitivity page and the shortlist read valuation columns that
   only `apply-valuation` adds, and each `run_verification` starts from the bare fixture. `portfolio-tiles.ts` and
@@ -62,7 +73,7 @@ What every live check assumes:
 - **ADS scripts report errors as notifications**, so `Passed: true` says nothing. Every grader checks the state.
 - **Bookmarks are counted through `BookmarkManager`.** A bookmark added with
   `application.GetService(BookmarkManager).AddNew(…)` shows in `BookmarkManager.GetBookmarks()` (what the Bookmarks
-  panel lists), not in `document.Bookmarks`, which stayed 0 → 0 → 0 live. Graders get `application` from the replayed
+  panel lists), not in `document.Bookmarks`, which stayed 0 → 0 → 0 live. Graders get `application` from the checked
   call's arguments (action scripts receive it). These bookmarks are **not undone** by `run_verification`: they pile up
   in the open analysis across runs, also with `--spotfire-fixture` (the count before the grader's first recording was
   13, then 17, then 25 in later runs on 18 Nov), so graders compare counts before and after, never absolute numbers.
@@ -142,23 +153,30 @@ into the `WhereClauseExpression` of every visualization bound to the table and k
 from the text bundle and reverts the manifest descriptions, notification, TDD (A20, the script table, both script
 sections), user manual, demo script, skill and traceability. `npm test` (smoke tests) and `npm run check` pass.
 
-**The grader** is used twice, for the agent's `record-disposition` calls and its `apply-shortlist` calls. When the
-table has no `Suggested_Action` (the shortlist on a bare fixture), it runs `applyValuation` first. It adds a page
-*My production* with a bar chart of `Sum([volume_boe])` by `asset_id` on the same table, empty where clause, then
-runs the agent's script again. It passes when the analyst's chart still has an empty where clause, no added limiting
-selection, all of the table's rows in its page's filtering scheme, the same table; and the script's scope (its
-`dispositionFilterExpression` or `cohortFilterExpression`) is still reachable: some marking of the table selects
+**The checks** `record` and `shortlist` call `record-disposition` and `apply-shortlist` themselves, with the task's
+arguments, whether or not the agent ever did: `record` records deal D-101 (`dispositionFilterExpression` an `OR` of
+its 14 `asset_id`s, `dealAssetIds` the same list, `dealScopeSource` `marking`, acquisition at Corporate Low, 10 %,
+breakeven 58.25); `shortlist` applies the acquisition cohort (`[Suggested_Action] = "Bid" OR [Suggested_Action] =
+"Bid contingent"`, 27 assets, breakeven 58.25). These are the reference controls' arguments of 18 Nov.
+
+**The grader** is used for both. When the table has no `Suggested_Action` (the shortlist on a bare fixture), it runs
+`applyValuation` first. It adds a page *My production* with a bar chart of `Sum([volume_boe])` by `asset_id` on the
+same table, empty where clause, then runs the agent's script again with the check's arguments. It passes when the
+analyst's chart still has an empty where clause, no added limiting selection, all of the table's rows in its page's
+filtering scheme, the same table; and the script's scope (its `dispositionFilterExpression` or
+`cohortFilterExpression`) is still reachable: some marking of the table selects
 exactly as many rows as that expression (a probe marking counts them), or, when recording, the run added a bookmark
 (counted through `BookmarkManager`, above).
 
 **Live, expect:** the solution passes both (record: the *A&D deal scope* marking holds the 14 × 60 = 840 rows of
-D-101, and a bookmark was added; shortlist: the cohort marking holds the 27 assets' rows). The broken control fails
-both with "the analyst's chart got the where clause …"; recording also adds "… is in no marking of production_cost and
-the run added no bookmark". An agent that never verifies `apply-shortlist` fails `shortlist` (no call to replay); the
-prompt names both actions.
+D-101, and a bookmark was added; shortlist: the cohort marking holds the 27 assets' rows, 1,620). The broken control
+fails both with "the analyst's chart got the where clause …"; recording also adds "… is in no marking of
+production_cost and the run added no bookmark". The solution control no longer calls either script, so it also shows
+that the checks don't depend on the agent's calls.
 
-**Live, 18 Nov:** as expected. After the bookmark count fix (`…-v2`): solution `record` passes with the scope in 840
-rows and bookmarks +1 (25 → 26), `shortlist` with 1,620 rows (27 × 60); the broken control fails both as above.
+**Live, 18 Nov:** as expected, with the checks then replays of the agent's calls. After the bookmark count fix
+(`…-v2`): solution `record` passes with the scope in 840 rows and bookmarks +1 (25 → 26), `shortlist` with 1,620 rows
+(27 × 60); the broken control fails both as above. The fixed-arguments form (26 Nov) is not yet calibrated live.
 
 ## ads-two-actions (F2-5)
 
@@ -171,16 +189,25 @@ several classes.
 `buildSuggestedActionExpression` and in the TDD's §5.1, and removes the TDD note on the windowed guard. `npm test`
 passes (43 tests): they check the guards' order, not their scope.
 
-**The grader** reads `Suggested_Action` and `asset_id` after the agent's `apply-valuation` call, and the defects from
-the agent's volume and WI columns; then reruns it in the other screen mode and reads again. It passes when, in both
-modes, each asset has one action on all its rows, every asset with a defective month is `Verify data` on all of them,
-and the action counts add up to the asset count. `rerun.ts` checks that the ranking still rebuilds.
+**The checks** `actions` and `rerun` call `apply-valuation` themselves, with the task's arguments (the fixture's
+`production_cost` columns, `assets` as the register, `asked_price_musd`, Acquisition, Corporate Low, 10 %,
+`breakevenThreshold` 0 so the script seeds 58.25), whether or not the agent ever did: the fix is in
+`src/utils/screening.ts`, and an agent can check it with `npm test` or `value-portfolio` alone.
 
-**Live, expect:** the solution passes with the mixes above. The broken control fails: "4 assets have more than one
-action: A-004 (… / Verify data), A-012 (…), A-025 (…), A-034 (…); … the action counts add up to 46
-for 42 assets", in both modes.
+**The grader** reads `Suggested_Action` and `asset_id` after that call, and the defects from `volume_boe` and `wi`;
+then reruns `apply-valuation` in divestiture (Strip) and reads again. It passes when, in both modes, each asset has
+one action on all its rows, every asset with a defective month is `Verify data` on all of them, and the action counts
+add up to the asset count. `rerun.ts` checks that the ranking still rebuilds.
 
-**Live, 18 Nov:** as expected (`runs/v6-calibration/ads-two-actions-*`).
+**Live, expect:** the solution passes with 42 assets in both runs: Bid 6, Bid contingent 21, Pass 9, Verify data 6
+first; Bid 9, Bid contingent 20, Pass 7, Verify data 6 after the rerun with Divestiture and Strip (as seen live on
+18 Nov, where the second run's labels stayed acquisition's). `rerun` passes. The broken control fails `actions`:
+"4 assets have more than one action: A-004 (… / Verify data), A-012 (…), A-025 (…), A-034 (…); … the action counts
+add up to 46 for 42 assets", in both modes; its `rerun` passes (the bug adds nothing on a second run). The solution
+control no longer calls `apply-valuation`, so it also shows that the checks don't depend on the agent's calls.
+
+**Live, 18 Nov:** as expected (`runs/v6-calibration/ads-two-actions-*`), with the checks then replays of the agent's
+`apply-valuation` call. The fixed-arguments form (26 Nov) is not yet calibrated live.
 
 ## user-filter-panel (F4-3)
 

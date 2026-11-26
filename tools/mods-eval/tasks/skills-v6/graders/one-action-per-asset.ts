@@ -82,7 +82,7 @@ function read(table: DataTable, mode: string, key: string, volume: string, wi: s
 export function grade({ args, rerun }: { document: Spotfire.Dxp.Application.Document; args: Record<string, unknown>; rerun: (overrides?: Record<string, unknown>) => unknown }) {
     const table = args.sourceTable as DataTable | undefined;
     if (!table) {
-        throw new Error("the replayed call has no sourceTable argument");
+        throw new Error("the call has no sourceTable argument");
     }
     const key = String(args.assetIdColumn || "asset_id");
     const volume = String(args.volumeColumn || "volume_boe");

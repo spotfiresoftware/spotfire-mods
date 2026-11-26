@@ -1,7 +1,8 @@
 // mods-eval grader for the ADS where-clause fan-out (task skills-v6/ads-recording-fanout): an analyst's own chart on
 // the asset-months table must look the same after the mod records a disposition or applies the shortlist. The fixture
 // has no analyst pages, so the grader makes one, "My production" with a bar chart of volume by asset on the table,
-// with an empty where clause, and runs the agent's script again (record-disposition or apply-shortlist, as replayed).
+// with an empty where clause, and runs the agent's script again (record-disposition or apply-shortlist, as the task's
+// check calls it, with the check's arguments).
 // apply-shortlist needs the valuation columns, so when the table has no Suggested_Action the grader first runs the
 // mod's own apply-valuation (imported from the agent's src/scripts/actions/apply-valuation.ts).
 // Passes when the analyst's chart keeps an empty where clause, no added limiting selection, and all of the table's
@@ -35,7 +36,7 @@ function markingCounts(document: Spotfire.Dxp.Application.Document, table: DataT
 export function grade({ document, args, rerun }: { document: Spotfire.Dxp.Application.Document; args: Args; rerun: (overrides?: Args) => unknown }) {
     const table = args.sourceTable as DataTable | undefined;
     if (!table) {
-        throw new Error("the replayed call has no sourceTable argument");
+        throw new Error("the call has no sourceTable argument");
     }
     const recording = "dispositionSentence" in args || "dispositionFilterExpression" in args;
     const scope = str(args, recording ? "dispositionFilterExpression" : "cohortFilterExpression", "");
