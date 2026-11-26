@@ -32,10 +32,33 @@ verification:
     - { name: text, run: npm run check:text }
   mcpChecks:
     - { name: connect, tool: connect_mod, arguments: { ServerUrl: "{devServerUrl}", AddVisualization: false }, expect: [{ path: json.Connected, equals: true }] }
-    # The grader runs the mod's apply-valuation, runs the agent's sensitivity script again with ±10 % / ±1 point
-    # shocks, and evaluates each KPI tile and tornado bar against figures it computes from the raw rows.
+    # Runs the mod's show-disposition-drivers itself, with the task's arguments (the fixture's production_cost table,
+    # acquisition, 10 %, ±10 % / ±1 point shocks), whether or not the agent ever called it: the prompt doesn't name the
+    # script, and agents often check their fix with scripts of their own. The grader runs the mod's apply-valuation,
+    # runs show-disposition-drivers again with the same shocks, and evaluates each KPI tile and tornado bar against
+    # figures it computes from the raw rows.
     - name: tiles
-      replayAgentCall: { tool: run_verification, which: any, match: [{ path: scriptId, equals: show-disposition-drivers }] }
+      tool: run_verification
+      arguments:
+        modId: spotfire-acquisition-divestiture-screening
+        scriptId: show-disposition-drivers
+        arguments:
+          sourceTable: "{table:production_cost}"
+          assetIdColumn: asset_id
+          monthIndexColumn: month_index
+          volumeColumn: volume_boe
+          opexColumn: opex_usd
+          capexColumn: capex_usd
+          abandonmentColumn: abandonment_usd
+          workingInterestColumn: wi
+          askedPriceColumn: asked_price_musd
+          screenMode: Acquisition
+          discountRate: 0.1
+          priceShockPct: 0.1
+          opexShockPct: 0.1
+          rateShockPoints: 0.01
+          topDriverName: Price down
+          topDriverImpactMusd: -90.8
       grader: { file: graders/portfolio-tiles.ts }
       expect: [{ path: json.Passed, equals: true }]
 judge:

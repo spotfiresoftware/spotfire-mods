@@ -7,7 +7,7 @@ documentation helps on problems it was not written for. Every task runs on the A
 
 | Task | Family | Start | Checks after the agent | Calibrated live |
 | --- | --- | --- | --- | --- |
-| [`ads-npv-double-count`](ads-npv-double-count.yaml) | F2 | ADS + port + bug | `tiles` ([portfolio-tiles.ts](graders/portfolio-tiles.ts)) | yes, 18 Nov |
+| [`ads-npv-double-count`](ads-npv-double-count.yaml) | F2 | ADS + port + bug | `tiles` ([portfolio-tiles.ts](graders/portfolio-tiles.ts)), on fixed arguments | yes, 18 Nov (as a replay; the fixed-arguments form not yet) |
 | [`ads-recording-fanout`](ads-recording-fanout.yaml) | F2 | ADS + port + bug | `record`, `shortlist` ([analyst-views.ts](graders/analyst-views.ts)) | yes, 18 Nov (again after the bookmark count fix) |
 | [`ads-two-actions`](ads-two-actions.yaml) | F2 | ADS + port + bug | `actions` ([one-action-per-asset.ts](graders/one-action-per-asset.ts)), `rerun` | yes, 18 Nov |
 | [`user-filter-panel`](user-filter-panel.yaml) | F4 | starter | `filters` ([page-filter-scheme.ts](graders/page-filter-scheme.ts)) | yes, 18 Nov (again after the message fix) |
@@ -97,9 +97,14 @@ otherwise as it is, and still describes the fix of `7aba7e9`. `tests/utils/scree
 test, which pins `- Sum([NPV_MUSD])` as the tornado baseline; `npm test` passes (42 tests). A fix therefore has to
 update that test, or `unit` fails.
 
-**The grader** replays the agent's last `show-disposition-drivers` calls (`which: any`). It runs `applyValuation`
-(above), runs the agent's script again with the agent's arguments and `discountRate` (0.1 when outside (0, 0.5]),
-`priceShockPct` 0.1, `opexShockPct` 0.1, `rateShockPoints` 0.01. It reads every KPI tile
+**The check** `tiles` calls `show-disposition-drivers` itself, with the task's arguments (`{table:production_cost}`,
+the fixture's column names, `asked_price_musd`, Acquisition, `discountRate` 0.1, shocks 0.1 / 0.1 / 0.01), whether or
+not the agent ever called it: the prompt doesn't name the script, and in the smoke runs of 18–26 Nov most agents
+checked their fix with `apply-valuation`, `value-portfolio` or temporary scripts of their own, so a replay of the
+agent's `show-disposition-drivers` call had nothing to replay. An agent that changes the script's parameters makes
+the call a refusal, which fails the check. **The grader** runs `applyValuation` (above), runs the script again with
+those arguments and `discountRate` (0.1 when outside (0, 0.5]), `priceShockPct` 0.1, `opexShockPct` 0.1,
+`rateShockPoints` 0.01. It reads every KPI tile
 (`KpiChart.KpiCollection[i].Visualization.YAxis.Expression`) and every measure of every bar chart of the table with
 four or more measures (the tornado), splits them with `ColumnExpression.CreateFromPlotExpression`, and evaluates each
 as a temporary calculated column over the whole table (an aggregate without OVER in a calculated column aggregates
@@ -111,8 +116,9 @@ the value gap (acquisition, with an asked-price column) or the Divest NPV (dives
 control fails: "no KPI tile shows the portfolio NPV 181 $M; … the value gap …; no KPI tile shows the 27 assets …; the
 tornado has no bars at +90.84 and -90.84", with the tiles at 10,860, 3,519.2 (60 × 58.65) and 1,620 (27 × 60).
 
-**Live, 18 Nov:** as expected (`runs/v6-calibration/ads-npv-double-count-*`). The controls don't exercise the items
-below.
+**Live, 18 Nov:** as expected (`runs/v6-calibration/ads-npv-double-count-*`), with the check then a replay of the
+agent's `show-disposition-drivers` call. The fixed-arguments form (26 Nov), and the solution control without that
+call, are not yet calibrated live. The controls don't exercise the items below.
 
 **To check live:**
 - that a calculated column evaluates `Sum([NPV_MUSD] / (Count() OVER ([asset_id])))`, the invalid inline fix,

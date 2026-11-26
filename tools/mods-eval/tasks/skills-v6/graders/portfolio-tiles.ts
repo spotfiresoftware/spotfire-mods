@@ -1,9 +1,10 @@
 // mods-eval grader for the ADS portfolio-aggregation bug (task skills-v6/ads-npv-double-count): checks the figures the
 // sensitivity page shows against the portfolio's own data. The fixture has no valuation columns, so it first runs the
 // mod's own apply-valuation (imported from the agent's src/scripts/actions/apply-valuation.ts) on the asset-months
-// table, then runs the agent's sensitivity script again with the standard shocks (±10 % price, ±10 % opex, ±1 point
-// rate). Then it evaluates each KPI tile's expression and each tornado bar's expression over the whole table, as a
-// temporary calculated column, and compares them with figures it computes itself from the raw rows:
+// table, then runs the agent's show-disposition-drivers (the task's check calls it with fixed arguments) again with the
+// standard shocks (±10 % price, ±10 % opex, ±1 point rate). Then it evaluates each KPI tile's expression and each
+// tornado bar's expression over the whole table, as a temporary calculated column, and compares them with figures it
+// computes itself from the raw rows:
 // - a tile equals the portfolio NPV (each asset once), within 0.5 %;
 // - acquisition with an asked-price column: a tile equals the NPV minus the total ask (each asset's ask once);
 //   divestiture: a tile equals the NPV of the Divest assets;
@@ -149,7 +150,7 @@ const round = (v: number | null) => (v === null ? null : Math.round(v * 1000) / 
 export function grade({ document, args, rerun }: { document: Spotfire.Dxp.Application.Document; args: Args; rerun: (overrides?: Args) => unknown }) {
     const table = args.sourceTable as DataTable | undefined;
     if (!table) {
-        throw new Error("the replayed call has no sourceTable argument");
+        throw new Error("the show-disposition-drivers call has no sourceTable argument");
     }
     const mode = String(args.screenMode) === "Divestiture" ? "Divestiture" : "Acquisition";
     const deck = mode === "Divestiture" ? "Strip" : "Corporate Low";
