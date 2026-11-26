@@ -455,7 +455,17 @@ Against live Spotfire Analyst, `run_verification` executes the agent's scripts i
 
 ### The MCP relay
 
-The AI-plugin starter connects its coding agent to Spotfire through the project's MCP relay (`@spotfire/mods-dev-server` 1.5, [MCP-ATTACH.md](../mods-dev-server/MCP-ATTACH.md)): `npm run dev` serves the mod and relays the open analysis's tools, once the user pastes its private pairing URL into Spotfire's Mods development panel, to the agent's `spotfire` MCP server (`.mcp.json`: `mcp.js --attach`). Live runs do the same, one relay per run:
+The AI-plugin starter connects its coding agent to Spotfire through the project's MCP relay (`@spotfire/mods-dev-server` 1.5, [MCP-ATTACH.md](../mods-dev-server/MCP-ATTACH.md)): `npm run dev` serves the mod and relays the open analysis's tools, once the user pastes its private pairing URL into Spotfire's Mods development panel, to the agent's `spotfire` MCP server (`.mcp.json`: `mcp.js --attach`).
+
+**An agent that holds a conversation (Claude Code) follows the knowledge's relay instructions itself**, and the harness plays the user:
+
+1. The agent gets the project's `spotfire` server from `.mcp.json`, as a harness shim ([src/relayShim.ts](src/relayShim.ts)) that sends its messages to the logging proxy. Behind the proxy, the bridge runs the project's own attach command per session, so the shim fails as `mcp.js --attach` does while no relay runs. There is no prompt note about the relay. Claude Code runs with `--input-format stream-json`, so the agent's background commands, such as `npm run dev`, outlive its turns.
+2. When the agent ends a turn asking for something ([src/simulatedUser.ts](src/simulatedUser.ts)), the user pairs the latest URL that the agent's background `npm run dev` printed, through `spotfire-cli pair-relay`; restarts the agent's `spotfire` server (Claude Code's `mcp_reconnect`); or replies "Please continue with what you have; I can't answer further questions now." That happens at most 5 times; then, or when the agent asks nothing, the run ends.
+3. Before grading, the harness stops the agent's relays, and starts and pairs one of its own (`dev-server-grading.log`), so the checks see the agent's final mod whatever state its relay was left in.
+
+`run.json` records this as `agentRelay`: every user turn with its reason and outcome, the relays the agent started, when it was paired, MCP restarts, and whether its last `connect_mod` used the paired relay's URL. `runs.csv` has them as `user_turns`, `user_turn_reasons`, `user_turn_cap_hit`, `agent_relays_started`, `seconds_to_first_relay`, `seconds_to_pair`, `mcp_restarts` and `connect_mod_used_relay_url`.
+
+**Other agents (the mock) get a relay the harness started**, one per run:
 
 1. The harness starts `npm run dev -- --timeout 600000` in the workspace, with the sealed environment, so its attach state is in the run's home folder. The relay picks a free port and prints `Connect Spotfire to http://127.0.0.1:<port>/#key=…`.
 2. It pairs the open analysis with it through `spotfire-cli pair-relay <url>`, which does what pasting the URL does. It only pairs: the agent loads the mod with `connect_mod`, which replaces the previous run's mod of the same id without asking.
@@ -464,7 +474,7 @@ The AI-plugin starter connects its coding agent to Spotfire through the project'
 
 The fixture check before and after each run, and pairing, go through `spotfire-cli`, which talks to Spotfire over a named pipe of the current user in builds that are not Official. The agent has no access to it.
 
-**What the agent may use.** The proxy offers the agent only the tools in `spotfire.tools` (default: reading the analysis, `run_sql`, rendering, `connect_mod`, `run_verification`, `get_mod_status`, `get_mod_log`). Tools that would change the shared analysis for good, such as `configure_document_entity`, `invoke_document_verb`, `run_action` or `open_analysis`, are hidden; a call to one gets a tool error and is not forwarded. **After each run** the harness checks the fixture tables again, as the isolation check `spotfire-fixture-unchanged`.
+**What the agent may use.** The proxy offers the agent only the tools in `spotfire.tools` (default: reading the analysis, `run_sql`, rendering, `connect_mod`, `run_verification`, `get_mod_status`, `get_mod_log`). The default lists the reading tools by both their names, `overview`, `describe_entity` and `search_entities`, and the earlier `document_overview`, `describe_document_entity` and `search_document_entities`, so it fits Spotfire builds before and after the rename. Tools that would change the shared analysis for good, such as `configure_document_entity`, `invoke_document_verb`, `run_action` or `open_analysis`, are hidden; a call to one gets a tool error and is not forwarded. **After each run** the harness checks the fixture tables again, as the isolation check `spotfire-fixture-unchanged`.
 
 **What live Spotfire asks of the agent**, as the starter's `AGENTS.md` explains:
 

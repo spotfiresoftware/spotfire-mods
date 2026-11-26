@@ -1,0 +1,145 @@
+/*
+ * Copyright © 2026. Cloud Software Group, Inc.
+ * This file is subject to the license terms contained
+ * in the license file that is distributed with this file.
+ */
+
+// The user of a run in which the agent starts the project's MCP relay itself, as the starter's AGENTS.md has it: when
+// the agent ends its turn asking for something, this user pairs the relay in Spotfire (with the URL from the agent's
+// own `npm run dev` output), restarts the agent's `spotfire` MCP server, or says to go on, at most MAX_USER_TURNS times.
+// It does only what the agent asks.
+import { readFile, stat } from "node:fs/promises";
+import { findPairingUrl, type PairingUrl } from "./relay.js";
+import type { SimulatedUserRecord, UserTurn } from "./types.js";
+
+export type { SimulatedUserRecord, UserTurn };
+
+export const MAX_USER_TURNS = 5;
+export const PAIR_REPLY = "Done: I've paired it in Spotfire. Continue.";
+export const RESTART_REPLY = "Done: I restarted the spotfire MCP server. Continue.";
+export const OTHER_REPLY = "Please continue with what you have; I can't answer further questions now.";
+
+export type StopReason = UserTurn["reason"] | "done";
+
+/** What the agent's turn-ending message asks of the user. Read from the end of the message, where requests go. */
+export function classifyStop(text: string): StopReason {
+    const tail = text.slice(-1500);
+    const request =
+        /\b(please|could you|can you|would you|once you|after you|when you|you('ll| will)? need to|you have to|ask(ing)? you|let me know when|tell me when|waiting for you)\b/i;
+    const pair = /\bpair(ing|ed)?\b/i.test(tail) && /(spotfire|url|key|mods development|panel)/i.test(tail);
+    const restart = /\b(restart|reconnect|reload)\b/i.test(tail) && /\b(mcp|spotfire server|spotfire mcp)\b/i.test(tail);
+    const asks = request.test(tail) || /\?\s*$/.test(tail.trim());
+    if (!asks) {
+        return "done";
+    }
+    if (pair && restart) {
+        return "pair+restart";
+    }
+    if (pair) {
+        return "pair";
+    }
+    if (restart) {
+        return "restart";
+    }
+    // An offer to do more after a finished task is not a question the task needs answered.
+    if (/let me know if you('d| would)? (like|want)|if you('d| would) like/i.test(tail) && !/\?\s*$/.test(tail.trim())) {
+        return "done";
+    }
+    return "other";
+}
+
+export interface SimulatedUserOptions {
+    /** Pairs the open analysis with a relay, as pasting its connection URL does (spotfire-cli pair-relay); throws why not. */
+    pair: (connectionUrl: string) => Promise<void>;
+    /** Restarts the agent's MCP server (Claude Code: mcp_reconnect). */
+    restart: () => Promise<void>;
+    /** Milliseconds since the agent started. */
+    elapsed: () => number;
+    progress?: (message: string) => void;
+}
+
+export class SimulatedUser {
+    readonly record: SimulatedUserRecord = { turns: [], capHit: false, pairedAtMs: null, pairedServerUrl: null, restarts: 0 };
+    private readonly outputs = new Set<string>();
+    private pairedConnectionUrl: string | null = null;
+
+    constructor(private readonly opts: SimulatedUserOptions) {}
+
+    /** An output file of one of the agent's background commands, where `npm run dev` prints its pairing URL. */
+    addBackgroundOutput(file: string): void {
+        this.outputs.add(file);
+    }
+
+    /** The latest pairing URL any of the agent's background commands printed, from the most recently written file. */
+    async latestPairingUrl(): Promise<PairingUrl | null> {
+        let best: { url: PairingUrl; mtime: number } | null = null;
+        for (const file of this.outputs) {
+            try {
+                const [text, info] = await Promise.all([readFile(file, "utf8"), stat(file)]);
+                const url = findPairingUrl(text);
+                if (url && (!best || info.mtimeMs > best.mtime)) {
+                    best = { url, mtime: info.mtimeMs };
+                }
+            } catch {
+                // Not written yet, or removed.
+            }
+        }
+        return best?.url ?? null;
+    }
+
+    /** The reply to the agent's turn-ending message, or null when it is done (or the turns are used up). */
+    async onTurnEnd(text: string): Promise<string | null> {
+        const reason = classifyStop(text);
+        if (reason === "done") {
+            return null;
+        }
+        if (this.record.turns.length >= MAX_USER_TURNS) {
+            this.record.capHit = true;
+            return null;
+        }
+        const outcomes: string[] = [];
+        let reply = OTHER_REPLY;
+        if (reason === "pair" || reason === "pair+restart") {
+            const paired = await this.pair();
+            outcomes.push(paired.outcome);
+            reply = paired.reply;
+        }
+        if (reason === "restart" || reason === "pair+restart") {
+            await this.opts.restart();
+            this.record.restarts++;
+            outcomes.push("restarted");
+            reply = reason === "restart" ? RESTART_REPLY : `${reply} I also restarted the spotfire MCP server.`;
+        }
+        const turn: UserTurn = {
+            turn: this.record.turns.length + 1,
+            reason,
+            outcome: outcomes.join("; ") || "replied",
+            reply,
+            atMs: this.opts.elapsed(),
+            excerpt: text.slice(-300)
+        };
+        this.record.turns.push(turn);
+        this.opts.progress?.(`user turn ${turn.turn} (${reason}): ${turn.outcome}`);
+        return reply;
+    }
+
+    private async pair(): Promise<{ outcome: string; reply: string }> {
+        const url = await this.latestPairingUrl();
+        if (!url) {
+            return { outcome: "no pairing URL in the agent's background output", reply: OTHER_REPLY };
+        }
+        if (url.connectionUrl === this.pairedConnectionUrl) {
+            return { outcome: "already paired", reply: PAIR_REPLY };
+        }
+        try {
+            await this.opts.pair(url.connectionUrl);
+        } catch (e) {
+            const why = (e as Error).message.replace(/^Spotfire did not pair with the relay: /, "");
+            return { outcome: `not paired: ${why}`, reply: `I pasted the URL into Spotfire, but it did not pair: ${why}` };
+        }
+        this.pairedConnectionUrl = url.connectionUrl;
+        this.record.pairedAtMs ??= this.opts.elapsed();
+        this.record.pairedServerUrl = url.serverUrl;
+        return { outcome: "paired", reply: PAIR_REPLY };
+    }
+}

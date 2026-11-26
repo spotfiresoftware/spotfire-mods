@@ -17,11 +17,15 @@ export const DEFAULT_SPOTFIRE_URL = "http://127.0.0.1:47811/mcp";
  * The Spotfire tools agents may call. They read the analysis, or load and verify the mod, whose changes Spotfire
  * rolls back. Tools that change the shared analysis for good (configure_document_entity, invoke_document_verb,
  * run_action, open_analysis, ...) are hidden by the proxy, so one run cannot change what the next one sees.
+ * Spotfire renamed three of them (TS-88542): both names are listed, so either build of Spotfire works.
  */
 export const DEFAULT_AGENT_TOOLS = [
     "get_current_context",
+    "overview",
     "document_overview",
+    "describe_entity",
     "describe_document_entity",
+    "search_entities",
     "search_document_entities",
     "run_sql",
     "list_available_functions",

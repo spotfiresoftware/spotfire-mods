@@ -17,7 +17,7 @@ import {
 } from "./contextUsage.js";
 import { exists, toPosix } from "./fsUtil.js";
 import { ValidationError } from "./parser.js";
-import type { TrajectoryLog } from "./types.js";
+import type { RunMetadata, TrajectoryLog } from "./types.js";
 import { SUPERSEDED_DIR } from "./paths.js";
 
 export interface ReportOptions {
@@ -274,7 +274,16 @@ export const CSV_COLUMNS = {
         "subagent_returned_tokens",
         "subagents_parallel",
         "subagent_models",
-        "estimated_main_carried_tokens_saved"
+        "estimated_main_carried_tokens_saved",
+        "user_turns",
+        "user_turn_reasons",
+        "user_turn_cap_hit",
+        "agent_relays_started",
+        "seconds_to_first_relay",
+        "seconds_to_pair",
+        "mcp_restarts",
+        "connect_mod_used_relay_url",
+        "relay_pair_seconds"
     ],
     checks: [...RUN_KEY, "tier", "check", "status", "message", "regraded", "status_before_regrade"],
     criteria: [...RUN_KEY, "criterion", "critical", "verdict", "votes_pass", "votes", "split", "evidence"],
@@ -356,6 +365,10 @@ export const CSV_COLUMNS = {
         "candidate_mean_api_name_errors",
         "baseline_mean_knowledge_listings",
         "candidate_mean_knowledge_listings",
+        "baseline_median_user_turns",
+        "candidate_median_user_turns",
+        "baseline_median_seconds_to_pair",
+        "candidate_median_seconds_to_pair",
         "comparable"
     ]
 } as const satisfies Record<string, readonly string[]>;
@@ -561,7 +574,8 @@ export async function csvTables(
             subagent_returned_tokens: c?.subagentReturnedTokens ?? "",
             subagents_parallel: c ? c.subagentsParallel : "",
             subagent_models: c ? c.subagentModels.join(";") : "",
-            estimated_main_carried_tokens_saved: c?.estimatedMainCarriedTokensSaved ?? ""
+            estimated_main_carried_tokens_saved: c?.estimatedMainCarriedTokensSaved ?? "",
+            ...agentRelayColumns(r.meta)
         };
     });
 
@@ -743,6 +757,10 @@ export async function csvTables(
             candidate_mean_api_name_errors: agg(c.candidate, t.taskId, (r) => r.api_name_errors),
             baseline_mean_knowledge_listings: agg(c.baseline, t.taskId, (r) => r.knowledge_listings),
             candidate_mean_knowledge_listings: agg(c.candidate, t.taskId, (r) => r.knowledge_listings),
+            baseline_median_user_turns: agg(c.baseline, t.taskId, (r) => r.user_turns, "median"),
+            candidate_median_user_turns: agg(c.candidate, t.taskId, (r) => r.user_turns, "median"),
+            baseline_median_seconds_to_pair: agg(c.baseline, t.taskId, (r) => r.seconds_to_pair, "median"),
+            candidate_median_seconds_to_pair: agg(c.candidate, t.taskId, (r) => r.seconds_to_pair, "median"),
             comparable: !c.refused
         }))
     );
@@ -784,6 +802,23 @@ async function loadContextUsage(experimentDir: string, r: LoadedRun): Promise<Co
     }
     const startingFiles = r.meta.fingerprint ? new Set(Object.keys(r.meta.fingerprint.files)) : undefined;
     return parseClaudeContext(await readFile(file, "utf8"), r.meta.workspaceDir, startingFiles);
+}
+
+/** The run's relay columns: what the simulated user did when the agent started the relay itself. Empty otherwise. */
+export function agentRelayColumns(meta: RunMetadata): Row {
+    const a = meta.agentRelay;
+    const secs = (ms: number | null | undefined) => (ms === null || ms === undefined ? "" : Math.round(ms / 100) / 10);
+    return {
+        user_turns: a ? a.turns.length : "",
+        user_turn_reasons: a ? a.turns.map((t) => t.reason).join(";") : "",
+        user_turn_cap_hit: a ? a.capHit : "",
+        agent_relays_started: a ? a.relaysStarted : "",
+        seconds_to_first_relay: secs(a?.firstRelayAtMs),
+        seconds_to_pair: secs(a?.pairedAtMs),
+        mcp_restarts: a ? a.restarts : "",
+        connect_mod_used_relay_url: a?.connectModUsedPairedUrl ?? "",
+        relay_pair_seconds: secs(meta.relay?.pairMs)
+    };
 }
 
 const rate = (s: VariantStats) => (s.trials === 0 ? "" : Math.round((s.passes / s.trials) * 1000) / 1000);

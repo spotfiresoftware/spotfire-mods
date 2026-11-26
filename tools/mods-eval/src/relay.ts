@@ -92,7 +92,15 @@ export async function relayStates(homeDir: string): Promise<{ pid: number; port:
 export interface RelayBridge {
     /** A Streamable HTTP MCP endpoint whose sessions are attach adapters of the workspace's relay. */
     url: string;
+    /** GET with an `mcp-session-id` header: the relay's notifications for that session (waits up to 20 s for one). */
+    notificationsUrl: string;
     stop(): Promise<void>;
+}
+
+export interface AttachCommand {
+    command: string;
+    args: string[];
+    env?: Record<string, string>;
 }
 
 export interface RelayBridgeOptions {
@@ -100,10 +108,47 @@ export interface RelayBridgeOptions {
     env: NodeJS.ProcessEnv;
     /** The attach adapter's diagnostics (its stderr) are appended here. */
     logFile?: string;
-    /** The command that starts an attach adapter; the relay's `mcp.js --attach` in the workspace by default. */
-    attachCommand?: { command: string; args: string[] };
+    /**
+     * The command that starts an attach adapter, or a function that reads it when a session opens (e.g. from the
+     * workspace's `.mcp.json`, as an MCP client does when it starts or reconnects the server); the relay's
+     * `mcp.js --attach` in the workspace by default.
+     */
+    attachCommand?: AttachCommand | (() => Promise<AttachCommand | null>);
     /** How long a request may take; the relay's own timeout should be shorter. */
     requestTimeoutMs?: number;
+}
+
+/**
+ * The project's own `spotfire` server from `.mcp.json` (`mcpServers.spotfire`, a stdio command), as an MCP client would
+ * start it; null when there is none. `node` is this node, since the sealed environment may not find another.
+ */
+export async function projectMcpServer(workspaceDir: string, name = "spotfire"): Promise<AttachCommand | null> {
+    const file = path.join(workspaceDir, ".mcp.json");
+    if (!(await exists(file))) {
+        return null;
+    }
+    try {
+        const config = JSON.parse(await readFile(file, "utf8")) as {
+            mcpServers?: Record<string, { type?: string; command?: string; args?: unknown; env?: Record<string, string> }>;
+        };
+        const server = config.mcpServers?.[name];
+        if (!server || typeof server.command !== "string" || (server.type !== undefined && server.type !== "stdio")) {
+            return null;
+        }
+        const args = Array.isArray(server.args) ? server.args.map(String) : [];
+        return {
+            command: server.command === "node" ? process.execPath : server.command,
+            args,
+            ...(server.env ? { env: server.env } : {})
+        };
+    } catch {
+        return null;
+    }
+}
+
+/** The output files of the agent's background shell commands, from a Claude Code tool result's text. */
+export function backgroundOutputFiles(text: string): string[] {
+    return [...text.matchAll(/Output is being written to: (\S+?\.output)\b/g)].map((m) => m[1]!);
 }
 
 interface Session {
@@ -111,6 +156,8 @@ interface Session {
     pending: Map<string, (message: unknown) => void>;
     stderr: string;
     exited: boolean;
+    notifications: JsonRpc[];
+    waiters: (() => void)[];
 }
 
 type JsonRpc = { jsonrpc?: string; id?: string | number | null; method?: string; result?: unknown; error?: unknown };
@@ -120,12 +167,13 @@ const idKey = (id: string | number) => `${typeof id}:${id}`;
 /**
  * Starts a Streamable HTTP endpoint on loopback for the workspace's relay. Each MCP session (each initialize) gets an
  * attach adapter of its own, as each of a user's MCP clients would: requests go to its stdin and their responses come
- * back as JSON. The relay's notifications are dropped (an HTTP client without a GET stream gets none).
+ * back as JSON. The relay's notifications (e.g. tools/list_changed once Spotfire pairs) are kept per session for
+ * `notificationsUrl`.
  */
 export async function startRelayBridge(opts: RelayBridgeOptions): Promise<RelayBridge> {
     const sessions = new Map<string, Session>();
     const timeoutMs = opts.requestTimeoutMs ?? 11 * 60_000;
-    const attach = opts.attachCommand ?? {
+    const defaultAttach: AttachCommand = {
         command: process.execPath,
         args: [
             path.join(opts.workspaceDir, "node_modules", "@spotfire", "mods-dev-server", "mcp.js"),
@@ -136,14 +184,16 @@ export async function startRelayBridge(opts: RelayBridgeOptions): Promise<RelayB
     };
     const log = (text: string) => (opts.logFile ? appendFile(opts.logFile, text).catch(() => {}) : Promise.resolve());
 
-    function open(): [string, Session] {
+    async function open(): Promise<[string, Session]> {
+        const attach =
+            (typeof opts.attachCommand === "function" ? await opts.attachCommand() : opts.attachCommand) ?? defaultAttach;
         const child = spawn(attach.command, attach.args, {
             cwd: opts.workspaceDir,
-            env: opts.env,
+            env: { ...opts.env, ...(attach.env ?? {}) },
             stdio: ["pipe", "pipe", "pipe"],
             windowsHide: true
         });
-        const session: Session = { child, pending: new Map(), stderr: "", exited: false };
+        const session: Session = { child, pending: new Map(), stderr: "", exited: false, notifications: [], waiters: [] };
         let buffer = "";
         child.stdout!.setEncoding("utf8");
         child.stdout!.on("data", (chunk: string) => {
@@ -166,6 +216,9 @@ export async function startRelayBridge(opts: RelayBridgeOptions): Promise<RelayB
                     const resolve = session.pending.get(idKey(message.id!));
                     session.pending.delete(idKey(message.id!));
                     resolve?.(message);
+                } else if (message.method !== undefined && (message.id === undefined || message.id === null)) {
+                    session.notifications.push(message);
+                    session.waiters.splice(0).forEach((wake) => wake());
                 }
             }
         });
@@ -181,7 +234,9 @@ export async function startRelayBridge(opts: RelayBridgeOptions): Promise<RelayB
                 resolve({ jsonrpc: "2.0", id, error: { code: -32000, message: why } });
             }
             session.pending.clear();
+            session.waiters.splice(0).forEach((wake) => wake());
         };
+        child.stdin!.on("error", () => {});
         child.on("error", (e) => fail(`the relay's attach adapter did not start: ${e.message}`));
         child.on("exit", (code) =>
             fail(`the relay's attach adapter exited (${code}): ${session.stderr.trim().split(/\r?\n/).slice(-3).join(" ")}`)
@@ -238,6 +293,27 @@ export async function startRelayBridge(opts: RelayBridgeOptions): Promise<RelayB
             res.writeHead(200).end();
             return;
         }
+        if (req.method === "GET" && (req.url ?? "").endsWith("/notifications")) {
+            const session = sessionId ? sessions.get(sessionId) : undefined;
+            if (!session) {
+                res.writeHead(404, { "content-type": "application/json" }).end("[]");
+                return;
+            }
+            if (session.notifications.length === 0 && !session.exited) {
+                await new Promise<void>((resolve) => {
+                    const timer = setTimeout(resolve, 20_000);
+                    session.waiters.push(() => {
+                        clearTimeout(timer);
+                        resolve();
+                    });
+                });
+            }
+            res.writeHead(session.exited && session.notifications.length === 0 ? 410 : 200, {
+                "content-type": "application/json"
+            });
+            res.end(JSON.stringify(session.notifications.splice(0)));
+            return;
+        }
         if (req.method !== "POST") {
             res.writeHead(405, { allow: "POST, DELETE" }).end();
             return;
@@ -263,7 +339,7 @@ export async function startRelayBridge(opts: RelayBridgeOptions): Promise<RelayB
                 res.end(JSON.stringify({ jsonrpc: "2.0", id: null, error: { code: -32000, message: "No such MCP session" } }));
                 return;
             }
-            [id, session] = open();
+            [id, session] = await open();
         }
         const replies = (await Promise.all(messages.map((m) => send(session!, m)))).filter((r) => r !== null);
         const headers = { "mcp-session-id": id! };
@@ -292,6 +368,7 @@ export async function startRelayBridge(opts: RelayBridgeOptions): Promise<RelayB
     const { port } = server.address() as { port: number };
     return {
         url: `http://127.0.0.1:${port}/mcp`,
+        notificationsUrl: `http://127.0.0.1:${port}/mcp/notifications`,
         async stop() {
             for (const id of [...sessions.keys()]) {
                 close(id);

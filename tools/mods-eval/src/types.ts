@@ -173,7 +173,7 @@ export interface DevServerConfig {
     /**
      * Live Spotfire: start the project's MCP relay (`npm run dev`) on a free port, pair it with the open analysis and
      * reach Spotfire through it, the agent and the grading alike. False, or with a mock Spotfire: a plain mod server
-     * (`npm run server:standalone`) on `port`, and Spotfire's HTTP MCP server.
+     * (`npm run server:standalone`) on `port`, and the mock Spotfire or the MCP server at `spotfireUrl`.
      */
     relay: boolean;
     /** Overrides the command of the mode in use. */
@@ -284,6 +284,45 @@ export interface AgentSessionInfo {
 
 export type IsolationStatus = "verified" | "unverified" | "failed";
 
+/** One answer of the simulated user to a message that ended the agent's turn. */
+export interface UserTurn {
+    /** 1-based follow-up turn. */
+    turn: number;
+    reason: "pair" | "restart" | "pair+restart" | "other";
+    /** What the user did: paired (or why not), restarted, nothing. */
+    outcome: string;
+    reply: string;
+    /** Milliseconds since the agent started. */
+    atMs: number;
+    /** The end of the agent's message that the reason was read from. */
+    excerpt: string;
+}
+
+export interface SimulatedUserRecord {
+    turns: UserTurn[];
+    /** The agent still asked after the last allowed turn; the run ended there. */
+    capHit: boolean;
+    /** When Spotfire was paired with the agent's relay, ms since the agent started; null if never. */
+    pairedAtMs: number | null;
+    /** The relay the user paired: its server URL, for connect_mod. */
+    pairedServerUrl: string | null;
+    /** MCP server restarts the user did. */
+    restarts: number;
+}
+
+export interface AgentRelayRecord extends SimulatedUserRecord {
+    /** The agent's `spotfire` server was the workspace's `.mcp.json` entry (else the relay's default attach). */
+    projectMcpServer: boolean;
+    /** Relays the agent started (distinct processes seen during its run). */
+    relaysStarted: number;
+    /** When the first one appeared, ms since the agent started. */
+    firstRelayAtMs: number | null;
+    /** The server URLs the agent passed to connect_mod. */
+    connectModUrls: string[];
+    /** Whether the agent's last connect_mod used the paired relay's URL; null when it never called it or nothing was paired. */
+    connectModUsedPairedUrl: boolean | null;
+}
+
 export interface IsolationCheck {
     name: string;
     status: "pass" | "fail" | "unknown";
@@ -385,6 +424,8 @@ export interface RunMetadata {
     relay?: { serverUrl: string; tools: number; pairMs?: number; checkMs?: number } | null;
     /** Relays of the same project the agent started, which the harness stopped before grading. */
     otherRelaysStopped?: number;
+    /** Runs in which the agent starts the relay itself: what the simulated user did and what the agent started. */
+    agentRelay?: AgentRelayRecord | null;
     /** Added to the task's prompt: where the running development server is. */
     promptNote?: string;
     /** Relative run-directory path of the retained loadable mod, when one was copied. */

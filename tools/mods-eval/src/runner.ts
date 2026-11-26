@@ -9,8 +9,9 @@ import { rmSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import net from "node:net";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { createAdapter } from "./agents/index.js";
-import type { AgentAdapter, AgentRunContext } from "./agents/types.js";
+import type { AgentAdapter, AgentRunContext, ConversationControls } from "./agents/types.js";
 import { computeMetrics, evaluate, expandCommand, outcomeOf } from "./evaluator.js";
 import { exists, sha256File, tail } from "./fsUtil.js";
 import { keepMod } from "./mods.js";
@@ -22,7 +23,8 @@ import { restoreNodeModules } from "./nodeModulesCache.js";
 import { applyStartingPatches, pathsVariantReplaces, startHash } from "./patches.js";
 import { killAllStarted, killPid, killProcessesUsing, killTree, runShell, startShell } from "./proc.js";
 import { resolveAgent, resolveTask } from "./placeholders.js";
-import { relayStates, startRelayBridge, waitForPairingUrl, type PairingUrl, type RelayBridge } from "./relay.js";
+import { projectMcpServer, relayStates, startRelayBridge, waitForPairingUrl, type PairingUrl, type RelayBridge } from "./relay.js";
+import { SimulatedUser } from "./simulatedUser.js";
 import { createSealedEnv, findAncestorMarkers } from "./sealedEnv.js";
 import { SpotfireCli } from "./spotfireCli.js";
 import {
@@ -110,6 +112,22 @@ const DEFAULT_AGENT_TIMEOUT_MS = 30 * 60_000;
 export const RELAY_COMMAND = "npm run dev -- --timeout 600000";
 /** A plain mod server, without the relay; mods-dev-server opens a browser by default. */
 export const STANDALONE_COMMAND = "npm run server:standalone -- --no-open";
+
+/** The harness's stand-in for the project's spotfire MCP server, which the agent's client starts. */
+export const SHIM_SCRIPT = fileURLToPath(new URL("./relayShim.js", import.meta.url));
+
+/** Whether two dev-server URLs name the same server (localhost or 127.0.0.1, with or without a trailing slash). */
+export function sameServerUrl(a: string, b: string): boolean {
+    const norm = (u: string) => {
+        try {
+            const url = new URL(u);
+            return `${url.hostname === "localhost" ? "127.0.0.1" : url.hostname}:${url.port}${url.pathname.replace(/\/+$/, "")}`;
+        } catch {
+            return u;
+        }
+    };
+    return norm(a) === norm(b);
+}
 
 /** What the agent is told about the running development server, as a user would see it in its terminal. */
 export function devServerNote(serverUrl: string, relay: boolean): string {
@@ -233,6 +251,12 @@ export async function runEval(task: EvalTask, opts: RunEvalOptions): Promise<Run
     let devServer: ChildProcess | null = null;
     let bridge: RelayBridge | null = null;
     const cli = opts.spotfireCli ?? new SpotfireCli();
+    let relayWatch: NodeJS.Timeout | null = null;
+    const adapter = opts.adapter ?? createAdapter(opts.agent.adapter);
+    // An agent that can hold a conversation starts the relay itself, as the starter's AGENTS.md has it, and gets the
+    // project's own spotfire MCP server; the harness plays the user. Others get a relay the harness started.
+    const agentStartsRelay = useRelay && adapter.supportsConversation === true;
+    let attachFromProject = agentStartsRelay;
     const devServerCommand = opts.devServer
         ? (opts.devServer.command ?? (useRelay ? RELAY_COMMAND : STANDALONE_COMMAND))
         : null;
@@ -332,7 +356,13 @@ export async function runEval(task: EvalTask, opts: RunEvalOptions): Promise<Run
         }
         const sealed = await createSealedEnv(workDir, { passThrough: opts.passThroughEnv });
         if (useRelay) {
-            bridge = await startRelayBridge({ workspaceDir: ws, env: sealed.env, logFile: path.join(runDir, "relay-attach.log") });
+            bridge = await startRelayBridge({
+                workspaceDir: ws,
+                env: sealed.env,
+                logFile: path.join(runDir, "relay-attach.log"),
+                // The agent's sessions start what its .mcp.json says; the harness's own use the relay's adapter.
+                attachCommand: async () => (attachFromProject ? projectMcpServer(ws) : null)
+            });
             upstreamUrl = bridge.url;
         }
         proxy = await startMcpProxy({
@@ -426,7 +456,7 @@ export async function runEval(task: EvalTask, opts: RunEvalOptions): Promise<Run
             }
         };
 
-        if (opts.devServer && useRelay) {
+        if (opts.devServer && useRelay && !agentStartsRelay) {
             progress(`starting the dev server and its MCP relay (${devServerCommand})`);
             const before = (await relayStates(sealed.homeDir)).map((s) => s.pid);
             const relay = await startRelay("dev-server");
@@ -453,7 +483,7 @@ export async function runEval(task: EvalTask, opts: RunEvalOptions): Promise<Run
                 }
             }
         }
-        if (useRelay) {
+        if (useRelay && !agentStartsRelay) {
             const resolved = { tables, devServerUrl: serverUrl };
             task = resolveTask(unresolvedTask, resolved, missing);
             agentConfig = resolveAgent(opts.agent, resolved, missing);
@@ -462,13 +492,48 @@ export async function runEval(task: EvalTask, opts: RunEvalOptions): Promise<Run
             meta.promptNote = devServerNote(serverUrl, useRelay);
         }
 
-        const adapter = opts.adapter ?? createAdapter(opts.agent.adapter);
+        let user: SimulatedUser | null = null;
+        const agentRelays = new Map<number, number>();
+        const agentStarted = Date.now();
+        let conversationControls: ConversationControls | null = null;
+        if (agentStartsRelay) {
+            user = new SimulatedUser({
+                pair: (connectionUrl) => cli.pairRelay(connectionUrl),
+                restart: async () => conversationControls?.restartMcpServer(),
+                elapsed: () => Date.now() - agentStarted,
+                progress
+            });
+            const watch = async () => {
+                for (const s of await relayStates(sealed.homeDir)) {
+                    if (!agentRelays.has(s.pid)) {
+                        agentRelays.set(s.pid, Date.now() - agentStarted);
+                        progress(`the agent started a relay (pid ${s.pid})`);
+                    }
+                }
+            };
+            relayWatch = setInterval(() => void watch(), 2000);
+        }
         const ctx: AgentRunContext = {
             task: meta.promptNote ? { ...task, prompt: task.prompt + meta.promptNote } : task,
             agent: agentConfig,
             workspaceDir: ws,
             runDir,
             proxyUrl: proxy.url,
+            ...(agentStartsRelay
+                ? {
+                      mcpServer: {
+                          command: process.execPath,
+                          args: [SHIM_SCRIPT, "--proxy", proxy.url, "--notifications", bridge!.notificationsUrl]
+                      },
+                      conversation: {
+                          onTurnEnd: (message, controls) => {
+                              conversationControls = controls;
+                              return user!.onTurnEnd(message);
+                          },
+                          onBackgroundOutput: (file) => user!.addBackgroundOutput(file)
+                      }
+                  }
+                : {}),
             sealed,
             timeoutMs: task.agentTimeoutMs ?? DEFAULT_AGENT_TIMEOUT_MS,
             progress
@@ -486,6 +551,10 @@ export async function runEval(task: EvalTask, opts: RunEvalOptions): Promise<Run
 
         progress(`agent running (model ${opts.agent.model}, timeout ${Math.round(ctx.timeoutMs / 60_000)} min)`);
         agentResult = await adapter.run(ctx);
+        if (relayWatch) {
+            clearInterval(relayWatch);
+            relayWatch = null;
+        }
         progress(
             `agent exited with ${agentResult.exitCode}${agentResult.timedOut ? " (timed out)" : ""} ` +
                 `after ${Math.round(agentResult.durationMs / 1000)}s`
@@ -503,7 +572,37 @@ export async function runEval(task: EvalTask, opts: RunEvalOptions): Promise<Run
         if (!trajectory.initializeSeen) {
             abort("the agent never initialized an MCP session through the proxy");
         }
-        if (infra.length === 0 && useRelay) {
+        if (user) {
+            const connectModUrls = trajectory.calls
+                .filter((c) => c.tool === "connect_mod")
+                .map((c) => String((c.arguments as { ServerUrl?: unknown } | null)?.ServerUrl ?? ""));
+            const last = connectModUrls.at(-1);
+            const firstRelay = [...agentRelays.values()].sort((a, b) => a - b)[0];
+            meta.agentRelay = {
+                ...user.record,
+                projectMcpServer: (await projectMcpServer(ws)) !== null,
+                relaysStarted: agentRelays.size,
+                firstRelayAtMs: firstRelay ?? null,
+                connectModUrls,
+                connectModUsedPairedUrl:
+                    last === undefined || !user.record.pairedServerUrl
+                        ? null
+                        : sameServerUrl(last, user.record.pairedServerUrl)
+            };
+        }
+        if (infra.length === 0 && agentStartsRelay) {
+            // Grading pairs a relay of its own: the agent's may be gone, unpaired, or one of several.
+            const theirs = await relayStates(sealed.homeDir);
+            for (const relay of theirs) {
+                killPid(relay.pid);
+            }
+            progress(`stopped the agent's ${theirs.length} relay(s); starting one for grading`);
+            attachFromProject = false;
+            const relay = await startRelay("dev-server-grading");
+            serverUrl = relay.serverUrl;
+            await pairAndCheck(relay, []);
+            task = resolveTask(unresolvedTask, { tables, devServerUrl: serverUrl }, missing);
+        } else if (infra.length === 0 && useRelay) {
             // A relay the agent started for the same project would make the attach adapter refuse to choose.
             const others = (await relayStates(sealed.homeDir)).filter((s) => !ourRelayPids.includes(s.pid));
             for (const other of others) {
@@ -570,10 +669,19 @@ export async function runEval(task: EvalTask, opts: RunEvalOptions): Promise<Run
             infra.push(`harness error: ${(e as Error).stack ?? String(e)}`);
         }
     } finally {
+        if (relayWatch) {
+            clearInterval(relayWatch);
+        }
         if (proxy) {
             trajectory = await proxy.stop();
         }
         await bridge?.stop();
+        if (useRelay) {
+            // A relay the agent started runs from relative paths, so killProcessesUsing below would miss it.
+            for (const relay of await relayStates(path.join(workDir, "home")).catch(() => [])) {
+                killPid(relay.pid);
+            }
+        }
         if (devServer) {
             killTree(devServer);
         }

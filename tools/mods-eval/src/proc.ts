@@ -15,6 +15,10 @@ export interface ProcOptions {
     stdoutFile?: string;
     stderrFile?: string;
     input?: string;
+    /** Leaves stdin open for `onStart`'s caller to write to and end (e.g. a conversation); `input` is ignored. */
+    keepStdinOpen?: boolean;
+    /** Called once the process has started. */
+    onStart?: (child: ChildProcess) => void;
     /** Called with each complete stdout line while the process runs. */
     onStdoutLine?: (line: string) => void;
 }
@@ -217,11 +221,14 @@ function run(child: ChildProcess, opts: ProcOptions): Promise<ProcResult> {
             }
         });
         child.stdin?.on("error", () => {});
-        if (opts.input !== undefined) {
+        if (opts.keepStdinOpen) {
+            // The caller writes to stdin and ends it.
+        } else if (opts.input !== undefined) {
             child.stdin?.end(opts.input);
         } else {
             child.stdin?.end();
         }
+        opts.onStart?.(child);
 
         const timer =
             opts.timeoutMs !== undefined

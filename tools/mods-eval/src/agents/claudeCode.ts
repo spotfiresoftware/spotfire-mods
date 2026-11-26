@@ -9,12 +9,19 @@ import { readFile, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { workspaceRelative } from "../fsUtil.js";
-import { runProcess } from "../proc.js";
+import { killTree, runProcess } from "../proc.js";
+import { backgroundOutputFiles } from "../relay.js";
 import { envVarNames } from "../sealedEnv.js";
 import type { AgentRunResult, AgentSessionInfo, AgentUsage, IsolationCheck, ModelUsage } from "../types.js";
 import { resolveCliBin } from "./cliBin.js";
 import { filesReadByShell } from "./shellReads.js";
-import { MCP_SERVER_NAME, type AgentAdapter, type AgentRunContext, type PreflightResult } from "./types.js";
+import {
+    MCP_SERVER_NAME,
+    type AgentAdapter,
+    type AgentRunContext,
+    type Conversation,
+    type PreflightResult
+} from "./types.js";
 
 const PROMPT_PLACEHOLDER = "<task prompt>";
 
@@ -78,6 +85,7 @@ export function claudeLogin(source: NodeJS.ProcessEnv = process.env): ClaudeLogi
 /** Claude Code in print mode (`claude -p`), with project settings only and the proxy as its only MCP server. */
 export class ClaudeCodeAdapter implements AgentAdapter {
     readonly name = "claude-code" as const;
+    readonly supportsConversation = true;
 
     async preflight(ctx: AgentRunContext): Promise<PreflightResult> {
         const infraErrors = claudeLogin().problems.map((p) => `Claude Code login: ${p}`);
@@ -102,21 +110,40 @@ export class ClaudeCodeAdapter implements AgentAdapter {
 
     async run(ctx: AgentRunContext): Promise<AgentRunResult> {
         const bin = await resolveCliBin("@anthropic-ai/claude-code", "claude");
-        await writeFile(
-            this.mcpConfigPath(ctx),
-            JSON.stringify({ mcpServers: { [MCP_SERVER_NAME]: { type: "http", url: ctx.proxyUrl } } }, null, 2)
-        );
+        const server = ctx.mcpServer
+            ? { type: "stdio", command: ctx.mcpServer.command, args: ctx.mcpServer.args }
+            : { type: "http", url: ctx.proxyUrl };
+        await writeFile(this.mcpConfigPath(ctx), JSON.stringify({ mcpServers: { [MCP_SERVER_NAME]: server } }, null, 2));
         const transcriptPath = path.join(ctx.runDir, "agent-stdout.jsonl");
         const stderrPath = path.join(ctx.runDir, "agent-stderr.log");
+        const describe = (line: string) =>
+            ctx.progress ? describeClaudeEvent(line, ctx.workspaceDir).forEach((m) => ctx.progress!(m)) : undefined;
+        let driver: ClaudeConversation | null = null;
         const result = await runProcess(bin.command, [...bin.prefixArgs, ...this.args(ctx, ctx.task.prompt)], {
             cwd: ctx.workspaceDir,
             env: this.env(ctx),
             timeoutMs: ctx.timeoutMs,
             stdoutFile: transcriptPath,
             stderrFile: stderrPath,
-            onStdoutLine: ctx.progress
-                ? (line) => describeClaudeEvent(line, ctx.workspaceDir).forEach((m) => ctx.progress!(m))
-                : undefined
+            keepStdinOpen: ctx.conversation !== undefined,
+            onStart: ctx.conversation
+                ? (child) => {
+                      driver = new ClaudeConversation(
+                          ctx.conversation!,
+                          (message) => child.stdin?.write(JSON.stringify(message) + "\n"),
+                          () => {
+                              child.stdin?.end();
+                              // Background commands (the agent's dev server) can keep Claude Code from exiting.
+                              setTimeout(() => killTree(child), END_GRACE_MS).unref();
+                          }
+                      );
+                      driver.start(ctx.task.prompt);
+                  }
+                : undefined,
+            onStdoutLine: (line) => {
+                describe(line);
+                driver?.onLine(line);
+            }
         });
         const parsed = parseClaudeStream(
             await readFile(transcriptPath, "utf8"),
@@ -158,7 +185,8 @@ export class ClaudeCodeAdapter implements AgentAdapter {
     private args(ctx: AgentRunContext, prompt: string): string[] {
         const args = [
             "-p",
-            prompt,
+            // In a conversation the prompt is the first message on stdin.
+            ...(ctx.conversation ? ["--input-format", "stream-json"] : [prompt]),
             "--output-format",
             "stream-json",
             "--verbose",
@@ -195,11 +223,107 @@ export class ClaudeCodeAdapter implements AgentAdapter {
             // No background tasks: a subagent then runs in the foreground and returns its report in the same turn
             // (in the background, Claude Code ran it while the agent ended its turn to wait, and the session ended
             // without it), and Bash has no run_in_background, so a dev server the agent starts can't hold the
-            // session open. Leftover processes are killed with the workspace.
-            CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1",
+            // session open. Leftover processes are killed with the workspace. In a conversation the agent runs
+            // `npm run dev` in the background, as a user's agent does, and the session stays open across turns.
+            ...(ctx.conversation ? {} : { CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1" }),
             // Should a background task remain anyway, stop it 30 s after the last turn instead of waiting minutes.
             CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS: "30000"
         };
+    }
+}
+
+/** How long Claude Code may take to exit after its last turn before it is stopped. */
+const END_GRACE_MS = 60_000;
+
+/**
+ * Drives a Claude Code session in `--input-format stream-json`: sends the prompt, and when a turn ends, asks the
+ * conversation for the user's answer to the agent's last message and sends it, until there is none. Background
+ * commands' output files and the agent's last message are read from the stream.
+ */
+export class ClaudeConversation {
+    private lastText = "";
+    private ended = false;
+    private readonly pendingControls = new Map<string, () => void>();
+    private nextControl = 1;
+
+    constructor(
+        private readonly conversation: Conversation,
+        private readonly write: (message: unknown) => void,
+        private readonly end: () => void
+    ) {}
+
+    start(prompt: string): void {
+        this.say(prompt);
+    }
+
+    onLine(line: string): void {
+        let event: Record<string, unknown>;
+        try {
+            event = JSON.parse(line);
+        } catch {
+            return;
+        }
+        const main = event.parent_tool_use_id === null || event.parent_tool_use_id === undefined;
+        const content = (event.message as { content?: unknown } | undefined)?.content;
+        if (event.type === "assistant" && main) {
+            const text = (Array.isArray(content) ? content : [])
+                .filter((b) => b?.type === "text" && typeof b.text === "string")
+                .map((b) => b.text as string)
+                .join("\n");
+            if (text.trim()) {
+                this.lastText = text;
+            }
+        } else if (event.type === "user") {
+            for (const block of Array.isArray(content) ? content : []) {
+                if (block?.type === "tool_result") {
+                    backgroundOutputFiles(toolResultText(block)).forEach((f) => this.conversation.onBackgroundOutput(f));
+                }
+            }
+        } else if (event.type === "control_response") {
+            const id = String((event.response as { request_id?: unknown } | undefined)?.request_id ?? "");
+            this.pendingControls.get(id)?.();
+            this.pendingControls.delete(id);
+        } else if (event.type === "result") {
+            void this.turnEnded(event.is_error === true);
+        }
+    }
+
+    private say(text: string): void {
+        this.write({ type: "user", message: { role: "user", content: [{ type: "text", text }] } });
+    }
+
+    private control(request: Record<string, unknown>, timeoutMs = 60_000): Promise<void> {
+        const id = `mods-eval-${this.nextControl++}`;
+        return new Promise((resolve) => {
+            const timer = setTimeout(() => {
+                this.pendingControls.delete(id);
+                resolve();
+            }, timeoutMs);
+            this.pendingControls.set(id, () => {
+                clearTimeout(timer);
+                resolve();
+            });
+            this.write({ type: "control_request", request_id: id, request });
+        });
+    }
+
+    private async turnEnded(failed: boolean): Promise<void> {
+        if (this.ended) {
+            return;
+        }
+        const message = this.lastText;
+        this.lastText = "";
+        const reply = failed
+            ? null
+            : await this.conversation.onTurnEnd(message, {
+                  restartMcpServer: () => this.control({ subtype: "mcp_reconnect", serverName: MCP_SERVER_NAME })
+              });
+        if (reply === null) {
+            this.ended = true;
+            this.end();
+        } else {
+            this.say(reply);
+        }
     }
 }
 

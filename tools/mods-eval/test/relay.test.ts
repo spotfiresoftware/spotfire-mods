@@ -5,11 +5,21 @@
  */
 
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
 import { McpClient } from "../src/mcpClient.js";
-import { findPairingUrl, RELAY_STATE_DIR, relayStates, startRelayBridge } from "../src/relay.js";
+import { startMcpProxy } from "../src/mcpProxy.js";
+import {
+    backgroundOutputFiles,
+    findPairingUrl,
+    projectMcpServer,
+    RELAY_STATE_DIR,
+    relayStates,
+    startRelayBridge
+} from "../src/relay.js";
+import { SHIM_SCRIPT } from "../src/runner.js";
 import { tempDir } from "./helpers.js";
 
 test("the pairing URL is the relay's latest one; the server URL drops the key", () => {
@@ -47,6 +57,7 @@ process.stdin.on("data", (d) => {
         if (m.method === "initialize") reply({ protocolVersion: m.params.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: "fake" } });
         else if (m.method === "tools/list") reply({ tools: [{ name: "connect_mod" }, { name: "relay_probe" }] });
         else if (m.params?.name === "crash") { process.stderr.write("Found 2 running development relays for this project."); process.exit(3); }
+        else if (m.params?.name === "notify") { process.stdout.write(JSON.stringify({ jsonrpc: "2.0", method: "notifications/tools/list_changed" }) + "\\n"); reply({ content: [] }); }
         else reply({ content: [{ type: "text", text: JSON.stringify({ session: process.pid }) }] });
     }
 });
@@ -82,6 +93,123 @@ test("the bridge gives each MCP session its own attach adapter and passes reques
         assert.equal(stray.status, 404);
         await b.close();
     } finally {
+        await bridge.stop();
+    }
+});
+
+test("the project's spotfire server is read from .mcp.json; background output files from a tool result", async () => {
+    const dir = await tempDir();
+    assert.equal(await projectMcpServer(dir), null);
+    await writeFile(
+        path.join(dir, ".mcp.json"),
+        JSON.stringify({
+            mcpServers: {
+                spotfire: { type: "stdio", command: "node", args: ["node_modules/@spotfire/mods-dev-server/mcp.js", "--attach"] }
+            }
+        })
+    );
+    assert.deepEqual(await projectMcpServer(dir), {
+        command: process.execPath,
+        args: ["node_modules/@spotfire/mods-dev-server/mcp.js", "--attach"]
+    });
+    await writeFile(path.join(dir, ".mcp.json"), JSON.stringify({ mcpServers: { spotfire: { type: "http", url: "http://x/mcp" } } }));
+    assert.equal(await projectMcpServer(dir), null, "not a stdio server");
+    assert.deepEqual(
+        backgroundOutputFiles(
+            "Command running in background with ID: b1a. Output is being written to: C:\\Temp\\claude\\x\\tasks\\b1a.output. You will be notified."
+        ),
+        ["C:\\Temp\\claude\\x\\tasks\\b1a.output"]
+    );
+});
+
+/** Starts the shim as the agent's client would, and talks to it over stdio. */
+function startShim(proxyUrl: string, notificationsUrl: string) {
+    const child = spawn(process.execPath, [SHIM_SCRIPT, "--proxy", proxyUrl, "--notifications", notificationsUrl], {
+        stdio: ["pipe", "pipe", "pipe"]
+    });
+    const received: Record<string, unknown>[] = [];
+    let waiting: (() => void) | null = null;
+    let buf = "";
+    let stderr = "";
+    child.stdout.setEncoding("utf8");
+    child.stdout.on("data", (d: string) => {
+        buf += d;
+        let i: number;
+        while ((i = buf.indexOf("\n")) >= 0) {
+            received.push(JSON.parse(buf.slice(0, i)));
+            buf = buf.slice(i + 1);
+            waiting?.();
+        }
+    });
+    child.stderr.setEncoding("utf8");
+    child.stderr.on("data", (d: string) => (stderr += d));
+    const exited = new Promise<number | null>((resolve) => child.on("exit", resolve));
+    const next = async (match: (m: Record<string, unknown>) => boolean) => {
+        for (;;) {
+            const found = received.find(match);
+            if (found) {
+                return found;
+            }
+            await new Promise<void>((resolve) => (waiting = resolve));
+        }
+    };
+    const send = (m: object) => child.stdin.write(JSON.stringify(m) + "\n");
+    const init = { jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "t", version: "1" } } };
+    return { child, send, next, exited, init, stderr: () => stderr };
+}
+
+test("the shim is the project's server behind the proxy: calls are logged, the relay's notifications come back", async () => {
+    const dir = await tempDir();
+    const script = path.join(dir, "fake-attach.cjs");
+    await writeFile(script, FAKE_ATTACH);
+    const bridge = await startRelayBridge({
+        workspaceDir: dir,
+        env: process.env,
+        attachCommand: async () => ({ command: process.execPath, args: [script] })
+    });
+    const proxy = await startMcpProxy({ upstreamUrl: bridge.url, port: 0, allowedTools: ["connect_mod", "probe", "notify"] });
+    const shim = startShim(proxy.url, bridge.notificationsUrl);
+    try {
+        shim.send(shim.init);
+        assert.ok((await shim.next((m) => m.id === 1)).result);
+        shim.send({ jsonrpc: "2.0", method: "notifications/initialized" });
+        shim.send({ jsonrpc: "2.0", id: 2, method: "tools/list", params: {} });
+        const listed = (await shim.next((m) => m.id === 2)).result as { tools: { name: string }[] };
+        assert.deepEqual(listed.tools.map((t) => t.name), ["connect_mod"], "the proxy's allow-list applies");
+        shim.send({ jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "notify", arguments: {} } });
+        await shim.next((m) => m.id === 3);
+        assert.equal((await shim.next((m) => m.method === "notifications/tools/list_changed")).method, "notifications/tools/list_changed");
+        shim.child.stdin.end();
+        assert.equal(await shim.exited, 0);
+        const log = await proxy.stop();
+        assert.deepEqual(log.calls.map((c) => c.tool), ["notify"]);
+    } finally {
+        shim.child.kill();
+        await proxy.stop();
+        await bridge.stop();
+    }
+});
+
+test("with no relay to attach to, the shim fails initialize and exits, as the attach adapter does", async () => {
+    const dir = await tempDir();
+    const script = path.join(dir, "no-relay.cjs");
+    await writeFile(script, `process.stderr.write("No development server is running. Run npm run dev in the project first.\\n"); process.exit(1);`);
+    const bridge = await startRelayBridge({
+        workspaceDir: dir,
+        env: process.env,
+        attachCommand: { command: process.execPath, args: [script] }
+    });
+    const proxy = await startMcpProxy({ upstreamUrl: bridge.url, port: 0 });
+    const shim = startShim(proxy.url, bridge.notificationsUrl);
+    try {
+        shim.send(shim.init);
+        const reply = (await shim.next((m) => m.id === 1)) as { error?: { message: string } };
+        assert.match(reply.error!.message, /No development server is running/);
+        assert.equal(await shim.exited, 1);
+        assert.match(shim.stderr(), /No development server is running/);
+    } finally {
+        shim.child.kill();
+        await proxy.stop();
         await bridge.stop();
     }
 });

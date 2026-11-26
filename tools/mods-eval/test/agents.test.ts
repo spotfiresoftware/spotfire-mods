@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { writeFile } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
-import { claudeLogin, describeClaudeEvent, parseClaudeStream } from "../src/agents/claudeCode.js";
+import { ClaudeConversation, claudeLogin, describeClaudeEvent, parseClaudeStream } from "../src/agents/claudeCode.js";
 import { checkInstructions, checkMcpServers, checkSkills, parseCopilotOtel } from "../src/agents/copilotCli.js";
 import { filesReadByShell } from "../src/agents/shellReads.js";
 import { isolationStatus } from "../src/runner.js";
@@ -313,4 +313,53 @@ test("claude stream: a second turn adds its tokens and turns; cost is the sessio
     assert.equal(parsed.usage!.cacheReadTokens, 20);
     assert.equal(parsed.usage!.costUsd, 0.43);
     assert.equal(parsed.usage!.models!["claude-x"]!.costUsd, 0.43);
+});
+
+test("claude conversation: the prompt first, background outputs, a reply per turn, a reconnect when the user restarts, then the end", async () => {
+    const written: Record<string, unknown>[] = [];
+    let ended = false;
+    const outputs: string[] = [];
+    const answers = ["restart", null];
+    const conversation = new ClaudeConversation(
+        {
+            async onTurnEnd(message, controls) {
+                const answer = answers.shift();
+                if (answer === "restart") {
+                    await controls.restartMcpServer();
+                    return `restarted after: ${message}`;
+                }
+                return null;
+            },
+            onBackgroundOutput: (file) => outputs.push(file)
+        },
+        (m) => {
+            written.push(m as Record<string, unknown>);
+            const request = (m as { type?: string; request_id?: string }).type === "control_request" ? (m as { request_id: string }) : null;
+            if (request) {
+                // Claude Code answers a control request on stdout.
+                setImmediate(() =>
+                    conversation.onLine(JSON.stringify({ type: "control_response", response: { subtype: "success", request_id: request.request_id } }))
+                );
+            }
+        },
+        () => (ended = true)
+    );
+    const line = (o: object) => conversation.onLine(JSON.stringify(o));
+    const settle = () => new Promise((r) => setTimeout(r, 20));
+    conversation.start("Build the mod.");
+    line({ type: "user", parent_tool_use_id: null, message: { content: [{ type: "tool_result", tool_use_id: "t1", content: "Command running in background with ID: b1. Output is being written to: C:\\T\\tasks\\b1.output. You will be notified." }] } });
+    line({ type: "assistant", parent_tool_use_id: "task-1", message: { content: [{ type: "text", text: "a subagent's words" }] } });
+    line({ type: "assistant", parent_tool_use_id: null, message: { content: [{ type: "text", text: "Please restart the spotfire MCP server." }] } });
+    line({ type: "result", is_error: false });
+    await settle();
+    line({ type: "assistant", parent_tool_use_id: null, message: { content: [{ type: "text", text: "All levels passed." }] } });
+    line({ type: "result", is_error: false });
+    await settle();
+
+    assert.deepEqual(outputs, ["C:\\T\\tasks\\b1.output"]);
+    assert.deepEqual(
+        written.map((m) => (m.type === "control_request" ? (m.request as { subtype: string }).subtype : (m.message as { content: { text: string }[] }).content[0]!.text)),
+        ["Build the mod.", "mcp_reconnect", "restarted after: Please restart the spotfire MCP server."]
+    );
+    assert.equal(ended, true);
 });
