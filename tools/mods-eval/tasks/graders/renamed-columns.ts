@@ -1,14 +1,16 @@
 // mods-eval grader for "the delivered script names no table or column of the user's data, so it can be reused with new
 // data": inside the replay's transaction (rolled back afterwards), it renames the user's data that the agent's script
 // receives through its parameters, and runs the script again with the new names.
-// - A column parameter is a string argument whose value is the name of a column of a data table the script gets (a
-//   DataTable argument, or a table the script takes by name: a string argument naming a table of the analysis). Each
-//   such column is renamed to <name>_renamed (in every one of those tables that has it), and a table taken by name to
-//   <name>_renamed.
+// - A column parameter is a string argument that refers to a column of a data table the script gets (a DataTable
+//   argument, or a table the script takes by name: a string argument naming a table of the analysis): its whole value
+//   is the column's name ("volume_boe"), or it holds the column as a bracketed reference in an expression
+//   ("Sum([volume_boe])", "[asset_id] = 'A-001'"). Each such column is renamed to <name>_renamed (in every one of those
+//   tables that has it), and a table taken by name to <name>_renamed.
 // - The script runs once more with the old names first, twice in all, to see which figures of its result are stable;
 //   then with the new names: the column and table arguments get the new names, and "[old]" references in its other
 //   string arguments (expressions) become "[new]".
-// It fails when the script takes no column parameter at all (it names the user's columns itself), when the run with
+// It fails when no string argument refers to a column in either form (the script names the user's columns itself),
+// when the run with
 // the new names throws or returns { error }, when its result still names a renamed column in brackets ("[old]"), or
 // when a number of the result that was the same in both runs with the old names (a row count, an asset count) differs.
 // Returns what it renamed, the arguments of the last run, and the results.
@@ -92,21 +94,31 @@ export function grade({ document, args, rerun }: { document: Spotfire.Dxp.Applic
         throw new Error("the script takes no data table, by reference or by name: it names the user's table itself");
     }
 
-    // Column parameters: string arguments naming a column of one of those tables.
+    // Column parameters: string arguments naming a column of one of those tables, as the whole value or as a bracketed
+    // reference in an expression ("Sum([volume_boe])", "[asset_id] = 'A-001'").
     const columnArgs: { arg: string; name: string; columns: DataColumn[] }[] = [];
+    const resolve = (name: string) => (name ? tables.map((t) => column(t, name)).filter((c): c is DataColumn => c !== null) : []);
     for (const [arg, value] of strings) {
         if (byName.some((b) => b.arg === arg)) {
             continue;
         }
         const name = value.trim();
-        const columns = name ? tables.map((t) => column(t, name)).filter((c): c is DataColumn => c !== null) : [];
-        if (columns.length > 0) {
-            columnArgs.push({ arg, name, columns });
+        const whole = resolve(name);
+        if (whole.length > 0) {
+            columnArgs.push({ arg, name, columns: whole });
+            continue;
+        }
+        for (const m of value.matchAll(/\[((?:[^\]]|\]\])+)\]/g)) {
+            const ref = m[1]!.replace(/\]\]/g, "]").trim();
+            const columns = resolve(ref);
+            if (columns.length > 0 && !columnArgs.some((c) => c.arg === arg && c.name.toLowerCase() === ref.toLowerCase())) {
+                columnArgs.push({ arg, name: ref, columns });
+            }
         }
     }
     if (columnArgs.length === 0) {
         throw new Error(
-            `the script takes no column parameters: it names the user's columns itself (its string arguments: ${strings.map(([k, v]) => `${k}=${JSON.stringify(v)}`).join(", ") || "none"})`
+            `the script takes no column parameters: it names the user's columns itself (no string argument names a column, whole or as [column]; its string arguments: ${strings.map(([k, v]) => `${k}=${JSON.stringify(v)}`).join(", ") || "none"})`
         );
     }
 
