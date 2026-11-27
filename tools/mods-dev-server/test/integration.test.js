@@ -1,15 +1,26 @@
 //@ts-check
 
 const fs = require("fs");
+const os = require("os");
+const path = require("path");
 const puppeteer = require("puppeteer");
 const assert = require("assert");
 
 const { spawn } = require("child_process");
 
 describe("CLI", function () {
+    this.timeout(10000);
+
     it("should warn when no manifest is present in the root folder", async () => {
-        const server = cli(["cli.js", "test", "-p", "5556", "-o", "false"]);
-        await server.match("Could not find a mod-manifest.json in the root directory");
+        const empty = fs.mkdtempSync(path.join(os.tmpdir(), "mods-dev-server-"));
+        const server = cli(["cli.js", empty, "-p", "5556", "-o", "false"]);
+        await server.match("Could not find a mod-manifest.json in the root directory", true, 5000);
+    });
+
+    it("should list the URL of each mod in a sub-folder", async () => {
+        const server = cli(["cli.js", "test/multi-mod", "-p", "5558", "-o", "false"]);
+        await server.match("http://127.0.0.1:5558/a/", true, 5000);
+        await server.match("http://127.0.0.1:5558/b/", true, 5000);
     });
 });
 

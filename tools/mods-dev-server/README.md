@@ -18,7 +18,17 @@ mods-dev-server <source folder name>
 - `--path /sub-folder/mod-manifest.json` sets the path to open. Defaults to `/mod-manifest.json`.
 - `--help` lists all available options.
 - `--version` lists the current package version.
-- `--allow-project-root` expose an endpoint at /spotfire/modProjectRoot for retrieving the path to the project root, necessary for debugging action mods.
+- `--allow-project-root` expose an endpoint at `modProjectRoot` in the folder of each mod for retrieving the path to its project root, necessary for debugging action mods.
+
+## Serving several mods
+
+One server can serve several mods, each in a folder of its own:
+
+```bash
+mods-dev-server ./mods
+```
+
+On startup, the server lists the URL of each mod it finds up to three folders down, such as `http://127.0.0.1:8090/my-mod/`. In Spotfire, connect to that URL. Each file is served with the content security policy of the nearest `mod-manifest.json` above it, and the snapshot and project root endpoints answer per mod folder. Live reload is shared: a change to any mod reloads every connected mod.
 
 ## Node.js API
 

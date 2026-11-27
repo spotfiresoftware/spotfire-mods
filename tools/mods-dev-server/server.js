@@ -61,6 +61,10 @@ const defaultSettings = {
     allowProjectRoot: false
 };
 
+/**
+ * @typedef {{ folder: string, externalResources: string[], files: string[] }} ModManifest
+ */
+
 module.exports.start = start;
 module.exports.settings = Object.freeze(defaultSettings);
 
@@ -70,11 +74,9 @@ module.exports.settings = Object.freeze(defaultSettings);
  * @returns {import("http").Server} the http server instance.
  */
 function start(settings = {}) {
-    /** @type {string[]} */
-    let declaredExternalResourcesInManifest = [];
     const allowedOrigins = new Set();
-    /** @type {string[]} */
-    let manifestFiles = [];
+    /** @type {Map<string, ModManifest | null>} */
+    const manifests = new Map();
 
     let serverUrl = "";
     let wsServerUrl = "";
@@ -82,13 +84,10 @@ function start(settings = {}) {
     settings = Object.assign({}, defaultSettings, settings);
     const logger = settings.logger || console;
     const rootDirectoryAbsolutePath = path.resolve(settings.root);
-    const manifestPath = path.join(rootDirectoryAbsolutePath, manifestName);
 
     if (!fs.existsSync(rootDirectoryAbsolutePath)) {
         throw `The path '${rootDirectoryAbsolutePath}' does not exist.`;
     }
-
-    setupManifestListener();
 
     const app = connect();
     const serveStaticFiles = serveStatic(settings.root, { index: ["index.html", "index.htm"] });
@@ -99,18 +98,8 @@ function start(settings = {}) {
     app.use(corsHeaders);
     app.use(preflight);
 
-    if (settings.allowProjectRoot) {
-        // We need to be able to retrieve the absolute path to the project root to
-        // enable source maps when debugging scripts in action mods.
-        app.use("/modProjectRoot", (req, res, next) => {
-            res.setHeader("Content-Type", "text/plain; charset=UTF-8");
-            res.write(rootDirectoryAbsolutePath);
-            res.end();
-        });
-    }
-
-    // API endpoints for Spotfire
-    app.use("/@spotfire/api/snapshot", snapshot);
+    // API endpoints for Spotfire. Those of a mod live in the mod's folder, so that one server can serve several mods.
+    app.use(modEndpoints);
     app.use("/@spotfire/api/info", info);
 
     app.use(checkIfPartOfManifest);
@@ -144,6 +133,7 @@ function start(settings = {}) {
         // @ts-ignore
         wsServerUrl = "ws://" + address.address + ":" + address.port;
         logger.log(colors.green('Serving "%s" at %s'), settings.root, serverUrl);
+        logMods();
 
         // Launch the default browser
         if (settings.open) {
@@ -167,7 +157,7 @@ function start(settings = {}) {
     server.listen(settings.port, settings.host);
 
     const reloadInstances = _.debounce(() => {
-        readExternalResources();
+        manifests.clear();
         let openConnections = [...wss.clients].filter((client) => client.readyState == ws.OPEN);
 
         if (!openConnections.length) {
@@ -226,7 +216,7 @@ function start(settings = {}) {
             "content-security-policy",
             `sandbox allow-scripts; default-src 'self' 'unsafe-eval' 'unsafe-inline' blob: data: ${[
                 ...allowedOrigins.values(),
-                ...declaredExternalResourcesInManifest
+                ...(nearestManifest(cleanUrl(req.url))?.externalResources ?? [])
             ].join(" ")} ${wsServerUrl}`
         );
 
@@ -237,81 +227,164 @@ function start(settings = {}) {
     }
 
     /**
-     * Middleware to warn for files missing from manifest.
+     * Middleware to warn for files missing from the manifest of their mod.
      *
      * @param {connect.IncomingMessage} req
      * @param {http.ServerResponse} res
      * @param {connect.NextFunction} next
      */
     function checkIfPartOfManifest(req, res, next) {
-        let url = cleanUrl(req.url).slice(1);
-
-        // Do not report ugly error.
-        if (!settings.allowProjectRoot && url === "modProjectRoot") {
-            next();
-        }
-
-        if (manifestFiles.length && url != manifestName && !manifestFiles.includes(url)) {
-            logger.log(colors.yellow(`Mod manifest warning: '${url}' is not listed in the files list.`));
+        const url = cleanUrl(req.url);
+        const manifest = nearestManifest(url);
+        const file = manifest ? url.slice(manifest.folder.length) : "";
+        if (manifest?.files.length && file !== manifestName && file !== "modProjectRoot" && !manifest.files.includes(file)) {
+            logger.log(colors.yellow(`Mod manifest warning: '${url.slice(1)}' is not listed in the files list.`));
         }
 
         next();
     }
 
     /**
-     * Read external resources from the mod manifest placed in the root directory.
+     * Logs where the mods are when the root folder has no manifest of its own.
      */
-    function setupManifestListener() {
-        if (!fs.existsSync(manifestPath)) {
+    function logMods() {
+        if (fs.existsSync(path.join(rootDirectoryAbsolutePath, manifestName))) {
+            return;
+        }
+
+        const folders = findModFolders(rootDirectoryAbsolutePath, 3);
+        if (!folders.length) {
             logger.log(
                 colors.yellow("Could not find a mod-manifest.json in the root directory"),
                 colors.yellow(rootDirectoryAbsolutePath)
             );
-
             return;
         }
 
-        readExternalResources();
+        logger.log(colors.green("Serving %d mod%s. Connect Spotfire to the URL of each:"), folders.length, folders.length > 1 ? "s" : "");
+        for (const folder of folders) {
+            logger.log(colors.green("  %s%s"), serverUrl, folder);
+        }
     }
 
-    function readExternalResources() {
+    /**
+     * Finds the manifest of the mod a URL path belongs to: the nearest mod-manifest.json in its folder or above it.
+     *
+     * @param {string} url
+     * @returns {ModManifest | null}
+     */
+    function nearestManifest(url) {
+        let folder = url.slice(0, url.lastIndexOf("/") + 1);
+        while (folder) {
+            if (!manifests.has(folder)) {
+                manifests.set(folder, readManifest(folder));
+            }
+
+            const manifest = manifests.get(folder);
+            if (manifest || folder === "/") {
+                return manifest ?? null;
+            }
+
+            folder = folder.slice(0, folder.lastIndexOf("/", folder.length - 2) + 1);
+        }
+
+        return null;
+    }
+
+    /**
+     * Reads the manifest in a URL folder such as /mods/a/, or returns null when there is none.
+     *
+     * @param {string} folder
+     * @returns {ModManifest | null}
+     */
+    function readManifest(folder) {
+        const directory = resolveFolder(folder);
+        if (!directory) {
+            return null;
+        }
+
         try {
-            const content = fs.readFileSync(manifestPath, { encoding: "utf-8" });
-            let json = JSON.parse(content);
-            declaredExternalResourcesInManifest = json.externalResources || [];
-            manifestFiles = [...(json.files || []), json.icon];
+            const json = JSON.parse(fs.readFileSync(path.join(directory, manifestName), { encoding: "utf-8" }));
+            const files = [...(json.files || []), json.icon];
 
             // Agents share the same shape as scripts, both declare a file and an optional icon.
             for (const script of [...(json.scripts || []), ...(json.agents || [])]) {
                 if (script.file) {
-                    manifestFiles.push(script.file);
+                    files.push(script.file);
                 }
 
                 if (script.icon) {
-                    manifestFiles.push(script.icon);
+                    files.push(script.icon);
                 }
             }
 
             if (json.skills) {
                 for (const skill of json.skills) {
                     if (skill.icon) {
-                        manifestFiles.push(skill.icon);
+                        files.push(skill.icon);
                     }
 
                     // The instructions are implicitly read from the skill folder. Any references
                     // and assets are listed in the files list like all other resources.
                     if (skill.id) {
-                        manifestFiles.push(`skills/${skill.id}/SKILL.md`);
+                        files.push(`skills/${skill.id}/SKILL.md`);
                     }
                 }
             }
+
+            return { folder, externalResources: json.externalResources || [], files };
         } catch (err) {
-            declaredExternalResourcesInManifest = [];
-            manifestFiles = [];
-            if (err.code !== "ENOENT") {
-                logger.error("Could not read mod manifest:", err.message);
+            if (err.code === "ENOENT" || err.code === "ENOTDIR") {
+                return null;
             }
+
+            logger.error("Could not read mod manifest:", err.message);
+            return { folder, externalResources: [], files: [] };
         }
+    }
+
+    /**
+     * Resolves a URL folder such as /mods/a/ to its directory, or returns null when it is outside the served root.
+     *
+     * @param {string} folder
+     */
+    function resolveFolder(folder) {
+        let decoded;
+        try {
+            decoded = decodeURIComponent(folder);
+        } catch {
+            return null;
+        }
+
+        const directory = path.resolve(rootDirectoryAbsolutePath, `.${decoded}`);
+        const relative = path.relative(rootDirectoryAbsolutePath, directory);
+        return relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative) ? null : directory;
+    }
+
+    /**
+     * Middleware for the endpoints Spotfire calls in the folder of a mod: its snapshot and, when allowed, its project
+     * root, which lets Spotfire map the scripts of action mods back to their sources when debugging.
+     *
+     * @param {connect.IncomingMessage} req
+     * @param {http.ServerResponse} res
+     * @param {connect.NextFunction} next
+     */
+    function modEndpoints(req, res, next) {
+        const match = /^(\/(?:.*\/)?)(@spotfire\/api\/snapshot|modProjectRoot)$/.exec(cleanUrl(req.url));
+        const directory = match && resolveFolder(match[1]);
+        if (!match || !directory || (match[2] === "modProjectRoot" && !settings.allowProjectRoot)) {
+            next();
+            return;
+        }
+
+        if (match[2] === "modProjectRoot") {
+            res.setHeader("Content-Type", "text/plain; charset=UTF-8");
+            res.write(directory);
+            res.end();
+            return;
+        }
+
+        snapshot(req, res, directory);
     }
 
     /**
@@ -354,13 +427,13 @@ function start(settings = {}) {
     }
 
     /**
-     * Middleware for taking a snapshot of the mod files.
+     * Takes a snapshot of the files of the mod in a directory.
      *
      * @param {connect.IncomingMessage} req
      * @param {http.ServerResponse} res
-     * @param {connect.NextFunction} next
+     * @param {string} directory
      */
-    function snapshot(req, res, next) {
+    function snapshot(req, res, directory) {
         if (
             !req.method ||
             req.method !== "POST" ||
@@ -397,7 +470,7 @@ function start(settings = {}) {
                     throw new Error("Missing property 'filePaths'");
                 }
 
-                res.write(JSON.stringify(takeSnapshot(manifestFiles.filePaths)));
+                res.write(JSON.stringify(takeSnapshot(directory, manifestFiles.filePaths)));
             } catch (e) {
                 res.statusCode = 400;
                 res.write(
@@ -520,17 +593,52 @@ function cacheHeaders(req, res, next) {
 }
 
 /**
- * Records the modified time (ms since UNIX epoch) of the requested files.
+ * Lists the folders, as URL paths such as /mods/a/, that hold a mod-manifest.json below a directory.
+ * @param {string} directory
+ * @param {number} depth
+ * @param {string} folder
+ * @returns {string[]}
+ */
+function findModFolders(directory, depth, folder = "/") {
+    /** @type {string[]} */
+    const found = [];
+    let entries;
+    try {
+        entries = fs.readdirSync(directory, { withFileTypes: true });
+    } catch {
+        return found;
+    }
+
+    for (const entry of entries) {
+        if (!entry.isDirectory() || entry.name === "node_modules" || entry.name.startsWith(".")) {
+            continue;
+        }
+
+        const child = path.join(directory, entry.name);
+        const childFolder = `${folder}${encodeURIComponent(entry.name)}/`;
+        if (fs.existsSync(path.join(child, manifestName))) {
+            found.push(childFolder);
+        } else if (depth > 1) {
+            found.push(...findModFolders(child, depth - 1, childFolder));
+        }
+    }
+
+    return found;
+}
+
+/**
+ * Records the modified time (ms since UNIX epoch) of the requested files, relative to the folder of their mod.
+ * @param {string} directory
  * @param {string[]} filePaths
  */
-function takeSnapshot(filePaths) {
+function takeSnapshot(directory, filePaths) {
     /**
      * @type {[string, number][]}
      */
     const snapshot = [];
     for (const filePath of filePaths) {
         try {
-            const stats = fs.statSync(filePath);
+            const stats = fs.statSync(path.resolve(directory, filePath));
             snapshot.push([filePath, stats.mtimeMs]);
         } catch (e) {
             snapshot.push([filePath, 0]);

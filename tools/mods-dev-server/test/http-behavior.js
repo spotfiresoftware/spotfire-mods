@@ -178,3 +178,66 @@ describe("multiple instances", function () {
             .expect(200, done);
     });
 });
+
+describe("several mods in one server", function () {
+    const multiModServer = require("../server").start({
+        root: path.join(__dirname, "multi-mod"),
+        open: false,
+        port: 0,
+        allowProjectRoot: true
+    });
+
+    after(() => multiModServer.close());
+
+    it("uses the external resources of the mod a file belongs to in the CSP header", function (done) {
+        test(multiModServer)
+            .get("/a/index.html")
+            .expect((res) => {
+                const csp = res.headers["content-security-policy"];
+                if (!csp.includes("http://a.example.com") || csp.includes("http://b.example.com")) {
+                    throw new Error(`Expected only mod a's external resources in CSP: ${csp}`);
+                }
+            })
+            .expect(200, done);
+    });
+
+    it("takes the snapshot of a mod relative to its folder", function (done) {
+        test(multiModServer)
+            .post("/b/@spotfire/api/snapshot")
+            .set("Content-Type", "application/json; charset=utf-8")
+            .send(JSON.stringify({ filePaths: ["main.js", "missing.js"] }))
+            .expect((res) => {
+                const [[mainJs, mainJsTime], [missing, missingTime]] = res.body.snapshot;
+                if (mainJs !== "main.js" || !(mainJsTime > 0) || missing !== "missing.js" || missingTime !== 0) {
+                    throw new Error(`Unexpected snapshot: ${JSON.stringify(res.body)}`);
+                }
+            })
+            .expect(200, done);
+    });
+
+    it("reports the folder of a mod as its project root", function (done) {
+        test(multiModServer)
+            .get("/a/modProjectRoot")
+            .expect(path.join(__dirname, "multi-mod", "a"))
+            .expect(200, done);
+    });
+
+    it("refuses mod endpoints outside the served root", function (done) {
+        test(multiModServer).get("/%2e%2e/modProjectRoot").expect(404, done);
+    });
+});
+
+describe("snapshot of a mod in the root folder", function () {
+    it("is relative to the served root, not to the working directory", function (done) {
+        test(devServer)
+            .post("/@spotfire/api/snapshot")
+            .set("Content-Type", "application/json; charset=utf-8")
+            .send(JSON.stringify({ filePaths: ["main.css"] }))
+            .expect((res) => {
+                if (!(res.body.snapshot[0][1] > 0)) {
+                    throw new Error(`Unexpected snapshot: ${JSON.stringify(res.body)}`);
+                }
+            })
+            .expect(200, done);
+    });
+});
