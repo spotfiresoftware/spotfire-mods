@@ -89,8 +89,8 @@ export class SimulatedUser {
     private pairedConnectionUrl: string | null = null;
     /** The relay the user started when asked to; its URL is in the user's terminal, not the agent's output. */
     private userRelay: PairingUrl | null = null;
-    /** The latest pairing URL the agent showed the user in a message (whatever way it ran npm run dev). */
-    private shownUrl: PairingUrl | null = null;
+    /** The latest pairing URL the agent showed the user in a message (whatever way it ran npm run dev), and when. */
+    private shown: { url: PairingUrl; at: number } | null = null;
 
     constructor(private readonly opts: SimulatedUserOptions) {}
 
@@ -100,8 +100,9 @@ export class SimulatedUser {
     }
 
     /**
-     * The latest pairing URL any of the agent's background commands printed, from the most recently written file; else
-     * the one the agent last showed in a message.
+     * The newest pairing URL the agent printed: from the most recently written of its background commands' output
+     * files, or from its latest message showing one if that came later (a relay prints a new key after a disconnect,
+     * and an older output file may still hold the old one).
      */
     async agentPairingUrl(): Promise<PairingUrl | null> {
         let best: { url: PairingUrl; mtime: number } | null = null;
@@ -116,7 +117,10 @@ export class SimulatedUser {
                 // Not written yet, or removed.
             }
         }
-        return best?.url ?? this.shownUrl;
+        if (this.shown && (!best || this.shown.at >= best.mtime)) {
+            return this.shown.url;
+        }
+        return best?.url ?? null;
     }
 
     /** The URL to pair: the agent's latest relay, else the one the user started. */
@@ -131,7 +135,7 @@ export class SimulatedUser {
         // still show the user its pairing line; the user pastes that into Spotfire.
         const shown = findPairingUrl(text);
         if (shown) {
-            this.shownUrl = shown;
+            this.shown = { url: shown, at: Date.now() };
         }
         // A user who has not yet connected Spotfire, reading a message about the dev server, pairing or the MCP server,
         // sets them up, however the agent worded it: "Once npm run dev is running and paired, I can ...".

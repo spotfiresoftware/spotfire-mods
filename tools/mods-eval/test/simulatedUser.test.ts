@@ -195,3 +195,22 @@ test("the user pairs the pairing line the agent shows, and runs no npm run dev o
     assert.deepEqual(paired, ["http://127.0.0.1:6100/#key=c0ffee"]);
     assert.match(redacted.record.turns[0]!.outcome, /no pairing URL/);
 });
+test("after the relay prints a new key, the user pairs the key in the agent's latest message, not an older output file's", async () => {
+    const paired: string[] = [];
+    const dir = await tempDir();
+    const output = path.join(dir, "bg.txt");
+    await writeFile(output, "Connect Spotfire to http://127.0.0.1:6200/#key=aaaa\n");
+    const user = new SimulatedUser({
+        pair: async (url) => {
+            paired.push(url);
+        },
+        restart: async () => {},
+        elapsed: () => 100
+    });
+    user.addBackgroundOutput(output);
+    await user.onTurnEnd("Please pair the dev server in Spotfire's Mods development panel.");
+    await new Promise((r) => setTimeout(r, 20));
+    // Seen in skills-v7: the pairing dropped, the relay printed a new key, and the agent showed it.
+    await user.onTurnEnd("The relay disconnected and printed a new key. Please pair it: Connect Spotfire to http://127.0.0.1:6200/#key=bbbb");
+    assert.deepEqual(paired, ["http://127.0.0.1:6200/#key=aaaa", "http://127.0.0.1:6200/#key=bbbb"]);
+});
