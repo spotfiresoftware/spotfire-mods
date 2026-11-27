@@ -89,6 +89,8 @@ export class SimulatedUser {
     private pairedConnectionUrl: string | null = null;
     /** The relay the user started when asked to; its URL is in the user's terminal, not the agent's output. */
     private userRelay: PairingUrl | null = null;
+    /** The latest pairing URL the agent showed the user in a message (whatever way it ran npm run dev). */
+    private shownUrl: PairingUrl | null = null;
 
     constructor(private readonly opts: SimulatedUserOptions) {}
 
@@ -97,7 +99,10 @@ export class SimulatedUser {
         this.outputs.add(file);
     }
 
-    /** The latest pairing URL any of the agent's background commands printed, from the most recently written file. */
+    /**
+     * The latest pairing URL any of the agent's background commands printed, from the most recently written file; else
+     * the one the agent last showed in a message.
+     */
     async agentPairingUrl(): Promise<PairingUrl | null> {
         let best: { url: PairingUrl; mtime: number } | null = null;
         for (const file of this.outputs) {
@@ -111,7 +116,7 @@ export class SimulatedUser {
                 // Not written yet, or removed.
             }
         }
-        return best?.url ?? null;
+        return best?.url ?? this.shownUrl;
     }
 
     /** The URL to pair: the agent's latest relay, else the one the user started. */
@@ -122,9 +127,15 @@ export class SimulatedUser {
     /** The reply to the agent's turn-ending message, or null when it is done (or the turns are used up). */
     async onTurnEnd(text: string): Promise<string | null> {
         let reason = classifyStop(text);
+        // An agent that ran npm run dev where the harness can't read it (e.g. `(npm run dev > /tmp/dev.log &)`) can
+        // still show the user its pairing line; the user pastes that into Spotfire.
+        const shown = findPairingUrl(text);
+        if (shown) {
+            this.shownUrl = shown;
+        }
         // A user who has not yet connected Spotfire, reading a message about the dev server, pairing or the MCP server,
         // sets them up, however the agent worded it: "Once npm run dev is running and paired, I can ...".
-        const setup = reason === "done" && this.record.pairedAtMs === null && mentionsSetup(text);
+        const setup = reason === "done" && this.record.pairedAtMs === null && (mentionsSetup(text) || shown !== null);
         if (setup) {
             reason = "pair+restart";
         }

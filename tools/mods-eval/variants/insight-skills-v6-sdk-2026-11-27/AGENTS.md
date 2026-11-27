@@ -92,9 +92,10 @@ Verify each script and skill you write or change, level by level; don't go on un
    project. Each project runs its own, on a free port it picks itself. Other Spotfire development servers or relays on
    the machine, on any port, belong to other projects: never reuse, stop or connect to them. Run `npm run dev` from the
    project folder, unless it is already running from this folder: in a terminal the user can see if your client has
-   one (e.g. VS Code), otherwise as a background command whose output you can read. Show the user the
-   `Connect Spotfire to http://127.0.0.1:<port>/#key=…` line it prints and ask them to pair it in Spotfire's Mods
-   development panel; keep the URL and key private, and don't wait for anything else. The coding client starts the
+   one (e.g. VS Code), otherwise as a background command whose output you can read. Show the user the whole
+   `Connect Spotfire to http://127.0.0.1:<port>/#key=…` line it prints, key included (Spotfire needs the key to pair, and
+   the URL works only on this machine), and ask them to pair it in Spotfire's Mods development panel; keep the URL out of
+   files, commits and anything else you write, and don't wait for anything else. The coding client starts the
    project's `spotfire` MCP server itself; it attaches to this project's development server only. Its tools include
    `connect_mod` and `run_verification`. If you don't see them, search your available tools for `connect_mod` before
    concluding they're missing. If they're still missing once it is paired, ask the user to restart the `spotfire` MCP

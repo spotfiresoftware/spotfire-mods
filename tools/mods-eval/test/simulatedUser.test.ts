@@ -169,3 +169,29 @@ test("a user who has not connected Spotfire sets it up when the agent's message 
     const other = new SimulatedUser({ pair: async () => {}, restart: async () => {}, elapsed: () => 0 });
     assert.equal(await other.onTurnEnd("Done. The build passes and I updated the README."), null);
 });
+test("the user pairs the pairing line the agent shows, and runs no npm run dev of its own; a redacted key pairs nothing", async () => {
+    const paired: string[] = [];
+    let starts = 0;
+    const options = {
+        pair: async (url: string) => {
+            paired.push(url);
+        },
+        restart: async () => {},
+        startDevServer: async () => {
+            starts++;
+            throw new Error("A development relay is already running for this project.");
+        },
+        elapsed: () => 100
+    };
+    // Seen in skills-v7: the agent ran `(npm run dev > /tmp/dev.log 2>&1 &)`, which the harness can't read.
+    const user = new SimulatedUser(options);
+    const shown = "The dev server is running. Pair it in Spotfire's Mods development panel:\n\nConnect Spotfire to http://127.0.0.1:6100/#key=c0ffee\n\nThen I'll run the checks.";
+    assert.equal(await user.onTurnEnd(shown), PAIR_REPLY);
+    assert.deepEqual(paired, ["http://127.0.0.1:6100/#key=c0ffee"]);
+    assert.equal(starts, 0);
+
+    const redacted = new SimulatedUser(options);
+    await redacted.onTurnEnd("Pair it in Spotfire: Connect Spotfire to http://127.0.0.1:6101/#key=…");
+    assert.deepEqual(paired, ["http://127.0.0.1:6100/#key=c0ffee"]);
+    assert.match(redacted.record.turns[0]!.outcome, /no pairing URL/);
+});
