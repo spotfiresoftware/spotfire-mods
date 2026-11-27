@@ -18,8 +18,14 @@ if (!source || !target) {
     console.error("usage: build-sdk-variant.mjs <source variant> <target variant>");
     process.exit(2);
 }
+// The target's own VARIANT.md (it describes the sdk form, not the source) survives a rebuild.
+const variantFile = path.join(target, "VARIANT.md");
+const ownVariant = existsSync(variantFile) ? readFileSync(variantFile, "utf8") : null;
 rmSync(target, { recursive: true, force: true });
 cpSync(source, target, { recursive: true });
+if (ownVariant !== null) {
+    writeFileSync(variantFile, ownVariant);
+}
 
 // `docs/` as a path from the project root: not part of a longer path or a URL (".../spotfire-mods/docs/").
 const ROOT_DOCS = /(?<![\w./@-])docs\//g;
@@ -41,6 +47,17 @@ function walk(dir) {
 }
 walk(target);
 
+const agents = path.join(target, "AGENTS.md");
+const apiHeading = "## The Spotfire API\n\n";
+const where =
+    "The project's knowledge (guides, design patterns, pitfalls, the API index) ships with the mods SDK, in\n" +
+    `\`${SDK}\`, and matches the installed SDK version. Searches that respect\n` +
+    "`.gitignore` skip `node_modules`: read those files by path, or search that folder by giving it as the path.\n\n";
+const agentsText = readFileSync(agents, "utf8").replace(/\r\n/g, "\n");
+if (!agentsText.includes(apiHeading)) {
+    throw new Error(`${agents}: no "## The Spotfire API" section; update build-sdk-variant.mjs`);
+}
+writeFileSync(agents, agentsText.replace(apiHeading, apiHeading + where));
 const generator = path.join(target, "docs", "spotfire-api", "generate-index.mjs");
 if (existsSync(generator)) {
     const text = readFileSync(generator, "utf8");

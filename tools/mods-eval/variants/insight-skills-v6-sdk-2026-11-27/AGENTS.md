@@ -110,10 +110,9 @@ Verify each script and skill you write or change, level by level; don't go on un
    change before it is undone with an assertion script (`assertionScriptId`, a script of the same mod that throws when
    the change is wrong) or a rendered image (`render`).
 
-If the `spotfire` MCP server is **not available or the connection fails**, don't stop; tell the user:
+If Spotfire's tools are **not available or the connection fails**, don't stop; tell the user:
 
-> ⚠️ Level 2–3 verification skipped: could not connect to the Spotfire MCP server
-> (`spotfire` in `.mcp.json`).
+> ⚠️ Level 2–3 verification skipped: could not connect to Spotfire's MCP server.
 > Only Level 1 (TypeScript check and build) was run.
 > The script has not been executed in Spotfire.
 

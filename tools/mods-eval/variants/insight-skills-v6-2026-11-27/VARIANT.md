@@ -15,7 +15,7 @@ separate author without access to `variants/`, after this variant was frozen).
 | **Pitfall: an aggregate inside an aggregate fails on an axis**; put the weight in a calculated column; render to see it | ads-npv-double-count: 7 of 12 runs used `Sum(x / Count() OVER ([id]))` on an axis |
 | **Level 1 runs the project's tests** and updates a test that pins the old behaviour | 2 of 3 v5.1 runs (and others) left the mod's unit tests failing after a fix |
 | **Level 2 for any client:** run `npm run dev` in a visible terminal or as a background command, show the user the pairing line | 0 of 72 agents started it themselves; all asked the user |
-| **Tool names:** `connect_mod` and `run_verification` by name; the document tools described by what they do, "currently `search_entities`"; tables as `/Analysis/Data/Tables[...]` | v5.1-caps (no names) reached Spotfire less often; v5's `search_document_entities` and `/Data/Tables[...]` are stale, and every arm got `bad_arguments` first |
+| **Tool names:** `connect_mod` and `run_verification` by name; the other Spotfire tools (entity search and description, the function catalog) described by what they do, "currently `search_entities`"; no client-specific names (no `mcp__spotfire__…` prefix or `.mcp.json`); tables as `/Analysis/Data/Tables[...]` | v5.1-caps (no names) reached Spotfire less often; v5's `search_document_entities` and `/Data/Tables[...]` are stale, and every arm got `bad_arguments` first |
 
 ## Apply
 

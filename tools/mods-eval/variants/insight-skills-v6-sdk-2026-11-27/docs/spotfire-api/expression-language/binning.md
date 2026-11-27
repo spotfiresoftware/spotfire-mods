@@ -21,8 +21,8 @@ BinByDateTime([OrderDate], "Year.Month", 1)
 `BinByEvenIntervals` divides the value range into equal-width intervals. Specific limits are
 the break points. `BinByDateTime` takes a hierarchy string and pruning level; examples include
 `"Year"`, `"Year.Quarter"`, and `"Year.Month"`. The catalog also has `BinByEvenDistribution`;
-do not assume “even” names mean the same binning strategy—ask `describe_functions` for the
-source table.
+do not assume “even” names mean the same binning strategy—ask Spotfire's tool that describes functions (currently
+`describe_functions`) about the source table.
 
 **Verified:** all three bin functions were valid; sampled outputs included `x < 6376.87`,
 `1000.00 < x ≤ 2000.00`, and `2025.Sep`.

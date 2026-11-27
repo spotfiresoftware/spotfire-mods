@@ -10,8 +10,8 @@ Read only the topic you need. Every example was checked on Spotfire against the 
 ## Rules
 
 - Only functions that exist: there is no `IsNull`, `Coalesce`, `IFNULL` or `NVL`; use `SN(value, fallback)` or
-  `If([x] Is Null, fallback, [x])`. Check a function with the Spotfire MCP tools `list_available_functions` and
-  `describe_functions` (with the table name).
+  `If([x] Is Null, fallback, [x])`. Check a function with Spotfire's tools that list and describe the functions available
+  for a table (currently `list_available_functions` and `describe_functions`).
 - Check an expression before you rely on it: add the calculated column in a script and read `IsValid`.
 - Years: `Sum(If(Year([Date]) = 2026, [Amount]))`; `OVER (Intersect([Group], Year([Date])))` is invalid.
 - Axes: categorical `<[Column]>`, continuous `[Column]` or an aggregation; several measures need

@@ -2,28 +2,26 @@
 
 ## Rules
 
-- `list_available_functions` / `describe_functions` (Spotfire MCP, with the table name) list the functions that exist.
+- Spotfire's tools that list and describe the functions available for a table (currently `list_available_functions` and
+  `describe_functions`) tell you which functions exist.
 - In a script, add the calculated column and read `IsValid`; an invalid expression doesn't fail the build.
 - Error messages and their fixes: the table at the end.
 
 ## Check the catalog first
 
-Functions are source-specific. Ask the MCP server for the table you will use:
+Functions are source-specific. Ask Spotfire about the table you will use, with two of its tools:
 
-```text
-mcp__spotfire__list_available_functions
-  { "TableName": "Sales", "NameFilter": "SN" }
-mcp__spotfire__describe_functions
-  { "TableName": "Sales", "Names": ["SN", "Year", "DateDiff"] }
-```
+- **The tool that lists the functions available for a table** (currently `list_available_functions`): give it the table;
+  filters by name, section or category narrow the list.
+- **The tool that describes functions** (currently `describe_functions`): give it the table and the function names; it
+  returns each function's signature and description.
 
-`list_available_functions` requires `TableName`; optional `NameFilter`, `SectionFilter`, and
-`CategoryFilter` narrow names. `describe_functions` requires `TableName` and a `Names` array.
-Live results: `SN`, `Year`, `DateDiff`, `$esc`, `$map` were present; `IsNull` and `Coalesce`
-returned “No functions found matching the filters.” These tools list/describe functions; they
-do not replace a table-specific validity probe.
+The tools' own descriptions give their exact arguments. Live results: `SN`, `Year`, `DateDiff`, `$esc`, `$map` were
+present; `IsNull` and `Coalesce` returned “No functions found matching the filters.” These tools list and describe
+functions; they do not replace a table-specific validity probe.
 
-**Verified:** `list_available_functions` returned no `IsNull` or `Coalesce`, and `describe_functions` returned the live descriptions for `SN`, `Year`, `DateDiff`, `$esc`, and `$map`.
+**Verified:** listing returned no `IsNull` or `Coalesce`, and describing returned the live descriptions for `SN`,
+`Year`, `DateDiff`, `$esc`, and `$map`.
 
 ## Preflight a calculated column
 

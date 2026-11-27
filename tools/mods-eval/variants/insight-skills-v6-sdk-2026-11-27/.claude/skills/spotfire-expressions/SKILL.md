@@ -13,8 +13,8 @@ Rules that agents broke:
 
 - **Only functions that exist.** `IsNull`, `Coalesce`, `IFNULL` and `NVL` do not exist. Use
   `SN(value, fallback)`, `If([x] Is Null, ...)`, `[x] Is Not Null`.
-- **Check a function before you rely on it:** the Spotfire MCP tools `list_available_functions`
-  and `describe_functions` (with the table name) list the functions and their signatures.
+- **Check a function before you rely on it:** Spotfire's tools that list and describe the functions available for a
+  table (currently `list_available_functions` and `describe_functions`) give the functions and their signatures.
 - **Check the expression before you ship it:** in a script, add the calculated column and read
   `IsValid`; `run_verification` shows the result. An invalid expression does not fail the
   build.
