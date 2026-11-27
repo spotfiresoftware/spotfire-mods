@@ -55,7 +55,7 @@ This command is run as part of the default Visual Studio Code build target and i
 | Option  | Description                                                                             |
 | ------- | --------------------------------------------------------------------------------------- |
 | --watch | Starts a file watcher which rebuilds the mod when its source files change.              |
-| --debug | Produces artifacts unminifed with source maps (unless overridden by esbuild.config.js). |
+| --debug | Produces artifacts unminifed with source maps, inline in scripts so Spotfire can map their stacks (unless overridden by esbuild.config.js). |
 
 #### add-script
 

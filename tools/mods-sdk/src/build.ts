@@ -790,7 +790,9 @@ async function buildActionMod({
         bundle: true,
         format: isEsm ? "esm" : "iife",
         minify: !debug,
-        sourcemap: debug,
+        // Inline, so the map travels with the script into Spotfire and maps the stacks run_verification reports.
+        sourcemap: debug ? "inline" : false,
+        sourcesContent: false,
         // Folders under 'scripts' are kept in the output, e.g.
         // 'scripts/agents/my-agent.ts' becomes 'build/agents/my-agent.js'.
         outbase: scriptsDir,

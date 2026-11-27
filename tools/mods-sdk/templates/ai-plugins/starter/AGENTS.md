@@ -80,12 +80,15 @@ Verify each script and skill you write or change, level by level; don't go on un
    with the server URL from `npm run dev:status`, without any `#key=...` fragment (`http://127.0.0.1:<port>/`), again after every manifest
    change. Then `run_verification` with the mod's `id`, the script id and its arguments; pass a data table as its
    address (`/Data/Tables[...]`, from `search_document_entities` with `Type: "DataTable"`), never its name. Passed
-   means `"Passed": true`; otherwise read `Script.Error`, `Script.SourceStack` and any `Script.SourceMapWarning`
-   or `Script.SourceMapError`. For a **read-only script**, check
-   the figures in `Script.Result` against a total you know or one from querying the data.
+   means `"Passed": true`; otherwise read `Script.Error`, `Script.SourceStack` (the stack in your TypeScript
+   sources, from the source map `npm run build:dev` inlines) and any `Script.SourceMapError`. For a **read-only
+   script**, check the figures in `Script.Result` against a total you know or one from querying the data.
 3. **Level 3, transactional:** `run_verification` runs an action script in a transaction and undoes it. Check the
    change before it is undone with an assertion script (`assertionScriptId`, a script of the same mod that throws when
-   the change is wrong) or a rendered image (`render`).
+   the change is wrong).
+
+**Before publishing**, build without `--debug` (`npm run build`): development builds are unminified and carry an
+inline source map.
 
 If the `spotfire` MCP server is **not available or the connection fails**, don't stop; tell the user:
 

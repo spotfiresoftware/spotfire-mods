@@ -2,7 +2,7 @@ import { describe, expect, test } from "@jest/globals";
 import { build, generateEnvFile } from "../src/build";
 import { addScript } from "../src/add-script";
 import path from "path";
-import { existsSync } from "fs";
+import { existsSync, readFileSync } from "fs";
 import { ApiVersion, Manifest, ManifestParameter, ModType } from "../src/utils";
 import { assertError, assertSuccess, setupProject } from "./test-utils";
 import { addParameter } from "../src/add-parameter";
@@ -18,7 +18,7 @@ describe("build.ts", () => {
         const envPath = path.join(project, "env.d.ts");
         const esbuildConfig = path.join(project, "esbuild.config.js");
 
-        test("sourcemap exists", async () => {
+        test("debug build inlines its source map", async () => {
             await setupProject(project, ModType.Action);
 
             await build({
@@ -32,8 +32,9 @@ describe("build.ts", () => {
                 quiet: true,
             });
 
-            const sourceMapPath = path.join(buildDir, "my-script.js.map");
-            expect(existsSync(sourceMapPath)).toBeTruthy();
+            const script = readFileSync(path.join(buildDir, "my-script.js"), "utf8");
+            expect(script).toMatch(/\/\/# sourceMappingURL=data:application\/json;base64,/);
+            expect(existsSync(path.join(buildDir, "my-script.js.map"))).toBeFalsy();
         });
 
         test("types get converted", async () => {
