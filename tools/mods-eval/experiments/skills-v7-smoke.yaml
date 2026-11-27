@@ -1,0 +1,37 @@
+# skills-v7 smoke: one trial per task and arm, to find grading errors before the full run.
+name: skills-v7-smoke
+tasks:
+  - ../tasks/skills-v6/ads-npv-double-count.yaml
+  - ../tasks/skills-v6/ads-recording-fanout.yaml
+  - ../tasks/skills-v6/ads-disposition-bookmark.yaml
+  - ../tasks/skills-v6/user-date-hierarchy.yaml
+  - ../tasks/skills-v6/user-filter-panel.yaml
+  # skills-v7 (held out): added when calibrated
+variants:
+  - name: insight-skills-v5-relay-2026-11-18
+    dir: ../variants/insight-skills-v5-relay-2026-11-18
+    include: [docs, AGENTS.md, CLAUDE.md, .claude]
+  - name: insight-skills-v6-2026-11-27
+    dir: ../variants/insight-skills-v6-2026-11-27
+    include: [docs, AGENTS.md, CLAUDE.md, .claude]
+  - name: insight-skills-v6-sdk-2026-11-27
+    dir: ../variants/insight-skills-v6-sdk-2026-11-27
+    include: [AGENTS.md, CLAUDE.md, .claude]
+    remove: [docs]
+    sdkKnowledge: docs
+trials: 1
+agent:
+  adapter: claude-code
+  model: claude-sonnet-5-5
+  reasoningEffort: medium
+  disallowedTools: [WebSearch, WebFetch]
+  settingsFile: claude-settings.json
+keepMods: all
+judge:
+  model: claude-opus-5-5
+  votes: 3
+spotfire:
+  fixture: ../fixtures/ads
+proxyPort: 9334
+devServer:
+  relay: true
