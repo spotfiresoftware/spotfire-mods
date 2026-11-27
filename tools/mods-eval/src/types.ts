@@ -131,6 +131,11 @@ export interface KnowledgeVariant {
     /** Paths to delete from the workspace after `include` is applied, e.g. the starter's own docs. */
     remove?: string[];
     /**
+     * A folder under `dir` to install as the knowledge shipped inside the mods SDK
+     * (`node_modules/@spotfire/mods-sdk/knowledge/`), after `node_modules` is restored, instead of in the project.
+     */
+    sdkKnowledge?: string;
+    /**
      * Agent settings for this variant only, over the experiment's `agent`, e.g. the main model, so that the model is a
      * factor within one experiment. Recorded with every run in `run.json` (agent.model, agent.reasoningEffort).
      */

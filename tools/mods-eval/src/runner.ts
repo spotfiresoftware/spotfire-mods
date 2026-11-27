@@ -60,6 +60,7 @@ import type {
 import { harnessInfo } from "./version.js";
 import {
     applyVariant,
+    applySdkKnowledge,
     copySnapshot,
     fingerprintWorkspace,
     gitBaseline,
@@ -396,6 +397,10 @@ export async function runEval(task: EvalTask, opts: RunEvalOptions): Promise<Run
         });
         meta.nodeModulesCacheKey = cache.key;
         progress(`node_modules restored (${cache.hit ? "cache hit" : "cache filled"})`);
+        const sdkFiles = await applySdkKnowledge(opts.variant, ws, sealed.env);
+        if (sdkFiles !== null) {
+            progress(`installed ${sdkFiles} knowledge files in node_modules/@spotfire/mods-sdk/knowledge`);
+        }
 
         const pkg = JSON.parse(await readFile(path.join(ws, "package.json"), "utf8"));
         if (pkg.scripts?.postinstall) {

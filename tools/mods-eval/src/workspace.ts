@@ -10,9 +10,13 @@ import { aggregateHash, exists, listFiles, sha256File, tail } from "./fsUtil.js"
 import { runProcess } from "./proc.js";
 import type { Fingerprint, KnowledgeVariant } from "./types.js";
 
+/** Where a variant's `sdkKnowledge` goes: knowledge shipped inside the mods SDK package rather than in the project. */
+export const SDK_KNOWLEDGE_DIR = "node_modules/@spotfire/mods-sdk/knowledge";
+
 /** Paths an agent reads as instructions, knowledge or configuration. */
 export const AGENT_VISIBLE_ROOTS = [
     "docs",
+    SDK_KNOWLEDGE_DIR,
     "AGENTS.md",
     "CLAUDE.md",
     "CLAUDE.local.md",
@@ -56,6 +60,33 @@ export async function applyVariant(variant: KnowledgeVariant, workspaceDir: stri
         await rm(path.join(workspaceDir, entry), { recursive: true, force: true });
     }
     return entries;
+}
+
+/**
+ * Copies a variant's `sdkKnowledge` folder into the installed mods SDK (`SDK_KNOWLEDGE_DIR`), as a version of the SDK
+ * that ships the knowledge would have it, and writes the API index next to it with the variant's generator, as the SDK
+ * would for its mods-api. To be called after `node_modules` is in place. Returns the files copied, or null.
+ */
+export async function applySdkKnowledge(variant: KnowledgeVariant, workspaceDir: string, env: NodeJS.ProcessEnv): Promise<number | null> {
+    if (!variant.sdkKnowledge) {
+        return null;
+    }
+    const src = path.join(variant.dir, variant.sdkKnowledge);
+    const sdk = path.join(workspaceDir, "node_modules", "@spotfire", "mods-sdk");
+    if (!(await exists(sdk))) {
+        throw new Error(`variant ${variant.name}: sdkKnowledge needs @spotfire/mods-sdk in node_modules`);
+    }
+    const dest = path.join(workspaceDir, SDK_KNOWLEDGE_DIR);
+    await rm(dest, { recursive: true, force: true });
+    await cp(src, dest, { recursive: true, filter: (s) => !SKIPPED.has(path.basename(s)) });
+    const generator = path.join(dest, "spotfire-api", "generate-index.mjs");
+    if (await exists(generator)) {
+        const r = await runProcess(process.execPath, [generator], { cwd: workspaceDir, env, timeoutMs: 120_000 });
+        if (r.exitCode !== 0) {
+            throw new Error(`variant ${variant.name}: the SDK knowledge's API index generator failed: ${tail(r.stderr || r.stdout, 800)}`);
+        }
+    }
+    return (await listFiles(dest, () => false)).length;
 }
 
 /**

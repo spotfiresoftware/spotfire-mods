@@ -442,6 +442,10 @@ function parseVariant(v: Validator, at: string, raw: unknown, base: string): Kno
             v.error(`${at}.remove[${i}]`, "must be a relative path inside the project");
         }
     }
+    const sdkKnowledge = v.string(`${at}.sdkKnowledge`, o.sdkKnowledge, true);
+    if (sdkKnowledge !== undefined && (path.isAbsolute(sdkKnowledge) || sdkKnowledge.split(/[\\/]/).includes(".."))) {
+        v.error(`${at}.sdkKnowledge`, "must be a relative path inside the variant folder");
+    }
     const agentRaw = v.object(`${at}.agent`, o.agent, true);
     let agent: KnowledgeVariant["agent"];
     if (agentRaw) {
@@ -461,6 +465,7 @@ function parseVariant(v: Validator, at: string, raw: unknown, base: string): Kno
         dir: path.resolve(base, v.string(`${at}.dir`, o.dir) ?? ""),
         include,
         ...(remove ? { remove } : {}),
+        ...(sdkKnowledge ? { sdkKnowledge } : {}),
         ...(agent ? { agent } : {})
     };
 }

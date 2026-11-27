@@ -11,10 +11,12 @@ import { test } from "node:test";
 import { exists } from "../src/fsUtil.js";
 import { listFiles } from "../src/fsUtil.js";
 import {
+    applySdkKnowledge,
     applyVariant,
     copySnapshot,
     fingerprintWorkspace,
     hashSnapshot,
+    isKnowledgePath,
     missingScriptFiles,
     rewriteMcpConfigs,
     saveFinalFiles
@@ -177,4 +179,27 @@ test("a stdio spotfire server (the relay's attach adapter) is left as it is", as
     await write(dir, { ".mcp.json": JSON.stringify(stdio) });
     assert.deepEqual(await rewriteMcpConfigs(dir, "http://127.0.0.1:9333/mcp", "http://127.0.0.1:9334/mcp"), []);
     assert.deepEqual(JSON.parse(await readFile(path.join(dir, ".mcp.json"), "utf8")), stdio);
+});
+
+test("sdkKnowledge goes into the installed mods SDK, with the API index its generator writes, and counts as knowledge", async () => {
+    const variant = await tempDir();
+    const ws = await tempDir();
+    await write(variant, {
+        "docs/guides/a.md": "# A",
+        // The generator writes next to itself, as the SDK's would.
+        "docs/spotfire-api/generate-index.mjs":
+            'import { mkdirSync, writeFileSync } from "node:fs"; import path from "node:path"; import { fileURLToPath } from "node:url";' +
+            'const out = path.join(path.dirname(fileURLToPath(import.meta.url)), "index"); mkdirSync(out, { recursive: true });' +
+            'writeFileSync(path.join(out, "README.md"), "index");'
+    });
+    await write(ws, { "node_modules/@spotfire/mods-sdk/package.json": "{}" });
+    assert.equal(await applySdkKnowledge({ name: "v", dir: variant }, ws, process.env), null, "no sdkKnowledge, nothing done");
+    assert.equal(await applySdkKnowledge({ name: "v", dir: variant, sdkKnowledge: "docs" }, ws, process.env), 3);
+    const kb = path.join(ws, "node_modules", "@spotfire", "mods-sdk", "knowledge");
+    assert.equal(await readFile(path.join(kb, "guides", "a.md"), "utf8"), "# A");
+    assert.equal(await readFile(path.join(kb, "spotfire-api", "index", "README.md"), "utf8"), "index");
+    assert.equal(isKnowledgePath("node_modules/@spotfire/mods-sdk/knowledge/guides/a.md"), true);
+    assert.equal(isKnowledgePath("node_modules/@spotfire/mods-api/action-mods/api.d.ts"), false);
+    const fp = await fingerprintWorkspace(ws);
+    assert.ok(Object.keys(fp.files).includes("node_modules/@spotfire/mods-sdk/knowledge/guides/a.md"));
 });
