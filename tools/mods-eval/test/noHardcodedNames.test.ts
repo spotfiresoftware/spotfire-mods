@@ -35,10 +35,10 @@ test("no-hardcoded-names.mjs flags the user's names in strings, expressions and 
         "src/scripts/a.ts": [
             `const total = 'Sum([volume_boe])';`,
             `const id = table.Columns.TryGetValue("asset_id", found.out);`,
-            `const s = "status";`,
+            `const STATUS_COLUMN = "status";`,
             `const t = \`[assets].[Status] = "\${value}"\`;`,
             `const raw = "Sum(volume_boe) OVER (asset_id)";`,
-            `const w = \`\${x} \${"WI"}\`;`,
+            `const w = table.Columns["WI"];`,
             `const r = total / 2 + "[asset_id]";`
         ].join("\n"),
         "src/utils/b.js": `export const KEY = ["production_cost"];\n`
@@ -96,6 +96,51 @@ test("no-hardcoded-names.mjs ignores comments, prose, parameters, module paths, 
     assert.equal(without.code, 1, without.out);
     assert.ok(without.out.includes("src/scripts/created.ts:1: column month"), without.out);
     assert.ok(!without.out.includes("a.ts"), without.out);
+});
+
+test("no-hardcoded-names.mjs counts a plain word only where it names a column or table", async () => {
+    const ws = await workspace({
+        "src/scripts/fp.ts": [
+            `const m = resolveColumn(dataTable, monthColumn, "month", "month");`,
+            `interface Result extends Omit<ProductionFacts, "assets"> { kind: "numeric" | "month" | "any" }`,
+            `const roles: [string, string][] = [["month", o.monthColumn]];`,
+            `const facts = { "status": 1, month: "x" };`,
+            `notify("status");`,
+            `const label = "month";`,
+            `const h = options.title || "month";`
+        ].join("\n"),
+        "src/scripts/hits.ts": [
+            `table.Columns.TryGetValue("status", out);`,
+            `document.Data.Tables.Item.get("assets");`,
+            `const c = findColumn(t, "month");`,
+            `const d = t.Columns["month"];`,
+            `const e = cols.find((c) => c.Name === "status");`,
+            `if ("assets" !== table.Name) {}`,
+            `const KEY_COLUMNS = ["WI"];`,
+            `getColumns(t, ["status"]);`,
+            `const f = getColumn(t, monthColumn ?? "month");`,
+            `const g = (dateColumn ?? "").trim() || "month";`
+        ].join("\n")
+    });
+    const r = check(ws);
+    assert.equal(r.code, 1, r.out);
+    assert.ok(!r.out.includes("fp.ts"), r.out);
+    const lines = r.out.split("\n").filter((l) => l.includes("hits.ts:"));
+    assert.deepEqual(
+        lines.map((l) => l.trim().replace(/ in .*/, "")),
+        [
+            "src/scripts/hits.ts:1: column status",
+            "src/scripts/hits.ts:2: table assets",
+            "src/scripts/hits.ts:3: column month",
+            "src/scripts/hits.ts:4: column month",
+            "src/scripts/hits.ts:5: column status",
+            "src/scripts/hits.ts:6: table assets",
+            "src/scripts/hits.ts:7: column WI",
+            "src/scripts/hits.ts:8: column status",
+            "src/scripts/hits.ts:9: column month",
+            "src/scripts/hits.ts:10: column month"
+        ]
+    );
 });
 
 test("no-hardcoded-names.mjs passes a mod without src and refuses a missing names file", async () => {

@@ -102,8 +102,10 @@ the mod creates (its calculated columns, tables, markings, pages, properties) ma
 - **`names`** (Tier 2 command, the same line in all three tasks):
   `node "{taskDir}/../checks/no-hardcoded-names.mjs" --names "{taskDir}/fixture-names.json"`. It tokenizes the
   scripts under `src/` and fails on a name of [`fixture-names.json`](fixture-names.json) in a string or template
-  literal: as a bracketed reference (`"[status]"`, `'Sum([volume_boe])'`), as the whole literal (`"asset_id"`;
-  case-sensitive for plain words, so a `"Month"` level label is not the `month` column), or, for names with a `_` or
+  literal: as a bracketed reference (`"[status]"`, `'Sum([volume_boe])'`), as the whole literal (`"asset_id"`; a
+  plain word such as `month` only where the literal names a column or table, e.g. `Columns.TryGetValue("month", …)`,
+  `findColumn(t, "month")`, `c.Name === "month"`, `Columns["month"]`, and case-sensitively, so neither a `"Month"`
+  level label nor `kind: "month" | "any"` is the `month` column), or, for names with a `_` or
   a digit, as a whole word anywhere (`"no asset_id column"`). Comments, module paths, tests, text bundles, skills and
   the manifest are not read; the matching rules are at the top of the script. `--allow <name>` exempts a name the
   starting mod or the task creates; none of the three needs one (the starter's `src/` passes). It runs on
