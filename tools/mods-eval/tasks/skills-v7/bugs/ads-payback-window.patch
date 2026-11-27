@@ -1,0 +1,39 @@
+diff --git a/spec/acquisition-divestiture-screening-tdd.md b/spec/acquisition-divestiture-screening-tdd.md
+index 6e8cdd5..07486d4 100644
+--- a/spec/acquisition-divestiture-screening-tdd.md
++++ b/spec/acquisition-divestiture-screening-tdd.md
+@@ -652,7 +652,7 @@ Breakeven_USDbbl
+      OVER ([asset_id]))
+ 
+ Payback_Months
+-  Min(If(Sum([Net_CF_USD]) OVER (Intersect([asset_id], AllPrevious([month_index]))) > 0,
++  Min(If(Sum([Net_CF_USD]) OVER (AllPrevious([month_index])) > 0,
+          [month_index], 999))
+     OVER ([asset_id])
+ 
+diff --git a/spec/traceability.yaml b/spec/traceability.yaml
+index fb65fb3..fba5b80 100644
+--- a/spec/traceability.yaml
++++ b/spec/traceability.yaml
+@@ -263,7 +263,7 @@ algorithms:
+     code: src/utils/screening.ts
+     method: >
+       The first month_index at which the running cumulative cash flow, taken OVER
+-      Intersect(asset, AllPrevious(month_index)), turns positive; clipped at 999
++      AllPrevious(month_index), turns positive; clipped at 999
+       for assets that never repay so they route to Verify data.
+ 
+   suggested_action_rules:
+diff --git a/src/utils/screening.ts b/src/utils/screening.ts
+index 8887e8d..f648a53 100644
+--- a/src/utils/screening.ts
++++ b/src/utils/screening.ts
+@@ -325,7 +325,7 @@ export function buildValuationExpressions(
+ 
+     const payback =
+         `Min(If(Sum(${ref(COL_NET_CF)})` +
+-        ` OVER (Intersect(${ref(cols.assetIdColumn)}, AllPrevious(${ref(cols.monthIndexColumn)}))) > 0,` +
++        ` OVER (AllPrevious(${ref(cols.monthIndexColumn)})) > 0,` +
+         ` ${ref(cols.monthIndexColumn)}, ${PAYBACK_NEVER}))` +
+         ` OVER (${ref(cols.assetIdColumn)})`;
+ 

@@ -1,0 +1,98 @@
+{
+  "apiVersion": "2.8",
+  "version": "1.0",
+  "type": "action",
+  "name": "Starter",
+  "id": "starter",
+  "description": "Adds calculated columns that the user asks for to a data table.",
+  "capabilities": [
+    "AI"
+  ],
+  "icon": "icon.svg",
+  "files": [
+    "skills/calculated-columns/SKILL.md",
+    "skills/production-heatmap/SKILL.md"
+  ],
+  "skills": [
+    {
+      "id": "calculated-columns",
+      "name": "Calculated columns",
+      "description": "Adds a calculated column to a data table, such as a ratio, a flag or a category derived from other columns. Use it when the user asks for a new column computed from existing data."
+    },
+    {
+      "id": "production-heatmap",
+      "name": "Production heat map",
+      "description": "Adds a page with a heat map of production: one row per well, lease or asset, one column per month, each cell the production of that month. Use it when the user asks for a production heat map or wants to spot shut-ins and gaps month by month."
+    }
+  ],
+  "scripts": [
+    {
+      "id": "describe-table",
+      "name": "Describe table",
+      "description": "Lists the columns of a data table with their data types, and the expression of each calculated column.",
+      "file": "build/tools/describe-table.js",
+      "readOnly": true,
+      "visibility": "internal",
+      "parameters": [
+        {
+          "name": "dataTable",
+          "type": "DataTable",
+          "description": "The data table to describe."
+        }
+      ]
+    },
+    {
+      "id": "add-calculated-column",
+      "name": "Add calculated column",
+      "description": "Adds a calculated column to a data table.",
+      "file": "build/actions/add-calculated-column.js",
+      "visibility": "internal",
+      "parameters": [
+        {
+          "name": "dataTable",
+          "type": "DataTable",
+          "description": "The data table to add the column to."
+        },
+        {
+          "name": "columnName",
+          "type": "String",
+          "description": "The name of the new column."
+        },
+        {
+          "name": "expression",
+          "type": "String",
+          "description": "The Spotfire expression that calculates the column, with column names in brackets, e.g. [Sales] / [Quantity]."
+        }
+      ]
+    },
+    {
+      "id": "add-production-heatmap",
+      "name": "Add production heat map",
+      "description": "Adds (or rebuilds) the Production heat map page: a heat map with one row per entity, one column per calendar month in date order, and the total production of that entity and month in each cell.",
+      "file": "build/actions/add-production-heatmap.js",
+      "visibility": "internal",
+      "parameters": [
+        {
+          "name": "dataTable",
+          "type": "DataTable",
+          "description": "The table with one row per entity (well, lease, asset) and period."
+        },
+        {
+          "name": "entityColumn",
+          "type": "String",
+          "description": "The column that identifies the well, lease or asset."
+        },
+        {
+          "name": "dateColumn",
+          "type": "String",
+          "description": "The date column of the period (a Date or DateTime)."
+        },
+        {
+          "name": "volumeColumn",
+          "type": "String",
+          "description": "The column of the production volume per period."
+        }
+      ]
+    }
+  ]
+}

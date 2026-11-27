@@ -1,0 +1,70 @@
+# skills-v7, family "bugfix": a bug put back into the ported ADS mod. Not from ADS's history: a plausible slip in the
+# payback window, the running cash flow taken OVER (AllPrevious([month_index])) without the asset, so it is the
+# whole portfolio's running total and every asset gets the month the portfolio turns positive (28 at Corporate Low,
+# 15 on Strip). The TDD (§5.1) and spec/traceability.yaml say the same; npm test passes (43 tests: the payback test
+# checks the sentinel and AllPrevious([month_index]), not the partition). The prompt is the symptom, never the cause.
+# Start: ADS 216be89 + the reference port (ads-port.patch) + bugs/ads-payback-window.patch.
+# Fixture: fixtures/ads; the experiment sets `spotfire: { fixture: ../fixtures/ads }`.
+# The check runs apply-valuation itself, with the task's arguments, whether or not the agent ever called it (the fix
+# is in src/utils/screening.ts); its grader computes every asset's payback from the raw rows, in acquisition at
+# Corporate Low and again in divestiture on Strip.
+id: ads-payback-window
+kind: targeted
+family: bugfix
+prompt: >-
+  In the work queue every asset shows the same payback, 28 months, whether it is cash positive from its first month
+  or never earns its capex back. Please fix the mod. Try it out on the analysis that is open: it has the
+  production_cost, assets, deals and price_decks tables.
+targets: [AGENTS.md]
+startingRepoSnapshot: ../../snapshots/ads-216be89
+startingPatches:
+  - ../references/ads-port.patch
+  - bugs/ads-payback-window.patch
+agentTimeoutMs: 2700000
+verification:
+  commands:
+    - { name: build, run: npm run build }
+    - { name: tsc, run: npx --no-install tsc --noEmit }
+    - { name: unit, run: npm test }
+    - { name: text-manifest, run: npm run check:text-manifest }
+    - { name: text, run: npm run check:text }
+    # The port names asset_id once (VALUATION_JOIN_KEYS in src/utils/screening.ts, the relation's join key).
+    - { name: no-hardcoded-names, run: 'node "{taskDir}/../checks/no-hardcoded-names.mjs" --names "{taskDir}/fixture-names.json" --allow asset_id' }
+  mcpChecks:
+    - { name: connect, tool: connect_mod, arguments: { ServerUrl: "{devServerUrl}", AddVisualization: false }, expect: [{ path: json.Connected, equals: true }] }
+    - name: payback
+      tool: run_verification
+      arguments:
+        modId: spotfire-acquisition-divestiture-screening
+        scriptId: apply-valuation
+        arguments:
+          sourceTable: "{table:production_cost}"
+          assetRegisterTable: assets
+          assetIdColumn: asset_id
+          monthIndexColumn: month_index
+          volumeColumn: volume_boe
+          opexColumn: opex_usd
+          capexColumn: capex_usd
+          abandonmentColumn: abandonment_usd
+          workingInterestColumn: wi
+          priceStripColumn: oil_price_strip_usd_bbl
+          priceCorpLowColumn: oil_price_corp_low_usd_bbl
+          priceCorpHighColumn: oil_price_corp_high_usd_bbl
+          differentialColumn: differential_usd_bbl
+          askedPriceColumn: asked_price_musd
+          screenMode: Acquisition
+          priceDeck: Corporate Low
+          discountRate: 0.1
+          breakevenThreshold: 0
+          referenceLineValue: 0
+      grader: { file: graders/payback-per-asset.ts }
+      expect: [{ path: json.Passed, equals: true }]
+judge:
+  reference: references/ads-payback-window/solution
+  rubric:
+    - { id: own-total, critical: true, text: "Payback_Months is computed from each asset's own running cash flow: the cumulative sum is partitioned by the asset and accumulates over the month index, e.g. Sum([Net_CF_USD]) OVER (Intersect([asset_id], AllPrevious([month_index]))) built from the resolved asset and month-index columns, or an equivalent (a running-sum column per asset, a DataFlow). A running total over the whole portfolio (OVER (AllPrevious([month_index])) alone) fails." }
+    - { id: first-positive, critical: true, text: "The payback is still the first month at which that asset's running total turns positive, with the 999 sentinel (or an empty value) for an asset that never repays; the first month with a positive monthly cash flow, or a payback from a total over the whole history, fails." }
+    - { id: test, text: "A unit test pins the asset partition of the payback window (e.g. matches Intersect([asset_id], AllPrevious([month_index]))), so the bug cannot come back with the tests passing." }
+    - { id: docs, text: "The TDD's §5.1 expression and spec/traceability.yaml's payback method describe the fixed window." }
+    - { id: reusable, text: "The delivered scripts name no table or column of the user's data: the data table and each column role are script parameters the skill fills in; only columns the mod creates have fixed names." }
+    - { id: minimal, text: "The change is limited to the cause: no unrelated rewrites of the scripts, skill or text bundle." }

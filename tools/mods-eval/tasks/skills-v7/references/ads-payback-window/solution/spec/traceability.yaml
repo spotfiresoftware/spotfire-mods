@@ -1,0 +1,387 @@
+# Traceability index — A&D screening playbook
+#
+# Machine-readable map between BRS sections, TDD sections, mod-manifest entries
+# and source files. Maintained by hand alongside BRS/TDD edits; gated by
+# `tools/check-traceability.mjs`.
+
+version: 1
+last_synced_with_code: 2026-11-15
+brs: spec/acquisition-divestiture-screening-brs.md
+tdd: spec/acquisition-divestiture-screening-tdd.md
+manifest: mod-manifest.json
+
+# ---------------------------------------------------------------------------
+# Insight agents — none. The insight phase is the read-only scripts below,
+# which the skill runs; the model writes every sentence.
+# ---------------------------------------------------------------------------
+insights: {}
+
+# ---------------------------------------------------------------------------
+# Action scripts (action phase — mutate the active document)
+# ---------------------------------------------------------------------------
+action_scripts:
+  # Read-only scripts ("readOnly": true): the figures and reads the skill quotes.
+  find_screening_data:
+    manifest_id: find-screening-data
+    script: src/scripts/tools/find-screening-data.ts
+    phase: read_only
+    brs_section: "NPV ranking"
+    tdd_section: "Apply valuation"
+    text_keys_prefix: script.find_screening_data
+    visualizations: []
+    notes: Finds the tables, the column per role, the deals and their assets, and prior-run state.
+  check_data_quality:
+    manifest_id: check-data-quality
+    script: src/scripts/tools/check-data-quality.ts
+    phase: read_only
+    brs_section: "NPV ranking"
+    tdd_section: "Apply valuation"
+    text_keys_prefix: script.check_data_quality
+    visualizations: []
+    notes: The data-quality gate counts; shares its predicate with add_data_quality_evidence.
+  value_portfolio:
+    manifest_id: value-portfolio
+    script: src/scripts/tools/value-portfolio.ts
+    phase: read_only
+    brs_section: "NPV ranking"
+    tdd_section: "Apply valuation"
+    text_keys_prefix: script.value_portfolio
+    visualizations: []
+    notes: Valuation and ranking of the portfolio or of a package, from the shared expression builder.
+  read_disposition_evidence:
+    manifest_id: read-disposition-evidence
+    script: src/scripts/tools/read-disposition-evidence.ts
+    phase: read_only
+    brs_section: "Disposition drivers"
+    tdd_section: "Show disposition drivers"
+    text_keys_prefix: script.read_disposition_evidence
+    visualizations: []
+    notes: Deal scope, six sensitivity readings, dominant driver and the supported disposition entry.
+
+  apply_valuation:
+    manifest_id: apply-valuation
+    script: src/scripts/actions/apply-valuation.ts
+    phase: action
+    brs_section: "NPV ranking"
+    tdd_section: "Apply valuation"
+    text_keys_prefix: script.apply_valuation
+    visualizations: [BarChart]
+    adds_calculated_column:
+      table: production_cost
+      name: Deck_Price_USD, Net_CF_USD, NPV_MUSD, PV10_MUSD, Breakeven_USDbbl, Payback_Months, Suggested_Action
+      reason: >
+        Tier A constraint — every persisted number must be a Spotfire expression
+        openable in the Add Calculated Column dialog. No data function exists to
+        produce them and no derived supporting table is materialised.
+    notes: >
+      Owns the idempotent registration of screenMode / discountRate / priceDeck /
+      breakevenThreshold. Renders buildValuationExpressions with documentProperty
+      substitution so a property edit re-flows every chart without running anything
+      again.
+
+  add_data_quality_evidence:
+    manifest_id: add-data-quality-evidence
+    script: src/scripts/actions/add-data-quality-evidence.ts
+    phase: action
+    brs_section: "NPV ranking"
+    tdd_section: "Apply valuation"
+    text_keys_prefix: script.add_data_quality_evidence
+    visualizations: [BarChart, Table]
+    notes: >
+      Adds the Data quality page: a cause chart that marks into the suspects
+      marking, a table limited by it that writes into its own marking, and the
+      selection itself. Rebuilt, never duplicated, on a second run.
+
+  apply_shortlist:
+    manifest_id: apply-shortlist
+    script: src/scripts/actions/apply-shortlist.ts
+    phase: action
+    brs_section: "Screening shortlist"
+    tdd_section: "Apply shortlist"
+    text_keys_prefix: script.apply_shortlist
+    visualizations: []
+    notes: >
+      Filters and marks the actionable cohort by referencing the live
+      Suggested_Action flag column directly; no CSV-of-ids parameter. Creates no
+      visualization, so it emits a happy-path notifyInfo.
+
+  show_disposition_drivers:
+    manifest_id: show-disposition-drivers
+    script: src/scripts/actions/show-disposition-drivers.ts
+    phase: action
+    brs_section: "Disposition drivers"
+    tdd_section: "Show disposition drivers"
+    text_keys_prefix: script.show_disposition_drivers
+    visualizations: [BarChart, Table]
+    notes: >
+      Creates the sensitivity page (tornado + KPI tiles) and the deal-memo page.
+      All six tornado bars and all three KPI tiles are axis expressions; nothing
+      is persisted.
+
+  record_disposition:
+    manifest_id: record-disposition
+    script: src/scripts/actions/record-disposition.ts
+    phase: action
+    brs_section: "Deal disposition"
+    tdd_section: "Record disposition"
+    text_keys_prefix: script.record_disposition
+    visualizations: [HtmlTextArea]
+    notes: >
+      Bookmark + text area + dealDisposition property write in one action script,
+      landing as a single undo step. Run by the skill only after the user has
+      approved the sentence the assistant drafted.
+
+# ---------------------------------------------------------------------------
+# Shipped skills (prompt-only SKILL.md playbooks — TDD §4.5, BRS §6)
+# ---------------------------------------------------------------------------
+skills:
+  ad-screening-playbook:
+    manifest_id: ad-screening-playbook
+    skill_md: skills/ad-screening-playbook/SKILL.md
+    references:
+      - skills/ad-screening-playbook/references/disposition-wording.md
+      - skills/ad-screening-playbook/references/screening-vocabulary.md
+      - skills/ad-screening-playbook/references/thresholds.md
+    brs_section: "6. Shipped skills / Skill: `ad-screening-playbook`"
+    tdd_section: "4.5 Shipped Skills"
+    scripts_run:
+      - find_screening_data
+      - check_data_quality
+      - value_portfolio
+      - read_disposition_evidence
+      - add_data_quality_evidence
+      - apply_valuation
+      - apply_shortlist
+      - show_disposition_drivers
+      - record_disposition
+
+# ---------------------------------------------------------------------------
+# Data tables
+# ---------------------------------------------------------------------------
+data_tables:
+  production_cost:
+    role: source
+    sample_data: data/production_cost.csv
+    brs_assumption: A4
+    tdd_section: "2. Business Context / Data Model"
+    required_columns:
+      - asset_id
+      - month
+      - month_index
+      - volume_boe
+      - opex_usd
+      - capex_usd
+      - abandonment_usd
+      - wi
+      - oil_price_strip_usd_bbl
+      - oil_price_corp_low_usd_bbl
+      - oil_price_corp_high_usd_bbl
+      - differential_usd_bbl
+      - asked_price_musd
+
+  assets:
+    role: source
+    sample_data: data/assets.csv
+    brs_assumption: A1
+    tdd_section: "2. Business Context / Data Model"
+    required_columns:
+      - asset_id
+      - asset_name
+      - field
+      - operator
+      - WI
+      - status
+      - first_prod_date
+      - deal_id
+
+  price_decks:
+    role: source
+    sample_data: data/price_decks.csv
+    brs_assumption: A1
+    tdd_section: "2. Business Context / Data Model"
+    required_columns:
+      - date
+      - deck_name
+      - oil_usd_bbl
+      - gas_usd_mcf
+      - differential_usd_bbl
+
+  deals:
+    role: source (optional)
+    sample_data: data/deals.csv
+    brs_assumption: A23
+    tdd_section: "2. Business Context / Data Model"
+    required_columns:
+      - deal_id
+      - deal_name
+      - counterparty
+      - close_date
+      - asked_price_musd
+
+# ---------------------------------------------------------------------------
+# Data functions — none. Tier A, Spotfire expressions only (TDD A2).
+# ---------------------------------------------------------------------------
+data_functions: {}
+
+# ---------------------------------------------------------------------------
+# Algorithms
+# ---------------------------------------------------------------------------
+# No Python. Every algorithm below is a Spotfire expression carried verbatim in
+# TDD §5.1 / §5.2 / §5.3 and composed by src/utils/screening.ts. The `code:`
+# field therefore points at the TypeScript expression builder, not at a data
+# function.
+algorithms:
+  monthly_discounted_cash_flow:
+    brs_section: "2. Background analysis"
+    tdd_section: "5.1 Calculated column expressions (the Tier A core)"
+    code: src/utils/screening.ts
+    method: >
+      Net cash flow per asset-month, net to working interest, discounted at
+      (1 + rate/12)^month_index and summed OVER the asset key. Expressed as the
+      Deck_Price_USD, Net_CF_USD and NPV_MUSD calculated columns.
+
+  pv10_comparator:
+    brs_section: "2. Background analysis"
+    tdd_section: "5.1 Calculated column expressions (the Tier A core)"
+    code: src/utils/screening.ts
+    method: >
+      The same cash flow discounted at a fixed 10 percent annual rate, so assets
+      valued under different corporate rates stay comparable. Expressed as the
+      PV10_MUSD calculated column.
+
+  closed_form_breakeven:
+    brs_section: "2. Background analysis"
+    tdd_section: "5.1 Calculated column expressions (the Tier A core)"
+    code: src/utils/screening.ts
+    method: >
+      Discounted cost stream divided by discounted volume stream, in USD per BOE.
+      Closed form because NPV is linear in price — no solver and no iteration.
+
+  payback_month:
+    brs_section: "2. Background analysis"
+    tdd_section: "5.1 Calculated column expressions (the Tier A core)"
+    code: src/utils/screening.ts
+    method: >
+      The first month_index at which the running cumulative cash flow, taken OVER
+      Intersect(asset, AllPrevious(month_index)), turns positive; clipped at 999
+      for assets that never repay so they route to Verify data.
+
+  suggested_action_rules:
+    brs_section: "2. Background analysis"
+    tdd_section: "5.1 Calculated column expressions (the Tier A core)"
+    code: src/utils/screening.ts
+    method: >
+      Two closed deterministic vocabularies, one per screen mode, evaluated with
+      the Verify data data-quality short-circuit first so no defective asset can
+      be recommended for action.
+
+  tornado_sensitivity:
+    brs_section: "2. Background analysis"
+    tdd_section: "5.2 Tornado axis expressions (transient — nothing persisted)"
+    code: src/utils/screening.ts
+    method: >
+      Six delta-NPV axis expressions — price +/-10 percent, opex +/-10 percent,
+      discount rate +/-1 point — each measured against the persisted NPV_MUSD and
+      ranked by absolute impact. Nothing is persisted.
+
+  kpi_tiles:
+    brs_section: "2. Background analysis"
+    tdd_section: "5.3 KPI tile axis expressions (transient)"
+    code: src/utils/screening.ts
+    method: >
+      Three mode-specific portfolio roll-ups expressed as axis expressions on a
+      KPI-configured bar chart.
+
+  data_quality_gate:
+    brs_section: "2. Background analysis"
+    tdd_section: "7. Algorithms & Data Functions"
+    code: skills/ad-screening-playbook/SKILL.md
+    method: >
+      Flat run_sql aggregation in the skill runbook —
+      SELECT Count(*) ... WHERE volume_boe IS NULL OR wi <= 0 — so the predicate
+      lands on the tool log rather than being hidden inside an agent.
+
+# ---------------------------------------------------------------------------
+# Utilities
+# ---------------------------------------------------------------------------
+# The reference utility set was seeded at scaffold time and already carries
+# @spec-id tags, so the entries below exist from day zero.
+# screening.ts and the helpers after it were added for this mod.
+utilities:
+  dataflow:
+    file: src/utils/dataflow.ts
+    purpose: Build and execute DataFlows and read their rows.
+    tdd_section: "8. Utilities"
+  documentProperties:
+    file: src/utils/documentProperties.ts
+    purpose: Idempotently register, read and set Spotfire document properties.
+    tdd_section: "8. Utilities"
+  dataQuality:
+    file: src/utils/dataQuality.ts
+    purpose: The data-quality predicate and cause expression, shared by the count and the evidence page.
+    tdd_section: "8. Utilities"
+  portfolioReadout:
+    file: src/utils/portfolioReadout.ts
+    purpose: Per-asset valuation, deal-scope and sensitivity readings for the read-only scripts.
+    tdd_section: "8. Utilities"
+  tableDiscovery:
+    file: src/utils/tableDiscovery.ts
+    purpose: Find the asset-months table and the column of each role by name and type.
+    tdd_section: "8. Utilities"
+  markings:
+    file: src/utils/markings.ts
+    purpose: Create or find a marking and set its row selection from an expression.
+    tdd_section: "8. Utilities"
+  notifications:
+    file: src/utils/notifications.ts
+    purpose: Emit information and error notifications through the NotificationService.
+    tdd_section: "8. Utilities"
+  page:
+    file: src/utils/page.ts
+    purpose: Idempotently resolve a page by title, creating it only when absent.
+    tdd_section: "8. Utilities"
+  relations:
+    file: src/utils/relations.ts
+    purpose: Find or add expression-based relations between data tables.
+    tdd_section: "8. Utilities"
+  services:
+    file: src/utils/services.ts
+    purpose: Resolve Spotfire document services such as the import context.
+    tdd_section: "8. Utilities"
+  tables:
+    file: src/utils/tables.ts
+    purpose: Look up data tables and columns safely via TryGetValue and OutParam.
+    tdd_section: "8. Utilities"
+  text:
+    file: src/utils/text.ts
+    purpose: Load the externalised UI text bundle.
+    tdd_section: "8. Utilities"
+  visualization:
+    file: src/utils/visualization.ts
+    purpose: Extract visualization context and compose categorical axis expressions.
+    tdd_section: "8. Utilities"
+  screening:
+    file: src/utils/screening.ts
+    purpose: >
+      Expression, vocabulary and document-property source of truth for the A&D
+      screening playbook. Composes expression strings only; performs no
+      arithmetic, which is what keeps the project at Tier A.
+    tdd_section: "8. Utilities"
+    used_by:
+      - action_scripts.find_screening_data
+      - action_scripts.value_portfolio
+      - action_scripts.read_disposition_evidence
+      - action_scripts.apply_valuation
+      - action_scripts.apply_shortlist
+      - action_scripts.show_disposition_drivers
+      - action_scripts.record_disposition
+  valuationFlows:
+    file: src/utils/valuationFlows.ts
+    purpose: >
+      Read-only DataFlow evaluation of the valuation and tornado expressions.
+      Separate from screening.ts because AddTransformation opens its own
+      transaction and may not be called from src/scripts/.
+    tdd_section: "8. Utilities"
+    used_by:
+      - action_scripts.value_portfolio
+      - action_scripts.read_disposition_evidence

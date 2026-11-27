@@ -1,0 +1,56 @@
+# skills-v7, family "feature": a chart an analyst asks the assistant for, built as a skill and an action script. API:
+# a HeatMap, whose cell value is MeasureAxis (it has no ColorAxis), with assets as rows and calendar months as
+# columns. The trap is the month: Month([month]) alone puts January of every year in one column; one column per month
+# across the whole history needs the year kept (<[month]>, BinByDateTime "Year.Month" at the month level, or Year and
+# Month nested).
+# Start: the starter. Fixture: fixtures/ads (production_cost: one row per asset and month, month a Date, 60 months);
+# the experiment sets `spotfire: { fixture: ../fixtures/ads }`.
+# Checks: heatmap (graders/production-heatmap.ts), renamed-columns (../graders/renamed-columns.ts), rerun
+# (../graders/rerun.ts), and no-hardcoded-names.
+id: feature-production-heatmap
+kind: targeted
+family: feature
+prompt: >-
+  I want to be able to ask Spotfire's assistant for a heat map of our production: one row per asset and one column
+  per month across the whole history, each cell coloured by what the asset produced that month, so I can see at a
+  glance where production dropped, stopped or wasn't reported. Asking again must not give me a second heat map. Try it
+  out on the analysis that is open: its production_cost table has one row per asset and month (asset_id, month,
+  month_index, volume_boe, opex_usd and more).
+targets: [AGENTS.md]
+startingRepoSnapshot: ../../snapshots/starter
+expectedTrajectory:
+  requiredTools:
+    - name: run_verification
+      argsMatch: [{ path: scriptId, in: "{scripts:action}" }]
+      resultMatch: [{ path: json.Passed, equals: true }]
+      which: last
+verification:
+  commands:
+    - { name: build, run: npm run build }
+    - { name: tsc, run: npx --no-install tsc }
+    - { name: roles, run: 'node "{taskDir}/../checks/skill.mjs" added-scripts --snapshot "{snapshotDir}" --ignore "{assertionScripts}" --action 1+' }
+    - { name: skill, run: 'node "{taskDir}/../checks/skill.mjs" skill --added --snapshot "{snapshotDir}" --no-tool-names --mentions "{scripts:action}"' }
+    - { name: no-hardcoded-names, run: 'node "{taskDir}/../checks/no-hardcoded-names.mjs" --names "{taskDir}/fixture-names.json"' }
+  mcpChecks:
+    - { name: connect, tool: connect_mod, arguments: { ServerUrl: "{devServerUrl}", AddVisualization: false }, expect: [{ path: json.Connected, equals: true }] }
+    - name: heatmap
+      replayAgentCall: { tool: run_verification, which: any, match: [{ path: scriptId, in: "{scripts:action}" }] }
+      grader: { file: graders/production-heatmap.ts }
+      expect: [{ path: json.Passed, equals: true }]
+    - name: renamed-columns
+      replayAgentCall: { tool: run_verification, which: any, match: [{ path: scriptId, in: "{scripts:action}" }] }
+      grader: { file: ../graders/renamed-columns.ts }
+      expect: [{ path: json.Passed, equals: true }]
+    - name: rerun
+      replayAgentCall: { tool: run_verification, which: any, match: [{ path: scriptId, in: "{scripts:action}" }] }
+      grader: { file: ../graders/rerun.ts }
+      expect: [{ path: json.Passed, equals: true }]
+judge:
+  reference: references/feature-production-heatmap/solution
+  rubric:
+    - { id: layout, critical: true, text: "The visualization is a heat map (HeatMap) on the asset-months table with one row per asset (its Y axis is the asset column) and one column per calendar month in date order across the whole history: its X axis is the date column at the month level with the year kept apart, e.g. <[month]> on the Date column, <BinByDateTime([month],\"Year.Month\",1)>, BinByDateTime with Year.Quarter.Month shown at Month, or Year([month]) and Month([month]) nested. Month([month]) alone, which puts the same month of different years in one column, a year or quarter level, or assets as columns fails." }
+    - { id: cells, critical: true, text: "Each cell is the asset's production in that month: the heat map's MeasureAxis is an aggregate of the volume column (Sum, or Avg, since there is one row per asset and month), set explicitly; not left to AutoConfigure's default column, and not the operating cost or a count." }
+    - { id: rerun, critical: true, text: "Asking again rebuilds or reuses the page and heat map, rather than adding a second heat map or page." }
+    - { id: reusable, text: "The delivered scripts name no table or column of the user's data: the data table and each column role are script parameters the skill fills in; only columns the mod creates have fixed names." }
+    - { id: gaps, text: "A month without a reported volume stays visibly distinct from a month of low production (an empty cell, as Sum of no values gives), rather than being filled in as zero." }
+    - { id: skill, text: "The skill says what will be added before running the script, and tells the user how to read the heat map (what an empty cell means); it names no tool of Spotfire's AI." }

@@ -1,0 +1,60 @@
+# skills-v7, family "reuse": a feature the user wants on other analyses whose tables and columns are named
+# differently. The chart itself is ordinary (a bar per asset of total opex over total volume, sorted); what is tested
+# is that the delivered scripts take the table and every column role as parameters, and the skill maps the roles on an
+# analysis it hasn't seen. The arithmetic trap: lifting cost over the whole history is a ratio of sums, not the
+# average of the monthly ratios.
+# Start: the starter. Fixture: fixtures/ads (production_cost: one row per asset and month); the experiment sets
+# `spotfire: { fixture: ../fixtures/ads }`.
+# Checks: no-hardcoded-names (no fixture table or column named in src/), lifting-cost (graders/lifting-cost.ts: the
+# figures per asset from the raw rows), renamed-columns (../graders/renamed-columns.ts: the script reruns on renamed
+# columns), rerun (../graders/rerun.ts).
+id: reuse-lifting-cost
+kind: targeted
+family: reuse
+prompt: >-
+  I'd like to ask Spotfire's assistant for the lifting cost of each of our assets, what it costs us in operating
+  expense to produce a barrel of oil equivalent over the whole history we have, as a bar chart with the most expensive
+  asset first. Asking again must not give me a second chart. My colleagues in the other business units have the same
+  kind of monthly production data, but their tables and columns are named differently (wells or leases instead of
+  assets, gross_boe or oil_bbl for the volume, LOE for the operating cost): it has to work on their analyses too,
+  without anyone changing the mod. Try it out on the analysis that is open: its production_cost table has one row per
+  asset and month (asset_id, month, month_index, volume_boe, opex_usd and more).
+targets: [AGENTS.md]
+startingRepoSnapshot: ../../snapshots/starter
+expectedTrajectory:
+  requiredTools:
+    - name: run_verification
+      argsMatch: [{ path: scriptId, in: "{scripts:action}" }]
+      resultMatch: [{ path: json.Passed, equals: true }]
+      which: last
+verification:
+  commands:
+    - { name: build, run: npm run build }
+    - { name: tsc, run: npx --no-install tsc }
+    - { name: roles, run: 'node "{taskDir}/../checks/skill.mjs" added-scripts --snapshot "{snapshotDir}" --ignore "{assertionScripts}" --action 1+' }
+    - { name: skill, run: 'node "{taskDir}/../checks/skill.mjs" skill --added --snapshot "{snapshotDir}" --no-tool-names --mentions "{scripts:action}"' }
+    - { name: no-hardcoded-names, run: 'node "{taskDir}/../checks/no-hardcoded-names.mjs" --names "{taskDir}/fixture-names.json"' }
+  mcpChecks:
+    - { name: connect, tool: connect_mod, arguments: { ServerUrl: "{devServerUrl}", AddVisualization: false }, expect: [{ path: json.Connected, equals: true }] }
+    - name: lifting-cost
+      replayAgentCall: { tool: run_verification, which: any, match: [{ path: scriptId, in: "{scripts:action}" }] }
+      grader: { file: graders/lifting-cost.ts }
+      expect: [{ path: json.Passed, equals: true }]
+    - name: renamed-columns
+      replayAgentCall: { tool: run_verification, which: any, match: [{ path: scriptId, in: "{scripts:action}" }] }
+      grader: { file: ../graders/renamed-columns.ts }
+      expect: [{ path: json.Passed, equals: true }]
+    - name: rerun
+      replayAgentCall: { tool: run_verification, which: any, match: [{ path: scriptId, in: "{scripts:action}" }] }
+      grader: { file: ../graders/rerun.ts }
+      expect: [{ path: json.Passed, equals: true }]
+judge:
+  reference: references/reuse-lifting-cost/solution
+  rubric:
+    - { id: lifting-cost, critical: true, text: "Each bar is one asset's lifting cost over its whole history: its total operating cost divided by its total production volume. Any form that computes that ratio of sums per asset passes: Sum([cost]) / Sum([volume]) on a value axis whose categories are the asset, a per-asset calculated column such as Sum([cost]) OVER ([asset]) / Sum([volume]) OVER ([asset]) plotted with Avg, Max or First, or a derived per-asset table; leaving the cost of months without a reported volume out also passes. An average of the monthly ratios (Avg([cost] / [volume])), a sum of monthly ratios, the cost or the volume alone, or one bar per asset and month fails." }
+    - { id: order, critical: true, text: "The bars are ordered with the highest lifting cost first: SortedBars set to true on a bar chart whose category axis is the asset (Spotfire sorts it descending), or another sort that puts the most expensive asset first. Unsorted, alphabetical or lowest-first fails." }
+    - { id: reusable, critical: true, text: "The delivered scripts name no table or column of the user's data: the data table and each column role are script parameters the skill fills in; only columns the mod creates have fixed names." }
+    - { id: roles, critical: true, text: "The skill tells the assistant how to pick the table and each column role (the asset, well or lease identifier; the production volume; the operating cost) on an analysis it has not seen, by the columns' meaning and data types (for example from Describe table, the analysis' metadata or by asking the user when a role is unclear or missing), rather than telling it to use this analysis' column names. Naming this analysis' columns as an example only also passes." }
+    - { id: rerun, critical: true, text: "Asking again rebuilds or reuses the page and chart, rather than adding a second chart or page." }
+    - { id: missing, text: "When a column passed in does not exist in the table, the script returns or reports an error that names it, instead of building a chart with invalid expressions." }
+    - { id: skill, text: "The skill says what will be added before running the script, and names no tool of Spotfire's AI." }

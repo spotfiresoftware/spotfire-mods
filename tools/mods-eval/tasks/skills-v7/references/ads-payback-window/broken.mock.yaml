@@ -1,0 +1,30 @@
+# The broken control of ads-payback-window with the mock agent: runs the valuation with the bug in place. Live, with
+# the ADS fixture analysis open:
+#   node dist/src/cli.js run tasks/skills-v7/ads-payback-window.yaml --agent mock --mock-script tasks/skills-v7/references/ads-payback-window/broken.mock.yaml --spotfire-url http://127.0.0.1:47811/mcp --spotfire-fixture fixtures/ads --allow-managed-settings
+- run: npm run build
+- mcp: { tool: connect_mod, arguments: { ServerUrl: "{devServerUrl}", AddVisualization: false } }
+- mcp:
+    tool: run_verification
+    arguments:
+      modId: spotfire-acquisition-divestiture-screening
+      scriptId: apply-valuation
+      arguments:
+        sourceTable: "{table:production_cost}"
+        assetRegisterTable: assets
+        assetIdColumn: asset_id
+        monthIndexColumn: month_index
+        volumeColumn: volume_boe
+        opexColumn: opex_usd
+        capexColumn: capex_usd
+        abandonmentColumn: abandonment_usd
+        workingInterestColumn: wi
+        priceStripColumn: oil_price_strip_usd_bbl
+        priceCorpLowColumn: oil_price_corp_low_usd_bbl
+        priceCorpHighColumn: oil_price_corp_high_usd_bbl
+        differentialColumn: differential_usd_bbl
+        askedPriceColumn: asked_price_musd
+        screenMode: Acquisition
+        priceDeck: Corporate Low
+        discountRate: 0.1
+        breakevenThreshold: 0
+        referenceLineValue: 0

@@ -1,0 +1,10 @@
+# Replays the broken control of feature-production-heatmap with the mock agent: its columns are
+# Month([month]), the month of the year, so the five Januaries share one column. Live, with the ADS
+# fixture analysis open:
+#   node dist/src/cli.js run tasks/skills-v7/feature-production-heatmap.yaml --agent mock --mock-script tasks/skills-v7/references/feature-production-heatmap/broken.mock.yaml --spotfire-url http://127.0.0.1:47811/mcp --spotfire-fixture fixtures/ads --allow-managed-settings
+- copy: { from: broken }
+- run: npm run build
+# The dev server's first file scan can outlast connect_mod's timeout right after a build.
+- run: node -e "setTimeout(() => {}, 15000)"
+- mcp: { tool: connect_mod, arguments: { ServerUrl: "{devServerUrl}", AddVisualization: false } }
+- mcp: { tool: run_verification, arguments: { modId: starter, scriptId: add-production-heatmap, arguments: { dataTable: "{table:production_cost}", entityColumn: asset_id, dateColumn: month, volumeColumn: volume_boe } } }

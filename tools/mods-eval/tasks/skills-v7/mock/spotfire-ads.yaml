@@ -1,0 +1,375 @@
+# The mock Spotfire of mock/spotfire.yaml with the ADS fixture's tables (fixtures/ads: production_cost, assets, deals,
+# price_decks) instead of Sales and Targets, for checking the skills-v7 tasks with the mock agent:
+#   node dist/src/cli.js run tasks/skills-v7/<task>.yaml --agent mock --mock-script tasks/skills-v7/references/<task>/solution.mock.yaml \
+#       --mock-spotfire tasks/skills-v7/mock/spotfire-ads.yaml --allow-managed-settings
+# Copied from tasks/skills-v6/mock/spotfire-ads.yaml, plus the names live Spotfire now gives some of its tools
+# (search_entities, describe_entity: the same handlers as search_document_entities and describe_document_entity) and
+# overview and get_mod_log, answered by fixed rules. The controls use only connect_mod and run_verification.
+# Generated from mock/spotfire.yaml; regenerate it when that file changes.
+#
+# Mock of the Spotfire MCP server for runs when Spotfire is not available.
+#   npx mods-eval run --config experiments/example.yaml --mock-spotfire mock/spotfire.yaml
+#   npx mods-eval mock-spotfire            # standalone, for an agent in VS Code
+#
+# The tools, their descriptions and input schemas are copied from live Spotfire Analyst 74.0.22602.4642
+# (tools/list), limited to the ones agents may use that the mock can answer. The tables are those the
+# fixture mod (fixtures/spotfire) adds to the live analysis; their addresses are derived from their names.
+# Runs against this mock are recorded as such in run.json, and `compare` will not mix them with live runs.
+
+serverName: spotfire
+serverVersion: mock-0.2
+instructions: Mock Spotfire Analyst. run_verification checks what live Spotfire checks before it runs a script (the
+  mod is connected, its manifest is unchanged, the script exists and can be undone, the arguments fit), but does not
+  execute the script.
+analysis:
+  tables:
+    - name: production_cost
+      rowCount: 2520
+      columns:
+        - name: asset_id
+          dataType: String
+        - name: month
+          dataType: Date
+        - name: month_index
+          dataType: Integer
+        - name: volume_boe
+          dataType: Real
+        - name: opex_usd
+          dataType: Real
+        - name: capex_usd
+          dataType: Real
+        - name: abandonment_usd
+          dataType: Real
+        - name: wi
+          dataType: Real
+        - name: oil_price_strip_usd_bbl
+          dataType: Real
+        - name: oil_price_corp_low_usd_bbl
+          dataType: Real
+        - name: oil_price_corp_high_usd_bbl
+          dataType: Real
+        - name: differential_usd_bbl
+          dataType: Real
+        - name: asked_price_musd
+          dataType: Real
+    - name: assets
+      rowCount: 42
+      columns:
+        - name: asset_id
+          dataType: String
+        - name: asset_name
+          dataType: String
+        - name: field
+          dataType: String
+        - name: operator
+          dataType: String
+        - name: WI
+          dataType: Real
+        - name: status
+          dataType: String
+        - name: first_prod_date
+          dataType: Date
+        - name: deal_id
+          dataType: String
+    - name: deals
+      rowCount: 3
+      columns:
+        - name: deal_id
+          dataType: String
+        - name: deal_name
+          dataType: String
+        - name: counterparty
+          dataType: String
+        - name: close_date
+          dataType: Date
+        - name: asked_price_musd
+          dataType: Real
+    - name: price_decks
+      rowCount: 180
+      columns:
+        - name: date
+          dataType: Date
+        - name: deck_name
+          dataType: String
+        - name: oil_usd_bbl
+          dataType: Real
+        - name: gas_usd_mcf
+          dataType: Real
+        - name: differential_usd_bbl
+          dataType: Real
+tools:
+  - name: get_current_context
+    description: "Describes what the user has open in Spotfire right now: the analysis, the active page and visualization,
+      the marking, and whether you may change the analysis. Call it at the start of a task, and again whenever the
+      user refers to what they are looking at."
+    inputSchema:
+      type: object
+      properties: {}
+    handler: current-context
+  - name: search_document_entities
+    description: |-
+      Finds entities whose label, type, expression or path matches text, when you do not have a ref
+      to walk from. Returns refs you can describe. To list every entity of one type - all data
+      tables, all pages - pass Type and leave Query empty, and follow nextCursor while the page
+      is truncated. matchCount is how many this search reached, which on a large analysis can be
+      fewer than the byType count of that type: say what you found rather than assuming the
+      difference does not exist, and narrow the query to reach the rest.
+    inputSchema:
+      type: object
+      properties:
+        Query:
+          type: string
+          description: Text matched against entity labels, type names, expressions and refs. Leave empty to list every entity of
+            Type.
+        Type:
+          type: string
+          description: Restrict to one entity type, e.g. "DataColumn" or "BarChart". Use a type name from an earlier response's
+            byType block. Omit to search every type.
+        Cursor:
+          type: integer
+          format: int32
+          description: Index of the first hit to return. Pass the nextCursor from a truncated response to get the rest; omit for
+            the first page.
+    handler: search-document-entities
+  - name: describe_document_entity
+    description: |-
+      Describes entities by ref, with their fields and their children. Refs are member paths like
+      /Pages[3f9c1a20]/Visuals[7e1a44b2]/Content/XAxis, copied from an earlier response rather than
+      composed. Batch up to 8 into one call: batching is cheaper than repeating, because the whole
+      conversation is re-sent each time you call.
+    inputSchema:
+      type: object
+      properties:
+        Refs:
+          type: array
+          items:
+            type: string
+          description: "1-8 entity refs copied verbatim from an earlier response, e.g.
+            [\"/Pages[3f9c1a20]\",\"/Data/Tables[7e1a44b2]/Columns['Qty']\"]. Never compose a ref yourself: a
+            container keys its items either by a guid or by a name, and which one is not guessable. Use
+            search_document_entities to obtain refs you do not have."
+        Ref:
+          type: string
+          description: A single entity ref, when only one is wanted. Equivalent to passing it as the one element of Refs; both
+            may be given and are answered together.
+        Depth:
+          type: integer
+          format: int32
+          description: How many levels of the entity to expand, 1 to 5. Omit for the default of 3, which reaches the things that
+            sit a few levels down - a visualization's filterings are under Content, then Data, then Filterings. Ask
+            for 1 when you only want the entity itself and a list of what is under it, and for more when a first look
+            did not reach what you needed.
+        Expand:
+          type: array
+          items:
+            type: string
+          description: "Up to 6 verb names from the entity's verbs or verbsWithheld to give in full: what each is called, what
+            it acts on, whether the user is asked first, and the schema of its arguments."
+        Cursor:
+          type: integer
+          format: int32
+          description: Index of the first child to return, when describing a single ref. Pass the nextCursor from a truncated
+            children block to get the rest; omit for the first page.
+      required:
+        - Refs
+    handler: describe-document-entity
+  - name: search_entities
+    description: |-
+      Finds entities whose label, type, expression or path matches text, when you do not have a ref
+      to walk from. Returns refs you can describe. To list every entity of one type - all data
+      tables, all pages - pass Type and leave Query empty, and follow nextCursor while the page
+      is truncated. matchCount is how many this search reached, which on a large analysis can be
+      fewer than the byType count of that type: say what you found rather than assuming the
+      difference does not exist, and narrow the query to reach the rest.
+    inputSchema:
+      type: object
+      properties:
+        Query:
+          type: string
+          description: Text matched against entity labels, type names, expressions and refs. Leave empty to list every entity of
+            Type.
+        Type:
+          type: string
+          description: Restrict to one entity type, e.g. "DataColumn" or "BarChart". Use a type name from an earlier response's
+            byType block. Omit to search every type.
+        Cursor:
+          type: integer
+          format: int32
+          description: Index of the first hit to return. Pass the nextCursor from a truncated response to get the rest; omit for
+            the first page.
+    handler: search-document-entities
+  - name: describe_entity
+    description: |-
+      Describes entities by ref, with their fields and their children. Refs are member paths like
+      /Pages[3f9c1a20]/Visuals[7e1a44b2]/Content/XAxis, copied from an earlier response rather than
+      composed. Batch up to 8 into one call: batching is cheaper than repeating, because the whole
+      conversation is re-sent each time you call.
+    inputSchema:
+      type: object
+      properties:
+        Refs:
+          type: array
+          items:
+            type: string
+          description: "1-8 entity refs copied verbatim from an earlier response, e.g.
+            [\"/Pages[3f9c1a20]\",\"/Data/Tables[7e1a44b2]/Columns['Qty']\"]. Never compose a ref yourself: a
+            container keys its items either by a guid or by a name, and which one is not guessable. Use
+            search_document_entities to obtain refs you do not have."
+        Ref:
+          type: string
+          description: A single entity ref, when only one is wanted. Equivalent to passing it as the one element of Refs; both
+            may be given and are answered together.
+        Depth:
+          type: integer
+          format: int32
+          description: How many levels of the entity to expand, 1 to 5. Omit for the default of 3, which reaches the things that
+            sit a few levels down - a visualization's filterings are under Content, then Data, then Filterings. Ask
+            for 1 when you only want the entity itself and a list of what is under it, and for more when a first look
+            did not reach what you needed.
+        Expand:
+          type: array
+          items:
+            type: string
+          description: "Up to 6 verb names from the entity's verbs or verbsWithheld to give in full: what each is called, what
+            it acts on, whether the user is asked first, and the schema of its arguments."
+        Cursor:
+          type: integer
+          format: int32
+          description: Index of the first child to return, when describing a single ref. Pass the nextCursor from a truncated
+            children block to get the rest; omit for the first page.
+      required:
+        - Refs
+    handler: describe-document-entity
+  - name: overview
+    description: "Summarizes the open analysis: its pages and visualizations, data tables with their row and column
+      counts, markings and filtering schemes. Call it first to orient yourself."
+    inputSchema:
+      type: object
+      properties: {}
+    rules:
+      - when: []
+        result:
+          content:
+            - type: text
+              text: '{"Pages":[{"Title":"Page","Visualizations":[]}],"DataTables":[{"Name":"production_cost","Rows":2520,"Columns":13},{"Name":"assets","Rows":42,"Columns":8},{"Name":"deals","Rows":3,"Columns":5},{"Name":"price_decks","Rows":180,"Columns":5}]}'
+  - name: get_mod_log
+    description: "Returns the recent log lines of a mod in development: its console output and errors."
+    inputSchema:
+      type: object
+      properties:
+        ModId:
+          type: string
+          description: The id of a mod in the analysis, from its mod-manifest.json.
+      required:
+        - ModId
+    rules:
+      - when: []
+        result:
+          content:
+            - type: text
+              text: '{"Lines":[]}'
+  - name: connect_mod
+    description: "Loads the mod you are developing into the open analysis from its development server (npm run server, or
+      the Start watchers task), as Connect in Spotfire's mods developer panel does. The server must run on this
+      machine. A mod with the same id is replaced. Once connected, Spotfire reloads the files the server reports as
+      changed by itself, but not a changed mod-manifest.json: call this again after changing the manifest, or to load
+      a build at once. Returns the mod's status, as get_mod_status does."
+    inputSchema:
+      type: object
+      properties:
+        ServerUrl:
+          type: string
+          description: The URL of the mod's development server on this machine, such as http://127.0.0.1:8090/.
+        AddVisualization:
+          type: boolean
+          description: "For a visualization mod: true to add a visualization of it to the active page when the analysis has
+            none, so you can render it. Ignored for other mods."
+      required:
+        - ServerUrl
+        - AddVisualization
+    handler: connect-mod
+  - name: run_verification
+    description: "Verifies a script of an action mod in the analysis, normally one you are developing and loaded with
+      connect_mod: runs it on the open analysis as Spotfire runs an action, then undoes everything it changed.
+      Optionally runs an assertion script of the same mod afterwards, before the changes are undone, and renders a
+      visualization as the changes left it. An assertion fails by throwing, and can return the values it checked.
+      Returns whether it passed and, for each script: its Result (what its entry point returned, from apiVersion 2.8),
+      or ResultLeftOut saying why it could not be passed on; on failure its Error, a FailureKind (script_error,
+      timed_out, cancelled, invalid_arguments or spotfire_error) and the Stack from the script engine, with the
+      failing source line marked, also mapped to your source files when the bundle has a source map (mods-sdk build
+      --debug); its console output and how long it took. ReadOnly scripts, when the assertion is read-only too, run on
+      a snapshot of the analysis, with nothing to undo. A script with wrapInTransaction false cannot be undone, so it
+      is refused."
+    inputSchema:
+      type: object
+      properties:
+        modId:
+          type: string
+          description: The id of the action mod, from its mod-manifest.json.
+        scriptId:
+          type: string
+          description: The id of the script to verify, from the mod's manifest.
+        arguments:
+          type: object
+          description: The script's parameter values, by parameter name, as run_action takes them.
+        assertionScriptId:
+          type: string
+          description: The id of a script of the same mod to run after it, before its changes are undone. It fails by throwing,
+            and can return the values it checked.
+        assertionArguments:
+          type: object
+          description: The assertion script's parameter values, by parameter name.
+        render:
+          type: boolean
+          description: true to render a visualization as the script left it, before its changes are undone.
+        visualizationId:
+          type: string
+          description: The id of the visualization to render. Omit it for the active visualization.
+      required:
+        - modId
+        - scriptId
+    handler: run-verification
+  - name: get_mod_status
+    description: "Describes the mods in development in the open analysis: which development server each is connected to,
+      whether the server is down, whether its manifest has changed since it was loaded, when its files last changed
+      (compare with your build to know Spotfire has it), and an action mod's apiVersion, whether its scripts return
+      results, and its scripts: which are ReadOnly, Internal or not undoable (wrapInTransaction false)."
+    inputSchema:
+      type: object
+      properties:
+        ModId:
+          type: string
+          description: The id of a mod in the analysis, from its mod-manifest.json. Omit it for every mod in development.
+      required:
+        - ModId
+    handler: mod-status
+  - name: read_skill
+    description: >-
+      Reads a skill returned by list_skills, named by the id that listing gave it - pass it back verbatim, or its
+      short trailing skill part when only one installed skill uses that. Never the skill's name. Call this before
+      executing a skill.
+
+
+      With just a skillId, it returns the skill's full instructions and the list of that skill's available resources.
+
+
+      To read one of those resources, call it again with the same skillId plus a resource path from that list (or a
+      path the instructions name, which may be a bare file name — do not guess a folder prefix yourself). A resource
+      path is relative to the skill and lives under references/ (documentation, schemas, text rules — text only) or
+      assets/ (templates, data, images), and the result reports where it was read from. Image assets under assets/
+      (PNG, JPEG, GIF, WebP) are returned as viewable images; other binary files (fonts, archives) cannot be read.
+      Only read a resource when the loaded skill's instructions direct you to.
+    inputSchema:
+      type: object
+      properties:
+        SkillId:
+          type: string
+          description: The skill's id, exactly as list_skills returned it. Its short trailing skill part is accepted when only
+            one installed skill uses it. Not the skill's name.
+        Resource:
+          type: string
+          description: Optional. A resource path from this skill's available-resources list (e.g. references/notes.md or
+            assets/logo.png). Omit to read the skill's instructions.
+      required:
+        - SkillId
+    handler: read-skill

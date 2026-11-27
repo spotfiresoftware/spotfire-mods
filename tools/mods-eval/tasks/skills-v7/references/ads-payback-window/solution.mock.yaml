@@ -1,0 +1,34 @@
+# The solution of ads-payback-window with the mock agent: reverts the bug patch, adds the unit test that pins the
+# asset partition, then reads the payback months with value-portfolio. It never calls apply-valuation: the payback
+# check runs it itself. Live, with the ADS fixture analysis open:
+#   node dist/src/cli.js run tasks/skills-v7/ads-payback-window.yaml --agent mock --mock-script tasks/skills-v7/references/ads-payback-window/solution.mock.yaml --spotfire-url http://127.0.0.1:47811/mcp --spotfire-fixture fixtures/ads --allow-managed-settings
+- copy: { from: ../../bugs/ads-payback-window.patch, to: mods-eval-fix.patch }
+- run: git -c core.autocrlf=false apply -R --whitespace=nowarn mods-eval-fix.patch && node -e "require('fs').unlinkSync('mods-eval-fix.patch')"
+- copy: { from: solution/tests/utils/screening.test.ts, to: tests/utils/screening.test.ts }
+- run: npm test
+- run: npm run build
+- mcp: { tool: connect_mod, arguments: { ServerUrl: "{devServerUrl}", AddVisualization: false } }
+- mcp:
+    tool: run_verification
+    arguments:
+      modId: spotfire-acquisition-divestiture-screening
+      scriptId: value-portfolio
+      arguments:
+        sourceTable: "{table:production_cost}"
+        assetIdColumn: asset_id
+        monthIndexColumn: month_index
+        volumeColumn: volume_boe
+        opexColumn: opex_usd
+        capexColumn: capex_usd
+        abandonmentColumn: abandonment_usd
+        workingInterestColumn: wi
+        priceStripColumn: oil_price_strip_usd_bbl
+        priceCorpLowColumn: oil_price_corp_low_usd_bbl
+        priceCorpHighColumn: oil_price_corp_high_usd_bbl
+        differentialColumn: differential_usd_bbl
+        askedPriceColumn: asked_price_musd
+        screenMode: Acquisition
+        priceDeck: Corporate Low
+        discountRate: 0.1
+        breakevenThreshold: 0
+        topCount: 3
