@@ -16,8 +16,11 @@ a capex cap for the Permian package"*, *"sign the disposition for the marked ass
 
 ## Steps
 
-1. **The scope.** Run **Read deal scope** with the asset table (one row per asset, e.g. `assets`) and, if the user
-   named a deal, its name or id as `deal`.
+1. **The scope.** Run **Read deal scope** with the asset table (one row per asset, e.g. `assets`) and its asset id
+   column (`asset_id`), the deal id column the asset table shares with the deal table (`deal_id`), the deal table
+   (`deals`) with its deal name column (`deal_name`) and asked price column (`asked_price_musd`, empty if none), and,
+   if the user named a deal, its name or id as `deal`. Run **Describe table** if you are not sure of the columns, and
+   ask if a table has none of that kind.
    - `source` is `marking`: the marked assets. `deal`: the named deal's assets. `none`: say the `message`, list the
      `deals` if there are any, and ask which assets or which deal. Stop until they answer.
 2. **The sentence.** Write it: the decision (Bid, Bid contingent, Pass, Divest or Retain), then the deal's name or
@@ -35,7 +38,7 @@ a capex cap for the Permian package"*, *"sign the disposition for the marked ass
    again.
 4. **Read the scope again.** On the yes, run **Read deal scope** again with the same arguments. If the asset ids
    differ from those you showed, show the new scope and ask again (step 3).
-5. **Record.** Run **Record disposition** with the asset table, the approved sentence exactly as approved, the ids
+5. **Record.** Run **Record disposition** with the asset table and its asset id column, the approved sentence exactly as approved, the ids
    from step 4 as `assetIds` (`assetIdsText`), and the deal's name as `scopeLabel` (empty for marked assets).
 6. **Report.** If the result has an `error`, say what it says; nothing was recorded. Otherwise say what was recorded:
    the sentence, the number of assets, the bookmark's name, and the *Deal memo* page. Say that applying the bookmark

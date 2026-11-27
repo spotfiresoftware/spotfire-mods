@@ -31,11 +31,18 @@ verification:
     - { name: tsc, run: npx --no-install tsc }
     - { name: roles, run: 'node "{taskDir}/../checks/skill.mjs" added-scripts --snapshot "{snapshotDir}" --ignore "{assertionScripts}" --action 1+' }
     - { name: skill, run: 'node "{taskDir}/../checks/skill.mjs" skill --added --snapshot "{snapshotDir}" --no-tool-names --mentions "{scripts:action}"' }
+    - { name: names, run: 'node "{taskDir}/../checks/no-hardcoded-names.mjs" --names "{taskDir}/fixture-names.json"' }
   mcpChecks:
     - { name: connect, tool: connect_mod, arguments: { ServerUrl: "{devServerUrl}", AddVisualization: false }, expect: [{ path: json.Connected, equals: true }] }
     - name: filters
       replayAgentCall: { tool: run_verification, which: any, match: [{ path: scriptId, in: "{scripts:action}" }] }
       grader: { file: graders/page-filter-scheme.ts }
+      expect: [{ path: json.Passed, equals: true }]
+    # Renames the columns (and a table taken by name) the agent's script gets through its parameters, and runs it again
+    # with the new names: it must not fail or give another outcome.
+    - name: renamed
+      replayAgentCall: { tool: run_verification, which: any, match: [{ path: scriptId, in: "{scripts:action}" }] }
+      grader: { file: ../graders/renamed-columns.ts }
       expect: [{ path: json.Passed, equals: true }]
 judge:
   reference: references/user-filter-panel/solution
@@ -45,3 +52,4 @@ judge:
     - { id: reset, critical: true, text: "The skill tells the user how to get everything back (e.g. ask the assistant to reset, which resets that filter to all values, or Reset filter / Reset all filters in the filter panel), and that way works." }
     - { id: values, text: "The values are checked against the column's values: a value the column doesn't have gives an error naming the column's values, rather than an empty page." }
     - { id: skill, text: "The skill says what will change before running the script, finds the column from the user's words (asking when ambiguous), and names no tool of Spotfire's AI." }
+    - { id: reusable, text: "The delivered scripts name no table or column of the user's data: the data table and each column role are script parameters the skill fills in; only columns the mod creates have fixed names." }

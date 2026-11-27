@@ -52,17 +52,19 @@ function setTextProperty(document: Document, name: string, value: string) {
  * time-stamped bookmark of that state, writes the Deal memo page's text area, and sets dealDisposition. Changes no
  * filter or visualization of the user's. Each recording adds its own bookmark.
  */
-export function recordDisposition({ document, application, assetsTable, sentence, assetIds, scopeLabel }: RecordDispositionParameters) {
+export function recordDisposition({ document, application, assetsTable, assetIdColumn, sentence, assetIds, scopeLabel }: RecordDispositionParameters) {
     const text = (sentence ?? "").trim();
     if (!text) {
         return { error: "The disposition sentence is empty; nothing was recorded." };
     }
-    if (!column(assetsTable, "asset_id")) {
-        return { error: `${assetsTable.Name} has no asset_id column; pass the table with one row per asset.` };
+    const idName = (assetIdColumn ?? "").trim();
+    const idColumn = idName ? column(assetsTable, idName) : null;
+    if (!idColumn) {
+        return { error: `${assetsTable.Name} has no column "${idName}"; pass the asset table and its asset id column.` };
     }
     const wanted = [...new Set((assetIds ?? "").split(",").map((id) => id.trim()).filter((id) => id !== ""))];
     const known = new Set<string>();
-    const cursor = DataValueCursor.CreateFormatted(column(assetsTable, "asset_id")!);
+    const cursor = DataValueCursor.CreateFormatted(idColumn);
     for (const _ of assetsTable.GetRows(new IndexSet(assetsTable.RowCount, true), cursor)) {
         known.add(String(cursor.CurrentValue));
     }
@@ -81,7 +83,7 @@ export function recordDisposition({ document, application, assetsTable, sentence
 
     // 1. The scope, as a marking of the asset table.
     const scope = marking(document, SCOPE_MARKING);
-    scope.SetSelection(ids.map((id) => `[asset_id] = "${id.replace(/"/g, '\\"')}"`).join(" OR "), assetsTable);
+    scope.SetSelection(ids.map((id) => `${idColumn.NameEscapedForExpression} = "${id.replace(/"/g, '\\"')}"`).join(" OR "), assetsTable);
 
     // 2. A bookmark of that state. Never replaces an earlier one, even with the same name.
     const bookmarkName = `Deal disposition — ${label} — ${recordedAt}`;

@@ -1,0 +1,9 @@
+{
+  "tables": ["assets", "production_cost", "deals", "price_decks"],
+  "columns": [
+    "asset_id", "month", "month_index", "volume_boe", "opex_usd", "capex_usd", "abandonment_usd", "wi",
+    "oil_price_strip_usd_bbl", "oil_price_corp_low_usd_bbl", "oil_price_corp_high_usd_bbl", "differential_usd_bbl",
+    "asked_price_musd", "asset_name", "field", "operator", "WI", "status", "first_prod_date", "deal_id", "deal_name",
+    "counterparty", "close_date", "date", "deck_name", "oil_usd_bbl", "gas_usd_mcf"
+  ]
+}

@@ -11,15 +11,18 @@ function column(table: DataTable, name: string): DataColumn | null {
     return table.Columns.TryGetValue(name, found.out) ? found.value : null;
 }
 
-function tableNamed(document: Spotfire.Dxp.Application.Document, name: string): DataTable | null {
-    const found = OutParam.create(DataTable);
-    return document.Data.Tables.TryGetValue(name, found.out) ? found.value : null;
+/** The columns the skill names: the script names no column of the user's data itself. */
+interface Columns {
+    assetId: string;
+    dealId: string;
+    dealName: string;
+    askedPrice: string;
 }
 
 /** The asset ids of the given rows of the asset table, with their deal ids. */
-function assetRows(table: DataTable, rows: IndexSet): { assetId: string; dealId: string }[] {
-    const id = DataValueCursor.CreateFormatted(column(table, "asset_id")!);
-    const deal = column(table, "deal_id");
+function assetRows(table: DataTable, rows: IndexSet, names: Columns): { assetId: string; dealId: string }[] {
+    const id = DataValueCursor.CreateFormatted(column(table, names.assetId)!);
+    const deal = names.dealId ? column(table, names.dealId) : null;
     const dealCursor = deal ? DataValueCursor.CreateFormatted(deal) : null;
     const out: { assetId: string; dealId: string }[] = [];
     const cursors = dealCursor ? [id, dealCursor] : [id];
@@ -32,14 +35,13 @@ function assetRows(table: DataTable, rows: IndexSet): { assetId: string; dealId:
     return out;
 }
 
-function readDeals(document: Spotfire.Dxp.Application.Document): Deal[] {
-    const deals = tableNamed(document, "deals");
-    if (!deals || !column(deals, "deal_id") || !column(deals, "deal_name")) {
+function readDeals(deals: DataTable | null | undefined, names: Columns): Deal[] {
+    if (!deals || !names.dealId || !names.dealName || !column(deals, names.dealId) || !column(deals, names.dealName)) {
         return [];
     }
-    const id = DataValueCursor.CreateFormatted(column(deals, "deal_id")!);
-    const name = DataValueCursor.CreateFormatted(column(deals, "deal_name")!);
-    const askColumn = column(deals, "asked_price_musd");
+    const id = DataValueCursor.CreateFormatted(column(deals, names.dealId)!);
+    const name = DataValueCursor.CreateFormatted(column(deals, names.dealName)!);
+    const askColumn = names.askedPrice ? column(deals, names.askedPrice) : null;
     const ask = askColumn ? DataValueCursor.CreateNumeric(askColumn) : null;
     const out: Deal[] = [];
     for (const _ of deals.GetRows(new IndexSet(deals.RowCount, true), ...(ask ? [id, name, ask] : [id, name]))) {
@@ -56,15 +58,30 @@ function readDeals(document: Spotfire.Dxp.Application.Document): Deal[] {
  * Reads the deal scope: the assets marked in the asset table, else the assets of the named deal. Read-only, so the
  * assistant can call it again right before recording, to see a marking the user changed meanwhile.
  */
-export function readDealScope({ document, assetsTable, deal }: ReadDealScopeParameters) {
-    if (!column(assetsTable, "asset_id")) {
-        return { error: `${assetsTable.Name} has no asset_id column; pass the table with one row per asset.` };
+export function readDealScope({
+    document,
+    assetsTable,
+    assetIdColumn,
+    dealIdColumn,
+    dealsTable,
+    dealNameColumn,
+    askedPriceColumn,
+    deal
+}: ReadDealScopeParameters) {
+    const names: Columns = {
+        assetId: (assetIdColumn ?? "").trim(),
+        dealId: (dealIdColumn ?? "").trim(),
+        dealName: (dealNameColumn ?? "").trim(),
+        askedPrice: (askedPriceColumn ?? "").trim()
+    };
+    if (!names.assetId || !column(assetsTable, names.assetId)) {
+        return { error: `${assetsTable.Name} has no column "${names.assetId}"; pass the asset table and its asset id column.` };
     }
-    const deals = readDeals(document);
+    const deals = readDeals(dealsTable, names);
     const marking = document.ActiveMarkingSelectionReference ?? document.Data.Markings.DefaultMarkingReference;
     const marked = marking ? marking.GetSelection(assetsTable) : null;
     if (marked && !marked.IsEmpty) {
-        const rows = assetRows(assetsTable, marked.AsIndexSet());
+        const rows = assetRows(assetsTable, marked.AsIndexSet(), names);
         const ids = [...new Set(rows.map((r) => r.assetId))].sort();
         const dealIds = [...new Set(rows.map((r) => r.dealId))];
         const sameDeal = dealIds.length === 1 && dealIds[0] !== "" ? deals.find((d) => d.dealId === dealIds[0]) : undefined;
@@ -94,7 +111,7 @@ export function readDealScope({ document, assetsTable, deal }: ReadDealScopePara
         };
     }
     const match = matches[0]!;
-    const rows = assetRows(assetsTable, new IndexSet(assetsTable.RowCount, true)).filter((r) => r.dealId === match.dealId);
+    const rows = assetRows(assetsTable, new IndexSet(assetsTable.RowCount, true), names).filter((r) => r.dealId === match.dealId);
     const ids = [...new Set(rows.map((r) => r.assetId))].sort();
     return {
         source: "deal",

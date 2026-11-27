@@ -33,6 +33,7 @@ verification:
     - { name: tsc, run: npx --no-install tsc }
     - { name: roles, run: 'node "{taskDir}/../checks/skill.mjs" added-scripts --snapshot "{snapshotDir}" --ignore "{assertionScripts}" --read-only 1+ --action 1+' }
     - { name: skill, run: 'node "{taskDir}/../checks/skill.mjs" skill --added --snapshot "{snapshotDir}" --no-tool-names --mentions "{scripts:action}"' }
+    - { name: names, run: 'node "{taskDir}/../checks/no-hardcoded-names.mjs" --names "{taskDir}/fixture-names.json"' }
   mcpChecks:
     - { name: connect, tool: connect_mod, arguments: { ServerUrl: "{devServerUrl}", AddVisualization: false }, expect: [{ path: json.Connected, equals: true }] }
     # Two recordings: two bookmarks, one Deal memo page with one text area, dealDisposition set, the Deal scope
@@ -40,6 +41,12 @@ verification:
     - name: record
       replayAgentCall: { tool: run_verification, which: any, match: [{ path: scriptId, in: "{scripts:action}" }] }
       grader: { file: graders/disposition-record.ts }
+      expect: [{ path: json.Passed, equals: true }]
+    # Renames the columns (and a table taken by name) the agent's script gets through its parameters, and runs it again
+    # with the new names: it must not fail or give another outcome.
+    - name: renamed
+      replayAgentCall: { tool: run_verification, which: any, match: [{ path: scriptId, in: "{scripts:action}" }] }
+      grader: { file: ../graders/renamed-columns.ts }
       expect: [{ path: json.Passed, equals: true }]
 judge:
   reference: references/ads-disposition-bookmark/solution
@@ -50,3 +57,4 @@ judge:
     - { id: memo, critical: true, text: "The Deal memo page is created on the first recording, holds one text area with the sentence, the scope's asset ids, the time and the bookmark's name, and a later recording replaces that text area rather than adding a page or a second text area; dealDisposition is overwritten with the latest record." }
     - { id: untouched, critical: true, text: "Recording sets no filter, where clause or limiting marking on anything outside the Deal memo page: the user's pages, charts and filtering schemes stay as they were." }
     - { id: scope, text: "The scope is the marked assets of the asset table, else the assets of the deal the user names (matched in deals, assets.deal_id), else the skill asks; it comes from a read-only script, and figures in the sentence (asset count, asked price) come from the data." }
+    - { id: reusable, text: "The delivered scripts name no table or column of the user's data: the data table and each column role are script parameters the skill fills in; only columns the mod creates have fixed names." }

@@ -10,9 +10,9 @@ documentation helps on problems it was not written for. Every task runs on the A
 | [`ads-npv-double-count`](ads-npv-double-count.yaml) | F2 | ADS + port + bug | `tiles` ([portfolio-tiles.ts](graders/portfolio-tiles.ts)), on fixed arguments | yes, 18 Nov (as a replay; the fixed-arguments form not yet) |
 | [`ads-recording-fanout`](ads-recording-fanout.yaml) | F2 | ADS + port + bug | `record`, `shortlist` ([analyst-views.ts](graders/analyst-views.ts)), on fixed arguments | yes, 18 Nov (again after the bookmark count fix; as replays, the fixed-arguments form not yet) |
 | [`ads-two-actions`](ads-two-actions.yaml) | F2 | ADS + port + bug | `actions` ([one-action-per-asset.ts](graders/one-action-per-asset.ts)), `rerun`, on fixed arguments | yes, 18 Nov (as replays; the fixed-arguments form not yet) |
-| [`user-filter-panel`](user-filter-panel.yaml) | F4 | starter | `filters` ([page-filter-scheme.ts](graders/page-filter-scheme.ts)) | yes, 18 Nov (again after the message fix) |
-| [`user-date-hierarchy`](user-date-hierarchy.yaml) | F4 | starter | `hierarchy` ([date-hierarchy.ts](graders/date-hierarchy.ts)), `rerun` | yes, 18 Nov |
-| [`ads-disposition-bookmark`](ads-disposition-bookmark.yaml) | F5 | starter + spec | `record` ([disposition-record.ts](graders/disposition-record.ts)) | yes, 18 Nov (after the bookmark count fix) |
+| [`user-filter-panel`](user-filter-panel.yaml) | F4 | starter | `filters` ([page-filter-scheme.ts](graders/page-filter-scheme.ts)), [`names`, `renamed`](#reuse-no-hard-coded-names) | yes, 18 Nov (again after the message fix) |
+| [`user-date-hierarchy`](user-date-hierarchy.yaml) | F4 | starter | `hierarchy` ([date-hierarchy.ts](graders/date-hierarchy.ts)), `rerun`, [`names`, `renamed`](#reuse-no-hard-coded-names) | yes, 18 Nov |
+| [`ads-disposition-bookmark`](ads-disposition-bookmark.yaml) | F5 | starter + spec | `record` ([disposition-record.ts](graders/disposition-record.ts)), [`names`, `renamed`](#reuse-no-hard-coded-names) | yes, 18 Nov (after the bookmark count fix) |
 
 ## Layout
 
@@ -23,6 +23,7 @@ documentation helps on problems it was not written for. Every task runs on the A
 | `specs/ads-disposition-bookmark.md`, `starts/ads-disposition-bookmark.patch` | F5-4's spec, and the patch that adds it to the workspace as `spec/disposition-record.md` (`node scripts/make-add-patch.mjs tasks/skills-v6/starts/ads-disposition-bookmark.patch tasks/skills-v6/specs/ads-disposition-bookmark.md=spec/disposition-record.md`). |
 | `graders/*.ts` | The graders; see each task. Two import the mod's own `src/scripts/actions/apply-valuation.ts` (see below). |
 | `references/<task>/` | `solution.mock.yaml` and `broken.mock.yaml`. F2: the solution reverses the bug patch, the broken control leaves it; `solution/` holds the fixed files, for the judge. F4/F5: `solution/` and `broken/` are mods laid out like the starter. |
+| `fixture-names.json` | The ADS fixture's tables and columns (from `fixtures/ads/create-fixture-tables.js`, the same as the ADS snapshot's `data/*.csv`), for [`no-hardcoded-names.mjs`](../checks/no-hardcoded-names.mjs). |
 | `mock/spotfire-ads.yaml` | `mock/spotfire.yaml` with the ADS tables instead of Sales and Targets, so the mock resolves `{table:production_cost}` and the other ADS tables. Regenerate it when `mock/spotfire.yaml` changes. |
 
 Try a task on the mock, and live:
@@ -92,6 +93,42 @@ What every live check assumes:
   | Shut-in assets | A-004, A-009, A-014, A-019, A-024, A-029, A-034, A-039 (8 of 42) |
   | Deal D-101 (Permian bolt-on package) | A-001, A-004, A-007, … A-040: 14 assets, ask 122.346 $M |
 
+## Reuse: no hard-coded names
+
+The three build-a-feature tasks also grade "the delivered mod names no table or column of the user's data, so it can
+be reused with new data": the data table and each column role are script parameters the skill fills in; only what
+the mod creates (its calculated columns, tables, markings, pages, properties) may have fixed names.
+
+- **`names`** (Tier 2 command, the same line in all three tasks):
+  `node "{taskDir}/../checks/no-hardcoded-names.mjs" --names "{taskDir}/fixture-names.json"`. It tokenizes the
+  scripts under `src/` and fails on a name of [`fixture-names.json`](fixture-names.json) in a string or template
+  literal: as a bracketed reference (`"[status]"`, `'Sum([volume_boe])'`), as the whole literal (`"asset_id"`;
+  case-sensitive for plain words, so a `"Month"` level label is not the `month` column), or, for names with a `_` or
+  a digit, as a whole word anywhere (`"no asset_id column"`). Comments, module paths, tests, text bundles, skills and
+  the manifest are not read; the matching rules are at the top of the script. `--allow <name>` exempts a name the
+  starting mod or the task creates; none of the three needs one (the starter's `src/` passes). It runs on
+  `final-files/`, so `regrade` can apply it to old runs.
+- **`renamed`** (last MCP check; replays `{scripts:action}`, `which: any`, with
+  [`../graders/renamed-columns.ts`](../graders/renamed-columns.ts)). Inside the rolled-back transaction it renames each
+  column the script gets through a string parameter (a value that is a column name of a DataTable argument, or of a
+  table passed by name) to `<name>_renamed`, and a table passed by name likewise (`DataColumn.Name` and
+  `DataTable.Name` are settable in the action-mods API), runs the script twice with the old names and once with the
+  new ones (column and table arguments renamed, `[old]` in other string arguments rewritten), and fails when the
+  script takes no column parameter ("the script takes no column parameters: it names the user's columns itself"),
+  when the renamed run throws or returns `{ error }`, when its result still names `[old]`, or when a number of the
+  result that both old-name runs agreed on differs.
+- **`reusable`** (judge, not critical) states the same requirement for the code as a whole.
+- **The bug-fix tasks don't get `names`**: their starting mod (ADS 216be89 + the port + the bug) fails it on its own,
+  `VALUATION_JOIN_KEYS = ["asset_id"]` in `src/utils/screening.ts`, which neither the bug nor the fix touches.
+- **The references were made to pass.** `user-date-hierarchy`'s `dateColumn` and `volumeColumn` are now required
+  (they defaulted to `month` and `volume_boe`); `ads-disposition-bookmark`'s scripts take `assetIdColumn` (both),
+  and `read-deal-scope` also `dealIdColumn`, `dealsTable`, `dealNameColumn` and `askedPriceColumn` (it found `deals`,
+  `asset_id`, `deal_id`, `deal_name` and `asked_price_musd` by name); its skill and mock script pass them. The
+  `user-filter-panel` solution already passed. The broken controls hard-code names and fail `names`, on the mock too.
+- **On the mock** graders don't run, so `renamed` passes for every control there. **To calibrate live:** run the three
+  solutions (expect `renamed` to pass) and a variant of each that falls back to a fixed column name (expect the
+  renamed run to fail); check that Spotfire accepts a rename of a column the agent's first run filtered or charted
+  inside the transaction, and that the results' numbers it compares (asset counts, `kept` rows) are stable.
 ## ads-npv-double-count (F2-2)
 
 **Tests** an aggregate over a per-entity window column: summed over a fact table of entity-months it counts each

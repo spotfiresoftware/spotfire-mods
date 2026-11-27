@@ -76,7 +76,33 @@
         {
           "name": "assetsTable",
           "type": "DataTable",
-          "description": "The asset table, one row per asset (asset_id, deal_id)."
+          "description": "The asset table, one row per asset, e.g. assets."
+        },
+        {
+          "name": "assetIdColumn",
+          "type": "String",
+          "description": "The asset table's asset id column, e.g. asset_id."
+        },
+        {
+          "name": "dealIdColumn",
+          "type": "String",
+          "description": "The deal id column, in both the asset table and the deal table, e.g. deal_id."
+        },
+        {
+          "name": "dealsTable",
+          "type": "DataTable",
+          "description": "The deal table, one row per deal, e.g. deals."
+        },
+        {
+          "name": "dealNameColumn",
+          "type": "String",
+          "description": "The deal table's deal name column, e.g. deal_name."
+        },
+        {
+          "name": "askedPriceColumn",
+          "type": "String",
+          "optional": true,
+          "description": "The deal table's asked price column in $M, e.g. asked_price_musd; empty if it has none."
         },
         {
           "name": "deal",
@@ -97,6 +123,11 @@
           "name": "assetsTable",
           "type": "DataTable",
           "description": "The asset table, one row per asset."
+        },
+        {
+          "name": "assetIdColumn",
+          "type": "String",
+          "description": "The asset table's asset id column, e.g. asset_id."
         },
         {
           "name": "sentence",

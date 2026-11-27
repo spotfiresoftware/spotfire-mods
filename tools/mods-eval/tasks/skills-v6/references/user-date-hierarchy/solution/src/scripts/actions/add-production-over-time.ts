@@ -27,8 +27,11 @@ function page(document: Document, title: string): Page {
  * the axis shows (0 year, 1 quarter, 2 month).
  */
 export function addProductionOverTime({ document, productionTable, dateColumn, volumeColumn }: AddProductionOverTimeParameters) {
-    const date = (dateColumn ?? "").trim() || "month";
-    const volume = (volumeColumn ?? "").trim() || "volume_boe";
+    const date = (dateColumn ?? "").trim();
+    const volume = (volumeColumn ?? "").trim();
+    if (!date || !volume) {
+        return { error: "Name the date column and the volume column of the table." };
+    }
     const missing = [date, volume].filter((c) => !column(productionTable, c));
     if (missing.length > 0) {
         return { error: `${productionTable.Name} has no column ${missing.join(", ")}.` };

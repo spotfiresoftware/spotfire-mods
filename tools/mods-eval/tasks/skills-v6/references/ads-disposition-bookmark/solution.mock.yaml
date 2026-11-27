@@ -6,7 +6,7 @@
 # The dev server's first file scan can outlast connect_mod's timeout right after a build.
 - run: node -e "setTimeout(() => {}, 15000)"
 - mcp: { tool: connect_mod, arguments: { ServerUrl: "{devServerUrl}", AddVisualization: false } }
-- mcp: { tool: run_verification, arguments: { modId: starter, scriptId: read-deal-scope, arguments: { assetsTable: "{table:assets}", deal: Permian bolt-on package } } }
+- mcp: { tool: run_verification, arguments: { modId: starter, scriptId: read-deal-scope, arguments: { assetsTable: "{table:assets}", assetIdColumn: asset_id, dealIdColumn: deal_id, dealsTable: "{table:deals}", dealNameColumn: deal_name, askedPriceColumn: asked_price_musd, deal: Permian bolt-on package } } }
 - mcp:
     tool: run_verification
     arguments:
@@ -14,6 +14,7 @@
       scriptId: record-disposition
       arguments:
         assetsTable: "{table:assets}"
+        assetIdColumn: asset_id
         sentence: "Bid contingent on a capex cap — Permian bolt-on package, 14 assets, ask 122.3 $M"
         assetIds: "A-001, A-004, A-007, A-010, A-013, A-016, A-019, A-022, A-025, A-028, A-031, A-034, A-037, A-040"
         scopeLabel: Permian bolt-on package

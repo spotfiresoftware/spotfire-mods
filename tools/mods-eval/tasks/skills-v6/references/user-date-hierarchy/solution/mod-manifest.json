@@ -80,14 +80,12 @@
         {
           "name": "dateColumn",
           "type": "String",
-          "optional": true,
-          "description": "The date column of the month. Default: month."
+          "description": "The date column of the month, e.g. month."
         },
         {
           "name": "volumeColumn",
           "type": "String",
-          "optional": true,
-          "description": "The production volume column. Default: volume_boe."
+          "description": "The production volume column, e.g. volume_boe."
         }
       ]
     }
