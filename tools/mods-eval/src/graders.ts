@@ -141,9 +141,11 @@ export async function installGraders(
     await writeFile(manifestPath, JSON.stringify(manifest, null, 2) + "\n");
     const restore = async () => {
         await writeFile(manifestPath, original);
-        await rm(path.join(workspaceDir, GRADING_DIR), { recursive: true, force: true });
-        await rm(path.join(workspaceDir, GRADER_SCRIPTS_DIR), { recursive: true, force: true });
-        await rm(path.join(workspaceDir, "build", "mods-eval-graders"), { recursive: true, force: true });
+        // The relay's build watcher and type checker may hold a file for a moment (EBUSY on Windows): retry.
+        const remove = (dir: string) => rm(path.join(workspaceDir, dir), { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
+        await remove(GRADING_DIR);
+        await remove(GRADER_SCRIPTS_DIR);
+        await remove(path.join("build", "mods-eval-graders"));
         return build();
     };
     if (installed.length > 0) {

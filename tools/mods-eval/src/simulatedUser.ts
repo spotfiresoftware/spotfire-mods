@@ -57,6 +57,13 @@ export function asksToRunDev(text: string): boolean {
     return /\b(run|start|launch)\b[^.\n]{0,40}npm run dev/i.test(text.slice(-1500)) && classifyStop(text) !== "done";
 }
 
+/** Whether the end of the agent's message is about connecting to Spotfire: the dev server, pairing, the MCP server. */
+export function mentionsSetup(text: string): boolean {
+    return /npm run dev|\bdev(elopment)? server\b|\bpair(ed|ing)?\b|\bspotfire\b[^.\n]{0,30}\bmcp\b|\bmcp server\b|spotfire connection|connect(ed)? to spotfire|server is connected/i.test(
+        text.slice(-1500)
+    );
+}
+
 export interface SimulatedUserOptions {
     /** Pairs the open analysis with a relay, as pasting its connection URL does (spotfire-cli pair-relay); throws why not. */
     pair: (connectionUrl: string) => Promise<void>;
@@ -114,7 +121,13 @@ export class SimulatedUser {
 
     /** The reply to the agent's turn-ending message, or null when it is done (or the turns are used up). */
     async onTurnEnd(text: string): Promise<string | null> {
-        const reason = classifyStop(text);
+        let reason = classifyStop(text);
+        // A user who has not yet connected Spotfire, reading a message about the dev server, pairing or the MCP server,
+        // sets them up, however the agent worded it: "Once npm run dev is running and paired, I can ...".
+        const setup = reason === "done" && this.record.pairedAtMs === null && mentionsSetup(text);
+        if (setup) {
+            reason = "pair+restart";
+        }
         if (reason === "done") {
             return null;
         }
@@ -125,7 +138,7 @@ export class SimulatedUser {
         const outcomes: string[] = [];
         let reply = OTHER_REPLY;
         let started: string | null = null;
-        if (this.opts.startDevServer && !this.userRelay && asksToRunDev(text) && !(await this.agentPairingUrl())) {
+        if (this.opts.startDevServer && !this.userRelay && (setup || asksToRunDev(text)) && !(await this.agentPairingUrl())) {
             try {
                 this.userRelay = await this.opts.startDevServer();
                 this.record.userStartedDevServerAtMs = this.opts.elapsed();

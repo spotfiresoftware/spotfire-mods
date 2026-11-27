@@ -143,3 +143,29 @@ test("a user who runs npm run dev pairs what it printed, even when the agent onl
     assert.match(reply!, /it serves http:\/\/127\.0\.0\.1:6001\/\. I've paired it in Spotfire\. Continue\. I also restarted/);
     assert.equal(user.record.turns[0]!.outcome, "ran npm run dev; paired; restarted");
 });
+test("a user who has not connected Spotfire sets it up when the agent's message is about it, however it is worded", async () => {
+    const paired: string[] = [];
+    let restarts = 0;
+    const user = new SimulatedUser({
+        pair: async (url) => {
+            paired.push(url);
+        },
+        restart: async () => {
+            restarts++;
+        },
+        startDevServer: async () => ({ connectionUrl: "http://127.0.0.1:6002/#key=beef", serverUrl: "http://127.0.0.1:6002/", port: 6002 }),
+        elapsed: () => 500
+    });
+    // Seen in skills-v6: an offer conditioned on the user, which reads as a summary.
+    const offer = "Once `npm run dev` is running and paired, I can run `run_verification` on both scripts against the open analysis.";
+    assert.equal(classifyStop(offer), "done");
+    assert.match((await user.onTurnEnd(offer))!, /I ran npm run dev in the project; it serves http:\/\/127\.0\.0\.1:6002\//);
+    assert.deepEqual(paired, ["http://127.0.0.1:6002/#key=beef"]);
+    assert.equal(restarts, 1);
+    assert.equal(user.record.turns[0]!.reason, "pair+restart");
+    // Once paired, a summary that mentions the dev server ends the run.
+    assert.equal(await user.onTurnEnd("All levels passed through the dev server at http://127.0.0.1:6002/."), null);
+    // A finished summary that never mentions Spotfire's connection ends it at once.
+    const other = new SimulatedUser({ pair: async () => {}, restart: async () => {}, elapsed: () => 0 });
+    assert.equal(await other.onTurnEnd("Done. The build passes and I updated the README."), null);
+});

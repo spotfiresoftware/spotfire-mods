@@ -79,7 +79,7 @@ export async function relayStates(homeDir: string): Promise<{ pid: number; port:
         }
         try {
             const state = JSON.parse(await readFile(path.join(dir, name), "utf8")) as { pid?: unknown; port?: unknown };
-            if (typeof state.pid === "number" && typeof state.port === "number") {
+            if (typeof state.pid === "number" && typeof state.port === "number" && alive(state.pid)) {
                 out.push({ pid: state.pid, port: state.port, file: name });
             }
         } catch {
@@ -87,6 +87,28 @@ export async function relayStates(homeDir: string): Promise<{ pid: number; port:
         }
     }
     return out;
+}
+
+/** Whether a process runs, as the attach adapter tells a live relay from a state file a killed one left behind. */
+function alive(pid: number): boolean {
+    try {
+        process.kill(pid, 0);
+        return true;
+    } catch (e) {
+        return (e as NodeJS.ErrnoException).code === "EPERM";
+    }
+}
+
+/**
+ * Waits, up to `timeoutMs`, until none of `pids` runs, as the attach adapter must not see a relay being stopped next to
+ * the next one. Resolves with the process ids of the relays that run then.
+ */
+export async function waitForRelaysGone(homeDir: string, pids: number[], timeoutMs = 15_000): Promise<number[]> {
+    const until = Date.now() + timeoutMs;
+    while (pids.some(alive) && Date.now() < until) {
+        await new Promise((r) => setTimeout(r, 250));
+    }
+    return (await relayStates(homeDir)).map((s) => s.pid);
 }
 
 export interface RelayBridge {

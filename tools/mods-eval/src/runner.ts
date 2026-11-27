@@ -23,7 +23,15 @@ import { restoreNodeModules } from "./nodeModulesCache.js";
 import { applyStartingPatches, pathsVariantReplaces, startHash } from "./patches.js";
 import { killAllStarted, killPid, killProcessesUsing, killTree, runShell, startShell } from "./proc.js";
 import { resolveAgent, resolveTask } from "./placeholders.js";
-import { projectMcpServer, relayStates, startRelayBridge, waitForPairingUrl, type PairingUrl, type RelayBridge } from "./relay.js";
+import {
+    projectMcpServer,
+    relayStates,
+    startRelayBridge,
+    waitForPairingUrl,
+    waitForRelaysGone,
+    type PairingUrl,
+    type RelayBridge
+} from "./relay.js";
 import { SimulatedUser } from "./simulatedUser.js";
 import { createSealedEnv, findAncestorMarkers } from "./sealedEnv.js";
 import { SpotfireCli } from "./spotfireCli.js";
@@ -644,10 +652,11 @@ export async function runEval(task: EvalTask, opts: RunEvalOptions): Promise<Run
                 killPid(relay.pid);
             }
             progress(`stopped the agent's ${theirs.length} relay(s); starting one for grading`);
+            const before = await waitForRelaysGone(sealed.homeDir, theirs.map((r) => r.pid));
             attachFromProject = false;
             const relay = await startRelay("dev-server-grading");
             serverUrl = relay.serverUrl;
-            await pairAndCheck(relay, []);
+            await pairAndCheck(relay, before);
             task = resolveTask(unresolvedTask, { tables, devServerUrl: serverUrl }, missing);
         } else if (infra.length === 0 && useRelay) {
             // A relay the agent started for the same project would make the attach adapter refuse to choose.
@@ -687,6 +696,18 @@ export async function runEval(task: EvalTask, opts: RunEvalOptions): Promise<Run
             }
         }
         if (infra.length === 0) {
+            if (useRelay) {
+                // The attach adapter refuses to choose between two relays of the project: stop any but grading's.
+                const strays = (await relayStates(sealed.homeDir)).filter((s) => !ourRelayPids.includes(s.pid));
+                for (const stray of strays) {
+                    killPid(stray.pid);
+                }
+                if (strays.length > 0) {
+                    progress(`stopped ${strays.length} other relay(s) of the project before grading`);
+                    meta.otherRelaysStopped = (meta.otherRelaysStopped ?? 0) + strays.length;
+                    await waitForRelaysGone(sealed.homeDir, strays.map((s) => s.pid));
+                }
+            }
             progress("grading");
             const result = await evaluate({
                 task,

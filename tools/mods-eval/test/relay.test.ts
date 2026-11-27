@@ -34,13 +34,16 @@ test("the pairing URL is the relay's latest one; the server URL drops the key", 
     assert.equal(findPairingUrl("Mod server ready\n"), null);
 });
 
-test("relay states are read from the home folder's relay directory", async () => {
+test("relay states are read from the home folder's relay directory, without those a killed relay left behind", async () => {
     const home = await tempDir();
     assert.deepEqual(await relayStates(home), []);
     await mkdir(path.join(home, RELAY_STATE_DIR));
-    await writeFile(path.join(home, RELAY_STATE_DIR, "abc-123.json"), JSON.stringify({ pid: 123, port: 4567, token: "t" }));
+    const pid = process.pid;
+    await writeFile(path.join(home, RELAY_STATE_DIR, `abc-${pid}.json`), JSON.stringify({ pid, port: 4567, token: "t" }));
+    // A process id no process has: Windows and POSIX ids are multiples of 4 well below this.
+    await writeFile(path.join(home, RELAY_STATE_DIR, "abc-2147483646.json"), JSON.stringify({ pid: 2147483646, port: 4568, token: "t" }));
     await writeFile(path.join(home, RELAY_STATE_DIR, "broken.json"), "{");
-    assert.deepEqual(await relayStates(home), [{ pid: 123, port: 4567, file: "abc-123.json" }]);
+    assert.deepEqual(await relayStates(home), [{ pid, port: 4567, file: `abc-${pid}.json` }]);
 });
 
 /** Answers like the relay's attach adapter: one JSON-RPC message per line; `crash` exits with a message. */
