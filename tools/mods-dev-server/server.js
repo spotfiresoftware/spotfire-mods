@@ -168,7 +168,6 @@ function start(settings = {}) {
 
     const reloadInstances = _.debounce(() => {
         readExternalResources();
-        server.emit("developmentFilesChanged");
         let openConnections = [...wss.clients].filter((client) => client.readyState == ws.OPEN);
 
         if (!openConnections.length) {

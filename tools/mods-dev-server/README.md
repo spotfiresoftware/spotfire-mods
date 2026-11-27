@@ -129,17 +129,16 @@ Normal mode advertises `capabilities.developmentConnection: 1`; MCP mode also
 advertises `capabilities.mcpRelay: 2`. Older clients continue to use ordinary
 manifest serving, snapshots and literal `reload` messages on `/live-reload`.
 
-The private pairing URL now connects both MCP and the optional mod source. To
-use a nested manifest, retain the fragment on that manifest's URL, for example
-`http://127.0.0.1:8090/dist/mod-manifest.json#key=...`. Nondefault ports and
-directories are preserved; the key never goes into an HTTP request.
+The private pairing URL connects MCP and, if the paired folder has a
+`mod-manifest.json`, loads that mod once. To pair with a nested manifest, keep
+the fragment on that manifest's URL, for example
+`http://127.0.0.1:8090/dist/mod-manifest.json#key=...`. The key never goes into
+an HTTP request. A URL without the key connects the mod as before, without
+pairing.
 
-No manifest is required to pair: Spotfire shows that it is waiting. Adding a
-manifest loads it through the existing validation and trust flow without
-reconnecting. Invalid manifests show a mod-loading error without disconnecting
-MCP. Removing a manifest retains any installed mod and shows the missing source.
-After the initial load, manifest edits still require the existing manual reload
-or `connect_mod` call. Disconnecting an individual mod leaves MCP connected.
+No manifest is required to pair. When there is none, or after the manifest
+changes, load the mod with `connect_mod` or the existing manual reload.
+Disconnecting an individual mod leaves MCP connected.
 
 `connect_mod` reads only the explicitly paired server through the browser and
 uploads its validated files over Spotfire's existing authenticated upload

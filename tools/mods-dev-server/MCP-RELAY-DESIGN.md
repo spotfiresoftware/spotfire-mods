@@ -203,10 +203,9 @@ identifying a legacy server, not after authentication or protocol failure.
 
 The connection owns relay status independently of loaded mod contributions:
 
-- No manifest: relay-only, visibly waiting for a manifest.
-- Manifest appears: notify the browser and use existing loading/trust flow.
+- Manifest present at pairing: load it once through the existing loading/trust flow.
+- No manifest: relay-only; the agent loads the mod later with `connect_mod`.
 - Invalid manifest: show a mod-loading error; keep MCP connected.
-- Manifest removed: keep the installed mod; report development source missing.
 - Disconnecting a mod does not disconnect the server/relay.
 
 Implemented discovery extends the existing `GET /@spotfire/api/info` response
@@ -223,17 +222,9 @@ loopback-bound; a missing, expired or incorrect key cannot claim the single
 analysis slot. Spotfire retains document authorization. `--origin` is an optional,
 explicit additional restriction, preserved for existing configurations.
 
-Clients opt into manifest notifications in the version-2 attachment with
-`developmentConnection: 1` and the original `manifestPath`. The attached reply
-includes `{ state: "missing" | "present" | "invalid", revision?, error? }`.
-`manifestChanged` notifications carry that state and the attachment generation;
-the revision hashes the manifest content. These notifications use `/mcp-relay`,
-never `/live-reload`. The directory watcher handles creation, removal and atomic
-replacement even when no preview or per-mod reload socket is connected.
-
-The browser automatically attempts the first available manifest through the
-existing trust/loading flow. Later manifest edits retain the existing manual
-reload policy. Manifest notification handlers are serialized and stale
+The server sends no manifest notifications. Once attached, the browser checks
+for the paired manifest once and loads it if present; later manifest edits keep
+the existing manual reload policy, or the agent calls `connect_mod`. Stale
 attachment loads are rejected before changing the document.
 
 `connect_mod` needs special treatment: its current C# implementation fetches
