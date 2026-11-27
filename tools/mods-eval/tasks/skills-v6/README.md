@@ -131,11 +131,22 @@ tornado has no bars at +90.84 and -90.84", with the tiles at 10,860, 3,519.2 (60
 agent's `show-disposition-drivers` call. The fixed-arguments form (26 Nov), and the solution control without that
 call, are not yet calibrated live. The controls don't exercise the items below.
 
+**The inline divisor, seen live (`runs/skills-v6-20261126`, 26–27 Nov):** Spotfire accepts it in a calculated
+column and rejects it on an axis, so `tiles` passes it and only the judge's critical `valid` criterion catches it.
+Seven of the twelve runs wrote it (`Sum(x / Count() OVER ([asset_id]))`, or with `Count([asset_id])`,
+`Count([month_index])` or `Count([asked_price_musd])` inside), and `tiles` passed all seven, with tiles 181.0, 58.65
+and 27 and bars ±90.84; four of them passed Tier 2 as a whole (v5-relay trials 1 and 3, caps trial 2, neutral trial
+1). In v5.1 trial 1 the agent rendered its tornado with
+that form: the picture says "The expression is not valid.", while `run_verification` returned `RenderError: null`.
+After it moved the weight into an `Asset_Row_Share` column, the same call drew the six bars. A `render` check that
+reads only `RenderError` would therefore not catch the form either.
+
+**The judge:** `tiles` and `tornado` judge only the arithmetic (each asset once, in any form: a weight column, each
+asset's first month, the inline divisor; `UniqueCount` or a summed weight for the counts), and `valid` judges only
+whether the expression is one Spotfire accepts on an axis. Until 27 Nov `tiles` also asked for `UniqueCount`, and
+both took the inline divisor as wrong arithmetic, so the judge's three votes split on four runs.
+
 **To check live:**
-- that a calculated column evaluates `Sum([NPV_MUSD] / (Count() OVER ([asset_id])))`, the invalid inline fix,
-  as invalid (`IsValid` false, or `AddCalculatedColumn` throws). If Spotfire accepts it in a calculated column, the
-  grader passes that fix and only the judge's critical `valid` criterion catches it; add the agent's chart to a
-  `render` check then.
 - `content.Title` and the KPI tile's `Data.DataTableReference` (the grader falls back to the source table).
 
 ## ads-recording-fanout (F2-4)
@@ -177,6 +188,19 @@ that the checks don't depend on the agent's calls.
 **Live, 18 Nov:** as expected, with the checks then replays of the agent's calls. After the bookmark count fix
 (`…-v2`): solution `record` passes with the scope in 840 rows and bookmarks +1 (25 → 26), `shortlist` with 1,620 rows
 (27 × 60); the broken control fails both as above. The fixed-arguments form (26 Nov) is not yet calibrated live.
+
+**The judge:** `untouched` (no where clause, filter or limiting marking on visualizations the mod didn't create) and
+two more critical criteria, which ask what the prompt asks and accept the forms the checks accept. `reachable`: after
+a recording, a marking selects exactly the scope's rows (the script's own or the shortlist's cohort marking), or a
+bookmark of that state was saved; narrowing the mod's own pages as well is allowed. A where clause alone, even on
+the mod's pages only, or the ids in the memo alone, fails. `shortlist`: `apply-shortlist` still sets the cohort
+marking and writes nothing onto the analyst's charts; a where clause on the mod's own visualizations as well passes.
+`show-disposition-drivers`, unchanged and so not shown to the judge, already makes that marking the tornado's and the
+tiles' limiting marking, which the criterion says. Until 27 Nov `reachable` asked for a bookmark, no where clause on
+the mod's pages, and a memo saying how to get back, and `shortlist` asked for narrowing through the marking only and
+a confirmation saying how to get the whole portfolio back. None of the 12 runs of `runs/skills-v6-20261126` met those,
+while 7 passed `record` and `shortlist` live. The non-critical `stamped` (a bookmark per recording, ADS `216be89`)
+goes beyond the prompt on purpose; no run meets it.
 
 ## ads-two-actions (F2-5)
 
