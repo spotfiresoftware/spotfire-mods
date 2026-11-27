@@ -18,7 +18,10 @@ tasks:
   - ../tasks/skills-v6/ads-disposition-bookmark.yaml
   - ../tasks/skills-v6/user-date-hierarchy.yaml
   - ../tasks/skills-v6/user-filter-panel.yaml
-  # skills-v7 (held out): added when calibrated
+  # skills-v7 (held out)
+  - ../tasks/skills-v7/reuse-lifting-cost.yaml
+  - ../tasks/skills-v7/feature-production-heatmap.yaml
+  - ../tasks/skills-v7/ads-payback-window.yaml
 variants:
   - name: insight-skills-v5-relay-2026-11-18
     dir: ../variants/insight-skills-v5-relay-2026-11-18
