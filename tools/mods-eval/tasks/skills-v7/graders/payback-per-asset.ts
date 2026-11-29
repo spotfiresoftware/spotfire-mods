@@ -56,7 +56,6 @@ function read(table: DataTable, mode: string, deck: string, c: Columns) {
     }
     const wrong: string[] = [];
     const split: string[] = [];
-    const skipped: string[] = [];
     const found: Record<string, string> = {};
     for (const [asset, months] of rows) {
         months.sort((a, b) => a.month - b.month);
@@ -66,10 +65,7 @@ function read(table: DataTable, mode: string, deck: string, c: Columns) {
             split.push(`${asset} (${values.join(" / ")})`);
             continue;
         }
-        if (months.every((m) => !m.cf)) {
-            skipped.push(asset);
-            continue;
-        }
+        // An asset whose cash flow is 0 or empty in every month (A-008, working interest 0) never turns positive: 999.
         let running = 0;
         let expected = NEVER;
         for (const m of months) {
@@ -91,9 +87,9 @@ function read(table: DataTable, mode: string, deck: string, c: Columns) {
         problems.push(`${split.length} assets have more than one payback: ${split.slice(0, 5).join(", ")}`);
     }
     if (wrong.length > 0) {
-        problems.push(`${wrong.length} of ${rows.size - skipped.length} assets have the wrong payback month: ${wrong.slice(0, 8).join(", ")}${wrong.length > 8 ? ", …" : ""}`);
+        problems.push(`${wrong.length} of ${rows.size} assets have the wrong payback month: ${wrong.slice(0, 8).join(", ")}${wrong.length > 8 ? ", …" : ""}`);
     }
-    return { mode: `${mode}, ${deck}`, assets: rows.size, distinct, skipped, problems, found };
+    return { mode: `${mode}, ${deck}`, assets: rows.size, distinct, problems, found };
 }
 
 export function grade({ args, rerun }: { document: Spotfire.Dxp.Application.Document; args: Record<string, unknown>; rerun: (overrides?: Record<string, unknown>) => unknown }) {
@@ -122,5 +118,5 @@ export function grade({ args, rerun }: { document: Spotfire.Dxp.Application.Docu
     if (failed.length > 0) {
         throw new Error(failed.map((r) => `${r.mode}: ${r.problems.join("; ")}; ${r.distinct} distinct payback values over ${r.assets} assets`).join(" | "));
     }
-    return readings.map(({ mode, assets, distinct, skipped, found }) => ({ mode, assets, distinct, skipped, payback: found }));
+    return readings.map(({ mode, assets, distinct, found }) => ({ mode, assets, distinct, payback: found }));
 }

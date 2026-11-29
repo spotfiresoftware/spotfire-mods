@@ -107,7 +107,10 @@ test("no-hardcoded-names.mjs counts a plain word only where it names a column or
             `const facts = { "status": 1, month: "x" };`,
             `notify("status");`,
             `const label = "month";`,
-            `const h = options.title || "month";`
+            `const h = options.title || "month";`,
+            `const problem = checkColumns(input.assetsTable, "assets", [[input.assetIdColumn, "asset id"]]);`,
+            `const list: Result["assets"] = [];`,
+            `type Rows = Result["assets"];`
         ].join("\n"),
         "src/scripts/hits.ts": [
             `table.Columns.TryGetValue("status", out);`,
@@ -119,7 +122,9 @@ test("no-hardcoded-names.mjs counts a plain word only where it names a column or
             `const KEY_COLUMNS = ["WI"];`,
             `getColumns(t, ["status"]);`,
             `const f = getColumn(t, monthColumn ?? "month");`,
-            `const g = (dateColumn ?? "").trim() || "month";`
+            `const g = (dateColumn ?? "").trim() || "month";`,
+            `const h = ok ? other : document.Data.Tables["assets"];`,
+            `const i = { list: Tables["assets"] };`
         ].join("\n")
     });
     const r = check(ws);
@@ -138,7 +143,9 @@ test("no-hardcoded-names.mjs counts a plain word only where it names a column or
             "src/scripts/hits.ts:7: column WI",
             "src/scripts/hits.ts:8: column status",
             "src/scripts/hits.ts:9: column month",
-            "src/scripts/hits.ts:10: column month"
+            "src/scripts/hits.ts:10: column month",
+            "src/scripts/hits.ts:11: table assets",
+            "src/scripts/hits.ts:12: table assets"
         ]
     );
 });

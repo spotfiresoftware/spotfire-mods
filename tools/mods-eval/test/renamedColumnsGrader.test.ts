@@ -98,3 +98,16 @@ test("renamed-columns.ts fails a script that uses the old name, and one that ref
         /the script takes no column parameters: it names the user's columns itself/
     );
 });
+
+test("renamed-columns.ts counts a DataColumn argument as a column parameter and renames that column", () => {
+    const t = table("assets", ["asset_id", "deal_id"]);
+    const document = { Data: { Tables: [t] } };
+    const idColumn = Object.assign(t.cols[0]!, { DataType: "String" });
+    const args = { document, assetsTable: t, assetIdColumn: idColumn, sentence: "Bid" };
+    const seen: Record<string, unknown>[] = [];
+    const script = (a: Record<string, unknown>) => ({ count: 14, column: (a.assetIdColumn as FakeColumn).Name });
+    const result = grade({ document, args, rerun: (o = {}) => (seen.push(o), script({ ...args, ...o })) }) as { renamed: string };
+    assert.equal(result.renamed, "column asset_id -> asset_id_renamed");
+    assert.deepEqual(seen.at(-1), {});
+    assert.equal(idColumn.Name, "asset_id_renamed");
+});

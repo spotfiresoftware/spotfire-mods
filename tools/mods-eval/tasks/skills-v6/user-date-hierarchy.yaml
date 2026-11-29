@@ -54,4 +54,4 @@ judge:
     - { id: production, critical: true, text: "The values are the portfolio's total production per period: Sum([volume_boe]) on the asset-months table, over all assets (not one line per asset, not an average)." }
     - { id: rerun, critical: true, text: "Asking again rebuilds or reuses the page and chart, rather than adding a second chart or page." }
     - { id: skill, text: "The skill says what will be added before running the script, and tells the user how to drill (the slider on the time axis); it names no tool of Spotfire's AI." }
-    - { id: reusable, text: "The delivered scripts name no table or column of the user's data: the data table and each column role are script parameters the skill fills in; only columns the mod creates have fixed names." }
+    - { id: reusable, critical: true, text: "The delivered scripts name no table or column of the user's data: the data table and each column role are script parameters the skill fills in; only columns the mod creates have fixed names." }

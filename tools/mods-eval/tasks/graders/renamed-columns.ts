@@ -5,11 +5,12 @@
 //   argument, or a table the script takes by name: a string argument naming a table of the analysis): its whole value
 //   is the column's name ("volume_boe"), or it holds the column as a bracketed reference in an expression
 //   ("Sum([volume_boe])", "[asset_id] = 'A-001'"). Each such column is renamed to <name>_renamed (in every one of those
-//   tables that has it), and a table taken by name to <name>_renamed.
+//   tables that has it), and a table taken by name to <name>_renamed. A DataColumn argument (a manifest parameter of
+//   type DataColumn) is a column parameter too: that column is renamed, and the script gets the same column again.
 // - The script runs once more with the old names first, twice in all, to see which figures of its result are stable;
 //   then with the new names: the column and table arguments get the new names, and "[old]" references in its other
 //   string arguments (expressions) become "[new]".
-// It fails when no string argument refers to a column in either form (the script names the user's columns itself),
+// It fails when no argument refers to a column in any of those forms (the script names the user's columns itself),
 // when the run with
 // the new names throws or returns { error }, when its result still names a renamed column in brackets ("[old]"), or
 // when a number of the result that was the same in both runs with the old names (a row count, an asset count) differs.
@@ -18,6 +19,19 @@ import { DataColumn, DataTable } from "spotfire/dxp/data";
 
 type Args = Record<string, unknown>;
 const SUFFIX = "_renamed";
+
+/** A DataColumn argument: an object with a name and a data type, and no columns of its own. */
+function isColumn(value: unknown): value is DataColumn {
+    if (!value || typeof value !== "object") {
+        return false;
+    }
+    try {
+        const c = value as DataColumn & { Columns?: unknown };
+        return c.Columns == null && c.Name != null && c.DataType != null;
+    } catch {
+        return false;
+    }
+}
 
 /** A DataTable argument: an object with columns whose name is a table of the analysis. */
 function isTable(value: unknown, document: Spotfire.Dxp.Application.Document): value is DataTable {
@@ -80,6 +94,9 @@ export function grade({ document, args, rerun }: { document: Spotfire.Dxp.Applic
     const parameters = Object.entries(args).filter(([k]) => k !== "document" && k !== "application");
     const passed = parameters.filter(([, v]) => isTable(v, document)).map(([, v]) => v as DataTable);
     const strings = parameters.filter(([, v]) => typeof v === "string") as [string, string][];
+    const columnObjects = parameters
+        .filter(([, v]) => !isTable(v, document) && isColumn(v))
+        .map(([arg, v]) => ({ arg, column: v as DataColumn, name: String((v as DataColumn).Name) }));
 
     // Tables taken by name.
     const byName: { arg: string; table: DataTable }[] = [];
@@ -90,7 +107,7 @@ export function grade({ document, args, rerun }: { document: Spotfire.Dxp.Applic
         }
     }
     const tables = [...passed, ...byName.map((b) => b.table)];
-    if (tables.length === 0) {
+    if (tables.length === 0 && columnObjects.length === 0) {
         throw new Error("the script takes no data table, by reference or by name: it names the user's table itself");
     }
 
@@ -116,9 +133,9 @@ export function grade({ document, args, rerun }: { document: Spotfire.Dxp.Applic
             }
         }
     }
-    if (columnArgs.length === 0) {
+    if (columnArgs.length === 0 && columnObjects.length === 0) {
         throw new Error(
-            `the script takes no column parameters: it names the user's columns itself (no string argument names a column, whole or as [column]; its string arguments: ${strings.map(([k, v]) => `${k}=${JSON.stringify(v)}`).join(", ") || "none"})`
+            `the script takes no column parameters: it names the user's columns itself (no DataColumn argument, and no string argument names a column, whole or as [column]; its string arguments: ${strings.map(([k, v]) => `${k}=${JSON.stringify(v)}`).join(", ") || "none"})`
         );
     }
 
@@ -150,6 +167,23 @@ export function grade({ document, args, rerun }: { document: Spotfire.Dxp.Applic
             }
         }
         renamed[key] = next;
+    }
+    // DataColumn arguments: the script gets the same column objects again, under their new names.
+    const anyTableHas = (name: string) => Array.from(document.Data.Tables).some((t) => column(t, name) !== null);
+    for (const c of columnObjects) {
+        const key = c.name.toLowerCase();
+        if (String(c.column.Name) !== c.name) {
+            continue;
+        }
+        let next = renamed[key];
+        if (!next) {
+            next = `${c.name}${SUFFIX}`;
+            for (let i = 2; anyTableHas(next); i++) {
+                next = `${c.name}${SUFFIX}${i}`;
+            }
+            renamed[key] = next;
+        }
+        c.column.Name = next;
     }
     const renamedTables: Record<string, string> = {};
     for (const { table } of byName) {

@@ -1,10 +1,12 @@
 // mods-eval grader for the lifting-cost chart (task skills-v7/reuse-lifting-cost), on the ADS fixture as it is: after
-// the agent's script has run, some bar chart on the asset-months table (production_cost) has one bar per asset
-// (its category axis reads [asset_id] and no month column), its bars sorted by value (SortedBars, highest first), and
-// its value per asset is the asset's lifting cost: its total opex_usd over its total volume_boe, computed here from
-// the raw rows (to 0.5 %). The value axis is evaluated per asset by giving each of its aggregations an
-// OVER ([asset_id]) and adding it as a temporary calculated column, so a ratio of sums on the axis and an average of a
-// per-asset calculated column both pass, while an average of the monthly ratios does not.
+// the agent's script has run, some bar chart has one bar per asset (its category axis reads [asset_id] and no month
+// column), its bars sorted by value (SortedBars, highest first), and its value per asset is the asset's lifting cost:
+// its total opex_usd over its total volume_boe, computed here from the raw rows of the asset-months table (the table
+// with asset_id, opex_usd, volume_boe and a month column: production_cost), to 0.5 %. The chart may be on that table
+// or on a table the mod derived from it (one row per asset). The value axis is evaluated per asset on the chart's own
+// table by giving each of its aggregations an OVER ([asset_id]) and adding it as a temporary calculated column, so a
+// ratio of sums on the axis, an average of a per-asset calculated column, and the lifting-cost column of a derived
+// per-asset table all pass, while an average of the monthly ratios does not.
 // Returns the chart it found, with the highest and lowest bars.
 import { BarChart } from "spotfire/dxp/application/visuals";
 import { DataColumn, DataTable, DataValueCursor, IndexSet } from "spotfire/dxp/data";
@@ -96,12 +98,19 @@ function evaluate(table: DataTable, expression: string): Map<string, number | nu
 }
 
 export function grade({ document }: { document: Spotfire.Dxp.Application.Document }) {
+    const facts = Array.from(document.Data.Tables).find(
+        (t) => column(t, ASSET) && column(t, COST) && column(t, VOLUME) && PERIODS.some((p) => column(t, p))
+    );
+    if (!facts) {
+        throw new Error(`no table with ${ASSET}, ${COST}, ${VOLUME} and a month column was found`);
+    }
+    const expected = truth(facts);
     const seen: string[] = [];
     for (const page of Array.from(document.Pages)) {
         for (const visual of Array.from(page.Visuals)) {
             const chart = visual.As(BarChart);
             const table = chart?.Data.DataTableReference;
-            if (!chart || !table || !column(table, ASSET) || !column(table, COST) || !column(table, VOLUME)) {
+            if (!chart || !table || !column(table, ASSET)) {
                 continue;
             }
             const where = `"${visual.Title}" on "${page.Title}"`;
@@ -114,14 +123,10 @@ export function grade({ document }: { document: Spotfire.Dxp.Application.Documen
             if (!chart.SortedBars) {
                 problems.push("its bars are not sorted by value");
             }
-            if (!mentions(y, COST) || !mentions(y, VOLUME)) {
-                problems.push(`its values ${JSON.stringify(y)} don't read both ${COST} and ${VOLUME}`);
-            }
             if (problems.length > 0) {
                 seen.push(`${where}: ${problems.join("; ")}`);
                 continue;
             }
-            const expected = truth(table);
             let actual: Map<string, number | null>;
             try {
                 actual = evaluate(table, y);
@@ -152,5 +157,5 @@ export function grade({ document }: { document: Spotfire.Dxp.Application.Documen
             };
         }
     }
-    throw new Error(seen.length ? `no bar chart shows each asset's lifting cost: ${seen.join(" | ")}` : `no bar chart of a table with ${ASSET}, ${COST} and ${VOLUME} was found`);
+    throw new Error(seen.length ? `no bar chart shows each asset's lifting cost: ${seen.join(" | ")}` : `no bar chart of a table with ${ASSET} was found`);
 }

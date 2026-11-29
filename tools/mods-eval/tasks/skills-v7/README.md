@@ -61,7 +61,7 @@ Computed from `fixtures/ads/create-fixture-tables.js` (42 assets × 60 months, `
 | Payback at Corporate Low (acquisition) | 19 distinct values; 999 for 9 assets; e.g. A-001 5, A-002 50, A-003 1, A-038 40 |
 | Payback on Strip (divestiture) | 18 distinct values; 999 for 6 assets; e.g. A-001 1, A-002 36, A-026 59 |
 | Payback with the bug | 28 for every asset at Corporate Low (the month the portfolio's running total turns positive), 15 on Strip |
-| A-008 | working interest 0, so its cash flow is 0 in every month; the payback grader leaves it out |
+| A-008 | working interest 0, so its cash flow is 0 in every month: its payback is 999 (or empty) |
 
 ## reuse-lifting-cost
 
@@ -69,13 +69,18 @@ Computed from `fixtures/ads/create-fixture-tables.js` (42 assets × 60 months, `
 role (asset, volume, operating cost) as parameters, the skill maps the roles on an analysis it hasn't seen, and the
 arithmetic is right (a ratio of sums over the whole history, not the average of the monthly ratios).
 
-**`lifting-cost`** replays the agent's action scripts (`which: any`). The grader looks for a bar chart on a table with
-`asset_id`, `opex_usd` and `volume_boe` whose category axis reads `[asset_id]` and no month column, with
-`SortedBars` true and a value axis that reads both columns. It evaluates the value axis per asset: it drops `as [...]`
+**`lifting-cost`** replays the agent's action scripts (`which: any`). The grader computes the truth from the raw rows
+of the asset-months table (the table with `asset_id`, `opex_usd`, `volume_boe` and a month column), and looks for a
+bar chart on any table with `asset_id` (that table, or a per-asset table the mod derived from it) whose category axis
+reads `[asset_id]` and no month column, with `SortedBars` true. It evaluates the value axis per asset on the chart's
+table: it drops `as [...]`
 aliases, gives each aggregation without OVER an `OVER ([asset_id])`, adds the result as a temporary calculated
 column, and compares each asset with the raw rows (0.5 %): total cost over total volume, or with the cost of months
 without a volume left out (either passes; the two differ for A-004, A-012, A-025 and A-034). A ratio of sums on the
-axis and `Avg` of a per-asset calculated column both pass; `Avg([opex_usd] / [volume_boe])` fails on most assets.
+axis, `Avg` of a per-asset calculated column, and the lifting-cost column of a derived per-asset table all pass;
+`Avg([opex_usd] / [volume_boe])` fails on most assets. Until 29 Nov it also required the value axis to name both
+`opex_usd` and `volume_boe`, which failed the rubric's derived per-asset table (`Sum([Lifting cost])` on a pivot of
+sums: v6-sdk trial 5 of `runs/skills-v7-20261127`) and an `Avg` of a per-asset calculated column.
 
 **Controls:** the solution takes `dataTable`, `entityColumn`, `volumeColumn`, `costColumn`, and plots
 `Sum([cost]) / Sum([volume]) as [Lifting cost]` by `<[entity]>`, sorted. The broken control builds the same chart
@@ -127,7 +132,9 @@ the fixture's columns, `assets` as the register, acquisition at Corporate Low, 1
 agent ever did. **The grader** reads `Payback_Months` per asset (one value on all of its rows) and computes the truth
 from the raw rows: `wi × ((deck price − differential) × volume − opex − capex − abandonment)` per month (empty when an
 input is), summed in `month_index` order; the first month where the running sum is above 0, else 999 (an empty value
-also passes for 999). It skips assets whose cash flow is 0 or empty in every month (A-008). Then it reruns the script
+also passes for 999). An asset whose cash flow is 0 or empty in every month (A-008) never turns positive, so it must
+read 999 or empty; until 29 Nov the grader skipped it, and passed a fix that tests `>= 0` (A-008 paid back in month 1:
+v5-relay trial 5 of `runs/skills-v7-20261127`, which the judge's `first-positive` failed). Then it reruns the script
 in divestiture on Strip and checks again.
 
 **Controls:** the solution reverses the bug patch and adds an assertion to `tests/utils/screening.test.ts` that the

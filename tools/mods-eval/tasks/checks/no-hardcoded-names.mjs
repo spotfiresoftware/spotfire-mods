@@ -32,10 +32,12 @@
 //        (a) an argument of a call whose callee (its last identifier) is TryGetValue, Item, Contains, Remove,
 //            Item.get, or contains "Column" or "Table" (case-insensitive): table.Columns.TryGetValue("status", out),
 //            document.Data.Tables.Item.get("assets"), findColumn(t, "month"). For a callee matched only by containing
-//            Column/Table, not when another argument of the call is an identifier ending in Column(s) or Name(s):
-//            in resolveColumn(table, monthColumn, "month", "month") the column comes from monthColumn, and the
-//            literals are a label and a kind;
-//        (b) an index: Columns["month"], Tables["assets"];
+//            Column/Table, not when another argument of the call holds an identifier ending in Column(s) or Name(s),
+//            itself or inside an array, object or parenthesis: in resolveColumn(table, monthColumn, "month", "month")
+//            the column comes from monthColumn, and the literals are a label and a kind; likewise in
+//            checkColumns(t, "assets", [[input.assetIdColumn, "asset id"]]);
+//        (b) an index: Columns["month"], Tables["assets"] (not a TypeScript indexed access type in an annotation or
+//            type alias: const a: Result["assets"] = [], type A = Result["assets"]);
 //        (c) compared (===, ==, !==, !=) with an expression ending in .Name, on either side: c.Name === "month";
 //        (d) assigned to a const, let or var whose name contains "column", "table" or "key", itself or as an element
 //            or property value of an array or object literal: const STATUS_COLUMN = "status", KEY_COLUMNS = ["WI"];
@@ -257,7 +259,15 @@ function literals(src) {
             } else if (/[A-Za-z_$]/.test(c)) {
                 const m = /^[\w$]+/.exec(src.slice(i, i + 200));
                 push("id", m[0], i);
-                if (frame.type === "call") (frame.argIds[frame.arg] ??= []).push(m[0]);
+                // An identifier counts for the argument of the nearest call it is in, also inside an array, object or
+                // parenthesis of that argument: checkColumns(t, "assets", [[input.assetIdColumn, "asset id"]]).
+                for (let f = frame, arg = frame.arg; f; arg = f.openArg, f = f.parent) {
+                    if (f.type === "call") {
+                        (f.argIds[arg] ??= []).push(m[0]);
+                        break;
+                    }
+                    if (f.type !== "array" && f.type !== "object" && f.type !== "group") break;
+                }
                 i += m[0].length;
             } else if (/[0-9]/.test(c)) {
                 const m = /^[\w.]+/.exec(src.slice(i, i + 100));
@@ -332,6 +342,26 @@ function literals(src) {
         const after = tokens[k + 1]?.v;
         return dotted && tokens[k].v === "Name" && after !== "(" && after !== "[";
     };
+    const ANNOTATED_AFTER = new Set(["const", "let", "var", "readonly", "public", "private", "protected", "static", "declare", "{", "}", ";", "(", ","]);
+    const TYPE_AFTER = new Set(["<", "|", "&", "extends", "keyof", "as", "satisfies", "implements"]);
+    /** The "[" at `open` is a TypeScript indexed access type, e.g. `const a: Result["assets"] = []`, not an index. */
+    const indexedType = (open) => {
+        let k = open - 1;
+        while (tokens[k]?.k === "id" && (tokens[k - 1]?.v === "." || tokens[k - 1]?.v === "?.")) k -= 2;
+        if (tokens[k]?.k !== "id") return false;
+        const before = tokens[k - 1];
+        if (!before) return false;
+        if (TYPE_AFTER.has(before.v)) return true;
+        if (before.v === "=") return tokens[k - 3]?.v === "type";
+        if (before.v !== ":") return false;
+        // An annotation's colon follows a declared name (`name:`, `name?:`); a ternary's or an object literal's doesn't.
+        let n = k - 2;
+        if (tokens[n]?.v === "?") n--;
+        const name = tokens[n];
+        if (name?.k !== "id" || name.frame.type === "object") return false;
+        const lead = tokens[n - 1];
+        return !lead || ANNOTATED_AFTER.has(lead.v);
+    };
     const naming = (idx) => {
         const t = tokens[idx];
         const prev = tokens[idx - 1]?.v ?? "";
@@ -340,7 +370,7 @@ function literals(src) {
         if (next === ":" && prev !== "?") return false;
         if (EQUALITY.has(prev) && endsInName(idx - 2, -1)) return true;
         if (EQUALITY.has(next) && endsInName(idx + 2, 1)) return true;
-        if (t.frame.type === "index" && prev === "[" && next === "]") return true;
+        if (t.frame.type === "index" && prev === "[" && next === "]") return !indexedType(idx - 1);
         if (t.decl && DECL_NAME.test(t.decl)) return true;
         if (prev === "??" || prev === "||") {
             for (let k = idx - 2; k >= 0 && k >= idx - 14; k--) {

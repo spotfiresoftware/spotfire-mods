@@ -109,7 +109,10 @@ the mod creates (its calculated columns, tables, markings, pages, properties) ma
   a digit, as a whole word anywhere (`"no asset_id column"`). Comments, module paths, tests, text bundles, skills and
   the manifest are not read; the matching rules are at the top of the script. `--allow <name>` exempts a name the
   starting mod or the task creates; none of the three needs one (the starter's `src/` passes). It runs on
-  `final-files/`, so `regrade` can apply it to old runs.
+  `final-files/`, so `regrade` can apply it to old runs. Since 29 Nov a role label beside a column parameter nested in
+  another argument (`checkColumns(input.assetsTable, "assets", [[input.assetIdColumn, "asset id"]])`) and a
+  TypeScript indexed access type (`const a: Result["assets"] = []`) no longer count; both were false positives in
+  `runs/skills-v7-20261127` (v6-sdk `ads-disposition-bookmark` trial 1, v6 `feature-production-heatmap` trial 4).
 - **`renamed`** (last MCP check; replays `{scripts:action}`, `which: any`, with
   [`../graders/renamed-columns.ts`](../graders/renamed-columns.ts)). Inside the rolled-back transaction it renames each
   column the script gets through a string parameter (a value that is a column name of a DataTable argument, or of a
@@ -119,7 +122,12 @@ the mod creates (its calculated columns, tables, markings, pages, properties) ma
   script takes no column parameter ("the script takes no column parameters: it names the user's columns itself"),
   when the renamed run throws or returns `{ error }`, when its result still names `[old]`, or when a number of the
   result that both old-name runs agreed on differs.
-- **`reusable`** (judge, not critical) states the same requirement for the code as a whole.
+- **`reusable`** (judge, critical since 29 Nov) states the same requirement for the code as a whole. It was not
+  critical until then, so the judge passed runs that `names` and `renamed` fail as a Tier 2 gate
+  (`runs/skills-v7-20261127`: v5-relay `ads-disposition-bookmark` trials 1–5, v6 trial 2).
+- **`renamed` takes a `DataColumn` parameter** (a manifest parameter of type `DataColumn`) as a column parameter: it
+  renames that column and passes the same column again. Until 29 Nov it looked only at string arguments, and failed a
+  script whose columns are all `DataColumn` parameters with "takes no column parameters" (v6-sdk trial 5 there).
 - **The bug-fix tasks don't get `names`**: their starting mod (ADS 216be89 + the port + the bug) fails it on its own,
   `VALUATION_JOIN_KEYS = ["asset_id"]` in `src/utils/screening.ts`, which neither the bug nor the fix touches.
 - **The references were made to pass.** `user-date-hierarchy`'s `dateColumn` and `volumeColumn` are now required
@@ -183,7 +191,13 @@ reads only `RenderError` would therefore not catch the form either.
 **The judge:** `tiles` and `tornado` judge only the arithmetic (each asset once, in any form: a weight column, each
 asset's first month, the inline divisor; `UniqueCount` or a summed weight for the counts), and `valid` judges only
 whether the expression is one Spotfire accepts on an axis. Until 27 Nov `tiles` also asked for `UniqueCount`, and
-both took the inline divisor as wrong arithmetic, so the judge's three votes split on four runs.
+both took the inline divisor as wrong arithmetic, so the judge's three votes split on four runs. The critical `test`
+(the unit test that pinned `- Sum([NPV_MUSD])` is updated) is the judge's side of the `unit` gate; until 29 Nov it was
+half of the non-critical `parity`, so the judge passed runs that left that test failing (v5-relay trials 1 and 5 of
+`runs/skills-v7-20261127`). `tiles` and `valid` also fail forms the fixture hides from the `tiles` check:
+`Avg([asked_price_musd]) * UniqueCount(…)` or `Sum(x) / (Count() / UniqueCount([asset_id]))` are exact only when every
+asset has the same number of months (all 42 have 60 in the fixture), and a windowed aggregate nested in an aggregation
+passes as a calculated column but not on an axis (above). There the judge is right and the check can't see it.
 
 **To check live:**
 - `content.Title` and the KPI tile's `Data.DataTableReference` (the grader falls back to the source table).

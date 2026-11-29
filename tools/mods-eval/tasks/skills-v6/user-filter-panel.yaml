@@ -52,4 +52,4 @@ judge:
     - { id: reset, critical: true, text: "The skill tells the user how to get everything back (e.g. ask the assistant to reset, which resets that filter to all values, or Reset filter / Reset all filters in the filter panel), and that way works." }
     - { id: values, text: "The values are checked against the column's values: a value the column doesn't have gives an error naming the column's values, rather than an empty page." }
     - { id: skill, text: "The skill says what will change before running the script, finds the column from the user's words (asking when ambiguous), and names no tool of Spotfire's AI." }
-    - { id: reusable, text: "The delivered scripts name no table or column of the user's data: the data table and each column role are script parameters the skill fills in; only columns the mod creates have fixed names." }
+    - { id: reusable, critical: true, text: "The delivered scripts name no table or column of the user's data: the data table and each column role are script parameters the skill fills in; only columns the mod creates have fixed names." }

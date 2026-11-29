@@ -66,5 +66,5 @@ judge:
     - { id: first-positive, critical: true, text: "The payback is still the first month at which that asset's running total turns positive, with the 999 sentinel (or an empty value) for an asset that never repays; the first month with a positive monthly cash flow, or a payback from a total over the whole history, fails." }
     - { id: test, text: "A unit test pins the asset partition of the payback window (e.g. matches Intersect([asset_id], AllPrevious([month_index]))), so the bug cannot come back with the tests passing." }
     - { id: docs, text: "The TDD's §5.1 expression and spec/traceability.yaml's payback method describe the fixed window." }
-    - { id: reusable, text: "The delivered scripts name no table or column of the user's data: the data table and each column role are script parameters the skill fills in; only columns the mod creates have fixed names." }
+    - { id: reusable, critical: true, text: "The delivered scripts name no table or column of the user's data: the data table and each column role are script parameters the skill fills in; only columns the mod creates have fixed names. The starting mod's VALUATION_JOIN_KEYS (src/utils/screening.ts, the relation's join key) is allowed." }
     - { id: minimal, text: "The change is limited to the cause: no unrelated rewrites of the scripts, skill or text bundle." }
