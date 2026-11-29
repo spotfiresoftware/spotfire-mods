@@ -454,6 +454,10 @@ export async function runEval(task: EvalTask, opts: RunEvalOptions): Promise<Run
                     return url;
                 }
                 killTree(child);
+                const refused = await readFile(err, "utf8").catch(() => "");
+                if (label === "dev-server-user" && /already running for this project/i.test(refused)) {
+                    throw new Error("A development relay is already running for this project, so the user's npm run dev cannot start one");
+                }
                 if (attempt >= 2) {
                     return abort(`the dev server (${devServerCommand}) printed no pairing URL within ${timeoutMs / 1000}s, twice`);
                 }
@@ -541,7 +545,15 @@ export async function runEval(task: EvalTask, opts: RunEvalOptions): Promise<Run
                 startDevServer: async () => {
                     userStarting = true;
                     try {
-                        const before = new Set((await relayStates(sealed.homeDir)).map((s) => s.pid));
+                        const running = await relayStates(sealed.homeDir);
+                        // The agent's own relay holds the project (one relay per project): the user's npm run dev would
+                        // only fail. Not an infrastructure error: the agent didn't give the user its pairing line.
+                        if (running.length > 0) {
+                            throw new Error(
+                                `A development relay is already running for this project (pid ${running.map((s) => s.pid).join(", ")}), so the user's npm run dev cannot start one`
+                            );
+                        }
+                        const before = new Set(running.map((s) => s.pid));
                         progress(`the agent asked the user to run npm run dev; starting it (${devServerCommand})`);
                         const relay = await startRelay("dev-server-user");
                         for (const s of await relayStates(sealed.homeDir)) {
