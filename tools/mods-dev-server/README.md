@@ -52,8 +52,11 @@ Direct tools require no AI conversation; existing license and permission gates
 still apply. When the paired view has Ask Spotfire available, `ask_spotfire`
 delegates a `message` to that assistant and waits for its response. The result
 contains the answer and structured execution report, not just an acknowledgment.
-It uses the assistant's existing conversation and requires permission to export
-data. Cancellation requests stop the assistant turn. Analysis navigation remains
+The caller must also pass a `description` (up to 200 characters) saying who is
+asking and why, for example `Eval: test 12`. The assistant's model never sees it;
+the user sees it above the message, and it is returned in the report. The calls
+share one thread of their own, which is locked while a call runs. It requires
+permission to export data. Cancellation requests stop the assistant turn. Analysis navigation remains
 excluded.
 Mod downloads use the browser-mediated connection described below.
 
