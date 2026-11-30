@@ -140,7 +140,7 @@ The API is a subset of the Spotfire .NET API. For security and stability there i
 - no browser APIs, such as `setTimeout`, `fetch` or `localStorage`;
 - no `async`/`await`: scripts are synchronous and have a time limit.
 
-If something is not in `docs/spotfire-api/index/`, it does not exist. Tell the user instead of
+If something is not in `node_modules/@spotfire/mods-sdk/knowledge/spotfire-api/index/`, it does not exist. Tell the user instead of
 working around it.
 
 ## Porting IronPython
@@ -165,3 +165,14 @@ The type and member names are the same as in IronPython. The differences:
 - Keep results small. Cap the number of rows, as `snippets/tools/get-marked-rows.ts` does, and
   do not return whole tables.
 - Return `{ error: "..." }` with what the AI should do differently, rather than throwing.
+
+## Expressions on chart axes
+
+- **A drillable time axis is not a NEST of date parts.** `<Year([d]) NEST Quarter([d]) NEST Month([d])>` or
+  `<[year] NEST [month]>` shows every combination at once and has no hierarchy slider. Bin one date column:
+  `<BinByDateTime([d],"Year.Quarter.Month",2)>`, where `2` opens it on Month
+  ([drillable time axis](guides/visualizations/drillable-time-axis.md)).
+- **An aggregate inside an aggregate fails on an axis.** `Sum([NPV] / Count() OVER ([asset_id]))` evaluates in a
+  calculated column, but on a value axis Spotfire draws "The expression is not valid." Put the inner part in a calculated
+  column (e.g. a per-row weight `1 / Count() OVER ([asset_id])`), and aggregate that column on the axis:
+  `Sum([NPV] * [Row share])`. Render the chart (`run_verification` with `render`) to see it: `RenderError` stays empty.

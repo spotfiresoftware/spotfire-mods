@@ -1,5 +1,6 @@
+import { fileURLToPath } from "node:url";
 // Generates a condensed, grep-friendly index of the Spotfire Action Mods API (api.d.ts) in
-// docs/spotfire-api/index/: one Markdown file per namespace plus a README table of contents.
+// node_modules/@spotfire/mods-sdk/knowledge/spotfire-api/index/: one Markdown file per namespace plus a README table of contents.
 //
 // Usage, in the project folder: npm run api-index
 // It also runs after npm install, so the index matches the installed @spotfire/mods-api version.
@@ -12,7 +13,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 const dtsPath = path.resolve("node_modules", "@spotfire", "mods-api", "action-mods", "api.d.ts");
-const outDir = path.resolve("docs", "spotfire-api", "index");
+const outDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "index");
 
 const ts = createRequire(path.resolve("package.json"))("typescript");
 const text = fs.readFileSync(dtsPath, "utf8");

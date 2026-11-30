@@ -9,7 +9,7 @@
         "dev": "node node_modules/@spotfire/mods-dev-server/dev.js",
         "server": "npm run dev --",
         "server:standalone": "mods-dev-server --allow-project-root true",
-        "api-index": "node docs/spotfire-api/generate-index.mjs",
+        "api-index": "node node_modules/@spotfire/mods-sdk/knowledge/spotfire-api/generate-index.mjs",
         "postinstall": "npm run api-index"
     },
     "devDependencies": {

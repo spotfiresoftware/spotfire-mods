@@ -10,6 +10,7 @@ Read these before designing a skill, or any feature with more than one script. T
 | --- | --- |
 | [Script First; Built-In Capability Only When No Script Can](builtin-or-script.md) | every step of a skill and every script: action scripts for every change, read-only scripts for every figure and every read, built-ins only for what no script can do |
 | [Skill Runbook Driving Scripts and Built-In Capabilities](skill-runbook.md) | a workflow the user starts with one request; questions, branches and confirmations; writing `SKILL.md` without tool names |
+| [Roles, Not Names: a Mod That Works on Anyone's Data](roles-not-names.md) | every script that reads the user's data: the table and each column as parameters, a find-columns script, the skill asks when ambiguous |
 | [Read-Only Analysis Script with a Shared Builder](read-only-analysis.md) | a computed figure the skill reports or branches on, and the same computation materialised as a table by an action script |
 | [Spotfire's AI's Built-In Capabilities, and the Script That Does It Instead](builtin-capabilities.md) | each built-in capability, the script that replaces it, the few that only a built-in can do, and what remains when the AI may not edit |
 

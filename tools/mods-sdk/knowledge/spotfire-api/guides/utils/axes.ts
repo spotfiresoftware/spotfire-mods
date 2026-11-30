@@ -27,6 +27,9 @@ const { MarkerLayerVisualization, FeatureLayerVisualization } = Spotfire.Dxp.App
  * For continuous axes (time, numeric Y, map lat/lon, aggregations), keep using bare
  * `[col]` brackets — those slots will reject `<…>` with the inverse error.
  *
+ * For a drillable time axis use BinByDateTime on one date column, not NEST of date parts: see
+ * guides/visualizations/drillable-time-axis.md.
+ *
  * For hierarchical (multi-level) category axes, pass N columns; the helper joins
  * them with NEST inside a single `<…>` wrapper:
  *

@@ -2,7 +2,7 @@ import { DataValueCursor } from "spotfire/dxp/data";
 
 // Typed cursor: CreateFormatted has CurrentValue. The generic DataValueCursor.Create(column) has no CurrentValue;
 // it has CurrentDataValue.ValidValue. Dates: CreateTime, a System.DateTime with .Year and .Month.
-// See docs/spotfire-api/guides/dataflow/reading-data-values.md.
+// See node_modules/@spotfire/mods-sdk/knowledge/spotfire-api/guides/dataflow/reading-data-values.md.
 
 const MAX_ROWS = 50;
 

@@ -15,7 +15,7 @@ copy the code to the matching `src/scripts/` folder and add the `capabilities` i
 official snippets return nothing; when a script is run by the AI, return a result or
 `{ error }` as the read-only snippets do. *API* is the lowest `apiVersion` the snippet needs.
 
-These files are documentation: `tsconfig.json` excludes `docs/`, so they are not compiled
+These files are documentation: `tsconfig.json` excludes `node_modules/@spotfire/mods-sdk/knowledge/`, so they are not compiled
 with the project.
 
 ## Read-only scripts (tools/)

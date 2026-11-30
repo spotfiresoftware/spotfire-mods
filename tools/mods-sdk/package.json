@@ -21,7 +21,8 @@
     "files": [
         "dist/*.js",
         "templates/*",
-        "static/*"
+        "static/*",
+        "knowledge/*"
     ],
     "type": "module",
     "devDependencies": {

@@ -57,4 +57,4 @@ chart.Data.Filterings.Add(whatIf);
 
 ### Filter types
 
-Changing a filter's type (e.g. to a check box filter) is rarely right: it overrides the user's choice. It is not covered here; look up `FilterTypeIdentifiers` in `docs/spotfire-api/index/` if it is asked for.
+Changing a filter's type (e.g. to a check box filter) is rarely right: it overrides the user's choice. It is not covered here; look up `FilterTypeIdentifiers` in `node_modules/@spotfire/mods-sdk/knowledge/spotfire-api/index/` if it is asked for.

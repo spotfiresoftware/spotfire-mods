@@ -32,7 +32,7 @@ Add a `description` to each new script and its parameters in the manifest, since
 
 ## Developing with an AI coding agent
 
-The project is set up for an AI coding agent, such as GitHub Copilot in agent mode or Claude Code. `AGENTS.md` tells the agent what to build and how to verify it. The project skills in `.claude/skills/` turn a request into the parts to build and say which docs to read for it. `docs/spotfire-api/` helps it find its way in the API, with snippets and guides per topic, and `docs/design-patterns/` shows how to design features that span several scripts or visualizations. `npm install` generates the API index in `docs/spotfire-api/index/`.
+The project is set up for an AI coding agent, such as GitHub Copilot in agent mode or Claude Code. `AGENTS.md` tells the agent what to build and how to verify it. The project skills in `.claude/skills/` turn a request into the parts to build and say which docs to read for it. The docs ship with the mods SDK, in `node_modules/@spotfire/mods-sdk/knowledge/`, so they match the SDK version and are updated with it: `spotfire-api/` helps the agent find its way in the API, with snippets and guides per topic, and `design-patterns/` shows how to design features that span several scripts or visualizations. `npm install` generates the API index in `node_modules/@spotfire/mods-sdk/knowledge/spotfire-api/index/`.
 
 The agent always verifies its code with `tsc` and `npm run build` (Level 1). To also run the code in Spotfire (Level 2–3), it uses the Spotfire MCP server:
 
@@ -77,8 +77,6 @@ File/Directory Name | Explanation
 ---|---
 AGENTS.md, CLAUDE.md|Instructions for an AI coding agent, such as GitHub Copilot or Claude Code, that helps you develop the mod.
 .claude/skills/|Project skills for the coding agent: from a request to the parts to build and the docs to read; expressions; pages, charts and selections; document properties.
-docs/spotfire-api/|An overview of the Spotfire API for the coding agent, how to find the parts of the API it needs, and snippets and guides with worked code per topic.
-docs/design-patterns/|Patterns for the coding agent: which part of a feature belongs in a skill, a built-in capability, a read-only script or an action script, and how to design dashboards, drill-downs and other multi-visualization features.
 .mcp.json|Registers the Spotfire MCP server for the AI coding agent, such as GitHub Copilot in Visual Studio Code or Claude Code.
 skills/calculated-columns/SKILL.md|The instructions the AI follows when it uses the skill.
 src/scripts/|Contains the entry points for each of the scripts defined in your manifest, also in subfolders. To share code between them define a function in a folder such as src/utils/ and import it.

@@ -176,6 +176,7 @@ Searching, reading and saving Spotfire library items (needs the LibraryRead or L
 
 Configuring each visualization type: histograms and binning, sort order, KPI charts, heat maps, maps and their layers, reference lines and overlays, number formatting, page layout.
 
+- [A drillable time axis: a date hierarchy with BinByDateTime](visualizations/drillable-time-axis.md)
 - [Bar Charts: a fixed color per category, side by side or stacked, several measures](visualizations/bar-chart-colors-and-layout.md)
 - [Binning Functions (BarChart as histogram, BinByDateTime for time aggregation)](visualizations/binning-functions-barchart-as-histogram-binbydatetime-for-time-aggregation.md)
 - [Categorical sort order — `DataColumn.Properties.SetCustomSortOrder`](visualizations/categorical-sort-order--datacolumnpropertiessetcustomsortorder.md)

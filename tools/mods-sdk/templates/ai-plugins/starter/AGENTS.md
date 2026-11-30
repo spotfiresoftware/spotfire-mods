@@ -43,6 +43,11 @@ Rules:
 - **Scripts that compute the same thing share one builder** in `src/utils/`.
 - **Running a script again changes nothing more.** It finds what it added before (by name or title) and reuses or
   rebuilds it: no second page, chart, column, table, relation or marking; a value the user edited is kept.
+- **Roles, not names: the mod works on anyone's data.** No script names a table or column of the user's data, in code
+  or in an expression string. A script takes the data table and each column it reads as parameters (the column's role,
+  e.g. `dateColumn`, `valueColumn`); the skill has the assistant fill them in from the analysis, asking when more than one
+  column fits. Only tables and columns the mod creates have fixed names. See
+  `node_modules/@spotfire/mods-sdk/knowledge/design-patterns/roles-not-names.md`.
 - **Describe everything.** Spotfire's AI only sees the `description` of each skill, script and parameter.
 - **Default:** one skill, read-only scripts for the calculations and reads, action scripts for the changes.
 - **The starter's example, read once:** `skills/calculated-columns/SKILL.md` runs `src/scripts/tools/describe-table.ts`
@@ -67,7 +72,11 @@ Rules:
 
 ## The Spotfire API
 
-`docs/spotfire-api/README.md` says how to find types and members; `docs/spotfire-api/pitfalls.md` lists the mistakes,
+The project's knowledge (guides, design patterns, pitfalls, the API index) ships with the mods SDK, in
+`node_modules/@spotfire/mods-sdk/knowledge/`, and matches the installed SDK version. Searches that respect
+`.gitignore` skip `node_modules`: read those files by path, or search that folder by giving it as the path.
+
+`node_modules/@spotfire/mods-sdk/knowledge/spotfire-api/README.md` says how to find types and members; `node_modules/@spotfire/mods-sdk/knowledge/spotfire-api/pitfalls.md` lists the mistakes,
 including the names that don't exist. The skill `spotfire-mod-design` says which guide to read for what you build;
 the guides' code compiles, so copy it rather than guessing a member. `node_modules/@spotfire/mods-api/action-mods/api.d.ts`
 is about 62,000 lines: never read it in full; search it for one name.
@@ -76,21 +85,25 @@ is about 62,000 lines: never read it in full; search it for one name.
 
 Verify each script and skill you write or change, level by level; don't go on until the current level passes.
 
-1. **Level 1, static:** `npx tsc` and `npm run build`; fix every error and manifest warning. Each `SKILL.md` names only
-   scripts and parameters in the manifest, no built-in tool, and is listed in `files`.
+1. **Level 1, static:** `npx tsc` and `npm run build`; fix every error and manifest warning. If the project has tests
+   (`npm test`), run them after every change and fix what fails; when a fix changes behaviour a test pins, update that
+   test. Each `SKILL.md` names only scripts and parameters in the manifest, no built-in tool, and is listed in `files`.
 2. **Level 2, load and run (Spotfire MCP server):** the development server and its MCP relay are local to this
    project. Each project runs its own, on a free port it picks itself. Other Spotfire development servers or relays on
-   the machine, on any port, belong to other projects: never reuse, stop or connect to them. Open the project folder
-   in VS Code and run `npm run dev` from it in a visible terminal so the user can see its output, unless that command
-   is already running from this project folder. Have the user pair the private URL printed in that terminal in
-   Spotfire's Mods development panel; keep the URL and key private. The coding client starts the project's `spotfire`
-   MCP server itself; it attaches to this project's development server only. Its tools include `connect_mod` and
-   `run_verification`. If you don't see them, search your available tools for `connect_mod` before concluding they're
-   missing. If they're still missing once `npm run dev` is running, ask the user to restart the `spotfire` MCP server:
-   it may have started before the development server did. Call `connect_mod` with the server URL printed in
-   that terminal, without the `#key=...` fragment (`http://127.0.0.1:<port>/`), again after every manifest
-   change. Then `run_verification` with the mod's `id`, the script id and its arguments; pass a data table as its
-   address (`/Data/Tables[...]`, from `search_document_entities` with `Type: "DataTable"`), never its name. Passed
+   the machine, on any port, belong to other projects: never reuse, stop or connect to them. Run `npm run dev` from the
+   project folder, unless it is already running from this folder: in a terminal the user can see if your client has
+   one (e.g. VS Code), otherwise as a background command whose output you can read. Show the user the whole
+   `Connect Spotfire to http://127.0.0.1:<port>/#key=…` line it prints, key included (Spotfire needs the key to pair, and
+   the URL works only on this machine), and ask them to pair it in Spotfire's Mods development panel; keep the URL out of
+   files, commits and anything else you write, and don't wait for anything else. The coding client starts the
+   project's `spotfire` MCP server itself; it attaches to this project's development server only. Its tools include
+   `connect_mod` and `run_verification`. If you don't see them, search your available tools for `connect_mod` before
+   concluding they're missing. If they're still missing once it is paired, ask the user to restart the `spotfire` MCP
+   server: it may have started before the development server did. Call `connect_mod` with the server URL from that
+   line, without the `#key=...` fragment (`http://127.0.0.1:<port>/`), again after every manifest change. Then
+   `run_verification` with the mod's `id`, the script id and its arguments; pass a data table as its address
+   (`/Analysis/Data/Tables[...]`, from the tool that searches the analysis's entities, currently `search_entities`, with
+   `Type: "DataTable"`), never its name. Passed
    means `"Passed": true`; otherwise read `Script.Error`, `Script.SourceStack` and any `Script.SourceMapWarning`
    or `Script.SourceMapError`. For a **read-only script**, check
    the figures in `Script.Result` against a total you know or one from querying the data.
@@ -98,10 +111,9 @@ Verify each script and skill you write or change, level by level; don't go on un
    change before it is undone with an assertion script (`assertionScriptId`, a script of the same mod that throws when
    the change is wrong) or a rendered image (`render`).
 
-If the `spotfire` MCP server is **not available or the connection fails**, don't stop; tell the user:
+If Spotfire's tools are **not available or the connection fails**, don't stop; tell the user:
 
-> ⚠️ Level 2–3 verification skipped: could not connect to the Spotfire MCP server
-> (`spotfire` in `.mcp.json`).
+> ⚠️ Level 2–3 verification skipped: could not connect to Spotfire's MCP server.
 > Only Level 1 (TypeScript check and build) was run.
 > The script has not been executed in Spotfire.
 

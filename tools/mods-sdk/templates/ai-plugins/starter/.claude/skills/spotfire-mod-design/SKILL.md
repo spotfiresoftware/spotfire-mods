@@ -29,12 +29,12 @@ steps, also those the request doesn't mention, and move each one a built-in does
 
 ## What to read
 
-Read the files for what you build, not whole folders. Paths are under `docs/`. Every pattern, and most guides here, start with
+Read the files for what you build, not whole folders. Paths are under `node_modules/@spotfire/mods-sdk/knowledge/`. Every pattern, and most guides here, start with
 their rules; read further only for the code you need.
 
 | You build | Read |
 | --- | --- |
-| any skill with scripts | `design-patterns/skill-runbook.md`; `design-patterns/builtin-or-script.md` for which part does each step |
+| any skill with scripts | `design-patterns/skill-runbook.md`; `design-patterns/builtin-or-script.md` for which part does each step; `design-patterns/roles-not-names.md` for how scripts get the user's tables and columns |
 | figures the skill reports (a read-only script) | `design-patterns/read-only-analysis.md`, `spotfire-api/guides/dataflow/reading-data-values.md` |
 | figures from dates (years, months, periods) | `spotfire-api/guides/dataflow/reading-data-values.md` (dates section) |
 | figures from two tables (lookups, targets, joins) | `spotfire-api/guides/dataflow/reading-data-values.md` (two tables), `spotfire-api/guides/dataflow/table-relations.md` when the analysis needs a relation |
@@ -43,7 +43,7 @@ their rules; read further only for the code you need.
 | a bar chart: colors per category, side by side or stacked, several measures | `spotfire-api/guides/visualizations/bar-chart-colors-and-layout.md` |
 | axes and color (categorical or continuous) | `spotfire-api/guides/action/categorical-vs-continuous-axes--choose-the-right-wrapping.md`, `spotfire-api/guides/action/axis-trellis-and-color-axis-configuration.md` |
 | bars or categories in a set order | `spotfire-api/guides/action/sorting-bars-by-value-categorical-x-axis.md`, `spotfire-api/guides/visualizations/categorical-sort-order--datacolumnpropertiessetcustomsortorder.md` |
-| a chart over time | `design-patterns/time-series.md`, `spotfire-api/guides/visualizations/binning-functions-barchart-as-histogram-binbydatetime-for-time-aggregation.md` |
+| a chart over time | `spotfire-api/guides/visualizations/drillable-time-axis.md` (a time axis the user drills: year, quarter, month), `design-patterns/time-series.md`, `spotfire-api/guides/visualizations/binning-functions-barchart-as-histogram-binbydatetime-for-time-aggregation.md` |
 | linked charts, a drill-down, a table of the selected rows | `design-patterns/marking-dashboard.md`, `spotfire-api/guides/action/pattern-2--detail-visualization-filter-by-source-marking-own-selection-for-drill-down.md`, `spotfire-api/guides/action/pattern-3--new-page-with-multiple-visualizations-page-context-markings.md` |
 | a table of rows | `design-patterns/detail-table.md`, `spotfire-api/guides/action/tableplot-column-configuration.md` |
 | a calculated column, bands, an expression | skill `spotfire-expressions` |

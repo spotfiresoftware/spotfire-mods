@@ -2,7 +2,7 @@ import { DataTable, DataValueCursor, IndexSet } from "spotfire/dxp/data";
 
 // Typed cursor: CreateNumeric has CurrentValue. The generic DataValueCursor.Create(column) has no CurrentValue;
 // it has CurrentDataValue.ValidValue. Dates: CreateTime, a System.DateTime with .Year and .Month.
-// See docs/spotfire-api/guides/dataflow/reading-data-values.md.
+// See node_modules/@spotfire/mods-sdk/knowledge/spotfire-api/guides/dataflow/reading-data-values.md.
 
 /** A read-only script: reads every value of a numeric column and returns a summary to the AI. */
 function summarizeNumericColumn({ column }: SummarizeNumericColumnParameters) {
