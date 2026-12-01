@@ -1,10 +1,10 @@
-# Runs an experiment unattended: waits for its start time, keeps the machine awake, waits until the Vertex login, the
+# Runs an experiment unattended: waits for its start time, keeps the machine awake, waits until the model login, the
 # Spotfire fixture tables and the ports are ready, then runs `mods-eval run --judge --report`. Logs to
 # runs/<Experiment>-unattended.log.
 #   pwsh -NoProfile -File scripts/run-unattended.ps1 -Config experiments/x.yaml -Experiment x-20261118 -Baseline <variant>
 #        [-StartAt 16:30] [-Resume] [-CheckOnly] [-WaitHours 3] [-Tables assets,production_cost,deals,price_decks]
-# A Vertex login lasts about 8 hours: start a sitting soon after logging in, and plan it to end within 7.5 hours. Runs
-# are judged as they finish (--judge). Continue a later sitting with -Resume.
+# With the AI gateway login (apiKeyHelper in ~/.claude/settings.json) tokens renew silently. A Vertex login lasts about 8
+# hours: plan a sitting to end within 7.5 hours. Runs are judged as they finish (--judge). Continue with -Resume.
 # Spotfire is checked through spotfire-cli: SPOTFIRE_CLI, or spotfire-cli on the PATH. With several Spotfire Analyst
 # clients running, -SpotfirePid (or SPOTFIRE_PID) picks the one with the fixture analysis.
 param(
@@ -32,21 +32,34 @@ Add-Type -Namespace ModsEval -Name Power -MemberDefinition '[DllImport("kernel32
 Log "started (pid $PID): $Config as $Experiment, baseline $Baseline; keep-awake on"
 
 function Set-RunEnv {
+    # The login comes from the user's Claude settings: an AI gateway (apiKeyHelper with ANTHROPIC_BASE_URL) or Vertex.
     $settings = Get-Content "$env:USERPROFILE\.claude\settings.json" -Raw | ConvertFrom-Json
-    foreach ($k in "CLAUDE_CODE_USE_VERTEX", "ANTHROPIC_VERTEX_BASE_URL", "CLOUD_ML_REGION", "ANTHROPIC_VERTEX_PROJECT_ID") {
-        $v = $settings.env.$k
-        if ($v) { Set-Item "env:$k" $v }
+    if ($settings.apiKeyHelper -and $settings.env.ANTHROPIC_BASE_URL) {
+        $env:MODS_EVAL_API_KEY_HELPER = $settings.apiKeyHelper
+        foreach ($k in "ANTHROPIC_BASE_URL", "ANTHROPIC_CUSTOM_HEADERS", "CLAUDE_CODE_API_KEY_HELPER_TTL_MS") {
+            $v = $settings.env.$k
+            if ($v) { Set-Item "env:$k" $v }
+        }
+    } else {
+        foreach ($k in "CLAUDE_CODE_USE_VERTEX", "ANTHROPIC_VERTEX_BASE_URL", "CLOUD_ML_REGION", "ANTHROPIC_VERTEX_PROJECT_ID") {
+            $v = $settings.env.$k
+            if ($v) { Set-Item "env:$k" $v }
+        }
+        $env:GOOGLE_APPLICATION_CREDENTIALS = "$env:APPDATA\gcloud\application_default_credentials.json"
     }
-    $env:GOOGLE_APPLICATION_CREDENTIALS = "$env:APPDATA\gcloud\application_default_credentials.json"
     $env:SPOTFIRE_CLI = $SpotfireCli
     if ($SpotfirePid) { $env:SPOTFIRE_PID = $SpotfirePid }
 }
 
+# Whether the model login works now: the gateway's token helper prints a token, or gcloud has a Vertex token.
 function Test-Adc {
+    if ($env:MODS_EVAL_API_KEY_HELPER) {
+        $out = cmd /c "$env:MODS_EVAL_API_KEY_HELPER 2>nul"
+        return $LASTEXITCODE -eq 0 -and "$out".Trim().Length -gt 20
+    }
     $null = gcloud auth application-default print-access-token 2>&1
     return $LASTEXITCODE -eq 0
 }
-
 function Test-Fixture {
     # The arguments go on stdin: Windows PowerShell mangles JSON with quotes in a native command's arguments.
     $pidArgs = if ($SpotfirePid) { @("--pid", $SpotfirePid) } else { @() }
@@ -61,7 +74,7 @@ function Test-PortsFree { return -not (Get-NetTCPConnection -LocalPort 8090, 933
 if ($CheckOnly) {
     Set-RunEnv
     $adc = Test-Adc
-    Log "check: Vertex login $adc, fixture $($adc -and (Test-Fixture)), ports free $(Test-PortsFree)"
+    Log "check: model login $adc, fixture $($adc -and (Test-Fixture)), ports free $(Test-PortsFree)"
     exit 0
 }
 
@@ -79,8 +92,8 @@ while ($true) {
     $fixture = $adc -and (Test-Fixture)
     $ports = Test-PortsFree
     if ($adc -and $fixture -and $ports) { break }
-    if ((Get-Date) -gt $until) { Log "not ready after $WaitHours h (Vertex login $adc, fixture $fixture, ports free $ports); stopping"; exit 1 }
-    Log "not ready: Vertex login $adc, fixture $fixture, ports free $ports; retrying in 5 min"
+    if ((Get-Date) -gt $until) { Log "not ready after $WaitHours h (model login $adc, fixture $fixture, ports free $ports); stopping"; exit 1 }
+    Log "not ready: model login $adc, fixture $fixture, ports free $ports; retrying in 5 min"
     Start-Sleep 300
 }
 

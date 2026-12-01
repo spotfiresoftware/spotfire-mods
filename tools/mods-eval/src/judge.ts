@@ -541,6 +541,7 @@ export const claudeCodeJudge: JudgeBackend = async (req) => {
         JSON.stringify(req.schema),
         "--setting-sources",
         "project",
+        ...(login.settings ? ["--settings", JSON.stringify(login.settings)] : []),
         "--strict-mcp-config",
         "--no-session-persistence"
     ];

@@ -5,10 +5,10 @@
  */
 
 import assert from "node:assert/strict";
-import { writeFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
-import { ClaudeConversation, claudeLogin, describeClaudeEvent, parseClaudeStream } from "../src/agents/claudeCode.js";
+import { ClaudeConversation, claudeLogin, claudeSettingsFile, describeClaudeEvent, parseClaudeStream } from "../src/agents/claudeCode.js";
 import {
     checkInstructions,
     checkMcpServers,
@@ -431,4 +431,35 @@ test("copilot: a refused account or a policy without third-party MCP servers is 
     const policy = JSON.stringify({ type: "session.warning", data: { message: "Third-party MCP servers are disabled by your organization's Copilot policy." } });
     assert.match(copilotInfraErrors("", policy)[0]!, /spotfire server can't load/);
     assert.deepEqual(copilotInfraErrors("", JSON.stringify({ type: "assistant.message" })), []);
+});
+
+test("claude login: an AI gateway with a token helper, run through the wrapper against the user's real home", async () => {
+    const source = {
+        ANTHROPIC_BASE_URL: "https://gw.example",
+        ANTHROPIC_CUSTOM_HEADERS: "x-portkey-config: pc-x",
+        CLAUDE_CODE_API_KEY_HELPER_TTL_MS: "300000",
+        MODS_EVAL_API_KEY_HELPER: "C:/me/csg-auth.exe token",
+        USERPROFILE: "C:\\Users\\me",
+        HOME: "C:\\Users\\me",
+        ANTHROPIC_MODEL: "not-passed"
+    };
+    const gw = claudeLogin(source);
+    assert.equal(gw.mode, "gateway");
+    assert.deepEqual(gw.problems, []);
+    assert.equal(gw.expectedKeySource, "apiKeyHelper");
+    assert.equal(gw.env.ANTHROPIC_BASE_URL, "https://gw.example");
+    assert.equal(gw.env.ANTHROPIC_CUSTOM_HEADERS, "x-portkey-config: pc-x");
+    assert.equal(gw.env.ANTHROPIC_MODEL, undefined);
+    assert.equal(JSON.parse(gw.env.MODS_EVAL_API_KEY_HELPER_ENV!).USERPROFILE, "C:\\Users\\me");
+    assert.match(String(gw.settings?.apiKeyHelper), /api-key-helper\.mjs"$/);
+
+    const dir = await tempDir();
+    const base = path.join(dir, "base.json");
+    await writeFile(base, JSON.stringify({ permissions: { deny: ["WebFetch"] } }));
+    const merged = await claudeSettingsFile(gw, base, dir);
+    assert.deepEqual(Object.keys(JSON.parse(await readFile(merged!, "utf8"))).sort(), ["apiKeyHelper", "permissions"]);
+    assert.equal(await claudeSettingsFile(claudeLogin({ ANTHROPIC_API_KEY: "k" }), base, dir), base);
+
+    const conflicting = claudeLogin({ ...source, CLAUDE_CODE_USE_VERTEX: "1", ANTHROPIC_CUSTOM_HEADERS: "" });
+    assert.equal(conflicting.problems.length, 2);
 });

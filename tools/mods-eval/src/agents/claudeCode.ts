@@ -8,6 +8,7 @@ import { existsSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { workspaceRelative } from "../fsUtil.js";
 import { killTree, runProcess } from "../proc.js";
 import { backgroundOutputFiles } from "../relay.js";
@@ -26,16 +27,27 @@ import {
 const PROMPT_PLACEHOLDER = "<task prompt>";
 
 export interface ClaudeLogin {
-    mode: "api-key" | "vertex";
+    mode: "api-key" | "vertex" | "gateway";
     /** Variables the agent gets for this login; read from the harness's own environment, never from Claude settings. */
     env: Record<string, string>;
     /** What the init event reports as `apiKeySource` for this login. */
     expectedKeySource: string;
+    /** Claude Code settings this login needs (`apiKeyHelper`), merged into the run's `--settings`. */
+    settings?: Record<string, unknown>;
     problems: string[];
 }
 
-/** Google Vertex AI when CLAUDE_CODE_USE_VERTEX is set, otherwise an Anthropic API key. */
+/** The wrapper Claude Code runs as its `apiKeyHelper`: the gateway's token helper, against the user's real home. */
+export const KEY_HELPER_SCRIPT = fileURLToPath(new URL("../../../scripts/api-key-helper.mjs", import.meta.url));
+
+/**
+ * An AI gateway (Portkey) when ANTHROPIC_BASE_URL and MODS_EVAL_API_KEY_HELPER are set; Google Vertex AI when
+ * CLAUDE_CODE_USE_VERTEX is set; otherwise an Anthropic API key.
+ */
 export function claudeLogin(source: NodeJS.ProcessEnv = process.env): ClaudeLogin {
+    if (source.ANTHROPIC_BASE_URL && source.MODS_EVAL_API_KEY_HELPER) {
+        return gatewayLogin(source);
+    }
     if (!["1", "true"].includes((source.CLAUDE_CODE_USE_VERTEX ?? "").toLowerCase())) {
         return {
             mode: "api-key",
@@ -82,6 +94,63 @@ export function claudeLogin(source: NodeJS.ProcessEnv = process.env): ClaudeLogi
     return { mode: "vertex", env, expectedKeySource: "none", problems };
 }
 
+/**
+ * Claude Code through an AI gateway that takes the Anthropic Messages API (ANTHROPIC_BASE_URL), with a short-lived
+ * token from a helper (MODS_EVAL_API_KEY_HELPER, the `apiKeyHelper` command of the user's settings, e.g.
+ * `csg-auth.exe token`). The helper keeps its sign-in in the user's home, which the sealed environment hides, so
+ * Claude Code runs it through a wrapper that gives it the real home folders back.
+ */
+function gatewayLogin(source: NodeJS.ProcessEnv): ClaudeLogin {
+    const env: Record<string, string> = {
+        ANTHROPIC_BASE_URL: source.ANTHROPIC_BASE_URL!,
+        CLAUDE_CODE_DISABLE_MODEL_ACCESS_FALLBACK: "1",
+        CLAUDE_CODE_SKIP_MODEL_ACCESS_MEMORY: "1",
+        MODS_EVAL_API_KEY_HELPER: source.MODS_EVAL_API_KEY_HELPER!,
+        MODS_EVAL_API_KEY_HELPER_ENV: JSON.stringify({
+            HOME: source.HOME ?? os.homedir(),
+            USERPROFILE: source.USERPROFILE ?? os.homedir(),
+            ...(source.APPDATA ? { APPDATA: source.APPDATA } : {}),
+            ...(source.LOCALAPPDATA ? { LOCALAPPDATA: source.LOCALAPPDATA } : {})
+        })
+    };
+    for (const name of ["ANTHROPIC_CUSTOM_HEADERS", "CLAUDE_CODE_API_KEY_HELPER_TTL_MS"]) {
+        if (source[name]) {
+            env[name] = source[name]!;
+        }
+    }
+    const problems: string[] = [];
+    if (!env.ANTHROPIC_CUSTOM_HEADERS) {
+        problems.push("ANTHROPIC_CUSTOM_HEADERS is not set (the gateway's routing header, e.g. x-portkey-config: <BU config>)");
+    }
+    for (const name of ["CLAUDE_CODE_USE_VERTEX", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"]) {
+        if (source[name]) {
+            problems.push(`${name} is set; it would override the gateway login`);
+        }
+    }
+    const node = process.execPath.replaceAll("\\", "/");
+    return {
+        mode: "gateway",
+        env,
+        expectedKeySource: "apiKeyHelper",
+        settings: { apiKeyHelper: `"${node}" "${KEY_HELPER_SCRIPT.replaceAll("\\", "/")}"` },
+        problems
+    };
+}
+
+/**
+ * The `--settings` for a Claude Code run: the login's settings merged over `settingsFile` (if any), written to
+ * `dir/claude-login-settings.json`; or `settingsFile` itself when the login needs none.
+ */
+export async function claudeSettingsFile(login: ClaudeLogin, settingsFile: string | undefined, dir: string): Promise<string | undefined> {
+    if (!login.settings) {
+        return settingsFile;
+    }
+    const base = settingsFile ? (JSON.parse(await readFile(settingsFile, "utf8")) as Record<string, unknown>) : {};
+    const file = path.join(dir, "claude-login-settings.json");
+    await writeFile(file, JSON.stringify({ ...base, ...login.settings }, null, 2));
+    return file;
+}
+
 /** Claude Code in print mode (`claude -p`), with project settings only and the proxy as its only MCP server. */
 export class ClaudeCodeAdapter implements AgentAdapter {
     readonly name = "claude-code" as const;
@@ -101,7 +170,7 @@ export class ClaudeCodeAdapter implements AgentAdapter {
         }
         return {
             cliVersion: version.stdout.trim() || bin.packageVersion,
-            argv: ["claude", ...this.args(ctx, PROMPT_PLACEHOLDER)],
+            argv: ["claude", ...this.args(ctx, PROMPT_PLACEHOLDER, await claudeSettingsFile(claudeLogin(), ctx.agent.settingsFile, ctx.runDir))],
             envVarNames: envVarNames(this.env(ctx)),
             checks: [],
             infraErrors
@@ -121,7 +190,7 @@ export class ClaudeCodeAdapter implements AgentAdapter {
         let driver: ClaudeConversation | null = null;
         // Set when the harness stopped Claude Code after the conversation ended: the exit code is then the kill's.
         let stoppedAfterEnd = false;
-        const result = await runProcess(bin.command, [...bin.prefixArgs, ...this.args(ctx, ctx.task.prompt)], {
+        const result = await runProcess(bin.command, [...bin.prefixArgs, ...this.args(ctx, ctx.task.prompt, await claudeSettingsFile(claudeLogin(), ctx.agent.settingsFile, ctx.runDir))], {
             cwd: ctx.workspaceDir,
             env: this.env(ctx),
             timeoutMs: ctx.timeoutMs,
@@ -189,7 +258,7 @@ export class ClaudeCodeAdapter implements AgentAdapter {
         return path.join(ctx.runDir, "mcp.json");
     }
 
-    private args(ctx: AgentRunContext, prompt: string): string[] {
+    private args(ctx: AgentRunContext, prompt: string, settingsFile: string | undefined): string[] {
         const args = [
             "-p",
             // In a conversation the prompt is the first message on stdin.
@@ -215,8 +284,8 @@ export class ClaudeCodeAdapter implements AgentAdapter {
         if (ctx.agent.disallowedTools && ctx.agent.disallowedTools.length > 0) {
             args.push("--disallowedTools", ctx.agent.disallowedTools.join(","));
         }
-        if (ctx.agent.settingsFile) {
-            args.push("--settings", ctx.agent.settingsFile);
+        if (settingsFile) {
+            args.push("--settings", settingsFile);
         }
         return args;
     }

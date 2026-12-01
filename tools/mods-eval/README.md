@@ -61,12 +61,33 @@ The diagram's source is [docs/architecture.svg](docs/architecture.svg). For a fi
     | --- | --- |
     | `SPOTFIRE_CLI` | `spotfire-cli.exe` of Spotfire Analyst, through which the harness checks the fixture and pairs each run's relay (or pass `--spotfire-cli`). Not needed when it is on the `PATH`. |
     | `ANTHROPIC_API_KEY` | `claude-code` adapter, logging in with an Anthropic API key |
+    | `ANTHROPIC_BASE_URL`, `ANTHROPIC_CUSTOM_HEADERS`, `MODS_EVAL_API_KEY_HELPER` [, `CLAUDE_CODE_API_KEY_HELPER_TTL_MS`] | `claude-code` adapter and the judge through an AI gateway that takes the Anthropic Messages API (Portkey). See [Claude Code through an AI gateway](#claude-code-through-an-ai-gateway). |
     | `CLAUDE_CODE_USE_VERTEX=1`, `ANTHROPIC_VERTEX_PROJECT_ID`, `CLOUD_ML_REGION`, `GOOGLE_APPLICATION_CREDENTIALS` | `claude-code` adapter through Google Vertex AI. See [Claude Code through Google Vertex AI](#claude-code-through-google-vertex-ai). |
     | `COPILOT_GITHUB_TOKEN` | `copilot-cli` adapter, optional: without it Copilot CLI uses the account signed in with `copilot login`, whose stored credentials work with the run's fresh `COPILOT_HOME`. A fine-grained token may be refused by an organization's Copilot policy ("Access denied by policy settings"; third-party MCP servers disabled): then leave it unset |
-| `MODS_EVAL_COPILOT_BIN` | `copilot-cli` adapter, optional: an installed Copilot CLI to run instead of the pinned npm package (its version is recorded). An organization's policy may refuse the npm build's requests ("Access denied by policy settings", models 403) and allow the installed one, e.g. winget's `copilot.exe`. With the run's fresh `COPILOT_HOME` and `LOCALAPPDATA` that launcher runs the version it bundles (1.0.63 in winget's 1.0.105 package), not one it downloaded since; `winget upgrade GitHub.Copilot` updates it |
+    | `MODS_EVAL_COPILOT_BIN` | `copilot-cli` adapter, optional: an installed Copilot CLI to run instead of the pinned npm package (its version is recorded). An organization's policy may refuse the npm build's requests ("Access denied by policy settings", models 403) and allow the installed one, e.g. winget's `copilot.exe`. With the run's fresh `COPILOT_HOME` and `LOCALAPPDATA` that launcher runs the version it bundles (1.0.63 in winget's 1.0.105 package), not one it downloaded since; `winget upgrade GitHub.Copilot` updates it |
 
 4. For live runs, start Spotfire Analyst and open the fixture analysis; see [Live Spotfire](#live-spotfire). Without Spotfire, run against the [mock](#mock-spotfire). Either way, the harness starts the project's dev server in each workspace.
 
+## Claude Code through an AI gateway
+
+With the company's Portkey AI gateway, Claude Code speaks the Anthropic Messages API to `ANTHROPIC_BASE_URL` and gets a short-lived token from a helper (`apiKeyHelper`, e.g. `csg-auth.exe token`), which renews it silently: no sign-in that expires during a long run. The harness uses this login when `ANTHROPIC_BASE_URL` and `MODS_EVAL_API_KEY_HELPER` are set, for the agent and the judge alike:
+
+| Variable | Value |
+| --- | --- |
+| `ANTHROPIC_BASE_URL` | The gateway, e.g. `https://mueaigateway.corp.cloud.com` |
+| `ANTHROPIC_CUSTOM_HEADERS` | The routing header, e.g. `x-portkey-config: <your BU config>` |
+| `MODS_EVAL_API_KEY_HELPER` | The `apiKeyHelper` command of your `~/.claude/settings.json` |
+| `CLAUDE_CODE_API_KEY_HELPER_TTL_MS` | Optional: how often Claude Code asks for a fresh token |
+
+`scripts/run-unattended.ps1` reads them from `~/.claude/settings.json` (its `apiKeyHelper` and `env` block) and waits until the helper prints a token. In a manual session:
+
+```powershell
+$s = Get-Content "$HOME\.claude\settings.json" -Raw | ConvertFrom-Json
+$env:MODS_EVAL_API_KEY_HELPER = $s.apiKeyHelper
+foreach ($k in "ANTHROPIC_BASE_URL", "ANTHROPIC_CUSTOM_HEADERS", "CLAUDE_CODE_API_KEY_HELPER_TTL_MS") { Set-Item "env:$k" $s.env.$k }
+```
+
+The agent's fresh home folder hides the helper's sign-in, so Claude Code runs it through [scripts/api-key-helper.mjs](scripts/api-key-helper.mjs), which gives the helper your real home folders; the run's settings get that `apiKeyHelper` (`claude-login-settings.json` in the run folder). The init event then reports `apiKeySource: apiKeyHelper`. Leave `CLAUDE_CODE_USE_VERTEX`, `ANTHROPIC_API_KEY` and `ANTHROPIC_AUTH_TOKEN` unset: they would override it. If the helper's refresh token has expired, sign in again with it (`csg-auth login`).
 ## Claude Code through Google Vertex AI
 
 The `claude-code` adapter logs in one of two ways:

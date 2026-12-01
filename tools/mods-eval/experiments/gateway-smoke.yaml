@@ -1,0 +1,26 @@
+# Gateway smoke: one live Claude Code run and its judge through the Portkey AI gateway login (apiKeyHelper).
+name: gateway-smoke
+tasks:
+  - ../tasks/skills-v6/user-date-hierarchy.yaml
+variants:
+  - name: insight-skills-v6-sdk-2026-11-27
+    dir: ../variants/insight-skills-v6-sdk-2026-11-27
+    include: [AGENTS.md, CLAUDE.md, .claude]
+    remove: [docs]
+    sdkKnowledge: docs
+trials: 1
+agent:
+  adapter: claude-code
+  model: claude-sonnet-5-5
+  reasoningEffort: medium
+  disallowedTools: [WebSearch, WebFetch]
+  settingsFile: claude-settings.json
+keepMods: all
+judge:
+  model: claude-opus-5-5
+  votes: 3
+spotfire:
+  fixture: ../fixtures/ads
+proxyPort: 9334
+devServer:
+  relay: true

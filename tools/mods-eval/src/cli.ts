@@ -91,10 +91,12 @@ Report options:
 Environment:
   SPOTFIRE_CLI          spotfire-cli.exe of Spotfire Analyst (build/net48/DXPClient/spotfire-cli.exe of sf-engr-dxp)
   SPOTFIRE_PID          The Spotfire Analyst client to use when several run (spotfire-cli --pid)
+  ANTHROPIC_BASE_URL, ANTHROPIC_CUSTOM_HEADERS, MODS_EVAL_API_KEY_HELPER
+                        For --agent claude-code and the judge through an AI gateway (apiKeyHelper)
   ANTHROPIC_API_KEY     For --agent claude-code
   CLAUDE_CODE_USE_VERTEX=1, ANTHROPIC_VERTEX_PROJECT_ID, CLOUD_ML_REGION, GOOGLE_APPLICATION_CREDENTIALS
                         For --agent claude-code through Google Vertex AI instead of an API key
-  COPILOT_GITHUB_TOKEN  For --agent copilot-cli (fine-grained token, Copilot Requests permission)
+  COPILOT_GITHUB_TOKEN  For --agent copilot-cli, optional (without it: the copilot login account)
 
 Exit codes: 0 all runs passed (and their judgments, with --judge), 1 a run or judgment failed or a run was incomplete,
 2 configuration, infrastructure or judge error.`;
