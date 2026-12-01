@@ -169,7 +169,7 @@ export class CopilotCliAdapter implements AgentAdapter {
             checkPlugins((await run("plugins", ["plugin", "list"])).stdout)
         ];
         return {
-            cliVersion: version.stdout.trim() || bin.packageVersion,
+            cliVersion: version.stdout.trim().split(/\r?\n/)[0] || bin.packageVersion,
             argv: ["copilot", ...this.args(ctx, PROMPT_PLACEHOLDER)],
             envVarNames: envVarNames(this.env(ctx)),
             checks,
