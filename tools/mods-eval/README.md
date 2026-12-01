@@ -62,7 +62,8 @@ The diagram's source is [docs/architecture.svg](docs/architecture.svg). For a fi
     | `SPOTFIRE_CLI` | `spotfire-cli.exe` of Spotfire Analyst, through which the harness checks the fixture and pairs each run's relay (or pass `--spotfire-cli`). Not needed when it is on the `PATH`. |
     | `ANTHROPIC_API_KEY` | `claude-code` adapter, logging in with an Anthropic API key |
     | `CLAUDE_CODE_USE_VERTEX=1`, `ANTHROPIC_VERTEX_PROJECT_ID`, `CLOUD_ML_REGION`, `GOOGLE_APPLICATION_CREDENTIALS` | `claude-code` adapter through Google Vertex AI. See [Claude Code through Google Vertex AI](#claude-code-through-google-vertex-ai). |
-    | `COPILOT_GITHUB_TOKEN` | `copilot-cli` adapter: a fine-grained token with the Copilot Requests permission |
+    | `COPILOT_GITHUB_TOKEN` | `copilot-cli` adapter, optional: without it Copilot CLI uses the account signed in with `copilot login`, whose stored credentials work with the run's fresh `COPILOT_HOME`. A fine-grained token may be refused by an organization's Copilot policy ("Access denied by policy settings"; third-party MCP servers disabled): then leave it unset |
+| `MODS_EVAL_COPILOT_BIN` | `copilot-cli` adapter, optional: an installed Copilot CLI to run instead of the pinned npm package (its version is recorded). An organization's policy may refuse the npm build's requests ("Access denied by policy settings", models 403) and allow the installed one, e.g. winget's `copilot.exe`. With the run's fresh `COPILOT_HOME` and `LOCALAPPDATA` that launcher runs the version it bundles (1.0.63 in winget's 1.0.105 package), not one it downloaded since; `winget upgrade GitHub.Copilot` updates it |
 
 4. For live runs, start Spotfire Analyst and open the fixture analysis; see [Live Spotfire](#live-spotfire). Without Spotfire, run against the [mock](#mock-spotfire). Either way, the harness starts the project's dev server in each workspace.
 

@@ -9,7 +9,14 @@ import { writeFile } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
 import { ClaudeConversation, claudeLogin, describeClaudeEvent, parseClaudeStream } from "../src/agents/claudeCode.js";
-import { checkInstructions, checkMcpServers, checkSkills, parseCopilotOtel } from "../src/agents/copilotCli.js";
+import {
+    checkInstructions,
+    checkMcpServers,
+    checkSkills,
+    copilotInfraErrors,
+    CopilotTurn,
+    parseCopilotOtel
+} from "../src/agents/copilotCli.js";
 import { filesReadByShell } from "../src/agents/shellReads.js";
 import { isolationStatus } from "../src/runner.js";
 import { tempDir } from "./helpers.js";
@@ -363,4 +370,65 @@ test("claude conversation: the prompt first, background outputs, a reply per tur
     );
     assert.equal(ended, true);
     assert.equal(conversation.endedCleanly, true, "the user had nothing more to say");
+});
+test("copilot turn: the last message, tool output with a pairing URL, and the end after a quiet turn end or the result", async () => {
+    const ev = (type: string, data: Record<string, unknown> = {}) => JSON.stringify({ type, data });
+    const ended: string[] = [];
+    const outputs: string[] = [];
+    const turn = new CopilotTurn({ quietMs: 30, onOver: (why) => ended.push(why), onToolOutput: (id, text) => outputs.push(`${id}:${text}`) });
+    turn.onLine(ev("assistant.turn_start"));
+    turn.onLine(ev("tool.execution_start", { toolName: "powershell" }));
+    turn.onLine(ev("tool.execution_partial_result", { toolCallId: "t1", partialOutput: "Watching for file changes" }));
+    turn.onLine(ev("tool.execution_partial_result", { toolCallId: "t1", partialOutput: "Connect Spotfire to http://127.0.0.1:6300/#key=ab" }));
+    turn.onLine(ev("assistant.message", { content: "Pair it: Connect Spotfire to http://127.0.0.1:6300/#key=ab" }));
+    turn.onLine(ev("assistant.turn_end"));
+    // A new turn (the agent goes on, e.g. after a notification) cancels the end.
+    turn.onLine(ev("assistant.turn_start"));
+    await new Promise((r) => setTimeout(r, 60));
+    assert.equal(ended.length, 0);
+    turn.onLine(ev("assistant.message", { content: "" }));
+    turn.onLine(ev("assistant.turn_end"));
+    // Background output after the turn end doesn't keep the turn open.
+    turn.onLine(ev("tool.execution_partial_result", { toolCallId: "t1", partialOutput: "File change detected" }));
+    await new Promise((r) => setTimeout(r, 60));
+    assert.deepEqual(ended, ["quiet"]);
+    assert.equal(turn.lastText, "Pair it: Connect Spotfire to http://127.0.0.1:6300/#key=ab");
+    assert.deepEqual(outputs, ["t1:Connect Spotfire to http://127.0.0.1:6300/#key=ab"]);
+
+    const exiting = new CopilotTurn({ quietMs: 10_000, onOver: (why) => ended.push(why) });
+    exiting.onLine(ev("assistant.turn_end"));
+    exiting.onLine(ev("result"));
+    exiting.dispose();
+    assert.deepEqual(ended, ["quiet", "result"]);
+});
+
+test("copilot telemetry: usage sums the model requests' chat spans, which a stopped turn still writes", () => {
+    const chat = (input: number, output: number, cacheRead: number, nano: number) =>
+        JSON.stringify({
+            name: "chat claude-x",
+            attributes: {
+                "gen_ai.operation.name": "chat",
+                "gen_ai.request.model": "claude-x",
+                "gen_ai.usage.input_tokens": input,
+                "gen_ai.usage.output_tokens": output,
+                "gen_ai.usage.cache_read_input_tokens": cacheRead,
+                "gen_ai.usage.cache_creation_input_tokens": 1,
+                "github.copilot.nano_aiu": nano
+            }
+        });
+    const parsed = parseCopilotOtel([chat(100, 10, 50, 1e9), chat(200, 20, 150, 5e8)].join("\n"), ws, "claude-x", null);
+    assert.equal(parsed.usage?.inputTokens, 300);
+    assert.equal(parsed.usage?.outputTokens, 30);
+    assert.equal(parsed.usage?.cacheReadTokens, 200);
+    assert.equal(parsed.usage?.cacheCreationTokens, 2);
+    assert.equal(parsed.usage?.aiUnits, 1.5);
+    assert.equal(parsed.usage?.turns, 2);
+    assert.equal(parsed.checks.find((c) => c.name === "model")?.status, "pass");
+});
+
+test("copilot: a refused account or a policy without third-party MCP servers is an infrastructure error", () => {
+    assert.equal(copilotInfraErrors("Error: Access denied by policy settings (Request ID: x)", "").length, 1);
+    const policy = JSON.stringify({ type: "session.warning", data: { message: "Third-party MCP servers are disabled by your organization's Copilot policy." } });
+    assert.match(copilotInfraErrors("", policy)[0]!, /spotfire server can't load/);
+    assert.deepEqual(copilotInfraErrors("", JSON.stringify({ type: "assistant.message" })), []);
 });

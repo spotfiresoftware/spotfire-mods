@@ -1,0 +1,28 @@
+# Copilot feasibility: the adopted knowledge (v6-sdk) with GitHub Copilot CLI instead of Claude Code, same model
+# (Claude Sonnet 5.5), one live task. Checks that Copilot loads AGENTS.md, the skills and the spotfire MCP server,
+# starts the relay, pairs (the harness plays the user) and verifies with run_verification. Each user turn is one
+# `copilot -p --session-id` process (README, the copilot-cli adapter).
+#   npx mods-eval run --config experiments/copilot-feasibility.yaml --experiment copilot-feasibility-<date> --judge --report --allow-managed-settings
+name: copilot-feasibility
+tasks:
+  - ../tasks/skills-v6/user-date-hierarchy.yaml
+variants:
+  - name: insight-skills-v6-sdk-2026-11-27
+    dir: ../variants/insight-skills-v6-sdk-2026-11-27
+    include: [AGENTS.md, CLAUDE.md, .claude]
+    remove: [docs]
+    sdkKnowledge: docs
+trials: 1
+agent:
+  adapter: copilot-cli
+  model: claude-sonnet-5.5
+  reasoningEffort: medium
+keepMods: all
+judge:
+  model: claude-opus-5-5
+  votes: 3
+spotfire:
+  fixture: ../fixtures/ads
+proxyPort: 9334
+devServer:
+  relay: true

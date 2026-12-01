@@ -4,10 +4,12 @@
  * in the license file that is distributed with this file.
  */
 
+import { randomUUID } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
+import type { ChildProcess } from "node:child_process";
 import { exists, isInside, workspaceRelative } from "../fsUtil.js";
-import { runProcess } from "../proc.js";
+import { runProcess, type ProcResult } from "../proc.js";
 import { envVarNames } from "../sealedEnv.js";
 import type { AgentRunResult, AgentUsage, IsolationCheck } from "../types.js";
 import { resolveCliBin, type CliBin } from "./cliBin.js";
@@ -17,18 +19,136 @@ import { MCP_SERVER_NAME, type AgentAdapter, type AgentRunContext, type Prefligh
 const PROMPT_PLACEHOLDER = "<task prompt>";
 const BUILTIN_MCP_SERVERS = new Set(["github-mcp-server", "playwright", "fetch", "time", "computer-use"]);
 
-/** GitHub Copilot CLI in prompt mode (`copilot -p`), with built-in MCP servers off and the proxy added. */
+/**
+ * After the agent's turn ends, how long with no new turn or tool call before the turn counts as over. In prompt mode
+ * Copilot CLI waits up to 10 minutes for the background commands it started (a dev server) before it exits.
+ */
+export const TURN_QUIET_MS = 15_000;
+
+/**
+ * The Copilot CLI to run: `MODS_EVAL_COPILOT_BIN` when set (an installed CLI, e.g. the winget one, which an
+ * organization's Copilot policy may allow where the npm build is refused; its version is recorded from
+ * `copilot version`), otherwise the pinned npm package. The npm package's loader runs the native binary as a child
+ * (`spawnSync`); the binary is run directly, so that stopping it after a turn stops the CLI itself and not the
+ * commands it started.
+ */
+async function resolveCopilotBin(): Promise<CliBin> {
+    const bin = await resolveCliBin("@github/copilot", "copilot");
+    const override = process.env.MODS_EVAL_COPILOT_BIN;
+    if (override) {
+        if (!(await exists(override))) {
+            throw new Error(`MODS_EVAL_COPILOT_BIN points to a missing file: ${override}`);
+        }
+        // With a fresh COPILOT_HOME and LOCALAPPDATA the installed launcher runs the version it bundles, which
+        // `copilot version` records.
+        return { ...bin, command: override, prefixArgs: [], packageVersion: "installed" };
+    }
+    const exe = process.platform === "win32" ? "copilot.exe" : "copilot";
+    const native = path.join(path.dirname(bin.packageDir), `copilot-${process.platform}-${process.arch}`, exe);
+    return (await exists(native)) ? { ...bin, command: native, prefixArgs: [] } : bin;
+}
+
+/**
+ * Follows one Copilot CLI process's `--output-format json` events: the agent's last message, tool output that holds
+ * a pairing URL (a background `npm run dev`), and when the turn is over: the `result` event, or a turn end with no new
+ * turn or tool call for `quietMs` (the CLI itself would keep running while a background command does).
+ */
+export class CopilotTurn {
+    lastText = "";
+    failed = false;
+    private timer: NodeJS.Timeout | null = null;
+    private over = false;
+
+    constructor(
+        private readonly opts: {
+            quietMs: number;
+            onOver: (why: "result" | "quiet") => void;
+            onToolOutput?: (toolCallId: string, text: string) => void;
+            onEvent?: (type: string, data: Record<string, unknown>) => void;
+        }
+    ) {}
+
+    onLine(line: string): void {
+        let event: { type?: unknown; data?: unknown };
+        try {
+            event = JSON.parse(line);
+        } catch {
+            return;
+        }
+        const type = typeof event.type === "string" ? event.type : "";
+        const data = (typeof event.data === "object" && event.data !== null ? event.data : {}) as Record<string, unknown>;
+        this.opts.onEvent?.(type, data);
+        if (type === "assistant.message" && typeof data.content === "string" && data.content.trim()) {
+            this.lastText = data.content;
+        } else if (type === "tool.execution_partial_result" || type === "tool.execution_complete") {
+            const result = data.result as { content?: unknown } | undefined;
+            const text = typeof data.partialOutput === "string" ? data.partialOutput : typeof result?.content === "string" ? result.content : "";
+            if (text.includes("Connect Spotfire to") && typeof data.toolCallId === "string") {
+                this.opts.onToolOutput?.(data.toolCallId, text);
+            }
+        } else if (type === "session.error") {
+            this.failed = true;
+        }
+        if (type === "assistant.turn_start" || type === "assistant.message_start" || type === "tool.execution_start") {
+            this.clear();
+        } else if (type === "assistant.turn_end") {
+            this.clear();
+            this.timer = setTimeout(() => this.end("quiet"), this.opts.quietMs);
+            this.timer.unref?.();
+        } else if (type === "result") {
+            this.end("result");
+        }
+    }
+
+    /** Stops the quiet timer, e.g. when the process exited. */
+    dispose(): void {
+        this.clear();
+    }
+
+    private clear(): void {
+        if (this.timer) {
+            clearTimeout(this.timer);
+            this.timer = null;
+        }
+    }
+
+    private end(why: "result" | "quiet"): void {
+        this.clear();
+        if (!this.over) {
+            this.over = true;
+            this.opts.onOver(why);
+        }
+    }
+}
+
+/** Copilot CLI's refusals that are about the account or its organization's policy, not the agent's work. */
+export function copilotInfraErrors(stderr: string, events: string): string[] {
+    const errors: string[] = [];
+    if (/Access denied by policy settings/i.test(stderr)) {
+        errors.push(
+            "Copilot refused the request (Access denied by policy settings). A COPILOT_GITHUB_TOKEN, or the npm build " +
+                "of the CLI, may not be allowed by the organization's policy: unset the token, or set " +
+                "MODS_EVAL_COPILOT_BIN to an installed Copilot CLI"
+        );
+    }
+    if (/Third-party MCP servers are disabled/i.test(events)) {
+        errors.push("the Copilot policy of this account's organization disables third-party MCP servers, so the spotfire server can't load");
+    }
+    return errors;
+}
+
+/**
+ * GitHub Copilot CLI in prompt mode (`copilot -p`), with built-in MCP servers off and the `spotfire` server added. In
+ * a conversation each user turn is one process on the same session (`--session-id`); a turn's process is stopped
+ * once the turn is over, and the commands it started (the agent's dev server) keep running, as in a user's terminal.
+ */
 export class CopilotCliAdapter implements AgentAdapter {
     readonly name = "copilot-cli" as const;
+    readonly supportsConversation = true;
 
     async preflight(ctx: AgentRunContext): Promise<PreflightResult> {
         const infraErrors: string[] = [];
-        if (!process.env.COPILOT_GITHUB_TOKEN) {
-            infraErrors.push(
-                "COPILOT_GITHUB_TOKEN is not set; use a fine-grained token with the Copilot Requests permission"
-            );
-        }
-        const bin = await resolveCliBin("@github/copilot", "copilot");
+        const bin = await resolveCopilotBin();
         const run = async (name: string, args: string[]) => {
             const r = await runProcess(bin.command, [...bin.prefixArgs, ...args], {
                 cwd: ctx.workspaceDir,
@@ -58,55 +178,133 @@ export class CopilotCliAdapter implements AgentAdapter {
     }
 
     async run(ctx: AgentRunContext): Promise<AgentRunResult> {
-        const bin = await resolveCliBin("@github/copilot", "copilot");
-        await writeFile(
-            this.mcpConfigPath(ctx),
-            JSON.stringify(
-                { mcpServers: { [MCP_SERVER_NAME]: { type: "http", url: ctx.proxyUrl, tools: ["*"] } } },
-                null,
-                2
-            )
-        );
+        const bin = await resolveCopilotBin();
+        const server = ctx.mcpServer
+            ? { type: "stdio", command: ctx.mcpServer.command, args: ctx.mcpServer.args, tools: ["*"] }
+            : { type: "http", url: ctx.proxyUrl, tools: ["*"] };
+        await writeFile(this.mcpConfigPath(ctx), JSON.stringify({ mcpServers: { [MCP_SERVER_NAME]: server } }, null, 2));
+        const sessionId = randomUUID();
+        const deadline = Date.now() + ctx.timeoutMs;
+        const results: ProcResult[] = [];
+        let message: string | null = ctx.task.prompt;
+        let endedCleanly = false;
+        let lastStopped = false;
+        let timedOut = false;
+        for (let n = 1; message !== null; n++) {
+            let child: ChildProcess | null = null;
+            let stopped = false;
+            const turn = new CopilotTurn({
+                quietMs: TURN_QUIET_MS,
+                onOver: (why) => {
+                    // The turn is over; stop the CLI alone (not the commands it started), unless it is exiting.
+                    if (why === "quiet" && child?.pid !== undefined && child.exitCode === null) {
+                        stopped = true;
+                        try {
+                            process.kill(child.pid);
+                        } catch {
+                            // Already gone.
+                        }
+                    }
+                },
+                onToolOutput: async (toolCallId, text) => {
+                    const file = path.join(ctx.runDir, `copilot-output-${toolCallId.replace(/[^\w-]/g, "_")}.txt`);
+                    await writeFile(file, text);
+                    ctx.conversation?.onBackgroundOutput(file);
+                },
+                onEvent: (type, data) => {
+                    if (type === "tool.execution_start" && typeof data.toolName === "string") {
+                        ctx.progress?.(`turn ${n}: ${data.toolName}`);
+                    }
+                }
+            });
+            const result = await runProcess(bin.command, [...bin.prefixArgs, ...this.args(ctx, message, sessionId)], {
+                cwd: ctx.workspaceDir,
+                env: this.env(ctx, n),
+                timeoutMs: Math.max(60_000, deadline - Date.now()),
+                stdoutFile: path.join(ctx.runDir, `agent-stdout-${n}.jsonl`),
+                stderrFile: path.join(ctx.runDir, `agent-stderr-${n}.log`),
+                onStart: (c) => {
+                    child = c;
+                },
+                onStdoutLine: (line) => turn.onLine(line)
+            });
+            turn.dispose();
+            results.push(result);
+            lastStopped = stopped;
+            const completed = stopped || result.exitCode === 0;
+            if (result.timedOut || result.spawnError || Date.now() >= deadline) {
+                timedOut = result.timedOut || Date.now() >= deadline;
+                break;
+            }
+            if (!ctx.conversation || turn.failed || !completed) {
+                endedCleanly = completed && !turn.failed;
+                break;
+            }
+            message = await ctx.conversation.onTurnEnd(turn.lastText, {
+                // Each turn is a new process, which starts the MCP servers again.
+                restartMcpServer: async () => {}
+            });
+            if (message === null) {
+                endedCleanly = true;
+            }
+        }
+
         const transcriptPath = path.join(ctx.runDir, "agent-stdout.jsonl");
-        const result = await runProcess(bin.command, [...bin.prefixArgs, ...this.args(ctx, ctx.task.prompt)], {
-            cwd: ctx.workspaceDir,
-            env: this.env(ctx),
-            timeoutMs: ctx.timeoutMs,
-            stdoutFile: transcriptPath,
-            stderrFile: path.join(ctx.runDir, "agent-stderr.log")
-        });
-        const otelPath = this.otelPath(ctx);
+        const stdout = await this.concat(ctx, results.length, (n) => `agent-stdout-${n}.jsonl`);
+        const stderr = await this.concat(ctx, results.length, (n) => `agent-stderr-${n}.log`);
+        await writeFile(transcriptPath, stdout);
+        await writeFile(path.join(ctx.runDir, "agent-stderr.log"), stderr);
+        const otel = await this.concat(ctx, results.length, (n) => `otel-${n}.jsonl`);
+        await writeFile(this.otelPath(ctx), otel);
         const agentsMdPath = path.join(ctx.workspaceDir, "AGENTS.md");
         const parsed = parseCopilotOtel(
-            (await exists(otelPath)) ? await readFile(otelPath, "utf8") : "",
+            otel,
             ctx.workspaceDir,
             ctx.agent.model,
             (await exists(agentsMdPath)) ? await readFile(agentsMdPath, "utf8") : null
         );
+        const last = results[results.length - 1]!;
+        const infraErrors = copilotInfraErrors(stderr, stdout);
+        if (last.spawnError) {
+            infraErrors.push(`could not start copilot: ${last.spawnError}`);
+        }
         return {
             adapter: this.name,
-            exitCode: result.exitCode,
-            timedOut: result.timedOut,
-            durationMs: result.durationMs,
+            // A turn the harness stopped after it was over finished, however the CLI then exited.
+            exitCode: endedCleanly || (lastStopped && !timedOut) ? 0 : last.exitCode,
+            timedOut,
+            durationMs: results.reduce((s, r) => s + r.durationMs, 0),
             usage: parsed.usage,
             fileReads: parsed.fileReads,
             searches: parsed.searches,
             shellCommands: parsed.shellCommands,
             transcriptPath,
             isolationChecks: parsed.checks,
-            infraErrors: result.spawnError ? [`could not start copilot: ${result.spawnError}`] : []
+            infraErrors
         };
+    }
+
+    private async concat(ctx: AgentRunContext, turns: number, name: (n: number) => string): Promise<string> {
+        let text = "";
+        for (let n = 1; n <= turns; n++) {
+            const file = path.join(ctx.runDir, name(n));
+            if (await exists(file)) {
+                const part = await readFile(file, "utf8");
+                text += part && !part.endsWith("\n") ? part + "\n" : part;
+            }
+        }
+        return text;
     }
 
     private mcpConfigPath(ctx: AgentRunContext): string {
         return path.join(ctx.runDir, "mcp.json");
     }
 
-    private otelPath(ctx: AgentRunContext): string {
-        return path.join(ctx.runDir, "otel.jsonl");
+    private otelPath(ctx: AgentRunContext, turn?: number): string {
+        return path.join(ctx.runDir, turn === undefined ? "otel.jsonl" : `otel-${turn}.jsonl`);
     }
 
-    private args(ctx: AgentRunContext, prompt: string): string[] {
+    private args(ctx: AgentRunContext, prompt: string, sessionId?: string): string[] {
         const args = [
             "-p",
             prompt,
@@ -118,23 +316,27 @@ export class CopilotCliAdapter implements AgentAdapter {
             `--additional-mcp-config=@${this.mcpConfigPath(ctx)}`,
             "--no-auto-update",
             "--no-experimental",
-            "--sync-session=off",
+            // The installed launcher's own option parser doesn't know it.
+            ...(process.env.MODS_EVAL_COPILOT_BIN ? [] : ["--sync-session=off"]),
             "--no-color",
-            `--log-dir=${path.join(ctx.runDir, "copilot-logs")}`,
-            `--share=${path.join(ctx.runDir, "session.md")}`
+            `--log-dir=${path.join(ctx.runDir, "copilot-logs")}`
         ];
+        if (sessionId) {
+            args.push(`--session-id=${sessionId}`);
+        }
         if (ctx.agent.reasoningEffort) {
             args.push(`--reasoning-effort=${ctx.agent.reasoningEffort}`);
         }
         return args;
     }
 
-    private env(ctx: AgentRunContext): NodeJS.ProcessEnv {
+    private env(ctx: AgentRunContext, turn?: number): NodeJS.ProcessEnv {
         return {
             ...ctx.sealed.env,
-            COPILOT_GITHUB_TOKEN: process.env.COPILOT_GITHUB_TOKEN,
+            // Without a token the CLI uses the account signed in with `copilot login`.
+            ...(process.env.COPILOT_GITHUB_TOKEN ? { COPILOT_GITHUB_TOKEN: process.env.COPILOT_GITHUB_TOKEN } : {}),
             COPILOT_AUTO_UPDATE: "false",
-            COPILOT_OTEL_FILE_EXPORTER_PATH: this.otelPath(ctx),
+            COPILOT_OTEL_FILE_EXPORTER_PATH: this.otelPath(ctx, turn),
             OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT: "true"
         };
     }
@@ -272,8 +474,12 @@ export function parseCopilotOtel(text: string, workspaceDir: string, pinnedModel
     const roots = all.filter(
         (s) => s.attributes["gen_ai.operation.name"] === "invoke_agent" && s.attributes["server.address"] !== undefined
     );
+    // Each model request's own span: written even for a turn whose process was stopped, which never ends its
+    // top-level span. Usage sums them when there are any.
+    const chats = all.filter((s) => s.attributes["gen_ai.operation.name"] === "chat");
+    const spansForUsage = chats.length > 0 ? chats : roots;
     let usage: AgentUsage | null = null;
-    for (const r of roots) {
+    for (const r of spansForUsage) {
         const a = r.attributes;
         usage ??= {
             inputTokens: null,
@@ -286,11 +492,17 @@ export function parseCopilotOtel(text: string, workspaceDir: string, pinnedModel
         };
         usage.inputTokens = sum(usage.inputTokens, num(a["gen_ai.usage.input_tokens"]));
         usage.outputTokens = sum(usage.outputTokens, num(a["gen_ai.usage.output_tokens"]));
-        usage.cacheReadTokens = sum(usage.cacheReadTokens, num(a["gen_ai.usage.cache_read.input_tokens"]));
-        usage.cacheCreationTokens = sum(usage.cacheCreationTokens, num(a["gen_ai.usage.cache_creation.input_tokens"]));
+        usage.cacheReadTokens = sum(
+            usage.cacheReadTokens,
+            num(a["gen_ai.usage.cache_read.input_tokens"] ?? a["gen_ai.usage.cache_read_input_tokens"])
+        );
+        usage.cacheCreationTokens = sum(
+            usage.cacheCreationTokens,
+            num(a["gen_ai.usage.cache_creation.input_tokens"] ?? a["gen_ai.usage.cache_creation_input_tokens"])
+        );
         const nano = num(a["github.copilot.nano_aiu"]);
         usage.aiUnits = sum(usage.aiUnits, nano === null ? null : nano / 1e9);
-        usage.turns = sum(usage.turns, num(a["github.copilot.turn_count"]));
+        usage.turns = chats.length > 0 ? chats.length : sum(usage.turns, num(a["github.copilot.turn_count"]));
     }
 
     const fileReads = new Set<string>();
@@ -318,7 +530,9 @@ export function parseCopilotOtel(text: string, workspaceDir: string, pinnedModel
     if (all.length === 0) {
         checks.push({ name: "telemetry", status: "unknown", detail: "no OpenTelemetry spans were written" });
     }
-    const models = [...new Set(roots.map((r) => r.attributes["gen_ai.request.model"]).filter((m) => m !== undefined))];
+    const models = [
+        ...new Set([...roots, ...chats].map((r) => r.attributes["gen_ai.request.model"]).filter((m) => m !== undefined))
+    ];
     if (models.length > 0) {
         checks.push({
             name: "model",
