@@ -1,0 +1,49 @@
+# copilot-v6.1: the adopted knowledge (v6-sdk) against v6.1-sdk (Level 2 as ordered steps; ask the user to start the
+# spotfire MCP server instead of falling back; optional end-to-end step) with GitHub Copilot CLI and Claude Sonnet 5.5.
+# 8 tasks (skills-v6 dev set + skills-v7) x 2 arms x 3 trials = 48 runs; judge Opus 5.5 through the AI gateway.
+#   $env:MODS_EVAL_COPILOT_BIN = (Get-Command copilot).Source
+#   pwsh -NoProfile -File scripts/run-unattended.ps1 -Config experiments/copilot-v6.1.yaml -Experiment copilot-v6.1-<date> -Baseline insight-skills-v6-sdk-2026-11-27 -SpotfirePid <pid>
+#
+# Conditions (set before the run, 2026-12-01; the user decides after seeing the results):
+#   a. v6.1-sdk passes within 2 of v6-sdk overall (the change must not cost passes);
+#   b. v6.1-sdk's agent starts npm run dev itself in at least as many runs as v6-sdk's;
+#   c. v6.1-sdk reaches Spotfire (at least one MCP call) in at least as many runs, and ends with the Level 2-3 warning
+#      in no more runs, than v6-sdk.
+#   Not measured here: the VS Code case the change is for (the client doesn't restart a failed MCP server; the harness
+#   restarts it each Copilot turn), and the end-to-end step (ask_spotfire isn't offered).
+#   For reference, not a condition: Claude Code with v6-sdk passed 29/40 in skills-v7-20261127 (5 trials).
+name: copilot-v6.1
+tasks:
+  - ../tasks/skills-v6/ads-npv-double-count.yaml
+  - ../tasks/skills-v6/ads-recording-fanout.yaml
+  - ../tasks/skills-v6/ads-disposition-bookmark.yaml
+  - ../tasks/skills-v6/user-date-hierarchy.yaml
+  - ../tasks/skills-v6/user-filter-panel.yaml
+  - ../tasks/skills-v7/reuse-lifting-cost.yaml
+  - ../tasks/skills-v7/feature-production-heatmap.yaml
+  - ../tasks/skills-v7/ads-payback-window.yaml
+variants:
+  - name: insight-skills-v6-sdk-2026-11-27
+    dir: ../variants/insight-skills-v6-sdk-2026-11-27
+    include: [AGENTS.md, CLAUDE.md, .claude]
+    remove: [docs]
+    sdkKnowledge: docs
+  - name: insight-skills-v6.1-sdk-2026-12-01
+    dir: ../variants/insight-skills-v6.1-sdk-2026-12-01
+    include: [AGENTS.md, CLAUDE.md, .claude]
+    remove: [docs]
+    sdkKnowledge: docs
+agent:
+  adapter: copilot-cli
+  model: claude-sonnet-5.5
+  reasoningEffort: medium
+keepMods: all
+judge:
+  model: claude-opus-5-5
+  votes: 3
+spotfire:
+  fixture: ../fixtures/ads
+proxyPort: 9334
+devServer:
+  relay: true
+trials: 3

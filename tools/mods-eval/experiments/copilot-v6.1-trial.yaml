@@ -1,0 +1,30 @@
+# copilot-v6.1 trial: one run per arm, to check both arms load, pair and verify with Copilot CLI.
+name: copilot-v6.1-trial
+tasks:
+  - ../tasks/skills-v7/feature-production-heatmap.yaml
+variants:
+  - name: insight-skills-v6-sdk-2026-11-27
+    dir: ../variants/insight-skills-v6-sdk-2026-11-27
+    include: [AGENTS.md, CLAUDE.md, .claude]
+    remove: [docs]
+    sdkKnowledge: docs
+  - name: insight-skills-v6.1-sdk-2026-12-01
+    dir: ../variants/insight-skills-v6.1-sdk-2026-12-01
+    include: [AGENTS.md, CLAUDE.md, .claude]
+    remove: [docs]
+    sdkKnowledge: docs
+agent:
+  adapter: copilot-cli
+  model: claude-sonnet-5.5
+  reasoningEffort: medium
+keepMods: all
+judge:
+  model: claude-opus-5-5
+  votes: 3
+spotfire:
+  fixture: ../fixtures/ads
+proxyPort: 9334
+devServer:
+  relay: true
+trials: 1
+
