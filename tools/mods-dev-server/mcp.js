@@ -9,9 +9,8 @@
 //@ts-check
 
 const { Console } = require("node:console");
-const { randomBytes, randomUUID, timingSafeEqual, createHash } = require("node:crypto");
+const { randomBytes, randomUUID, timingSafeEqual } = require("node:crypto");
 const fs = require("node:fs");
-const path = require("node:path");
 const { parseArgs } = require("node:util");
 const { Server } = require("@modelcontextprotocol/sdk/server/index.js");
 const { StdioServerTransport } = require("@modelcontextprotocol/sdk/server/stdio.js");
@@ -113,9 +112,6 @@ async function main() {
     let keyExpiresAt = 0;
     /** @type {NodeJS.Timeout | undefined} */
     let keyTimer;
-    /** @type {(() => void) | undefined} */
-    let updateManifest;
-    http.on("developmentFilesChanged", () => updateManifest?.());
 
     function issuePairingKey() {
         if (stopping || target) {
@@ -141,24 +137,6 @@ async function main() {
         logger.log("Connect Spotfire to %s", url);
         void copyToClipboard(url).then(copied => copied && logger.log("The pairing URL is on the clipboard."));
         return url;
-    }
-
-    /** @param {string} filename */
-    function manifestState(filename) {
-        try {
-            const stat = fs.statSync(filename);
-            if (stat.size > 1024 * 1024) {
-                throw new Error("Manifest exceeds 1 MiB.");
-            }
-            const content = fs.readFileSync(filename, "utf8");
-            JSON.parse(content);
-            return { state: "present", revision: createHash("sha256").update(content).digest("hex") };
-        } catch (error) {
-            if (error instanceof Error && "code" in error && error.code === "ENOENT") {
-                return { state: "missing" };
-            }
-            return { state: "invalid", error: error instanceof Error ? error.message : "Could not read manifest." };
-        }
     }
 
     function toolsChanged() {
@@ -288,7 +266,6 @@ async function main() {
             if (target === socket) {
                 target = undefined;
                 generation = undefined;
-                updateManifest = undefined;
                 failPending("Spotfire disconnected; request outcome is unknown. Do not retry mutations automatically.");
                 toolsChanged();
                 logger.log("Spotfire relay disconnected.");
@@ -319,48 +296,13 @@ async function main() {
                     socket.close(1013, "Another analysis is connected.");
                     return;
                 }
-                let filename;
-                if (message.developmentConnection !== undefined) {
-                    if (message.version !== 2 || message.developmentConnection !== 1
-                        || typeof message.manifestPath !== "string"
-                        || !message.manifestPath.startsWith("/")
-                        || !message.manifestPath.endsWith("/mod-manifest.json")) {
-                        socket.close(1008, "Invalid development connection.");
-                        return;
-                    }
-                    try {
-                        const manifestPath = decodeURIComponent(message.manifestPath);
-                        const root = path.resolve(values.root);
-                        filename = path.resolve(root, `.${manifestPath}`);
-                        const relative = path.relative(root, filename);
-                        if (/[\\?#]/.test(manifestPath) || relative === ".."
-                            || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
-                            throw new Error("Manifest must be inside the served root.");
-                        }
-                    } catch {
-                        socket.close(1008, "Invalid manifest path.");
-                        return;
-                    }
-                }
                 key = undefined;
                 clearTimeout(keyTimer);
                 authenticated = true;
                 clearTimeout(authenticationTimer);
                 target = socket;
                 generation = message.version === 2 ? randomUUID() : undefined;
-                const manifest = filename ? manifestState(filename) : undefined;
-                socket.send(JSON.stringify({ type: "attached", version: message.version, generation, manifest }));
-                if (filename) {
-                    let previous = JSON.stringify(manifest);
-                    updateManifest = () => {
-                        const manifest = manifestState(filename);
-                        const next = JSON.stringify(manifest);
-                        if (next !== previous && socket.readyState === WebSocket.OPEN) {
-                            previous = next;
-                            socket.send(JSON.stringify({ type: "manifestChanged", generation, manifest }));
-                        }
-                    };
-                }
+                socket.send(JSON.stringify({ type: "attached", version: message.version, generation }));
                 toolsChanged();
                 logger.log("Spotfire relay connected.");
                 return;

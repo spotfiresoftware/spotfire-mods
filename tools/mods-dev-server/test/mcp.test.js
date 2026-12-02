@@ -72,12 +72,12 @@ describe("MCP relay spike", function () {
         assert.deepEqual(protocolErrors.map(error => error.message), []);
     });
 
-    async function attach(key = connection.hash.slice("#key=".length), version = 1, development = {}, origin = "http://localhost") {
+    async function attach(key = connection.hash.slice("#key=".length), version = 1, origin = "http://localhost") {
         const socket = new WebSocket(`ws://${connection.host}/mcp-relay`, origin === null ? {} : { origin });
         sockets.push(socket);
         await once(socket, "open");
         const reply = once(socket, "message");
-        socket.send(JSON.stringify({ type: "attach", version, key, ...development }));
+        socket.send(JSON.stringify({ type: "attach", version, key }));
         return { socket, reply };
     }
 
@@ -94,35 +94,12 @@ describe("MCP relay spike", function () {
         throw new Error("Relay did not issue a new pairing URL.");
     }
 
-    it("discovers capabilities and watches an optional nested manifest without reload clients", async () => {
+    it("discovers capabilities and attaches with a generation", async () => {
         const info = await (await fetch(new URL("/@spotfire/api/info", connection))).json();
         assert.deepEqual(info.capabilities, { developmentConnection: 1, mcpRelay: 2 });
-        const { socket, reply } = await attach(undefined, 2, {
-            developmentConnection: 1, manifestPath: "/nested/mod-manifest.json"
-        });
+        const { socket, reply } = await attach(undefined, 2);
         const attached = JSON.parse((await reply)[0].toString());
-        assert.deepEqual(attached.manifest, { state: "missing" });
-        const filename = path.join(root, "served", "nested", "mod-manifest.json");
-        await fs.mkdir(path.dirname(filename));
-        async function change(action, state) {
-            const message = once(socket, "message");
-            await action();
-            const changed = JSON.parse((await message)[0].toString());
-            assert.equal(changed.type, "manifestChanged");
-            assert.equal(changed.generation, attached.generation);
-            assert.equal(changed.manifest.state, state);
-            return changed.manifest;
-        }
-        const first = await change(() => fs.writeFile(filename, '{"name":"first"}'), "present");
-        await change(() => fs.writeFile(filename, "{"), "invalid");
-        await change(() => fs.unlink(filename), "missing");
-        const restored = await change(() => fs.writeFile(filename, '{"name":"restored"}'), "present");
-        assert.notEqual(first.revision, restored.revision);
-        const replaced = await change(async () => {
-            await fs.writeFile(`${filename}.tmp`, '{"name":"replaced"}');
-            await fs.rename(`${filename}.tmp`, filename);
-        }, "present");
-        assert.notEqual(restored.revision, replaced.revision);
+        assert.deepEqual(Object.keys(attached).sort(), ["generation", "type", "version"]);
         assert.equal(socket.readyState, WebSocket.OPEN);
     });
 
@@ -314,13 +291,13 @@ describe("MCP relay spike", function () {
             socket.send(JSON.stringify({ type: "attach", version: 1, key: invalidKey }));
             assert.equal((await closed)[0], 1008);
         }
-        const { reply } = await attach(key, 1, {}, "https://unconfigured.example");
+        const { reply } = await attach(key, 1, "https://unconfigured.example");
         assert.equal(JSON.parse((await reply)[0].toString()).type, "attached");
     });
 
     it("pairs with the URL key from changing browser origins without origin configuration", async () => {
         for (const origin of ["http://localhost:8016", "http://localhost:9123", "https://spotfire.example.com", "null", null]) {
-            const { socket, reply } = await attach(undefined, 2, {}, origin);
+            const { socket, reply } = await attach(undefined, 2, origin);
             const attached = JSON.parse((await reply)[0].toString());
             assert.equal(attached.type, "attached");
             assert.equal(typeof attached.generation, "string");
