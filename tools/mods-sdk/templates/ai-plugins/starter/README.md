@@ -38,13 +38,24 @@ The agent always verifies its code with `tsc` and `npm run build` (Level 1). To 
 
 The development server and its MCP relay are local to this project: each project runs its own, on a free port it picks itself. Development servers or relays already running for other projects, on any port, don't count; this project needs its own.
 
-1. Open the project folder in Visual Studio Code and run `npm run dev` from it in a visible terminal so you can see its output, unless it is already running from this project folder.
-2. Copy the private connection URL printed in that terminal into the Mods development panel of the open analysis in Spotfire. Keep the URL and its key private.
-3. The coding agent's MCP client starts the configured `spotfire` MCP server; in VS Code, allow it to start if prompted. It attaches to this project's development server only; it does not start another. If it started before `npm run dev` did, restart it (**MCP: List Servers** → `spotfire` → **Restart Server**). The agent loads the mod with `connect_mod`, using the server URL printed in the terminal **without** its `#key=...` fragment, and runs its scripts with `run_verification`, which undoes their changes.
+1. Open the project folder in Visual Studio Code and run `npm run dev` from it in a visible terminal so you can see its output, unless it is already running from this project folder. `npm run dev:status` tells you whether it is.
+2. Copy the private connection URL printed in that terminal into the Mods development panel of the open analysis in Spotfire. Keep the URL and its key private. If it has expired or you can't find the terminal, `npm run dev:pair` prints a new one.
+3. The coding agent's MCP client starts the configured `spotfire` MCP server; in VS Code, allow it to start if prompted. It attaches to this project's development server only, whenever that server runs, including after it restarts; it does not start another. The agent loads the mod with `connect_mod`, using the server URL printed in the terminal **without** its `#key=...` fragment, and runs its scripts with `run_verification`, which undoes their changes.
 
-The development command starts the build and TypeScript watchers and a single server for the mod and MCP. `npm run server` is an alias for it. Stop it with Ctrl+C. The MCP client attaches to that server; it does not start another. Other coding agents can run `node node_modules/@spotfire/mods-dev-server/mcp.js --attach` with the project as the working directory.
+The development command starts the build and TypeScript watchers and a single server for the mod and MCP. `npm run server` is an alias for it. Stop it with Ctrl+C, or from any terminal with `npm run dev:stop`. The MCP client attaches to that server; it does not start another. Other coding agents can run `node node_modules/@spotfire/mods-dev-server/mcp.js --attach` with the project as the working directory.
 
 Without the MCP server the agent runs Level 1 only, and tells you that Level 2–3 was skipped.
+
+### Troubleshooting the development server
+
+| What you see | What to do |
+| --- | --- |
+| `A development server is already running for this project (PID …, http://…)` | It runs in another terminal or window. Use that one, or run `npm run dev:stop` and start again. |
+| You closed or lost the terminal | `npm run dev:status` shows whether the server still runs and where; `npm run dev:stop` stops it. |
+| The pairing URL expired, or Spotfire says pairing was refused | Press R in the development terminal, or run `npm run dev:pair`. Each URL works once and for five minutes. |
+| Spotfire says another analysis is connected | Disconnect the other analysis in Spotfire first. |
+| The agent has no Spotfire tools | Check `npm run dev:status`. The tools appear within a second of the server starting; if they don't, restart the `spotfire` MCP server (**MCP: List Servers** → `spotfire` → **Restart Server**). |
+| Spotfire connected to the wrong project | Each project prints its own URL. Disconnect, and pair with the URL from this project's terminal or `npm run dev:pair`. |
 
 ## Getting started
 

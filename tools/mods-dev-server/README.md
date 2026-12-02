@@ -18,7 +18,17 @@ mods-dev-server <source folder name>
 - `--path /sub-folder/mod-manifest.json` sets the path to open. Defaults to `/mod-manifest.json`.
 - `--help` lists all available options.
 - `--version` lists the current package version.
-- `--allow-project-root` expose an endpoint at /spotfire/modProjectRoot for retrieving the path to the project root, necessary for debugging action mods.
+- `--allow-project-root` expose an endpoint at `modProjectRoot` in the folder of each mod for retrieving the path to its project root, necessary for debugging action mods.
+
+## Serving several mods
+
+One server can serve several mods, each in a folder of its own:
+
+```bash
+mods-dev-server ./mods
+```
+
+On startup, the server lists the URL of each mod it finds up to three folders down, such as `http://127.0.0.1:8090/my-mod/`. In Spotfire, connect to that URL. Each file is served with the content security policy of the nearest `mod-manifest.json` above it, and the snapshot and project root endpoints answer per mod folder. Live reload is shared: a change to any mod reloads every connected mod.
 
 ## Node.js API
 
@@ -42,18 +52,34 @@ Direct tools require no AI conversation; existing license and permission gates
 still apply. When the paired view has Ask Spotfire available, `ask_spotfire`
 delegates a `message` to that assistant and waits for its response. The result
 contains the answer and structured execution report, not just an acknowledgment.
-It uses the assistant's existing conversation and requires permission to export
-data. Cancellation requests stop the assistant turn. Analysis navigation remains
+The caller must also pass a `description` (up to 200 characters) saying who is
+asking and why, for example `Eval: test 12`. The assistant's model never sees it;
+the user sees it above the message, and it is returned in the report. The calls
+share one thread of their own, which is locked while a call runs. It requires
+permission to export data. Cancellation requests stop the assistant turn. Analysis navigation remains
 excluded.
 Mod downloads use the browser-mediated connection described below.
 
-For an AI-plugin starter project, run `npm run dev`. It starts the watchers and relay and prints the private pairing URL in the terminal. The project's MCP configuration attaches the agent to that same server. The URL is valid for one connection and expires after five minutes. On disconnect a new URL is printed; press R in the terminal to replace an unused or expired URL. Stop the command with Ctrl+C.
+For an AI-plugin starter project, run `npm run dev`. It starts the watchers and relay and prints the private pairing URL in the terminal. The project's MCP configuration attaches the agent to that same server. The URL is valid for one connection and expires after five minutes. On disconnect a new URL is printed; press R in the terminal, or run `npm run dev:pair` in any terminal, to replace an unused or expired URL. Stop the command with Ctrl+C, or with `npm run dev:stop` from any terminal.
+
+Each project has its own development server, on a free port. To find it from any terminal in the project:
+
+| Command | Does |
+| --- | --- |
+| `npm run dev:status` | Says whether this project's server is running, its process and URL, and whether Spotfire is connected |
+| `npm run dev:pair` | Prints a new pairing URL, when Spotfire is not connected |
+| `npm run dev:stop` | Stops this project's server and its watchers |
+
+These run `mcp.js --status`, `--pair` and `--stop`. A second `npm run dev` for the same project exits and says where the first one runs.
+
+The MCP client (`--attach`) starts whether or not the server is running. Until it is, it lists no tools and answers calls with a message to run `npm run dev`. It attaches when the server starts and again after the server restarts, and tells the coding client the tools changed; the MCP server does not need restarting.
 
 The local adapter authenticates with a separate random token stored under
 `~/.spotfire-mods-relay`, outside the served project. On Unix the directory and
 file must be private to the current user; on Windows they inherit the user's
-profile directory ACL. The state is removed on normal shutdown, and stale state
-from an exited process does not prevent a restart.
+profile directory ACL. The state is removed on normal shutdown and when the terminal closes. State
+left by a server that was killed is detected by connecting to it, not by its process ID, which
+the system may have given to another process, and is removed.
 
 For other projects, start the relay with `node node_modules/@spotfire/mods-dev-server/mcp.js --dev` and add a **stdio** MCP client that attaches to it in `.mcp.json` at the project root:
 

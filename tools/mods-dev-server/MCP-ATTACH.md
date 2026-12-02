@@ -1,13 +1,13 @@
 # MCP attachment over stdio and the credentials file
 
-This describes the experimental relay implementation as of 18 November 2026.
+This describes the experimental relay implementation as of 20 November 2026.
 
 ## The short version
 
 `npm run dev` starts the combined mod server and MCP relay. A coding client
 starts a small `--attach` adapter, which connects to that running server using
-a local credentials file. You can therefore run the dev server in a terminal
-and restart the coding client's MCP connection independently.
+a local credentials file. You can therefore run the dev server in a terminal,
+and restart it or the coding client's MCP connection independently.
 
 **Stdio is standard MCP. Our `--attach`, discovery file and local authentication
 handshake are custom, not part of the MCP specification.**
@@ -87,6 +87,12 @@ The file contains:
 | `pid` | Identifies the server process recorded in the filename. |
 | `port` | Tells the adapter which loopback TCP port to connect to. |
 | `token` | Authenticates the adapter to that server. This is the secret. |
+| `httpPort`, `devPid`, `root` | Let a second `npm run dev` and `npm run dev:status` say where the server runs. |
+
+After authenticating with the token, a client can send one control command on
+the same line instead of starting an MCP session: `<token> status`, `pair`,
+`stop` or `ping`. The server answers with one JSON line and closes the
+connection. `npm run dev:status`, `dev:pair` and `dev:stop` use this.
 
 The token is stored as plaintext, not encrypted. The file is outside the served
 project so it is not exposed as a mod-development asset. Do not copy it into the
@@ -113,23 +119,27 @@ an AI provider API key.
 ## Everyday use and restarting
 
 1. Run `npm run dev` in the project terminal.
-2. Start or restart the configured MCP server in the coding client. In VS Code,
-   use **MCP: List Servers**, select the entry and restart it.
+2. The coding client starts the configured MCP server. It can start before or
+   after `npm run dev`: until the development server runs, it lists no tools.
 3. Copy the fresh pairing URL from the terminal into Spotfire's Mods development
-   connection UI.
+   connection UI, or get one with `npm run dev:pair`.
 4. After pairing, the coding client can discover and call the available tools.
 
 | Event | Result |
 |---|---|
 | The adapter closes or restarts | The dev server keeps running. A new adapter can authenticate using the same file. |
-| The dev server restarts | It creates a new attachment token and pairing key. Restart the adapter to rediscover the server, and pair Spotfire again. |
+| The dev server restarts | It creates a new attachment token and pairing key. The adapter rediscovers it within a second, replays `initialize` and notifies the client that the tools changed. Pair Spotfire again. |
+| The dev server stops while a call is running | The adapter fails the call as having an unknown outcome; it does not replay it. |
 | Spotfire disconnects | The relay issues a new pairing URL. Reconnect explicitly; the old URL cannot be reused. |
-| An unused pairing URL expires | Press **R** in the development terminal to issue a replacement. |
-| The server shuts down normally | Its credentials file is deleted and its connections close. |
-| The server crashes | A file can remain. Discovery ignores files whose recorded process no longer exists. |
+| An unused pairing URL expires | Press **R** in the development terminal, or run `npm run dev:pair`, to issue a replacement. |
+| The terminal is lost | `npm run dev:status` shows the server; `npm run dev:stop` stops it with its watchers. |
+| A second `npm run dev` starts | It exits and names the first server's process and URL. |
+| The server shuts down normally, or its terminal closes | Its credentials file is deleted and its connections close. |
+| The server is killed | A file can remain. Discovery connects to the recorded port; if nothing answers, the file is removed, even when the system has reused the process ID. |
 
-There is no automatic adapter reconnection to a restarted server. A cached
-process ID is a discovery check, not proof of process identity.
+The adapter answers the client's `initialize` itself, so the client's
+connection does not depend on the server. A server is only trusted after the
+token handshake succeeds; a process ID alone is not proof of identity.
 
 ## Security boundary and caveats
 

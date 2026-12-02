@@ -6,6 +6,7 @@
 
 const assert = require("node:assert/strict");
 const { spawn } = require("node:child_process");
+const crypto = require("node:crypto");
 const { once } = require("node:events");
 const fs = require("node:fs/promises");
 const net = require("node:net");
@@ -43,29 +44,67 @@ describe("development MCP connection", function () {
             });
         `);
         env = { ...process.env, HOME: temp, USERPROFILE: temp };
-        server = spawn(process.execPath, ["--require", clock, path.resolve("mcp.js"), "--dev", "--root", root, "--port", "0"], {
+        ({ child: server, url } = await startServer(root, clock));
+    });
+
+    /**
+     * @param {string} project
+     * @param {string} [preload]
+     * @returns {Promise<{child: import("node:child_process").ChildProcess, url: URL}>}
+     */
+    async function startServer(project, preload) {
+        const child = spawn(process.execPath, [...(preload ? ["--require", preload] : []), path.resolve("mcp.js"), "--dev", "--root", project, "--port", "0"], {
             env, stdio: ["ignore", "ignore", "pipe", "ipc"]
         });
         diagnostics = "";
-        url = await new Promise((resolve, reject) => {
-            server.stderr.on("data", chunk => {
+        const url = await new Promise((resolve, reject) => {
+            child.stderr.on("data", chunk => {
                 diagnostics += chunk;
                 const match = /Connect Spotfire to (http:\/\/127\.0\.0\.1:\d+\/#key=[a-f0-9]+)/.exec(diagnostics);
                 if (match) {
                     resolve(new URL(match[1]));
                 }
             });
-            server.once("exit", code => reject(new Error(`Development server exited ${code}: ${diagnostics}`)));
+            child.once("exit", code => reject(new Error(`Development server exited ${code}: ${diagnostics}`)));
         });
-    });
+        return { child, url };
+    }
+
+    /** @param {import("node:child_process").ChildProcess} child */
+    async function stopServer(child) {
+        if (child.exitCode === null && child.signalCode === null) {
+            const exited = once(child, "exit");
+            child.send("stop");
+            await exited;
+        }
+    }
+
+    /** The state file name prefix for a project, as the relay computes it. */
+    async function statePrefix(project) {
+        let real = await fs.realpath(project);
+        if (process.platform === "win32") {
+            real = real.toLowerCase();
+        }
+        return path.join(temp, ".spotfire-mods-relay", crypto.createHash("sha256").update(real).digest("hex"));
+    }
+
+    /** @param {string[]} args */
+    async function run(...args) {
+        const child = spawn(process.execPath, [path.resolve("mcp.js"), ...args, "--root", root], {
+            env, stdio: ["ignore", "pipe", "pipe"]
+        });
+        let output = "";
+        child.stdout.on("data", chunk => { output += chunk; });
+        child.stderr.on("data", chunk => { output += chunk; });
+        const [code] = await once(child, "exit");
+        return { code, output };
+    }
 
     afterEach(async () => {
         browser?.terminate();
         await client?.close();
-        if (server && server.exitCode === null && server.signalCode === null) {
-            const exited = once(server, "exit");
-            server.send("stop");
-            await exited;
+        if (server) {
+            await stopServer(server);
         }
         await fs.rm(temp, { recursive: true, force: true });
     });
@@ -79,6 +118,20 @@ describe("development MCP connection", function () {
         });
         client = new Client({ name: "development-test", version: "1" });
         await client.connect(transport);
+        await waitForTools(["relay_probe"]);
+    }
+
+    /** The adapter answers at once and lists the relay's tools once it has attached. */
+    async function waitForTools(expected) {
+        let names;
+        for (let i = 0; i < 100; i++) {
+            names = (await client.listTools()).tools.map(tool => tool.name);
+            if (JSON.stringify(names) === JSON.stringify(expected)) {
+                return;
+            }
+            await new Promise(resolve => setTimeout(resolve, 50));
+        }
+        assert.deepEqual(names, expected);
     }
 
     async function waitForOutput(pattern) {
@@ -139,17 +192,113 @@ describe("development MCP connection", function () {
         assert.deepEqual((await client.listTools()).tools.map(tool => tool.name), ["relay_probe"]);
     });
 
-    it("refuses a second server for the same project", async () => {
+    it("refuses a second server for the same project, says where the first runs, and exits", async () => {
+        // With an IPC channel, as under dev.js: the channel used to keep a failed relay alive.
         const duplicate = spawn(process.execPath, [path.resolve("mcp.js"), "--dev", "--root", root, "--port", "0"], {
-            env, stdio: ["ignore", "ignore", "pipe"]
+            env, stdio: ["ignore", "ignore", "pipe", "ipc"]
         });
         let output = "";
         duplicate.stderr.on("data", chunk => { output += chunk; });
         const [code] = await once(duplicate, "exit");
         assert.notEqual(code, 0);
-        assert.match(output, /already running/);
+        assert.match(output, /already running for this project \(PID \d+, http:\/\/127\.0\.0\.1:\d+\/\)/);
+        assert.match(output, /npm run dev:stop/);
+        assert.doesNotMatch(output, /Serving|Connect Spotfire/);
         await connect();
-        assert.deepEqual((await client.listTools()).tools.map(tool => tool.name), ["relay_probe"]);
+    });
+
+    it("treats state whose PID now belongs to another process as stale", async () => {
+        const project = path.join(temp, "reused-pid");
+        await fs.mkdir(project);
+        const closed = net.createServer();
+        await new Promise(resolve => closed.listen(0, "127.0.0.1", resolve));
+        const { port } = closed.address();
+        await new Promise(resolve => closed.close(resolve));
+        // This test process is alive, but it is not a relay and nothing listens on the port.
+        const stale = `${await statePrefix(project)}-${process.pid}.json`;
+        await fs.writeFile(stale, JSON.stringify({ pid: process.pid, port, token: "a".repeat(64) }));
+        const second = await startServer(project);
+        try {
+            await assert.rejects(fs.access(stale));
+        } finally {
+            await stopServer(second.child);
+        }
+    });
+
+    it("removes an unreadable state file once it is too old to be mid-write", async () => {
+        const project = path.join(temp, "unreadable-state");
+        await fs.mkdir(project);
+        const stale = `${await statePrefix(project)}-${process.pid}.json`;
+        await fs.writeFile(stale, "");
+        const old = new Date(Date.now() - 60000);
+        await fs.utimes(stale, old, old);
+        const second = await startServer(project);
+        try {
+            await assert.rejects(fs.access(stale));
+        } finally {
+            await stopServer(second.child);
+        }
+    });
+
+    it("keeps the MCP client connected while the development server restarts", async () => {
+        await connect();
+        await stopServer(server);
+        await waitForTools([]);
+        await assert.rejects(client.callTool({ name: "relay_probe" }), /No development server is running/);
+        ({ child: server, url } = await startServer(root));
+        await waitForTools(["relay_probe"]);
+    });
+
+    it("waits for a development server that starts after the MCP client", async () => {
+        await stopServer(server);
+        const transport = new StdioClientTransport({
+            command: process.execPath,
+            args: [path.resolve("mcp.js"), "--attach", "--root", root],
+            env,
+            stderr: "pipe"
+        });
+        client = new Client({ name: "development-test", version: "1" });
+        await client.connect(transport);
+        assert.deepEqual((await client.listTools()).tools, []);
+        ({ child: server, url } = await startServer(root));
+        await waitForTools(["relay_probe"]);
+    });
+
+    it("reports status, pairs and stops from another terminal", async () => {
+        const status = await run("--status");
+        assert.equal(status.code, 0);
+        assert.match(status.output, /Server: +http:\/\/127\.0\.0\.1:\d+\//);
+        assert.match(status.output, /Spotfire: not connected; pairing URL valid/);
+
+        const pair = await run("--pair");
+        assert.equal(pair.code, 0);
+        const paired = new URL(/Connect Spotfire to (\S+)/.exec(pair.output)[1]);
+        assert.notEqual(paired.hash, url.hash);
+        browser = new WebSocket(`ws://${paired.host}/mcp-relay`);
+        await once(browser, "open");
+        const attached = once(browser, "message");
+        browser.send(JSON.stringify({ type: "attach", version: 2, key: paired.hash.slice(5) }));
+        assert.equal(JSON.parse((await attached)[0].toString()).type, "attached");
+        assert.match((await run("--status")).output, /Spotfire: connected/);
+        assert.equal((await run("--pair")).code, 1);
+
+        const exited = once(server, "exit");
+        const stop = await run("--stop");
+        assert.equal(stop.code, 0);
+        assert.match(stop.output, /Stopped the development server/);
+        await exited;
+        assert.deepEqual(await fs.readdir(path.join(temp, ".spotfire-mods-relay")), []);
+        assert.equal((await run("--status")).code, 1);
+    });
+
+    it("removes its connection state when its terminal closes", async function () {
+        if (process.platform === "win32") {
+            this.skip(); // Windows raises SIGHUP when the console closes, but cannot send it.
+        }
+        const exited = once(server, "exit");
+        server.kill("SIGHUP");
+        await exited;
+        assert.deepEqual(await fs.readdir(path.join(temp, ".spotfire-mods-relay")), []);
     });
 
     it("expires unused keys and replaces them on request", async () => {
@@ -221,5 +370,43 @@ describe("development MCP connection", function () {
                 await exited;
             }
         }
+    });
+
+    it("stops the whole development session when the relay is asked to stop", async () => {
+        const project = path.join(temp, "stop-project");
+        await fs.mkdir(project);
+        const fake = path.join(temp, "fake-children.js");
+        await fs.writeFile(fake, `
+            const { EventEmitter } = require("node:events");
+            let count = 0;
+            require("node:child_process").spawn = (_command, args) => {
+                const child = new EventEmitter();
+                const index = count++;
+                child.exitCode = null;
+                child.signalCode = null;
+                child.connected = true;
+                child.send = message => {
+                    process.stderr.write("sent " + index + ":" + message + "\\n");
+                    if (message === "stop") setImmediate(() => { child.exitCode = 0; child.emit("exit", 0, null); });
+                };
+                child.kill = () => {
+                    process.stderr.write("killed " + index + "\\n");
+                    setImmediate(() => { child.exitCode = 0; child.emit("exit", 0, null); });
+                };
+                if (index === 0) setTimeout(() => child.emit("message", "stop-request"), 100);
+                return child;
+            };
+        `);
+        const dev = spawn(process.execPath, ["--require", fake, path.resolve("dev.js")], {
+            cwd: project, env, stdio: ["ignore", "pipe", "pipe"]
+        });
+        let output = "";
+        dev.stdout.on("data", chunk => { output += chunk; });
+        dev.stderr.on("data", chunk => { output += chunk; });
+        const [code] = await once(dev, "exit");
+        assert.equal(code, 0, output);
+        assert.match(output, /sent 0:stop/);
+        assert.match(output, /killed 1/);
+        assert.doesNotMatch(output, /stopped unexpectedly/);
     });
 });
