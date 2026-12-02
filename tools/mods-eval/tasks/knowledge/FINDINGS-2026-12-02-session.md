@@ -32,7 +32,8 @@ In the askspotfire trial, a v6-sdk agent in a turn without its `spotfire` server
 `assets.status` filter became a list box showing only Shut-in, which the next run started from. The fixture was
 repaired through `spotfire-cli` (`invoke_verb` `switch_type` to `CheckBoxFilter`) and checked clean; Spotfire's assistant
 still has that request in its conversation. The 16 runs below ran with the guard: it refused 1 attach from an agent's
-shell (v6-sdk), and every run's fixture check (tables and filters) passed.
+shell (v6-sdk on user-filter-panel, the incident's task, trying the same route again), and every run's fixture check
+(tables and filters) passed.
 
 This also happens outside an evaluation: an agent whose `spotfire` server is down can reach the relay from its shell,
 with tools the client's own tool approvals never see (GAPS-SPOT-4580 gap 9, security).
