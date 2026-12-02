@@ -3,12 +3,14 @@
 # leaves it out of Copilot's later turns). The simulated user restarts it only when the agent asks. This tests v6.1's
 # main change (ask the user to start or restart the server instead of falling back to the Level 2-3 warning), which
 # copilot-v6.1-20261201 couldn't: there every Copilot turn started the server again.
-# 8 tasks (skills-v6 dev set + skills-v7) x 2 arms x 3 trials = 48 runs; judge Opus 5.5 through the AI gateway.
+# 8 tasks (skills-v6 dev set + skills-v7) x 2 arms x 1 trial = 16 runs; judge Opus 5.5 through the AI gateway. The pass
+# rates were compared in copilot-v6.1-20261201; every run here meets a failed server, so one trial per task gives 8
+# samples per arm of how the agent handles it. More trials can be added with -Resume after raising trials.
 #   $env:MODS_EVAL_COPILOT_BIN = (Get-Command copilot).Source
 #   pwsh -NoProfile -File scripts/run-unattended.ps1 -Config experiments/copilot-v6.1-session.yaml -Experiment copilot-v6.1-session-<date> -Baseline insight-skills-v6-sdk-2026-11-27 -SpotfirePid <pid>
 #
 # Conditions (proposed 2026-12-02, before the run; the user decides after seeing the results):
-#   a. v6.1-sdk passes within 2 of v6-sdk overall (the change must not cost passes);
+#   a. (indicative only, 8 runs per arm) v6.1-sdk passes within 1 of v6-sdk overall;
 #   b. of the runs whose spotfire server failed, v6.1-sdk's agent asks the user to restart it (a restart user turn
 #      after the failure) in more runs than v6-sdk's;
 #   c. v6.1-sdk reaches Spotfire (at least one connect_mod or run_verification call) in more runs, and ends with the
@@ -51,4 +53,4 @@ devServer:
 spotfireServer: session
 user:
   restartsUnasked: false
-trials: 3
+trials: 1
