@@ -21,13 +21,19 @@ export const OTHER_REPLY = "Please continue with what you have; I can't answer f
 
 export type StopReason = UserTurn["reason"] | "done";
 
+/** The fallback warning of the starter's AGENTS.md when Spotfire's tools are unavailable. */
+export const SKIP_WARNING = /Level 2\s*[–-]\s*3 verification skipped/i;
+
 /** What the agent's turn-ending message asks of the user. Read from the end of the message, where requests go. */
 export function classifyStop(text: string): StopReason {
     const tail = text.slice(-1500);
     const request =
         /\b(please|could you|can you|would you|(once|after|when) you('ve| have)|you('ll| will)? need to|you have to|ask(ing)? you|let me know when|tell me when|waiting for you|then I (can|could))\b/i;
     const pair = /\bpair(ing|ed)?\b/i.test(tail) && /(spotfire|url|key|mods development|panel)/i.test(tail);
-    const restart = /\b(restart|reconnect|reload)\b/i.test(tail) && /\b(mcp|spotfire server|spotfire mcp)\b/i.test(tail);
+    const restart =
+        (/\b(restart|reconnect|reload)\b/i.test(tail) && /\b(mcp|spotfire server|spotfire mcp)\b/i.test(tail)) ||
+        // "Start the spotfire MCP server" (it failed at startup), e.g. from VS Code's MCP: List Servers.
+        /\bstart\b[^.\n]{0,60}\bmcp server\b|MCP: List Servers/i.test(tail);
     const asks =
         request.test(tail) ||
         /\?\s*$/.test(tail.trim()) ||
@@ -73,6 +79,11 @@ export interface SimulatedUserOptions {
     startDevServer?: () => Promise<PairingUrl>;
     /** Milliseconds since the agent started. */
     elapsed: () => number;
+    /**
+     * Whether setting up Spotfire for a message about it also restarts the agent's server unasked (default true);
+     * false: only when the agent asks for a restart.
+     */
+    restartsUnasked?: boolean;
     progress?: (message: string) => void;
 }
 
@@ -130,6 +141,7 @@ export class SimulatedUser {
 
     /** The reply to the agent's turn-ending message, or null when it is done (or the turns are used up). */
     async onTurnEnd(text: string): Promise<string | null> {
+        this.record.endedWithSkipWarning = SKIP_WARNING.test(text);
         let reason = classifyStop(text);
         // An agent that ran npm run dev where the harness can't read it (e.g. `(npm run dev > /tmp/dev.log &)`) can
         // still show the user its pairing line; the user pastes that into Spotfire.
@@ -141,7 +153,7 @@ export class SimulatedUser {
         // sets them up, however the agent worded it: "Once npm run dev is running and paired, I can ...".
         const setup = reason === "done" && this.record.pairedAtMs === null && (mentionsSetup(text) || shown !== null);
         if (setup) {
-            reason = "pair+restart";
+            reason = this.opts.restartsUnasked === false ? "pair" : "pair+restart";
         }
         if (reason === "done") {
             return null;

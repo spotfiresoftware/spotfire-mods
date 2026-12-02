@@ -51,6 +51,8 @@ export interface ExperimentOptions
         | "spotfireTools"
         | "proxyPort"
         | "devServer"
+        | "spotfireServer"
+        | "user"
         | "passThroughEnv"
     > {
     experimentName: string;
@@ -154,6 +156,8 @@ export async function runExperiment(config: ExperimentConfig, opts: ExperimentOp
             spotfireTools: config.spotfireTools,
             proxyPort: config.proxyPort,
             devServer: config.devServer,
+            ...(config.spotfireServer ? { spotfireServer: config.spotfireServer } : {}),
+            ...(config.user ? { user: config.user } : {}),
             passThroughEnv: config.passThroughEnv,
             keepMods: config.keepMods ?? opts.keepMods ?? "passing"
         });

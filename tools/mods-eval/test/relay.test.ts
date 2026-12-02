@@ -165,16 +165,19 @@ test("the shim is the project's server behind the proxy: calls are logged, the r
     const dir = await tempDir();
     const script = path.join(dir, "fake-attach.cjs");
     await writeFile(script, FAKE_ATTACH);
+    const attaches: [boolean, string | null][] = [];
     const bridge = await startRelayBridge({
         workspaceDir: dir,
         env: process.env,
-        attachCommand: async () => ({ command: process.execPath, args: [script] })
+        attachCommand: async () => ({ command: process.execPath, args: [script] }),
+        onAttach: (ok, why) => attaches.push([ok, why])
     });
     const proxy = await startMcpProxy({ upstreamUrl: bridge.url, port: 0, allowedTools: ["connect_mod", "probe", "notify"] });
     const shim = startShim(proxy.url, bridge.notificationsUrl);
     try {
         shim.send(shim.init);
         assert.ok((await shim.next((m) => m.id === 1)).result);
+        assert.deepEqual(attaches, [[true, null]]);
         shim.send({ jsonrpc: "2.0", method: "notifications/initialized" });
         shim.send({ jsonrpc: "2.0", id: 2, method: "tools/list", params: {} });
         const listed = (await shim.next((m) => m.id === 2)).result as { tools: { name: string }[] };
@@ -197,10 +200,12 @@ test("with no relay to attach to, the shim fails initialize and exits, as the at
     const dir = await tempDir();
     const script = path.join(dir, "no-relay.cjs");
     await writeFile(script, `process.stderr.write("No development server is running. Run npm run dev in the project first.\\n"); process.exit(1);`);
+    const attaches: [boolean, string | null][] = [];
     const bridge = await startRelayBridge({
         workspaceDir: dir,
         env: process.env,
-        attachCommand: { command: process.execPath, args: [script] }
+        attachCommand: { command: process.execPath, args: [script] },
+        onAttach: (ok, why) => attaches.push([ok, why])
     });
     const proxy = await startMcpProxy({ upstreamUrl: bridge.url, port: 0 });
     const shim = startShim(proxy.url, bridge.notificationsUrl);
@@ -208,6 +213,9 @@ test("with no relay to attach to, the shim fails initialize and exits, as the at
         shim.send(shim.init);
         const reply = (await shim.next((m) => m.id === 1)) as { error?: { message: string } };
         assert.match(reply.error!.message, /No development server is running/);
+        assert.equal(attaches.length, 1);
+        assert.equal(attaches[0]![0], false);
+        assert.match(attaches[0]![1]!, /No development server is running/);
         assert.equal(await shim.exited, 1);
         assert.match(shim.stderr(), /No development server is running/);
     } finally {

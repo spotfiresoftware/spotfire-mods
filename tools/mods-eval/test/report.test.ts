@@ -10,8 +10,8 @@ import path from "node:path";
 import { test } from "node:test";
 import { loadRuns, type LoadedRun } from "../src/compare.js";
 import { ValidationError } from "../src/parser.js";
-import { CSV_COLUMNS, csvTables, runId, toCsv, writeExperimentReport } from "../src/report.js";
-import type { TrajectoryLog } from "../src/types.js";
+import { agentRelayColumns, CSV_COLUMNS, csvTables, runId, toCsv, writeExperimentReport } from "../src/report.js";
+import type { RunMetadata, TrajectoryLog } from "../src/types.js";
 import { fakeJudged, fakeRun, tempDir } from "./helpers.js";
 
 test("toCsv quotes commas, quotes and padded values, flattens line breaks, and keeps the header without rows", () => {
@@ -366,3 +366,32 @@ async function csvRows(dir: string): Promise<Record<string, string>[]> {
     const names = header!.split(",");
     return lines.map((l) => Object.fromEntries(l.split(",").map((v, i) => [names[i], v])));
 }
+test("the relay columns say whether the user restarted the spotfire server after it failed", () => {
+    const turn = (reason: "pair" | "restart", atMs: number) => ({ turn: 1, reason, outcome: "", reply: "", atMs, excerpt: "" });
+    const meta = (turns: ReturnType<typeof turn>[], failures: { atMs: number; why: string }[]) =>
+        ({
+            agentRelay: {
+                turns,
+                capHit: false,
+                pairedAtMs: null,
+                pairedServerUrl: null,
+                restarts: 0,
+                endedWithSkipWarning: true,
+                projectMcpServer: true,
+                relaysStarted: 1,
+                firstRelayAtMs: null,
+                connectModUrls: [],
+                connectModUsedPairedUrl: null,
+                spotfireServer: { lifecycle: "session", attaches: 0, failures, turnsWithoutServer: 2 }
+            }
+        }) as unknown as RunMetadata;
+    const failed = [{ atMs: 1000, why: "No development server is running." }];
+    const asked = agentRelayColumns(meta([turn("pair", 2000), turn("restart", 3000)], failed));
+    assert.equal(asked.restart_after_server_failure, true);
+    assert.equal(asked.spotfire_server_failures, 1);
+    assert.equal(asked.turns_without_server, 2);
+    assert.equal(asked.ended_with_skip_warning, true);
+    assert.equal(agentRelayColumns(meta([turn("restart", 500), turn("pair", 2000)], failed)).restart_after_server_failure, false);
+    assert.equal(agentRelayColumns(meta([turn("restart", 500)], [])).restart_after_server_failure, false);
+    assert.equal(agentRelayColumns({} as RunMetadata).restart_after_server_failure, "");
+});

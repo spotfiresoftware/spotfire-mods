@@ -190,6 +190,15 @@ export interface DevServerConfig {
 
 export type KeepMods = "all" | "passing" | "none";
 
+export interface SimulatedUserConfig {
+    /**
+     * Whether the user, setting up Spotfire because the agent's message is about it, also restarts the agent's
+     * `spotfire` server unasked (default true). False: only when the agent asks for a restart, as a VS Code user who
+     * doesn't know the server failed would.
+     */
+    restartsUnasked: boolean;
+}
+
 export interface ExperimentConfig {
     name: string;
     /** Absolute paths of task files. */
@@ -210,6 +219,10 @@ export interface ExperimentConfig {
     spotfireTools: string[];
     proxyPort: number;
     devServer: DevServerConfig | null;
+    /** How the agent's client starts its `spotfire` server across turns; "session" when unset. */
+    spotfireServer?: SpotfireServerLifecycle;
+    /** The simulated user's behaviour. */
+    user?: SimulatedUserConfig;
     /** Extra environment variable names passed to the agent, e.g. a registry setting. */
     passThroughEnv: string[];
     /** Settings for `mods-eval judge`; recorded with the experiment's runs. */
@@ -315,11 +328,32 @@ export interface SimulatedUserRecord {
     restarts: number;
     /** When the user ran `npm run dev` because the agent asked, ms since the agent started; null if never. */
     userStartedDevServerAtMs?: number | null;
+    /** The agent's last message has the "Level 2–3 verification skipped" warning. */
+    endedWithSkipWarning?: boolean;
+}
+
+/**
+ * How the agent's client starts the project's `spotfire` MCP server in a conversation: once per session, staying
+ * failed until the user restarts it, as VS Code does ("session"); or again every turn ("turn", Copilot CLI's own
+ * behaviour in prompt mode, as in copilot-v6.1-20261201).
+ */
+export type SpotfireServerLifecycle = "session" | "turn";
+
+export interface SpotfireServerRecord {
+    lifecycle: SpotfireServerLifecycle;
+    /** Starts of the agent's server that attached to a relay. */
+    attaches: number;
+    /** Starts that could not attach, and attached servers whose relay stopped; ms since the agent started. */
+    failures: { atMs: number; why: string }[];
+    /** Agent turns without the server, because it had failed and the user had not restarted it ("session"). */
+    turnsWithoutServer: number;
 }
 
 export interface AgentRelayRecord extends SimulatedUserRecord {
     /** The agent's `spotfire` server was the workspace's `.mcp.json` entry (else the relay's default attach). */
     projectMcpServer: boolean;
+    /** The agent's server across its turns; absent in runs before it was recorded. */
+    spotfireServer?: SpotfireServerRecord;
     /** The agent's MCP client completed initialize through the proxy, i.e. it ever reached a relay. */
     mcpSessionInitialized?: boolean;
     /** Relays the agent started (distinct processes seen during its run). */

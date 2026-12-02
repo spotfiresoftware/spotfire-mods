@@ -25,6 +25,7 @@ import type {
     MockStep,
     OrderingRule,
     RubricCriterion,
+    SimulatedUserConfig,
     ToolExpectation,
     ValueMatcher
 } from "./types.js";
@@ -106,6 +107,10 @@ export async function parseExperiment(
         spotfireTools: v.stringArray("spotfire.tools", spotfire?.tools, true) ?? DEFAULT_AGENT_TOOLS,
         proxyPort: v.int("proxyPort", o?.proxyPort, { min: 1, max: 65535, optional: true }) ?? 9334,
         devServer: parseDevServer(v, o?.devServer),
+        ...(o?.spotfireServer === undefined
+            ? {}
+            : { spotfireServer: v.oneOf("spotfireServer", o.spotfireServer, ["session", "turn"] as const) ?? "session" }),
+        ...(o?.user === undefined ? {} : { user: parseUser(v, o.user) }),
         passThroughEnv: v.stringArray("passThroughEnv", o?.passThroughEnv, true) ?? [],
         judge: parseJudgeConfig(v, "judge", o?.judge),
         keepMods: o?.keepMods === undefined ? "passing" : v.oneOf("keepMods", o.keepMods, ["all", "passing", "none"] as const) ?? "passing",
@@ -468,6 +473,11 @@ function parseVariant(v: Validator, at: string, raw: unknown, base: string): Kno
         ...(sdkKnowledge ? { sdkKnowledge } : {}),
         ...(agent ? { agent } : {})
     };
+}
+
+function parseUser(v: Validator, raw: unknown): SimulatedUserConfig {
+    const o = v.object("user", raw);
+    return { restartsUnasked: v.bool("user.restartsUnasked", o?.restartsUnasked, true) ?? true };
 }
 
 function parseDevServer(v: Validator, raw: unknown): DevServerConfig | null {

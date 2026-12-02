@@ -40,6 +40,11 @@ export interface Conversation {
     onTurnEnd(lastMessage: string, controls: ConversationControls): Promise<string | null>;
     /** An output file of a command the agent runs in the background. */
     onBackgroundOutput(file: string): void;
+    /**
+     * For a client that starts its MCP servers again every turn (Copilot CLI): whether the next turn starts the
+     * `spotfire` server, i.e. a client that starts it once per session would still have it. Always when unset.
+     */
+    spotfireServerAvailable?(): Promise<boolean>;
 }
 
 export interface PreflightResult {

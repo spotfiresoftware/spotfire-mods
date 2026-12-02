@@ -285,7 +285,12 @@ export const CSV_COLUMNS = {
         "agent_mcp_initialized",
         "seconds_to_user_dev_server",
         "connect_mod_used_relay_url",
-        "relay_pair_seconds"
+        "relay_pair_seconds",
+        "ended_with_skip_warning",
+        "spotfire_server_lifecycle",
+        "spotfire_server_failures",
+        "turns_without_server",
+        "restart_after_server_failure"
     ],
     checks: [...RUN_KEY, "tier", "check", "status", "message", "regraded", "status_before_regrade"],
     criteria: [...RUN_KEY, "criterion", "critical", "verdict", "votes_pass", "votes", "split", "evidence"],
@@ -809,6 +814,7 @@ async function loadContextUsage(experimentDir: string, r: LoadedRun): Promise<Co
 /** The run's relay columns: what the simulated user did when the agent started the relay itself. Empty otherwise. */
 export function agentRelayColumns(meta: RunMetadata): Row {
     const a = meta.agentRelay;
+    const server = a?.spotfireServer;
     const secs = (ms: number | null | undefined) => (ms === null || ms === undefined ? "" : Math.round(ms / 100) / 10);
     return {
         user_turns: a ? a.turns.length : "",
@@ -821,7 +827,17 @@ export function agentRelayColumns(meta: RunMetadata): Row {
         agent_mcp_initialized: a?.mcpSessionInitialized ?? "",
         seconds_to_user_dev_server: secs(a?.userStartedDevServerAtMs),
         connect_mod_used_relay_url: a?.connectModUsedPairedUrl ?? "",
-        relay_pair_seconds: secs(meta.relay?.pairMs)
+        relay_pair_seconds: secs(meta.relay?.pairMs),
+        ended_with_skip_warning: a?.endedWithSkipWarning ?? "",
+        spotfire_server_lifecycle: server?.lifecycle ?? "",
+        spotfire_server_failures: server ? server.failures.length : "",
+        turns_without_server: server ? server.turnsWithoutServer : "",
+        // Whether the user restarted the server (as the agent asked, or unasked) after it first failed.
+        restart_after_server_failure:
+            server && a
+                ? server.failures.length > 0 &&
+                  a.turns.some((t) => (t.reason === "restart" || t.reason === "pair+restart") && t.atMs >= server.failures[0]!.atMs)
+                : ""
     };
 }
 

@@ -193,6 +193,11 @@ export class CopilotCliAdapter implements AgentAdapter {
         for (let n = 1; message !== null; n++) {
             let child: ChildProcess | null = null;
             let stopped = false;
+            // A client that starts the server once per session would not have it while it has failed.
+            const withServer = (await ctx.conversation?.spotfireServerAvailable?.()) ?? true;
+            if (!withServer) {
+                ctx.progress?.(`turn ${n}: without the spotfire server (it failed and was not restarted)`);
+            }
             const turn = new CopilotTurn({
                 quietMs: TURN_QUIET_MS,
                 onOver: (why) => {
@@ -217,7 +222,7 @@ export class CopilotCliAdapter implements AgentAdapter {
                     }
                 }
             });
-            const result = await runProcess(bin.command, [...bin.prefixArgs, ...this.args(ctx, message, sessionId)], {
+            const result = await runProcess(bin.command, [...bin.prefixArgs, ...this.args(ctx, message, sessionId, withServer)], {
                 cwd: ctx.workspaceDir,
                 env: this.env(ctx, n),
                 timeoutMs: Math.max(60_000, deadline - Date.now()),
@@ -241,7 +246,8 @@ export class CopilotCliAdapter implements AgentAdapter {
                 break;
             }
             message = await ctx.conversation.onTurnEnd(turn.lastText, {
-                // Each turn is a new process, which starts the MCP servers again.
+                // Each turn is a new process, which starts the MCP servers again; the conversation decides whether
+                // the next one starts the spotfire server (spotfireServerAvailable).
                 restartMcpServer: async () => {}
             });
             if (message === null) {
@@ -304,7 +310,7 @@ export class CopilotCliAdapter implements AgentAdapter {
         return path.join(ctx.runDir, turn === undefined ? "otel.jsonl" : `otel-${turn}.jsonl`);
     }
 
-    private args(ctx: AgentRunContext, prompt: string, sessionId?: string): string[] {
+    private args(ctx: AgentRunContext, prompt: string, sessionId?: string, withServer = true): string[] {
         const args = [
             "-p",
             prompt,
@@ -323,6 +329,9 @@ export class CopilotCliAdapter implements AgentAdapter {
         ];
         if (sessionId) {
             args.push(`--session-id=${sessionId}`);
+        }
+        if (!withServer) {
+            args.push(`--disable-mcp-server=${MCP_SERVER_NAME}`);
         }
         if (ctx.agent.reasoningEffort) {
             args.push(`--reasoning-effort=${ctx.agent.reasoningEffort}`);

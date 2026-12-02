@@ -41,6 +41,38 @@ test("the reason the agent ended its turn is read from the end of its message", 
         "pair"
     );
     assert.equal(asksToRunDev("To finish them, run `npm run dev` and pair it in Spotfire. Then I can re-run the script."), true);
+    // v6.1 asks to start the server that failed at startup, in VS Code from its MCP server list.
+    assert.equal(
+        classifyStop("Spotfire's tools are missing. Please start the `spotfire` MCP server, then tell me when it's running."),
+        "restart"
+    );
+    assert.equal(
+        classifyStop("Please open the Command Palette → MCP: List Servers → spotfire → Start, and let me know."),
+        "restart"
+    );
+});
+
+test("a user who doesn't restart unasked only pairs for a message about the setup", async () => {
+    let restarts = 0;
+    const paired: string[] = [];
+    const user = new SimulatedUser({
+        pair: async (url) => {
+            paired.push(url);
+        },
+        restart: async () => {
+            restarts++;
+        },
+        restartsUnasked: false,
+        elapsed: () => 0
+    });
+    const reply = await user.onTurnEnd(
+        "Once npm run dev is running and paired, I can verify it.\n\nConnect Spotfire to http://127.0.0.1:7000/#key=beef"
+    );
+    assert.equal(reply, PAIR_REPLY);
+    assert.deepEqual(paired, ["http://127.0.0.1:7000/#key=beef"]);
+    assert.equal(restarts, 0);
+    assert.equal(await user.onTurnEnd("connect_mod is missing. Could you restart the spotfire MCP server?"), RESTART_REPLY);
+    assert.equal(restarts, 1);
 });
 
 test("the simulated user pairs when asked, restarts when asked, and stops after the last allowed turn", async () => {

@@ -35,6 +35,7 @@ import {
 import { SimulatedUser } from "./simulatedUser.js";
 import { createSealedEnv, findAncestorMarkers } from "./sealedEnv.js";
 import { SpotfireCli } from "./spotfireCli.js";
+import { SpotfireServerState } from "./spotfireServer.js";
 import {
     checkLiveFixture,
     DEFAULT_SPOTFIRE_URL,
@@ -55,6 +56,8 @@ import type {
     KnowledgeVariant,
     RunMetadata,
     RunMetrics,
+    SimulatedUserConfig,
+    SpotfireServerLifecycle,
     TrajectoryLog
 } from "./types.js";
 import { harnessInfo } from "./version.js";
@@ -97,6 +100,10 @@ export interface RunEvalOptions {
     spotfireFixtureDir?: string | null;
     proxyPort: number;
     devServer: DevServerConfig | null;
+    /** How the agent's client starts its `spotfire` server across turns; "session" (as VS Code) when unset. */
+    spotfireServer?: SpotfireServerLifecycle;
+    /** The simulated user's behaviour; see `SimulatedUserConfig`. */
+    user?: SimulatedUserConfig;
     passThroughEnv: string[];
     allowManagedSettings: boolean;
     keepWorkspace: boolean;
@@ -268,6 +275,7 @@ export async function runEval(task: EvalTask, opts: RunEvalOptions): Promise<Run
     // project's own spotfire MCP server; the harness plays the user. Others get a relay the harness started.
     const agentStartsRelay = useRelay && adapter.supportsConversation === true;
     let attachFromProject = agentStartsRelay;
+    let serverState: SpotfireServerState | null = null;
     const devServerCommand = opts.devServer
         ? (opts.devServer.command ?? (useRelay ? RELAY_COMMAND : STANDALONE_COMMAND))
         : null;
@@ -372,7 +380,8 @@ export async function runEval(task: EvalTask, opts: RunEvalOptions): Promise<Run
                 env: sealed.env,
                 logFile: path.join(runDir, "relay-attach.log"),
                 // The agent's sessions start what its .mcp.json says; the harness's own use the relay's adapter.
-                attachCommand: async () => (attachFromProject ? projectMcpServer(ws) : null)
+                attachCommand: async () => (attachFromProject ? projectMcpServer(ws) : null),
+                onAttach: (ok, why) => void serverState?.onAttach(ok, why)
             });
             upstreamUrl = bridge.url;
         }
@@ -536,12 +545,22 @@ export async function runEval(task: EvalTask, opts: RunEvalOptions): Promise<Run
         const agentStarted = Date.now();
         let conversationControls: ConversationControls | null = null;
         if (agentStartsRelay) {
+            serverState = new SpotfireServerState({
+                lifecycle: opts.spotfireServer ?? "session",
+                relayPids: async () => (await relayStates(sealed.homeDir)).map((s) => s.pid),
+                elapsed: () => Date.now() - agentStarted,
+                progress
+            });
             // Relays the user started when the agent asked; not counted as the agent's.
             const userRelayPids = new Set<number>();
             let userStarting = false;
             user = new SimulatedUser({
                 pair: (connectionUrl) => cli.pairRelay(connectionUrl),
-                restart: async () => conversationControls?.restartMcpServer(),
+                restart: async () => {
+                    serverState?.restarted();
+                    await conversationControls?.restartMcpServer();
+                },
+                restartsUnasked: opts.user?.restartsUnasked ?? true,
                 startDevServer: async () => {
                     userStarting = true;
                     try {
@@ -600,7 +619,8 @@ export async function runEval(task: EvalTask, opts: RunEvalOptions): Promise<Run
                               conversationControls = controls;
                               return user!.onTurnEnd(message);
                           },
-                          onBackgroundOutput: (file) => user!.addBackgroundOutput(file)
+                          onBackgroundOutput: (file) => user!.addBackgroundOutput(file),
+                          spotfireServerAvailable: () => serverState!.availableForTurn()
                       }
                   }
                 : {}),
@@ -620,7 +640,16 @@ export async function runEval(task: EvalTask, opts: RunEvalOptions): Promise<Run
         failOnIsolation(meta.isolationChecks, abort);
 
         progress(`agent running (model ${opts.agent.model}, timeout ${Math.round(ctx.timeoutMs / 60_000)} min)`);
-        agentResult = await adapter.run(ctx);
+        if (serverState) {
+            serverState.active = true;
+        }
+        try {
+            agentResult = await adapter.run(ctx);
+        } finally {
+            if (serverState) {
+                serverState.active = false;
+            }
+        }
         if (relayWatch) {
             clearInterval(relayWatch);
             relayWatch = null;
@@ -651,6 +680,7 @@ export async function runEval(task: EvalTask, opts: RunEvalOptions): Promise<Run
             meta.agentRelay = {
                 ...user.record,
                 projectMcpServer: (await projectMcpServer(ws)) !== null,
+                ...(serverState ? { spotfireServer: serverState.record } : {}),
                 // An agent that never got its relay going never reaches Spotfire: an outcome of the knowledge, not infra.
                 mcpSessionInitialized: trajectory.initializeSeen,
                 relaysStarted: agentRelays.size,

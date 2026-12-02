@@ -46,4 +46,6 @@ spotfire:
 proxyPort: 9334
 devServer:
   relay: true
+# As it ran: every Copilot turn started the spotfire server again (copilot-v6.1-session runs it as VS Code does).
+spotfireServer: turn
 trials: 3

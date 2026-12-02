@@ -138,6 +138,8 @@ export interface RelayBridgeOptions {
     attachCommand?: AttachCommand | (() => Promise<AttachCommand | null>);
     /** How long a request may take; the relay's own timeout should be shorter. */
     requestTimeoutMs?: number;
+    /** Called once per session with whether its attach adapter answered initialize, and why not. */
+    onAttach?: (ok: boolean, why: string | null) => void;
 }
 
 /**
@@ -355,6 +357,7 @@ export async function startRelayBridge(opts: RelayBridgeOptions): Promise<RelayB
         const messages = (Array.isArray(body) ? body : [body]) as JsonRpc[];
         let id = sessionId;
         let session = id ? sessions.get(id) : undefined;
+        const opened = !session;
         if (!session) {
             if (!messages.some((m) => m.method === "initialize")) {
                 res.writeHead(sessionId ? 404 : 400, { "content-type": "application/json" });
@@ -364,6 +367,12 @@ export async function startRelayBridge(opts: RelayBridgeOptions): Promise<RelayB
             [id, session] = await open();
         }
         const replies = (await Promise.all(messages.map((m) => send(session!, m)))).filter((r) => r !== null);
+        if (opened && opts.onAttach) {
+            const init = messages.find((m) => m.method === "initialize");
+            const reply = (replies as JsonRpc[]).find((r) => r.id === init?.id);
+            const error = reply?.error as { message?: string } | undefined;
+            opts.onAttach(reply !== undefined && error === undefined, reply === undefined ? "no answer to initialize" : (error?.message ?? null));
+        }
         const headers = { "mcp-session-id": id! };
         if (replies.length === 0) {
             res.writeHead(202, headers).end();

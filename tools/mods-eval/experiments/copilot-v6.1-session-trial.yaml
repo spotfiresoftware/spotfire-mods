@@ -1,0 +1,48 @@
+# Live check of copilot-v6.1-session: one task, both arms, one trial.
+# copilot-v6.1-session: copilot-v6.1 again, with the spotfire MCP server as VS Code runs it. The server starts once
+# per session: when it starts before npm run dev it fails, and stays failed until the user restarts it (the harness
+# leaves it out of Copilot's later turns). The simulated user restarts it only when the agent asks. This tests v6.1's
+# main change (ask the user to start or restart the server instead of falling back to the Level 2-3 warning), which
+# copilot-v6.1-20261201 couldn't: there every Copilot turn started the server again.
+# 8 tasks (skills-v6 dev set + skills-v7) x 2 arms x 3 trials = 48 runs; judge Opus 5.5 through the AI gateway.
+#   $env:MODS_EVAL_COPILOT_BIN = (Get-Command copilot).Source
+#   pwsh -NoProfile -File scripts/run-unattended.ps1 -Config experiments/copilot-v6.1-session.yaml -Experiment copilot-v6.1-session-<date> -Baseline insight-skills-v6-sdk-2026-11-27 -SpotfirePid <pid>
+#
+# Conditions (proposed 2026-12-02, before the run; the user decides after seeing the results):
+#   a. v6.1-sdk passes within 2 of v6-sdk overall (the change must not cost passes);
+#   b. of the runs whose spotfire server failed, v6.1-sdk's agent asks the user to restart it (a restart user turn
+#      after the failure) in more runs than v6-sdk's;
+#   c. v6.1-sdk reaches Spotfire (at least one connect_mod or run_verification call) in more runs, and ends with the
+#      Level 2-3 warning in fewer runs, than v6-sdk.
+#   Not measured here: the end-to-end step (ask_spotfire isn't offered until Spotfire can undo what it changes).
+name: copilot-v6.1-session-trial
+tasks:
+  - ../tasks/skills-v6/user-filter-panel.yaml
+variants:
+  - name: insight-skills-v6-sdk-2026-11-27
+    dir: ../variants/insight-skills-v6-sdk-2026-11-27
+    include: [AGENTS.md, CLAUDE.md, .claude]
+    remove: [docs]
+    sdkKnowledge: docs
+  - name: insight-skills-v6.1-sdk-2026-12-01
+    dir: ../variants/insight-skills-v6.1-sdk-2026-12-01
+    include: [AGENTS.md, CLAUDE.md, .claude]
+    remove: [docs]
+    sdkKnowledge: docs
+agent:
+  adapter: copilot-cli
+  model: claude-sonnet-5.5
+  reasoningEffort: medium
+keepMods: all
+judge:
+  model: claude-opus-5-5
+  votes: 3
+spotfire:
+  fixture: ../fixtures/ads
+proxyPort: 9334
+devServer:
+  relay: true
+spotfireServer: session
+user:
+  restartsUnasked: false
+trials: 1
