@@ -43,7 +43,7 @@ describe("development MCP connection", function () {
                 }
             });
         `);
-        env = { ...process.env, HOME: temp, USERPROFILE: temp };
+        env = { ...process.env, HOME: temp, USERPROFILE: temp, SPOTFIRE_MODS_NO_CLIPBOARD: "1" };
         ({ child: server, url } = await startServer(root, clock));
     });
 

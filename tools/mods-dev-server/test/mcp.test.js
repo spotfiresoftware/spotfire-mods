@@ -10,7 +10,7 @@ const fs = require("node:fs/promises");
 const os = require("node:os");
 const path = require("node:path");
 const { Client } = require("@modelcontextprotocol/sdk/client/index.js");
-const { StdioClientTransport } = require("@modelcontextprotocol/sdk/client/stdio.js");
+const { StdioClientTransport, getDefaultEnvironment } = require("@modelcontextprotocol/sdk/client/stdio.js");
 const { ToolListChangedNotificationSchema } = require("@modelcontextprotocol/sdk/types.js");
 const { WebSocket } = require("ws");
 
@@ -42,6 +42,8 @@ describe("MCP relay spike", function () {
                 path.resolve("mcp.js"), "--root", path.join(root, "served"),
                 "--port", "0", "--timeout", "300", ...args
             ],
+            // Every relay prints a pairing URL; don't overwrite the clipboard of whoever runs the tests.
+            env: { ...getDefaultEnvironment(), SPOTFIRE_MODS_NO_CLIPBOARD: "1" },
             stderr: "pipe"
         });
         const address = new Promise(resolve => {

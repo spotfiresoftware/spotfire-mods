@@ -19,10 +19,38 @@ const { ListResourcesRequestSchema, ListResourceTemplatesRequestSchema, ListTool
 const { WebSocketServer, WebSocket } = require("ws");
 const devServer = require("./server");
 const localMcp = require("./local-mcp");
+const { spawn } = require("node:child_process");
 
 const resourceUri = "spotfire-relay://spike/probe";
 const logger = new Console({ stdout: process.stderr, stderr: process.stderr });
 const pairingLifetime = 5 * 60 * 1000;
+
+/**
+ * Copies text to the clipboard with the platform's clipboard command, unless SPOTFIRE_MODS_NO_CLIPBOARD is set.
+ * Resolves false when there is no clipboard (e.g. over SSH or in a container); never rejects.
+ * @param {string} text
+ * @returns {Promise<boolean>}
+ */
+function copyToClipboard(text) {
+    if (process.env.SPOTFIRE_MODS_NO_CLIPBOARD) {
+        return Promise.resolve(false);
+    }
+    /** @type {[string, string[]] | null} */
+    const command = process.platform === "win32" ? ["clip", []]
+        : process.platform === "darwin" ? ["pbcopy", []]
+            : process.env.WAYLAND_DISPLAY ? ["wl-copy", []]
+                : process.env.DISPLAY ? ["xclip", ["-selection", "clipboard"]] : null;
+    if (!command) {
+        return Promise.resolve(false);
+    }
+    return new Promise(resolve => {
+        const child = spawn(command[0], command[1], { stdio: ["pipe", "ignore", "ignore"], windowsHide: true });
+        child.on("error", () => resolve(false));
+        child.on("close", code => resolve(code === 0));
+        child.stdin.on("error", () => resolve(false));
+        child.stdin.end(text);
+    });
+}
 
 async function main() {
     const { values } = parseArgs({
@@ -111,6 +139,7 @@ async function main() {
         keyTimer.unref();
         const url = `http://127.0.0.1:${address.port}/#key=${key}`;
         logger.log("Connect Spotfire to %s", url);
+        void copyToClipboard(url).then(copied => copied && logger.log("The pairing URL is on the clipboard."));
         return url;
     }
 

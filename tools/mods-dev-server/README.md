@@ -60,7 +60,7 @@ permission to export data. Cancellation requests stop the assistant turn. Analys
 excluded.
 Mod downloads use the browser-mediated connection described below.
 
-For an AI-plugin starter project, run `npm run dev`. It starts the watchers and relay and prints the private pairing URL in the terminal. The project's MCP configuration attaches the agent to that same server. The URL is valid for one connection and expires after five minutes. On disconnect a new URL is printed; press R in the terminal, or run `npm run dev:pair` in any terminal, to replace an unused or expired URL. Stop the command with Ctrl+C, or with `npm run dev:stop` from any terminal.
+For an AI-plugin starter project, run `npm run dev`. It starts the watchers and relay and prints the private pairing URL in the terminal. It also copies the URL to the clipboard, when the machine has one (`clip`, `pbcopy`, `wl-copy` or `xclip`), so it can be pasted straight into Spotfire; set `SPOTFIRE_MODS_NO_CLIPBOARD=1` to turn that off, e.g. to keep pairing URLs out of clipboard history or in unattended runs. The project's MCP configuration attaches the agent to that same server. The URL is valid for one connection and expires after five minutes. On disconnect a new URL is printed; press R in the terminal, or run `npm run dev:pair` in any terminal, to replace an unused or expired URL. Stop the command with Ctrl+C, or with `npm run dev:stop` from any terminal.
 
 Each project has its own development server, on a free port. To find it from any terminal in the project:
 
