@@ -39,17 +39,17 @@
 
   <rect x="30" y="388" width="330" height="132" rx="10" fill="#dbeafe" stroke="#3b82f6"/>
   <text x="46" y="413" class="h">Knowledge variants</text>
-  <text x="46" y="433" class="m">variants/*: docs/ · skills · AGENTS.md</text>
-  <text x="46" y="456" class="t"><tspan font-weight="700">insight-skills-v5-relay</tspan>: the baseline, with</text>
-  <text x="46" y="476" class="t">the relay starter's AGENTS.md text</text>
-  <text x="46" y="495" class="t"><tspan font-weight="700">v5.1 · v5.1-neutral · v5.1-caps</tspan>: the arms</text>
-  <text x="46" y="512" class="small">fingerprinted, so compare sees what changed</text>
+  <text x="46" y="433" class="m">variants/*: AGENTS.md · skills · docs/</text>
+  <text x="46" y="456" class="t"><tspan font-weight="700">insight-skills-v6.1-sdk</tspan>: the baseline, the</text>
+  <text x="46" y="476" class="t">knowledge the mods SDK ships (2 Dec)</text>
+  <text x="46" y="495" class="t"><tspan font-weight="700">v6.2-sdk</tspan>: dev:status and dev:pair, the arm</text>
+  <text x="46" y="512" class="small">docs/ installed in the SDK; fingerprinted for compare</text>
 
   <rect x="30" y="535" width="330" height="100" rx="10" fill="#dbeafe" stroke="#3b82f6"/>
   <text x="46" y="560" class="h">Starting snapshots</text>
   <text x="46" y="580" class="m">snapshots/starter · snapshots/ads-…</text>
-  <text x="46" y="601" class="t">ai-plugin projects from the mods-sdk template:</text>
-  <text x="46" y="620" class="t">mods-dev-server 1.5 (the MCP relay), .mcp.json</text>
+  <text x="46" y="601" class="t">ai-plugin projects from the mods-sdk template,</text>
+  <text x="46" y="620" class="t">with the local mods-sdk and mods-dev-server</text>
 
   <rect x="30" y="760" width="330" height="100" rx="10" fill="#fee2e2" stroke="#ef4444"/>
   <text x="46" y="785" class="h">Reference solutions</text>
@@ -92,8 +92,8 @@
 
     <rect x="988" y="125" width="132" height="74" rx="8" fill="#ffffff" stroke="#22c55e"/>
     <text x="1000" y="147" class="h" font-size="13">5 Start</text>
-    <text x="1000" y="166" class="t">the MCP proxy</text>
-    <text x="1000" y="184" class="t">and relay bridge</text>
+    <text x="1000" y="166" class="t">the MCP proxy, relay</text>
+    <text x="1000" y="184" class="t">bridge, attach guard</text>
 
     <path d="M 548 162 L 560 162" class="edge"/>
     <path d="M 690 162 L 702 162" class="edge"/>
@@ -104,12 +104,12 @@
   <!-- sealed environment -->
   <rect x="420" y="225" width="425" height="430" rx="12" fill="#ffffff" stroke="#16a34a" stroke-dasharray="7 5" stroke-width="1.5"/>
   <text x="438" y="250" class="h">Sealed environment</text>
-  <text x="438" y="269" class="small">fresh home folder · allow-listed variables · isolation checks:</text>
-  <text x="438" y="285" class="small">model, MCP servers, plugins and login source as expected</text>
+  <text x="438" y="269" class="small">fresh home folder · allow-listed variables · no clipboard · isolation checks:</text>
+  <text x="438" y="285" class="small">model, MCP servers, plugins, login source; no shell attach to the relay</text>
 
   <rect x="440" y="300" width="385" height="120" rx="10" fill="#dcfce7" stroke="#16a34a"/>
   <text x="456" y="325" class="h">Agent CLI (pinned version)</text>
-  <text x="456" y="346" class="t">Claude Code, as a conversation · Copilot CLI · mock</text>
+  <text x="456" y="346" class="t">Claude Code · Copilot CLI (a process per turn) · mock</text>
   <text x="456" y="366" class="t">gets the task's prompt; starts npm run dev in the</text>
   <text x="456" y="385" class="t">background and asks the user to pair it; builds and</text>
   <text x="456" y="404" class="t">verifies the mod through its spotfire MCP server</text>
@@ -117,8 +117,8 @@
   <rect x="440" y="445" width="385" height="107" rx="10" fill="#dcfce7" stroke="#16a34a"/>
   <text x="456" y="470" class="h">Workspace</text>
   <text x="456" y="489" class="m">C:\mods-eval\&lt;task&gt;-…\ws</text>
-  <text x="456" y="510" class="t">starter project + knowledge variant: src/ · docs/</text>
-  <text x="456" y="528" class="t">· AGENTS.md · .mcp.json (spotfire: mcp.js --attach)</text>
+  <text x="456" y="510" class="t">starter project + variant: src/ · AGENTS.md · .claude/</text>
+  <text x="456" y="528" class="t">· .mcp.json (spotfire: mcp.js --attach) · node_modules</text>
   <text x="456" y="545" class="small">a git baseline makes the agent's changes a diff</text>
   <path d="M 632 420 L 632 443" class="edge" marker-start="url(#arrow)"/>
   <text x="640" y="436" class="label">reads, edits, builds</text>
@@ -126,7 +126,7 @@
   <rect x="440" y="572" width="385" height="68" rx="10" fill="#fef9c3" stroke="#ca8a04"/>
   <text x="456" y="595" class="h">MCP relay · npm run dev</text>
   <text x="456" y="614" class="t">builds and serves the mod; relays Spotfire's tools;</text>
-  <text x="456" y="632" class="t">prints a one-time pairing URL</text>
+  <text x="456" y="632" class="t">prints a one-time pairing URL; dev:status · dev:pair</text>
   <path d="M 440 395 L 430 395 L 430 606 L 438 606" class="edge"/>
 
   <!-- the user, the MCP path and Spotfire -->
@@ -135,7 +135,7 @@
   <text x="886" y="270" class="t">when the agent ends a turn asking:</text>
   <text x="886" y="288" class="t">· pair: spotfire-cli pair-relay with</text>
   <text x="896" y="305" class="t">the URL in its npm run dev output</text>
-  <text x="886" y="323" class="t">· restart: reconnects its MCP server</text>
+  <text x="886" y="323" class="t">· restart its MCP server, only when asked</text>
   <text x="886" y="341" class="t">· else a fixed reply; at most 5 turns</text>
   <path d="M 870 300 L 827 330" class="edge"/>
   <text x="866" y="296" class="label" text-anchor="end">replies</text>
@@ -149,16 +149,16 @@
 
   <rect x="870" y="482" width="250" height="60" rx="10" fill="#ffedd5" stroke="#f97316"/>
   <text x="886" y="505" class="h">Relay bridge</text>
-  <text x="886" y="525" class="t">an mcp.js --attach per MCP session</text>
+  <text x="886" y="525" class="t">an mcp.js --attach per session, guarded</text>
   <path d="M 995 462 L 995 480" class="edge"/>
   <path d="M 870 530 L 827 590" class="edge"/>
   <text x="850" y="572" class="label" text-anchor="middle">attach</text>
 
   <rect x="870" y="590" width="250" height="122" rx="10" fill="#ffedd5" stroke="#f97316"/>
   <text x="886" y="613" class="h">Spotfire Analyst · Debug</text>
-  <text x="886" y="633" class="t">dev/AnalystMCP, the fixture analysis</text>
-  <text x="886" y="651" class="t">open; runs scripts and rolls them back</text>
-  <text x="886" y="669" class="small">fixture checked through spotfire-cli</text>
+  <text x="886" y="633" class="t">dev/SPOT-4580-ask-spotfire, the fixture</text>
+  <text x="886" y="651" class="t">analysis open; runs scripts, rolls back</text>
+  <text x="886" y="669" class="small">fixture tables and filters checked (spotfire-cli)</text>
   <text x="886" y="687" class="small">or a mock: checks that the mod loads and</text>
   <text x="886" y="703" class="small">the arguments fit; runs no scripts</text>
   <path d="M 825 622 L 868 632" class="edge" marker-start="url(#arrow)"/>
@@ -176,7 +176,7 @@
   <text x="454" y="836" class="t">required and forbidden MCP tools, with</text>
   <text x="454" y="855" class="t">argument and result matchers; call order</text>
   <text x="454" y="874" class="t">knowledge files read; user turns,</text>
-  <text x="454" y="893" class="t">time to pair, MCP restarts</text>
+  <text x="454" y="893" class="t">time to pair, MCP restarts, server failures</text>
   <text x="454" y="912" class="small">from the proxy log and the agent's transcript</text>
 
   <rect x="777" y="792" width="325" height="130" rx="10" fill="#ffffff" stroke="#8b5cf6"/>
