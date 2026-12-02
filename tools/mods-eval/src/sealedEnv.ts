@@ -103,7 +103,9 @@ export async function createSealedEnv(
     Object.assign(env, dirs, {
         GIT_CONFIG_GLOBAL: emptyGitConfig,
         GIT_CONFIG_NOSYSTEM: "1",
-        GIT_TERMINAL_PROMPT: "0"
+        GIT_TERMINAL_PROMPT: "0",
+        // The dev server copies each pairing URL to the clipboard, which is the machine's, not the run's.
+        SPOTFIRE_MODS_NO_CLIPBOARD: "1"
     });
     Object.assign(env, opts.extra ?? {});
     return { env, homeDir };

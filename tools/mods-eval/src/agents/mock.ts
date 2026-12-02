@@ -50,7 +50,7 @@ export class MockAdapter implements AgentAdapter {
                     if (!client) {
                         client = new McpClient(ctx.proxyUrl, { clientName: "mods-eval-mock" });
                         await client.initialize();
-                        await client.listTools();
+                        await client.waitForTools();
                     }
                     try {
                         const result = await client.callTool(step.mcp.tool, step.mcp.arguments ?? {});

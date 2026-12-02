@@ -496,7 +496,7 @@ export async function runEval(task: EvalTask, opts: RunEvalOptions): Promise<Run
             const client = new McpClient(bridge!.url, { timeoutMs: 60_000 });
             try {
                 await client.initialize();
-                const tools = await client.listTools();
+                const tools = await client.waitForTools((t) => t.some((x) => x.name === "connect_mod"));
                 if (!tools.some((t) => t.name === "connect_mod")) {
                     abort(`the relay offers no connect_mod (${tools.map((t) => t.name).join(", ")}): is the analysis paired?`);
                 }

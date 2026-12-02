@@ -81,7 +81,10 @@ const eol = gitignore.includes("\r\n") ? "\r\n" : "\n";
 writeFileSync(at(".gitignore"), gitignore.split(/\r?\n/).filter((l) => !l.trim().startsWith(".claude/")).join(eol));
 
 for (const knowledge of ["AGENTS.md", "CLAUDE.md", "docs", ".claude", ".mcp.json", "vendor"]) {
-    cpSync(path.join(starter, knowledge), at(knowledge), { recursive: true });
+    // The starter's knowledge moved into the mods SDK (node_modules/@spotfire/mods-sdk/knowledge): no docs/ since then.
+    if (existsSync(path.join(starter, knowledge))) {
+        cpSync(path.join(starter, knowledge), at(knowledge), { recursive: true });
+    }
 }
 rmSync(at("docs", "spotfire-api", "index"), { recursive: true, force: true });
 
@@ -93,9 +96,11 @@ for (const [name, spec] of Object.entries(starterPkg.devDependencies)) {
     }
 }
 delete pkg.scripts["refresh:sdk"];
-// The development server and its MCP relay start as in the starter (`npm run dev`).
-for (const script of ["dev", "server", "server:standalone", "api-index", "postinstall"]) {
-    pkg.scripts[script] = starterPkg.scripts[script];
+// The development server and its MCP relay start as in the starter (`npm run dev`, and dev:status, dev:pair, dev:stop).
+for (const script of ["dev", "dev:status", "dev:pair", "dev:stop", "server", "server:standalone", "api-index", "postinstall"]) {
+    if (starterPkg.scripts[script] !== undefined) {
+        pkg.scripts[script] = starterPkg.scripts[script];
+    }
 }
 writeFileSync(at("package.json"), JSON.stringify(pkg, null, 4) + "\n");
 

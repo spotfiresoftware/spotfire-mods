@@ -241,6 +241,7 @@ async function runMcpChecks(input: EvaluationInput, roles: AgentRoles): Promise<
     const client = new McpClient(input.upstream.url, { token: input.upstream.token, clientName: "mods-eval-verifier" });
     try {
         await client.initialize();
+        await client.waitForTools();
     } catch (e) {
         return specs.map((s) => ({
             tier: 2,

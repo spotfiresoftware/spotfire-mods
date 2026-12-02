@@ -60,6 +60,25 @@ export class McpClient {
         return tools;
     }
 
+    /**
+     * The tools, once `ready` holds for them (by default: there are some), or the last list after `timeoutMs`. The
+     * dev server's attach client answers initialize itself and lists no tools until it has attached to the relay, and
+     * the relay lists Spotfire's tools once Spotfire is paired.
+     */
+    async waitForTools(
+        ready: (tools: { name: string }[]) => boolean = (t) => t.length > 0,
+        timeoutMs = 30_000
+    ): Promise<{ name: string; inputSchema?: unknown; description?: string }[]> {
+        const end = Date.now() + timeoutMs;
+        for (;;) {
+            const tools = await this.listTools();
+            if (ready(tools) || Date.now() >= end) {
+                return tools;
+            }
+            await new Promise((r) => setTimeout(r, 500));
+        }
+    }
+
     callTool(name: string, args: Record<string, unknown> = {}): Promise<unknown> {
         return this.request("tools/call", { name, arguments: args });
     }
