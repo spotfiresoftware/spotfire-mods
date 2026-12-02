@@ -116,6 +116,11 @@ so the same month of different years is one column".
 **To check live:** that `BinByDateTime([month],"Year.Month",1)` is accepted on a heat map's X axis and renders 60
 columns (render the solution's page); that a heat map's `MeasureAxis.Expression` reads back as set.
 
+**A level past the last (`runs/copilot-v6.1-20261201`):** v6.1-sdk trial 1 wrote `"Year.Month", 2`. Its render shows
+the same 60 month columns under the years as trial 2's `"Year.Month", 1`: Spotfire opens a level past the last one on
+the last. Until 2 Dec the grader read level 2 as missing and failed it ("it shows the level 2 level of Year.Month, not
+months"), while the judge passed it. The grader now takes such a level as the last one.
+
 ## ads-payback-window
 
 **Tests** a running total that must be partitioned by the entity: the payback month is the first month at which an

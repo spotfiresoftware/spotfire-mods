@@ -322,7 +322,8 @@ itself writes a date hierarchy on an axis.
 
 **The grader** looks for a bar, line or combination chart on a table with a `month` column, whose Y axis reads
 `volume_boe`, and whose X axis is `BinByDateTime([month], "Year.Quarter.Month[...]", n)` with level `n` = the index of
-Month (no `n`: Month must be the last level), or a hierarchy column (`DataColumn.As(HierarchyColumn)`) whose levels
+Month (no `n`, or an `n` past the last level: Month must be the last level), or a hierarchy column
+(`DataColumn.As(HierarchyColumn)`) whose levels
 are `Year([month])`, `Quarter([month])`, `Month([month])`. It can't read a hierarchy column's current level; the judge
 checks it. `rerun.ts` checks that asking again adds nothing.
 
@@ -333,7 +334,10 @@ checks it. `rerun.ts` checks that asking again adds nothing.
 below is still open.
 
 **To check live:** render the solution's chart (`run_verification` with `render: true`) and confirm it opens on months
-with the hierarchy slider; that confirms the meaning of the level argument the grader relies on.
+with the hierarchy slider; that confirms the meaning of the level argument the grader relies on. Agents' renders
+since confirm it: `"Year.Quarter.Month",2` opens on months (`runs/skills-v7-20261127`, v6-sdk trial 2), and a level
+past the last opens on the last (`"Year.Month",2` on a heat map, `runs/copilot-v6.1-20261201`), which the grader
+accepts since 2 Dec.
 
 ## ads-disposition-bookmark (F5-4)
 

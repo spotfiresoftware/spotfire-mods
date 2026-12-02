@@ -3,8 +3,9 @@
 // asset (its Y axis reads [asset_id] and no date), one column per calendar month (its X axis reads [month] at the
 // month level and keeps the years apart), and cells of the production (its measure axis aggregates [volume_boe]).
 // Accepted column axes: <[month]> (the date itself, one per month in the fixture), BinByDateTime([month], "Year…Month",
-// n) shown at Month (no n: Month last), or Year([month]) and Month([month]) nested. Month([month]) alone, or a year or
-// quarter level, merges months of different years and fails. Returns the heat map it found.
+// n) shown at Month (no n, or an n past the last level: Month last), or Year([month]) and Month([month]) nested.
+// Month([month]) alone, or a year or quarter level, merges months of different years and fails. Returns the heat map
+// it found.
 import { HeatMap } from "spotfire/dxp/application/visuals";
 import { DataColumn, DataTable } from "spotfire/dxp/data";
 
@@ -30,7 +31,9 @@ function monthProblem(x: string): string | null {
             return `it bins [${bin[1]}], not [${DATE}]`;
         }
         const levels = bin[2]!.split(".").map((l) => l.toLowerCase());
-        const shown = bin[3] === undefined ? levels.length - 1 : Number(bin[3]);
+        // Spotfire opens a level past the last one on the last: "Year.Month", 2 rendered the same 60 month columns as
+        // "Year.Month", 1 (runs/copilot-v6.1-20261201, v6.1-sdk trials 1 and 2).
+        const shown = Math.min(bin[3] === undefined ? levels.length - 1 : Number(bin[3]), levels.length - 1);
         if (levels[shown] !== "month") {
             return `it shows the ${levels[shown] ?? `level ${shown}`} level of ${bin[2]}, not months`;
         }

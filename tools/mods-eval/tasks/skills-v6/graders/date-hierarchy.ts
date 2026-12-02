@@ -3,7 +3,8 @@
 // reads volume_boe) has a time axis that is a date hierarchy on the month column with the levels year, quarter and
 // month, in that order, opening on month:
 // - BinByDateTime([month], "Year.Quarter.Month", 2): the hierarchy string starts Year.Quarter.Month, and the last
-//   argument (the level the axis shows) is the index of Month; without it, Month must be the last level;
+//   argument (the level the axis shows, 0-based) is the index of Month; without it, or past the last level, Month must
+//   be the last level;
 // - or a hierarchy column whose levels are the year, the quarter and the month of [month]; the level it opens on is not
 //   readable from the API, so the grader passes the levels and the judge checks the rest.
 // Returns what it found.
@@ -30,7 +31,8 @@ function axisProblems(table: DataTable, expression: string): { problems: string[
         if (levels.slice(0, 3).join(".") !== LEVELS.join(".")) {
             problems.push(`its levels are ${bin[2]}, not Year.Quarter.Month`);
         }
-        const shown = bin[3] === undefined ? levels.length - 1 : Number(bin[3]);
+        // Spotfire opens a level past the last one on the last (seen live on "Year.Month", 2).
+        const shown = Math.min(bin[3] === undefined ? levels.length - 1 : Number(bin[3]), levels.length - 1);
         if (levels[shown] !== "month") {
             problems.push(`it opens on ${levels[shown] ?? `level ${shown}`}, not Month`);
         }
