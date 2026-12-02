@@ -105,7 +105,15 @@ for (const script of ["dev", "dev:status", "dev:pair", "dev:stop", "server", "se
 writeFileSync(at("package.json"), JSON.stringify(pkg, null, 4) + "\n");
 
 if (savedLock) {
-    writeFileSync(lockPath, savedLock);
+    // As in build-snapshot.mjs: no checksum for the vendored packages, so npm installs the rebuilt tarballs instead of
+    // the old ones its own cache holds under the old checksum.
+    const lock = JSON.parse(savedLock);
+    for (const entry of Object.values(lock.packages ?? {})) {
+        if (typeof entry.resolved === "string" && entry.resolved.startsWith("file:vendor/")) {
+            delete entry.integrity;
+        }
+    }
+    writeFileSync(lockPath, JSON.stringify(lock, null, 4) + "\n");
 }
 // Lifecycle scripts run per workspace, after the variant is applied (see nodeModulesCache.ts and runner.ts).
 run("npm install --no-audit --no-fund --ignore-scripts", snapshot);

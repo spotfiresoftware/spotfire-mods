@@ -38,6 +38,15 @@ async function makeSnapshot(dir: string): Promise<string> {
         timeoutMs: 120_000
     });
     assert.equal(lock.exitCode, 0, lock.stderr);
+    // As the snapshot scripts leave it: no checksum for local tarballs, so npm installs the file, not its cache.
+    const lockPath = path.join(snapshot, "package-lock.json");
+    const lockJson = JSON.parse(await readFile(lockPath, "utf8"));
+    for (const entry of Object.values<{ resolved?: string; integrity?: string }>(lockJson.packages ?? {})) {
+        if (entry.resolved?.startsWith("file:")) {
+            delete entry.integrity;
+        }
+    }
+    await writeFile(lockPath, JSON.stringify(lockJson, null, 2));
     return snapshot;
 }
 
@@ -63,6 +72,17 @@ test("fills the cache on a miss, reuses it on a hit, and the workspace copy cann
     const second = await restoreNodeModules({ snapshotDir: snapshot, workspaceDir: ws2, cacheRoot });
     assert.deepEqual(second, { key: first.key, hit: true });
     assert.equal(await readFile(path.join(ws2, "node_modules/dep/index.js"), "utf8"), "module.exports = 42;\n");
+
+    // The tarball rebuilt with the same version: package-lock.json is unchanged, the cache entry must not be reused.
+    await writeFile(path.join(dir, "dep", "index.js"), "module.exports = 43;\n");
+    const repack = await runShell("npm pack --pack-destination ../snapshot", { cwd: path.join(dir, "dep"), timeoutMs: 120_000 });
+    assert.equal(repack.exitCode, 0, repack.stderr);
+    const ws3 = path.join(dir, "ws3");
+    await mkdir(ws3);
+    const third = await restoreNodeModules({ snapshotDir: snapshot, workspaceDir: ws3, cacheRoot });
+    assert.equal(third.hit, false);
+    assert.notEqual(third.key, first.key);
+    assert.equal(await readFile(path.join(ws3, "node_modules/dep/index.js"), "utf8"), "module.exports = 43;\n");
 });
 
 test("a missing file: dependency points at npm run snapshot", async () => {

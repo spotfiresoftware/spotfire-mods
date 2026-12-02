@@ -4,9 +4,9 @@
  * in the license file that is distributed with this file.
  */
 
-import { cp, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { exists, sha256, tail } from "./fsUtil.js";
+import { exists, sha256, sha256File, tail } from "./fsUtil.js";
 import { runShell } from "./proc.js";
 
 export class CacheError extends Error {}
@@ -14,8 +14,26 @@ export class CacheError extends Error {}
 /** Root lifecycle scripts are dropped while filling the cache: they may need project files it doesn't have. */
 const ROOT_LIFECYCLE_SCRIPTS = ["preinstall", "install", "postinstall", "prepare", "prepublish"];
 
-export function cacheKey(lockfile: string): string {
-    return sha256([lockfile, process.version, `${process.platform}-${process.arch}`].join("\n"));
+export function cacheKey(lockfile: string, localPackages: string[] = []): string {
+    return sha256([lockfile, process.version, `${process.platform}-${process.arch}`, ...localPackages].join("\n"));
+}
+
+/**
+ * The snapshot's `file:` dependencies (the vendored @spotfire tarballs) by content: package-lock.json records no
+ * integrity for them, so a rebuilt tarball would otherwise get the cache of the one before it.
+ */
+async function localPackageHashes(snapshotDir: string): Promise<string[]> {
+    const pkg = JSON.parse(await readFile(path.join(snapshotDir, "package.json"), "utf8"));
+    const hashes: string[] = [];
+    for (const deps of [pkg.dependencies, pkg.devDependencies]) {
+        for (const [name, spec] of Object.entries<string>(deps ?? {})) {
+            const file = spec.startsWith("file:") ? path.resolve(snapshotDir, spec.slice(5)) : null;
+            if (file && (await exists(file)) && (await stat(file)).isFile()) {
+                hashes.push(`${name}=${await sha256File(file)}`);
+            }
+        }
+    }
+    return hashes.sort();
 }
 
 /**
@@ -33,7 +51,7 @@ export async function restoreNodeModules(opts: {
         throw new CacheError(`${lockPath} not found; run npm install in the snapshot once and keep package-lock.json`);
     }
     const lockfile = await readFile(lockPath, "utf8");
-    const key = cacheKey(lockfile);
+    const key = cacheKey(lockfile, await localPackageHashes(opts.snapshotDir));
     const entry = path.join(opts.cacheRoot, key);
     const hit = await exists(entry);
     if (!hit) {
