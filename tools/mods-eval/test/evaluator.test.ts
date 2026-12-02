@@ -110,6 +110,11 @@ test("tier 1: a tool the server does not offer is a config error, not an agent f
     assert.equal(c.status, "error");
     assert.equal(c.errorKind, "config");
     assert.equal(outcomeOf(checks, []), "config-error");
+
+    // A relay nobody paired lists no tools at all: the agent never reached Spotfire, which is its outcome.
+    const unpaired = evaluateTrajectory(task({ requiredTools: [{ name: "run_verification" }] }), trajectory([], []), agent());
+    assert.equal(unpaired.find((x) => x.id === "tier1.required.run_verification")!.status, "fail");
+    assert.equal(outcomeOf(unpaired, []), "fail");
 });
 
 test("tier 1: file reads are skipped, not passed, when the adapter cannot report them", () => {

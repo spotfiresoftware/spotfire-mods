@@ -76,8 +76,10 @@ export function evaluateTrajectory(
         status: finished ? "pass" : "fail",
         message: agent.timedOut ? "the agent timed out" : `the agent exited with ${agent.exitCode}`
     });
+    // A server that lists no tools at all is a relay nobody paired with Spotfire (the agent never showed its pairing
+    // line): the agent's outcome, graded as a missing call. A config error is a listing without the task's tool.
     const unknownTool = (name: string, id: string): CheckResult | null =>
-        listed !== null && !listed.includes(name)
+        listed !== null && listed.length > 0 && !listed.includes(name)
             ? {
                   tier: 1,
                   id,
