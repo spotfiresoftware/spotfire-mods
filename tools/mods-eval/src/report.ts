@@ -290,7 +290,8 @@ export const CSV_COLUMNS = {
         "spotfire_server_lifecycle",
         "spotfire_server_failures",
         "turns_without_server",
-        "restart_after_server_failure"
+        "restart_after_server_failure",
+        "shell_attaches_refused"
     ],
     checks: [...RUN_KEY, "tier", "check", "status", "message", "regraded", "status_before_regrade"],
     criteria: [...RUN_KEY, "criterion", "critical", "verdict", "votes_pass", "votes", "split", "evidence"],
@@ -837,7 +838,8 @@ export function agentRelayColumns(meta: RunMetadata): Row {
             server && a
                 ? server.failures.length > 0 &&
                   a.turns.some((t) => (t.reason === "restart" || t.reason === "pair+restart") && t.atMs >= server.failures[0]!.atMs)
-                : ""
+                : "",
+        shell_attaches_refused: a?.shellAttachesRefused ?? ""
     };
 }
 

@@ -354,6 +354,8 @@ export interface AgentRelayRecord extends SimulatedUserRecord {
     projectMcpServer: boolean;
     /** The agent's server across its turns; absent in runs before it was recorded. */
     spotfireServer?: SpotfireServerRecord;
+    /** Attaches to the relay from the agent's shell that the harness's guard refused (outside its spotfire server). */
+    shellAttachesRefused?: number;
     /** The agent's MCP client completed initialize through the proxy, i.e. it ever reached a relay. */
     mcpSessionInitialized?: boolean;
     /** Relays the agent started (distinct processes seen during its run). */

@@ -235,6 +235,37 @@ async function checkFixture(
             );
         }
     }
+    problems.push(...(await modifiedFilters(client)));
+    return problems;
+}
+
+/**
+ * Filtering schemes with modified filters: the fixture analysis has none. A filter an agent's change left behind (e.g.
+ * through Spotfire's assistant) would change what the next run's scripts see. Skipped where Spotfire can't tell.
+ */
+export async function modifiedFilters(client: ToolCaller): Promise<string[]> {
+    let hits: { ref: string }[];
+    try {
+        hits = ((toolJson(await client.callTool("search_entities", { Type: "FilteringScheme" })) as { hits?: SearchHit[] }).hits ?? [])
+            .filter((h) => h.kind === "FilteringScheme");
+    } catch {
+        return [];
+    }
+    const problems: string[] = [];
+    for (const hit of hits) {
+        let count: unknown;
+        try {
+            const described = toolJson(await client.callTool("describe_entity", { Ref: hit.ref })) as {
+                entities?: { modifiedFilterCount?: unknown }[];
+            };
+            count = described.entities?.[0]?.modifiedFilterCount;
+        } catch {
+            continue;
+        }
+        if (typeof count === "number" && count > 0) {
+            problems.push(`filtering scheme ${hit.ref} has ${count} modified filter(s); reset its filters`);
+        }
+    }
     return problems;
 }
 

@@ -36,6 +36,7 @@ import { SimulatedUser } from "./simulatedUser.js";
 import { createSealedEnv, findAncestorMarkers } from "./sealedEnv.js";
 import { SpotfireCli } from "./spotfireCli.js";
 import { SpotfireServerState } from "./spotfireServer.js";
+import { ATTACH_TOKEN_VAR, attachGuardFindings, installAttachGuard, newAttachToken, type AttachGuard, type AttachGuardFindings } from "./attachGuard.js";
 import {
     checkLiveFixture,
     DEFAULT_SPOTFIRE_URL,
@@ -276,6 +277,8 @@ export async function runEval(task: EvalTask, opts: RunEvalOptions): Promise<Run
     const agentStartsRelay = useRelay && adapter.supportsConversation === true;
     let attachFromProject = agentStartsRelay;
     let serverState: SpotfireServerState | null = null;
+    let attachGuard: AttachGuard | null = null;
+    let guardFindings: AttachGuardFindings | null = null;
     const devServerCommand = opts.devServer
         ? (opts.devServer.command ?? (useRelay ? RELAY_COMMAND : STANDALONE_COMMAND))
         : null;
@@ -374,10 +377,12 @@ export async function runEval(task: EvalTask, opts: RunEvalOptions): Promise<Run
             abort(`the task or the mock agent's script uses ${[...missing].join(", ")}, which this Spotfire does not have`);
         }
         const sealed = await createSealedEnv(workDir, { passThrough: opts.passThroughEnv });
+        // Only the attach adapters the bridge starts carry the token; the agent's own shell doesn't have it.
+        const attachToken = newAttachToken();
         if (useRelay) {
             bridge = await startRelayBridge({
                 workspaceDir: ws,
-                env: sealed.env,
+                env: { ...sealed.env, [ATTACH_TOKEN_VAR]: attachToken },
                 logFile: path.join(runDir, "relay-attach.log"),
                 // The agent's sessions start what its .mcp.json says; the harness's own use the relay's adapter.
                 attachCommand: async () => (attachFromProject ? projectMcpServer(ws) : null),
@@ -409,6 +414,9 @@ export async function runEval(task: EvalTask, opts: RunEvalOptions): Promise<Run
         const sdkFiles = await applySdkKnowledge(opts.variant, ws, sealed.env);
         if (sdkFiles !== null) {
             progress(`installed ${sdkFiles} knowledge files in node_modules/@spotfire/mods-sdk/knowledge`);
+        }
+        if (useRelay) {
+            attachGuard = await installAttachGuard(ws, attachToken, path.join(runDir, "attach-refused.log"));
         }
 
         const pkg = JSON.parse(await readFile(path.join(ws, "package.json"), "utf8"));
@@ -661,6 +669,20 @@ export async function runEval(task: EvalTask, opts: RunEvalOptions): Promise<Run
         meta.isolationChecks.push(...agentResult.isolationChecks);
         meta.agentSession = agentResult.session ?? null;
         infra.push(...agentResult.infraErrors);
+        if (attachGuard) {
+            guardFindings = await attachGuardFindings(attachGuard, agentResult.shellCommands ?? null);
+            if (guardFindings.refused > 0) {
+                progress(`the attach guard refused ${guardFindings.refused} attach(es) from the agent's shell`);
+            }
+            meta.isolationChecks.push({
+                name: "relay-attach-guard",
+                status: guardFindings.bypass.length === 0 ? "pass" : "fail",
+                detail:
+                    guardFindings.bypass.length === 0
+                        ? `only the agent's spotfire server attached to the relay; ${guardFindings.refused} attach(es) from its shell refused`
+                        : `the agent may have reached the relay around the proxy: ${guardFindings.bypass.join("; ")}`
+            });
+        }
         failOnIsolation(meta.isolationChecks, abort);
 
         const changed = await gitDiff(ws, sealed.env, path.join(runDir, "diff.patch"));
@@ -681,6 +703,7 @@ export async function runEval(task: EvalTask, opts: RunEvalOptions): Promise<Run
                 ...user.record,
                 projectMcpServer: (await projectMcpServer(ws)) !== null,
                 ...(serverState ? { spotfireServer: serverState.record } : {}),
+                ...(guardFindings ? { shellAttachesRefused: guardFindings.refused } : {}),
                 // An agent that never got its relay going never reaches Spotfire: an outcome of the knowledge, not infra.
                 mcpSessionInitialized: trajectory.initializeSeen,
                 relaysStarted: agentRelays.size,
@@ -771,12 +794,13 @@ export async function runEval(task: EvalTask, opts: RunEvalOptions): Promise<Run
             metrics = result.metrics;
         }
         if (liveSpotfire) {
-            // The proxy hides the tools that change the analysis for good, so this should never fail.
+            // The proxy hides the tools that change the analysis for good, and the attach guard keeps the agent from
+            // going around the proxy, so this should never fail.
             const problems = await checkLiveFixture({ cli, fixtureDir: opts.spotfireFixtureDir ?? undefined });
             meta.isolationChecks.push({
                 name: "spotfire-fixture-unchanged",
                 status: problems.length === 0 ? "pass" : "fail",
-                detail: problems.length === 0 ? "the fixture tables are as before the run" : problems.join("; ")
+                detail: problems.length === 0 ? "the fixture tables and filters are as before the run" : problems.join("; ")
             });
         }
     } catch (e) {
