@@ -62,6 +62,8 @@ if (interactive) {
                 stop(0);
             } else if (character.toLowerCase() === "r" && children[0].connected) {
                 children[0].send("renew-pairing");
+            } else if (character.toLowerCase() === "k" && children[0].connected) {
+                children[0].send("keep-test");
             }
         }
     });

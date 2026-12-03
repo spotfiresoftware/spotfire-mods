@@ -491,7 +491,7 @@ The AI-plugin starter connects its coding agent to Spotfire through the project'
 
 **Other agents (the mock) get a relay the harness started**, one per run:
 
-1. The harness starts `npm run dev -- --timeout 600000` in the workspace, with the sealed environment, so its attach state is in the run's home folder. The relay picks a free port and prints `Connect Spotfire to http://127.0.0.1:<port>/#key=…`.
+1. The harness starts `npm run dev -- --timeout 600000` in the workspace, with the sealed environment, so its attach state is in the run's home folder. The relay picks a free port and prints `Connect Spotfire to http://127.0.0.1:<port>/#<key>` (`#key=<key>` from dev servers before 3 Dec; the harness reads both).
 2. It pairs the open analysis with it through `spotfire-cli pair-relay <url>`, which does what pasting the URL does. It only pairs: the agent loads the mod with `connect_mod`, which replaces the previous run's mod of the same id without asking.
 3. It starts a small Streamable HTTP bridge whose MCP sessions are attach adapters of that relay (`mcp.js --attach`, one per session, as each of a user's MCP clients would have), checks through it that the relay offers `connect_mod`, and makes it the proxy's upstream. The agent, the proxy's log, the tool allow-list and the grading's `connect_mod` and `run_verification` all go through the relay. `run.json` has the relay's URL, its tool count and how long pairing took (`relay`).
 4. Before grading, it stops any other relay the agent started for the project (`otherRelaysStopped`), since the attach adapter refuses to choose between two. A relay the agent stopped is started and paired again (`devServerRestarted`).
@@ -502,7 +502,7 @@ The fixture check before and after each run, and pairing, go through `spotfire-c
 
 **What live Spotfire asks of the agent**, as the starter's `AGENTS.md` explains:
 
-- Load the mod with `connect_mod`, using the development server's URL without its `#key=` fragment (the relay's, `http://127.0.0.1:<port>/`, from the prompt's note; `http://127.0.0.1:8090/` for the plain server), and again after every change to `mod-manifest.json`.
+- Load the mod with `connect_mod`, using the development server's URL without the key after its `#` (the relay's, `http://127.0.0.1:<port>/`, from the prompt's note; `http://127.0.0.1:8090/` for the plain server), and again after every change to `mod-manifest.json`.
 - Call `run_verification` with `modId`, `scriptId` and `arguments`. Pass a data table as its address (`/Data/Tables[c94b2cc1]`, from `search_document_entities`), not its name.
 - Read the result: `{"Passed": true, "Script": {"Result": …, "Error": …, "FailureKind": …, "SourceStack": …, "Output": …}, "RanOnSnapshot": …, …}`. A failed script is `Passed: false`, not an MCP error. A refusal is `{"Error": "no_mod" | "no_script" | "manifest_changed" | "unverifiable" | "bad_arguments", "Detail": …}`.
 - Read-only scripts run on a snapshot (`RanOnSnapshot: true`) in Spotfire built from sf-engr-dxp `8d95543` or later, and `Script.Result` is what the script returned (apiVersion 2.8). Earlier builds refuse them as `unverifiable`. A script that returns `{ error }` still has `Passed: true`, so a task that checks a read-only script also checks its `Result`.

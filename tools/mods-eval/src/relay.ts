@@ -19,8 +19,8 @@ import { exists } from "./fsUtil.js";
 /** Where a relay writes the attach adapter's port and token, under the home folder of the user who runs it. */
 export const RELAY_STATE_DIR = ".spotfire-mods-relay";
 
-/** The relay's start line: `Connect Spotfire to http://127.0.0.1:<port>/#key=<key>`. */
-const PAIRING_LINE = /Connect Spotfire to (http:\/\/127\.0\.0\.1:(\d+)\/#key=[0-9a-f]+)/g;
+/** The relay's start line: `Connect Spotfire to http://127.0.0.1:<port>/#<key>` (`#key=<key>` before 3 Dec). */
+const PAIRING_LINE = /Connect Spotfire to (http:\/\/127\.0\.0\.1:(\d+)\/#(?:key=)?[0-9a-f]+(?:-[0-9a-f]+)*)/g;
 
 export interface PairingUrl {
     /** The private connection URL, with its single-use key; never shown to the agent. */

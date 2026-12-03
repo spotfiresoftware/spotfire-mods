@@ -60,7 +60,7 @@ describe("development MCP connection", function () {
         const url = await new Promise((resolve, reject) => {
             child.stderr.on("data", chunk => {
                 diagnostics += chunk;
-                const match = /Connect Spotfire to (http:\/\/127\.0\.0\.1:\d+\/#key=[a-f0-9]+)/.exec(diagnostics);
+                const match = /Connect Spotfire to (http:\/\/127\.0\.0\.1:\d+\/#[a-f0-9]{4}-[a-f0-9]{4})/.exec(diagnostics);
                 if (match) {
                     resolve(new URL(match[1]));
                 }
@@ -154,7 +154,7 @@ describe("development MCP connection", function () {
         browser = new WebSocket(`ws://${url.host}/mcp-relay`);
         await once(browser, "open");
         const attached = once(browser, "message");
-        browser.send(JSON.stringify({ type: "attach", version: 1, key: url.hash.slice(5) }));
+        browser.send(JSON.stringify({ type: "attach", version: 1, key: url.hash.slice(1) }));
         await attached;
         await client.close();
         await connect();
@@ -281,7 +281,7 @@ describe("development MCP connection", function () {
         browser = new WebSocket(`ws://${paired.host}/mcp-relay`);
         await once(browser, "open");
         const attached = once(browser, "message");
-        browser.send(JSON.stringify({ type: "attach", version: 2, key: paired.hash.slice(5) }));
+        browser.send(JSON.stringify({ type: "attach", version: 2, key: paired.hash.slice(1) }));
         assert.equal(JSON.parse((await attached)[0].toString()).type, "attached");
         assert.match((await run("--status")).output, /Spotfire: connected/);
         assert.equal((await run("--pair")).code, 1);
@@ -328,12 +328,12 @@ describe("development MCP connection", function () {
         browser = new WebSocket(`ws://${url.host}/mcp-relay`);
         await once(browser, "open");
         const refused = once(browser, "close");
-        browser.send(JSON.stringify({ type: "attach", version: 2, key: url.hash.slice(5) }));
+        browser.send(JSON.stringify({ type: "attach", version: 2, key: url.hash.slice(1) }));
         assert.equal((await refused)[0], 1008);
 
         server.send("renew-pairing");
         for (let i = 0; i < 100; i++) {
-            const matches = [...diagnostics.matchAll(/Connect Spotfire to (http:\/\/127\.0\.0\.1:\d+\/#key=[a-f0-9]+)/g)];
+            const matches = [...diagnostics.matchAll(/Connect Spotfire to (http:\/\/127\.0\.0\.1:\d+\/#[a-f0-9]{4}-[a-f0-9]{4})/g)];
             if (matches.length > 1) {
                 url = new URL(matches.at(-1)[1]);
                 break;
@@ -344,7 +344,7 @@ describe("development MCP connection", function () {
         browser = new WebSocket(`ws://${url.host}/mcp-relay`);
         await once(browser, "open");
         const attached = once(browser, "message");
-        browser.send(JSON.stringify({ type: "attach", version: 2, key: url.hash.slice(5) }));
+        browser.send(JSON.stringify({ type: "attach", version: 2, key: url.hash.slice(1) }));
         assert.equal(JSON.parse((await attached)[0].toString()).type, "attached");
     });
 

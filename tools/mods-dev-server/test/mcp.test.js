@@ -50,7 +50,7 @@ describe("MCP relay spike", function () {
         const address = new Promise(resolve => {
             transport.stderr.on("data", chunk => {
                 diagnostics += chunk;
-                const match = /Connect Spotfire to (http:\/\/127\.0\.0\.1:\d+\/#key=[a-f0-9]+)/.exec(diagnostics);
+                const match = /Connect Spotfire to (http:\/\/127\.0\.0\.1:\d+\/#[a-f0-9]{4}-[a-f0-9]{4})/.exec(diagnostics);
                 if (match) {
                     resolve(new URL(match[1]));
                 }
@@ -73,7 +73,7 @@ describe("MCP relay spike", function () {
         assert.deepEqual(protocolErrors.map(error => error.message), []);
     });
 
-    async function attach(key = connection.hash.slice("#key=".length), version = 1, origin = "http://localhost") {
+    async function attach(key = connection.hash.slice(1), version = 1, origin = "http://localhost") {
         const socket = new WebSocket(`ws://${connection.host}/mcp-relay`, origin === null ? {} : { origin });
         sockets.push(socket);
         await once(socket, "open");
@@ -84,7 +84,7 @@ describe("MCP relay spike", function () {
 
     async function nextPairingUrl(previous) {
         for (let i = 0; i < 100; i++) {
-            const matches = [...diagnostics.matchAll(/Connect Spotfire to (http:\/\/127\.0\.0\.1:\d+\/#key=[a-f0-9]+)/g)];
+            const matches = [...diagnostics.matchAll(/Connect Spotfire to (http:\/\/127\.0\.0\.1:\d+\/#[a-f0-9]{4}-[a-f0-9]{4})/g)];
             const next = matches.at(-1)?.[1];
             if (next && next !== previous.href) {
                 connection = new URL(next);
@@ -315,7 +315,7 @@ describe("MCP relay spike", function () {
     });
 
     it("requires the pairing key without consuming the target slot on rejection", async () => {
-        const key = connection.hash.slice("#key=".length);
+        const key = connection.hash.slice(1);
         const wrongKey = (key[0] === "0" ? "1" : "0") + key.slice(1);
         for (const invalidKey of [undefined, "wrong", wrongKey]) {
             const socket = new WebSocket(`ws://${connection.host}/mcp-relay`, { origin: "https://unconfigured.example" });
@@ -327,6 +327,27 @@ describe("MCP relay spike", function () {
         }
         const { reply } = await attach(key, 1, "https://unconfigured.example");
         assert.equal(JSON.parse((await reply)[0].toString()).type, "attached");
+    });
+
+    it("prints a short key after a bare # and stops accepting it after five refused pairings", async () => {
+        assert.match(connection.hash, /^#[a-f0-9]{4}-[a-f0-9]{4}$/);
+        const key = connection.hash.slice(1);
+        const wrongKey = (key[0] === "0" ? "1" : "0") + key.slice(1);
+        for (let i = 0; i < 5; i++) {
+            const socket = new WebSocket(`ws://${connection.host}/mcp-relay`);
+            sockets.push(socket);
+            await once(socket, "open");
+            const closed = once(socket, "close");
+            socket.send(JSON.stringify({ type: "attach", version: 1, key: wrongKey }));
+            assert.equal((await closed)[0], 1008);
+        }
+        assert.match(diagnostics, /refused 5 times: this pairing URL no longer works/);
+        const socket = new WebSocket(`ws://${connection.host}/mcp-relay`);
+        sockets.push(socket);
+        await once(socket, "open");
+        const closed = once(socket, "close");
+        socket.send(JSON.stringify({ type: "attach", version: 1, key }));
+        assert.equal((await closed)[0], 1008, "the right key no longer pairs");
     });
 
     it("pairs with the URL key from changing browser origins without origin configuration", async () => {
@@ -385,6 +406,118 @@ describe("MCP relay spike", function () {
         assert.match(diagnostics, /Spotfire tool write_document called: it changes the open analysis/);
     });
 
+    /**
+     * A Spotfire with the undo tools: get_undo_state returns a new state each time, undo_to_state answers with
+     * `undoResult` (its state argument is recorded), anything else succeeds.
+     */
+    async function spotfireWithUndo(undoResult = state => ({
+        content: [{ type: "text", text: "The analysis is back as it was." }],
+        structuredContent: { undone: true, undoState: state, notUndone: [] }, isError: false
+    })) {
+        const { socket, reply } = await attach(undefined, 2);
+        const { generation } = JSON.parse((await reply)[0].toString());
+        const tool = (name, readOnlyHint) => ({
+            name, description: name, inputSchema: { type: "object", properties: {} },
+            annotations: { readOnlyHint, destructiveHint: !readOnlyHint }
+        });
+        const tools = [tool("read_document", true), tool("write_document", false), tool("ask_spotfire", false),
+            tool("get_undo_state", true), tool("undo_to_state", false)];
+        const calls = [];
+        let states = 0;
+        socket.on("message", data => {
+            const message = JSON.parse(data.toString());
+            const name = message.params?.name;
+            if (message.method === "tools/call") {
+                calls.push({ name, arguments: message.params.arguments });
+            }
+            const result = message.method === "tools/list" ? { tools }
+                : name === "get_undo_state" ? { content: [{ type: "text", text: `s${++states}` }], structuredContent: { undoState: `s${states}` }, isError: false }
+                    : name === "undo_to_state" ? undoResult(message.params.arguments.state)
+                        : { content: [{ type: "text", text: `${name} done` }], isError: false };
+            socket.send(JSON.stringify({ type: "result", generation, id: message.id, result }));
+        });
+        return { calls };
+    }
+
+    it("runs ask_spotfire as a test: notes the undo state, leaves the changes for inspection, and undoes them at end_test", async () => {
+        await client.close();
+        await start([]);
+        const { calls } = await spotfireWithUndo();
+        const listed = (await client.listTools()).tools;
+        assert.deepEqual(listed.map(t => t.name), ["read_document", "ask_spotfire", "get_undo_state", "end_test", "relay_probe"]);
+        assert.match(listed.find(t => t.name === "ask_spotfire").description, /each call is a test/);
+
+        const asked = await client.callTool({ name: "ask_spotfire", arguments: { message: "Add a chart" } });
+        assert.equal(asked.content[0].text, "ask_spotfire done");
+        assert.match(asked.content.at(-1).text, /until you call end_test/);
+        assert.deepEqual(calls.map(c => c.name), ["get_undo_state", "ask_spotfire"]);
+        assert.match(diagnostics, /Test opened by ask_spotfire/);
+        // Inspecting is fine; changing the analysis otherwise is still refused during the test.
+        await client.callTool({ name: "read_document", arguments: {} });
+        await assert.rejects(client.callTool({ name: "write_document", arguments: {} }), /--allow-changes/);
+
+        const ended = await client.callTool({ name: "end_test", arguments: {} });
+        assert.equal(ended.isError, false);
+        assert.deepEqual(ended.structuredContent, { undone: true, notUndone: [] });
+        assert.deepEqual(calls.at(-1), { name: "undo_to_state", arguments: { state: "s1" } });
+        assert.match(diagnostics, /Test ended \(the agent ended it\): its changes are undone\./);
+        assert.equal((await client.callTool({ name: "end_test", arguments: {} })).content[0].text, "No test is open.");
+    });
+
+    it("ends an open test before the next ask_spotfire, after the time limit, and reports what undo can't take back", async () => {
+        await client.close();
+        await start(["--test-minutes", "0.01"]);
+        const { calls } = await spotfireWithUndo(state => ({
+            content: [{ type: "text", text: "back, except saving a skill" }],
+            structuredContent: { undone: true, undoState: state, notUndone: ["ask_spotfire: save_skill"] }, isError: false
+        }));
+        await client.callTool({ name: "ask_spotfire", arguments: { message: "first" } });
+        await client.callTool({ name: "ask_spotfire", arguments: { message: "second" } });
+        assert.deepEqual(calls.map(c => c.name),
+            ["get_undo_state", "ask_spotfire", "undo_to_state", "get_undo_state", "ask_spotfire"]);
+        assert.match(diagnostics, /Test ended \(a new ask_spotfire started\): its changes are undone, except: ask_spotfire: save_skill\./);
+        // 0.01 minutes: the second test ends by itself.
+        for (let i = 0; i < 100 && !/minutes passed/.test(diagnostics); i++) {
+            await new Promise(resolve => setTimeout(resolve, 20));
+        }
+        assert.match(diagnostics, /Test ended \(0\.01 minutes passed\)/);
+        assert.deepEqual(calls.at(-1), { name: "undo_to_state", arguments: { state: "s2" } });
+    });
+
+    it("reports a test whose changes Spotfire refuses to undo, and doesn't send the next ask_spotfire", async () => {
+        await client.close();
+        await start([]);
+        const { calls } = await spotfireWithUndo(() => ({
+            content: [{ type: "text", text: "Something other than this connection has changed the analysis." }], isError: true
+        }));
+        await client.callTool({ name: "ask_spotfire", arguments: { message: "first" } });
+        await assert.rejects(client.callTool({ name: "ask_spotfire", arguments: { message: "second" } }),
+            /could not be undone, so ask_spotfire was not sent.*Ask the user/);
+        assert.equal(calls.filter(c => c.name === "ask_spotfire").length, 1);
+        assert.match(diagnostics, /its changes could not be undone: Something other than this connection/);
+    });
+
+    it("keeps ask_spotfire as it is with --allow-changes", async () => {
+        const { calls } = await spotfireWithUndo();
+        const listed = (await client.listTools()).tools.map(t => t.name);
+        assert.ok(listed.includes("undo_to_state") && !listed.includes("end_test"));
+        await client.callTool({ name: "ask_spotfire", arguments: { message: "keep it" } });
+        assert.deepEqual(calls.map(c => c.name), ["ask_spotfire"]);
+    });
+
+    it("ends an open test when its client disconnects and the server stops", async () => {
+        await client.close();
+        await start([]);
+        const { calls } = await spotfireWithUndo();
+        await client.callTool({ name: "ask_spotfire", arguments: { message: "first" } });
+        await client.close();
+        for (let i = 0; i < 100 && !calls.some(c => c.name === "undo_to_state"); i++) {
+            await new Promise(resolve => setTimeout(resolve, 20));
+        }
+        assert.deepEqual(calls.at(-1), { name: "undo_to_state", arguments: { state: "s1" } });
+        client = undefined;
+    });
+
     it("honors an explicitly configured optional browser-origin restriction", async () => {
         await client.close();
         await start(["--origin", "http://localhost"]);
@@ -431,7 +564,7 @@ describe("MCP relay spike", function () {
         sockets.push(second);
         await once(second, "open");
         const closed = once(second, "close");
-        second.send(JSON.stringify({ type: "attach", version: 1, key: connection.hash.slice("#key=".length) }));
+        second.send(JSON.stringify({ type: "attach", version: 1, key: connection.hash.slice(1) }));
         assert.equal((await closed)[0], 1008);
         await assert.rejects(client.readResource({ uri }), /timed out/);
     });
@@ -448,7 +581,7 @@ describe("MCP relay spike", function () {
         sockets.push(replay);
         await once(replay, "open");
         const refused = once(replay, "close");
-        replay.send(JSON.stringify({ type: "attach", version: 2, key: previous.hash.slice(5) }));
+        replay.send(JSON.stringify({ type: "attach", version: 2, key: previous.hash.slice(1) }));
         assert.equal((await refused)[0], 1008);
         const next = await attach(undefined, 2);
         assert.equal(JSON.parse((await next.reply)[0].toString()).type, "attached");

@@ -24,6 +24,20 @@ const resourceUri = "spotfire-relay://spike/probe";
 const logger = new Console({ stdout: process.stderr, stderr: process.stderr });
 const pairingLifetime = 5 * 60 * 1000;
 
+/** Spotfire's tools for an end-to-end test: the assistant's turn, and undoing what came through this connection. */
+const undoTools = { ask: "ask_spotfire", get: "get_undo_state", undo: "undo_to_state" };
+
+/** The relay's own tool that ends the test ask_spotfire opened. */
+const endTestTool = {
+    name: "end_test",
+    description: "Ends the test that ask_spotfire opened: undoes the changes made through this development server since, "
+        + "so the user's analysis is back as it was. Call it when you have inspected the result. Lists the steps undo "
+        + "could not take back (such as saving a skill or reloading data): tell the user about them. If the user "
+        + "changed the analysis meanwhile, nothing is undone: ask the user what to do.",
+    inputSchema: { type: "object", properties: {}, additionalProperties: false },
+    annotations: { readOnlyHint: false, destructiveHint: false }
+};
+
 /**
  * Copies text to the clipboard with the platform's clipboard command, unless SPOTFIRE_MODS_NO_CLIPBOARD is set.
  * Resolves false when there is no clipboard (e.g. over SSH or in a container); never rejects.
@@ -63,7 +77,8 @@ async function main() {
             status: { type: "boolean", default: false },
             stop: { type: "boolean", default: false },
             pair: { type: "boolean", default: false },
-            "allow-changes": { type: "boolean", default: false }
+            "allow-changes": { type: "boolean", default: false },
+            "test-minutes": { type: "string", default: "10" }
         }
     });
     const commands = /** @type {const} */ (["status", "stop", "pair"]).filter(name => values[name]);
@@ -86,6 +101,10 @@ async function main() {
     if (!Number.isInteger(port) || port < 0 || port > 65535
         || !Number.isInteger(timeout) || timeout < 1 || timeout > 600000) {
         throw new Error("Specify --port 0..65535 and --timeout 1..600000 ms.");
+    }
+    const testMinutes = Number(values["test-minutes"]);
+    if (!(testMinutes > 0 && testMinutes <= 120)) {
+        throw new Error("Specify --test-minutes above 0 and at most 120.");
     }
     const origins = values.origin || [];
     if (values.dev) {
@@ -117,10 +136,21 @@ async function main() {
     const modTools = new Set(["connect_mod", "run_verification", "get_mod_status", "get_mod_log"]);
     /** @type {Map<string, boolean> | undefined} Spotfire's tools by name: whether each changes the analysis. */
     let changingTools;
+    /**
+     * Whether ask_spotfire runs as a test: without --allow-changes, when Spotfire can undo what came through this
+     * connection (get_undo_state, undo_to_state). The server notes the undo state before the assistant's turn, leaves
+     * its changes for the agent to inspect, and undoes them when the test ends.
+     */
+    let testsAvailable = false;
+    /** @type {{ state: string, client: Server, timer: NodeJS.Timeout, reminder: NodeJS.Timeout } | undefined} */
+    let test;
     let attachedClients = 0;
     /** @type {string | undefined} */
     let key;
     let keyExpiresAt = 0;
+    /** Pairings refused while the current key was valid: after maxRefusedPairings, the key stops working. */
+    let refusedPairings = 0;
+    const maxRefusedPairings = 5;
     /** @type {NodeJS.Timeout | undefined} */
     let keyTimer;
 
@@ -133,7 +163,10 @@ async function main() {
             throw new Error("No TCP address for relay.");
         }
         clearTimeout(keyTimer);
-        key = randomBytes(32).toString("hex");
+        // Short enough to read out or type: 32 bits, and a few wrong tries end it (see refusedPairings).
+        const random = randomBytes(4).toString("hex");
+        key = `${random.slice(0, 4)}-${random.slice(4)}`;
+        refusedPairings = 0;
         keyExpiresAt = Date.now() + pairingLifetime;
         keyTimer = setTimeout(() => {
             key = undefined;
@@ -144,7 +177,7 @@ async function main() {
                     : "Pairing URL expired. Restart the relay to generate a new URL.");
         }, pairingLifetime);
         keyTimer.unref();
-        const url = `http://127.0.0.1:${address.port}/#key=${key}`;
+        const url = `http://127.0.0.1:${address.port}/#${key}`;
         logger.log("Connect Spotfire to %s", url);
         void copyToClipboard(url).then(copied => copied && logger.log("The pairing URL is on the clipboard."));
         return url;
@@ -173,6 +206,10 @@ async function main() {
         stopping = true;
         clearTimeout(keyTimer);
         key = undefined;
+        if (test) {
+            // Before the connection to Spotfire goes: undo works only through it.
+            await Promise.race([endTest("the development server is stopping"), new Promise(resolve => setTimeout(resolve, 5000).unref())]);
+        }
         closeLocal?.();
         failPending("Relay stopped.");
         for (const socket of sockets.clients) {
@@ -254,6 +291,8 @@ async function main() {
                 } else {
                     issuePairingKey();
                 }
+            } else if (message === "keep-test") {
+                keepTest();
             }
         });
         process.once("disconnect", () => { void stop(); });
@@ -283,6 +322,10 @@ async function main() {
                 target = undefined;
                 generation = undefined;
                 failPending("Spotfire disconnected; request outcome is unknown. Do not retry mutations automatically.");
+                if (test) {
+                    closeTest();
+                    logger.log("Spotfire disconnected while a test was open: its changes stay in the analysis. Undo them in Spotfire if you don't want them.");
+                }
                 toolsChanged();
                 logger.log("Spotfire relay disconnected.");
                 issuePairingKey();
@@ -306,6 +349,14 @@ async function main() {
                 if (message.type !== "attach" || ![1, 2].includes(message.version)
                     || !expected.length || supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) {
                     socket.close(1008, "Pairing refused.");
+                    if (expected.length && ++refusedPairings >= maxRefusedPairings) {
+                        key = undefined;
+                        clearTimeout(keyTimer);
+                        logger.log("Pairing was refused %d times: this pairing URL no longer works. %s", refusedPairings,
+                            values.dev && process.connected
+                                ? "Press R here, or run `npm run dev:pair`, for a new URL."
+                                : values.dev ? "Run `npm run dev:pair` for a new URL." : "Restart the relay for a new URL.");
+                    }
                     return;
                 }
                 if (target) {
@@ -368,7 +419,10 @@ async function main() {
         mcp.onclose = () => {
             clients.delete(mcp);
             if (!values.dev) {
+                // stop() ends an open test before it closes the connection to Spotfire.
                 void stop();
+            } else if (test?.client === mcp) {
+                void endTest("the agent's MCP client disconnected");
             }
         };
         mcp.onerror = error => logger.error("MCP transport error:", error.message);
@@ -378,10 +432,10 @@ async function main() {
             const listed = generation
                 ? ListToolsResultSchema.parse(await forward("tools/list", {}, extra.signal)).tools : [];
             const documentTools = generation ? offered(listed) : [];
-            if (documentTools.some(tool => tool.name === "relay_probe")) {
-                throw new McpError(ErrorCode.InternalError, "Document catalogue uses the reserved relay_probe name.");
+            if (documentTools.some(tool => tool.name === "relay_probe" || tool.name === endTestTool.name)) {
+                throw new McpError(ErrorCode.InternalError, "Document catalogue uses a name reserved by the relay.");
             }
-            return { tools: [...documentTools, {
+            return { tools: [...documentTools, ...(testsAvailable ? [endTestTool] : []), {
                 name: "relay_probe",
                 description: "Diagnostic spike only: send a nonce through the paired Spotfire browser to C# and return its receipt. Does not modify the analysis.",
                 inputSchema: { type: "object", properties: {}, additionalProperties: false },
@@ -403,8 +457,14 @@ async function main() {
             return { contents: [{ uri: resourceUri, mimeType: "application/json", text }] };
         });
         mcp.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
+            if (request.params.name === endTestTool.name) {
+                return endTestResult(await endTest("the agent ended it"));
+            }
             if (request.params.name !== "relay_probe") {
                 await checkCall(request.params.name, extra.signal);
+                if (request.params.name === undoTools.ask && testsAvailable) {
+                    return await askAsTest(request.params, mcp, extra.signal);
+                }
                 return CallToolResultSchema.parse(await forward("tools/call", request.params, extra.signal));
             }
             if (Object.keys(request.params.arguments || {}).length !== 0) {
@@ -438,12 +498,29 @@ async function main() {
         }
         changingTools = new Map(tools.map(tool =>
             [tool.name, marked && tool.annotations?.readOnlyHint !== true && !modTools.has(tool.name)]));
-        return allowChanges ? tools : tools.filter(tool => !changingTools?.get(tool.name));
+        const names = new Set(tools.map(tool => tool.name));
+        const couldTest = testsAvailable;
+        testsAvailable = !allowChanges && Object.values(undoTools).every(name => names.has(name));
+        if (testsAvailable && !couldTest) {
+            logger.log("ask_spotfire runs as a test: its changes are undone when the test ends.");
+        }
+        if (allowChanges) {
+            return tools;
+        }
+        return tools
+            .filter(tool => !changingTools?.get(tool.name) || (testsAvailable && tool.name === undoTools.ask))
+            .map(tool => tool.name === undoTools.ask
+                ? { ...tool, description: `${tool.description ?? ""}\n\nOn this development server each call is a test: `
+                    + "the assistant's changes stay in the analysis for you to inspect with the read-only tools until you "
+                    + `call end_test, which undoes them, or until ${testMinutes} minutes pass, your MCP client disconnects `
+                    + "or the server stops. A new ask_spotfire ends the open test first. Other tools that change the "
+                    + "analysis stay unavailable during a test." }
+                : tool);
     }
 
     /**
      * Refuses a tool that changes the analysis unless the server was started with --allow-changes, also when the
-     * caller never listed the tools; says so in the dev terminal either way.
+     * caller never listed the tools; says so in the dev terminal either way. ask_spotfire passes when it runs as a test.
      * @param {string} name
      * @param {AbortSignal} signal
      */
@@ -457,13 +534,132 @@ async function main() {
         if ((changingTools === undefined || !changingTools.has(name)) && generation) {
             offered(ListToolsResultSchema.parse(await forward("tools/list", {}, signal)).tools);
         }
-        if (!changingTools?.get(name)) {
+        if (!changingTools?.get(name) || (testsAvailable && name === undoTools.ask)) {
             return;
         }
         logger.log("Refused Spotfire tool %s: it changes the open analysis. Start with `npm run dev -- --allow-changes` to allow it.", name);
         throw new McpError(ErrorCode.InvalidRequest,
             `${name} changes the open analysis for good, so this development server doesn't offer it. The user can `
             + "allow such tools by starting it with `npm run dev -- --allow-changes`.");
+    }
+
+    /**
+     * ask_spotfire as a test: notes the analysis's undo state, runs the assistant's turn and leaves its changes open
+     * until the test ends. A test still open is ended first.
+     * @param {{ name: string, arguments?: Record<string, unknown> }} params
+     * @param {Server} client
+     * @param {AbortSignal} signal
+     */
+    async function askAsTest(params, client, signal) {
+        if (test) {
+            const ended = await endTest("a new ask_spotfire started");
+            if (!ended.undone) {
+                throw new McpError(ErrorCode.InvalidRequest,
+                    `The open test's changes could not be undone, so ask_spotfire was not sent: ${ended.message} Ask the user what to do.`);
+            }
+        }
+        const noted = CallToolResultSchema.parse(await forward("tools/call", { name: undoTools.get, arguments: {} }, signal));
+        const state = /** @type {{ undoState?: unknown } | undefined} */ (noted.structuredContent)?.undoState;
+        if (noted.isError || typeof state !== "string") {
+            throw new McpError(ErrorCode.InternalError,
+                `Could not note the analysis's undo state, so ask_spotfire was not sent: ${textOf(noted) || "no undo state"}`);
+        }
+        try {
+            const result = CallToolResultSchema.parse(await forward("tools/call", params, signal));
+            openTest(state, client);
+            return {
+                ...result,
+                content: [...result.content, {
+                    type: "text",
+                    text: `This was a test: the changes stay in the analysis until you call end_test, which undoes them `
+                        + `(or ${testMinutes} minutes pass). Inspect them with the read-only tools first.`
+                }]
+            };
+        } catch (error) {
+            // The turn may have changed the analysis before it failed or timed out: undo whatever it did.
+            openTest(state, client);
+            throw error;
+        }
+    }
+
+    /**
+     * @param {string} state
+     * @param {Server} client
+     */
+    function openTest(state, client) {
+        const reminder = setInterval(() => logger.log(
+            "A test is still open: the analysis has the assistant's test changes. If you edit the analysis now, they "
+            + "can't be undone automatically.%s", values.dev && process.connected ? " Press K to keep them." : ""), 2 * 60 * 1000);
+        const timer = setTimeout(() => void endTest(`${testMinutes} minutes passed`), testMinutes * 60 * 1000);
+        reminder.unref();
+        timer.unref();
+        test = { state, client, timer, reminder };
+        logger.log("Test opened by ask_spotfire: the analysis has the assistant's changes until the agent ends the test "
+            + "or %d minutes pass; then they are undone. Don't edit the analysis meanwhile, or they can't be undone "
+            + "automatically.%s", testMinutes, values.dev && process.connected ? " Press K to keep them." : "");
+    }
+
+    function closeTest() {
+        if (test) {
+            clearTimeout(test.timer);
+            clearInterval(test.reminder);
+            test = undefined;
+        }
+    }
+
+    function keepTest() {
+        if (!test) {
+            logger.log("No test is open.");
+            return;
+        }
+        closeTest();
+        logger.log("Kept the test changes: they stay in the analysis.");
+    }
+
+    /**
+     * Undoes the open test's changes through Spotfire's undo_to_state.
+     * @param {string} reason
+     * @returns {Promise<{ undone: boolean, message: string, notUndone?: string[], none?: boolean }>}
+     */
+    async function endTest(reason) {
+        if (!test) {
+            return { undone: false, none: true, message: "No test is open." };
+        }
+        const { state } = test;
+        closeTest();
+        try {
+            const result = CallToolResultSchema.parse(await forward("tools/call",
+                { name: undoTools.undo, arguments: { state } }, new AbortController().signal));
+            const message = textOf(result);
+            if (result.isError) {
+                logger.log("Test ended (%s), but its changes could not be undone: %s Undo them in Spotfire if you don't want them.", reason, message);
+                return { undone: false, message };
+            }
+            const notUndone = /** @type {{ notUndone?: unknown } | undefined} */ (result.structuredContent)?.notUndone;
+            const left = Array.isArray(notUndone) ? notUndone.map(String) : [];
+            logger.log(left.length
+                ? `Test ended (${reason}): its changes are undone, except: ${left.join(", ")}.`
+                : `Test ended (${reason}): its changes are undone.`);
+            return { undone: true, message, notUndone: left };
+        } catch (error) {
+            const message = /** @type {Error} */ (error).message;
+            logger.log("Test ended (%s), but its changes could not be undone: %s Undo them in Spotfire if you don't want them.", reason, message);
+            return { undone: false, message };
+        }
+    }
+
+    /** @param {{ undone: boolean, message: string, notUndone?: string[], none?: boolean }} ended */
+    function endTestResult(ended) {
+        return {
+            content: [{ type: "text", text: ended.none ? "No test is open." : ended.message }],
+            structuredContent: { undone: ended.undone, notUndone: ended.notUndone ?? [] },
+            isError: !ended.undone && !ended.none
+        };
+    }
+
+    /** @param {{ content?: { type: string, text?: string }[] }} result */
+    function textOf(result) {
+        return (result.content ?? []).filter(c => c.type === "text").map(c => c.text).join(" ").trim();
     }
 
     /**

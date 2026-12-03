@@ -98,7 +98,7 @@ Verify each script and skill you write or change, level by level; don't go on un
       from the project folder: in a terminal the user can see if your client has one (e.g. VS Code), otherwise as a
       background command whose output you can read. Don't start a second one; `npm run dev:stop` stops it.
    2. **Have the user pair it,** unless `npm run dev:status` says Spotfire is connected. Show the user the whole
-      `Connect Spotfire to http://127.0.0.1:<port>/#key=…` line, key included (Spotfire needs the key to pair, and the
+      `Connect Spotfire to http://127.0.0.1:<port>/#…` line, key included (Spotfire needs the key to pair, and the
       URL works only on this machine), and ask them to pair it in Spotfire's Mods development panel. If you can't read
       the line `npm run dev` printed, or it is more than five minutes old, run `npm run dev:pair`: it prints a new one
       and puts it on the user's clipboard. Keep the URL out of files, commits and anything else you write. End your
@@ -110,7 +110,7 @@ Verify each script and skill you write or change, level by level; don't go on un
       user to restart the `spotfire` MCP server, end your turn and wait** (VS Code: Command Palette → *MCP: List
       Servers* → `spotfire` → *Restart*; other clients: their MCP server list).
    4. **Run the scripts.** Call `connect_mod` with the server URL from `npm run dev:status` (`http://127.0.0.1:<port>/`,
-      never with a `#key=...` fragment), again after every manifest change. Then `run_verification` with the mod's
+      never with the key after the `#`), again after every manifest change. Then `run_verification` with the mod's
       `id`, the script id and its arguments; pass a data table as its address (`/Analysis/Data/Tables[...]`, from the
       tool that searches the analysis's entities, currently `search_entities`, with `Type: "DataTable"`), never its
       name. `npm run dev` builds with an inline source map, so `Script.SourceStack` points to your TypeScript lines;
@@ -121,11 +121,14 @@ Verify each script and skill you write or change, level by level; don't go on un
 3. **Level 3, transactional:** `run_verification` runs an action script in a transaction and undoes it. Check the
    change before it is undone with an assertion script (`assertionScriptId`, a script of the same mod that throws when
    the change is wrong) or a rendered image (`render`).
-4. **End to end (optional, only with the user's consent):** if Spotfire offers a tool that sends a request to its
-   assistant (currently `ask_spotfire`), it can run a skill as a user would: the assistant picks the skill and runs
-   its scripts. Unlike Levels 2–3, **this changes the open analysis for real and is not undone**, so ask the user
-   first, then tell them what it added. The development server offers it only when the user started it with
-   `npm run dev -- --allow-changes`; skip this level when the tool isn't there.
+4. **End to end (optional):** if Spotfire offers a tool that sends a request to its assistant (currently
+   `ask_spotfire`), it can run a skill as a user would: the assistant picks the skill and runs its scripts. When the
+   development server also offers `end_test`, each such request is a **test**: the assistant's changes stay in the
+   analysis while you inspect them with the read-only tools (and render), and `end_test` undoes them. Tell the user
+   before you start one (they see the changes in Spotfire meanwhile), end it as soon as you have checked the result,
+   and tell the user anything `end_test` reports it could not undo. Without `end_test` (the user started the server
+   with `npm run dev -- --allow-changes`), **the changes are real and not undone**: ask the user first, then tell them
+   what it added. Skip this level when the tool isn't there.
 
 Use the fallback below **only after** the user has said they can't pair, or the tools are still missing after a
 restart. If Spotfire's tools are **not available or the connection fails**, don't stop; tell the user:

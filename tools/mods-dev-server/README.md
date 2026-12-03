@@ -60,9 +60,11 @@ permission to export data. Cancellation requests stop the assistant turn. Analys
 excluded.
 Mod downloads use the browser-mediated connection described below.
 
-For an AI-plugin starter project, run `npm run dev`. It starts the watchers and relay and prints the private pairing URL in the terminal. It also copies the URL to the clipboard, when the machine has one (`clip`, `pbcopy`, `wl-copy` or `xclip`), so it can be pasted straight into Spotfire; set `SPOTFIRE_MODS_NO_CLIPBOARD=1` to turn that off, e.g. to keep pairing URLs out of clipboard history or in unattended runs. The project's MCP configuration attaches the agent to that same server. The URL is valid for one connection and expires after five minutes. On disconnect a new URL is printed; press R in the terminal, or run `npm run dev:pair` in any terminal, to replace an unused or expired URL. Stop the command with Ctrl+C, or with `npm run dev:stop` from any terminal.
+For an AI-plugin starter project, run `npm run dev`. It starts the watchers and relay and prints the private pairing URL in the terminal, e.g. `http://127.0.0.1:61263/#a56b-12ca`: the server's address, then its pairing key after the `#` (Spotfire builds before 3 Dec 2026 need the older `#key=` form). It also copies the URL to the clipboard, when the machine has one (`clip`, `pbcopy`, `wl-copy` or `xclip`), so it can be pasted straight into Spotfire; set `SPOTFIRE_MODS_NO_CLIPBOARD=1` to turn that off, e.g. to keep pairing URLs out of clipboard history or in unattended runs. The project's MCP configuration attaches the agent to that same server. The URL is valid for one connection and expires after five minutes; after five refused pairings (a wrong key) it stops working. On disconnect a new URL is printed; press R in the terminal, or run `npm run dev:pair` in any terminal, to replace an unused, expired or refused URL. Stop the command with Ctrl+C, or with `npm run dev:stop` from any terminal.
 
-**Which Spotfire tools the relay offers.** By default, Spotfire's read-only tools and the mod development tools (`connect_mod`, `run_verification`, whose changes are undone, `get_mod_status`, `get_mod_log`). Tools that change the open analysis for good, such as `ask_spotfire`, `invoke_verb` or `configure_entity`, are offered only when the server is started with `npm run dev -- --allow-changes`; otherwise a call to one is refused, even from a client that never listed the tools. This is because any program of the same user can attach to the relay, including an agent's shell, which the coding client's tool approvals never see. The terminal says which mode it runs in, and logs each MCP client that attaches or detaches, each refused call and, with `--allow-changes`, each call that changes the analysis. Requests to Spotfire are queued: Spotfire runs one at a time, and a coding client's parallel calls wait their turn.
+**Which Spotfire tools the relay offers.** By default, Spotfire's read-only tools and the mod development tools (`connect_mod`, `run_verification`, whose changes are undone, `get_mod_status`, `get_mod_log`). Tools that change the open analysis for good, such as `invoke_verb` or `configure_entity`, are offered only when the server is started with `npm run dev -- --allow-changes`; otherwise a call to one is refused, even from a client that never listed the tools. This is because any program of the same user can attach to the relay, including an agent's shell, which the coding client's tool approvals never see. The terminal says which mode it runs in, and logs each MCP client that attaches or detaches, each refused call and, with `--allow-changes`, each call that changes the analysis. Requests to Spotfire are queued: Spotfire runs one at a time, and a coding client's parallel calls wait their turn.
+
+**End-to-end tests with `ask_spotfire`.** When Spotfire can undo what came through the relay (its `get_undo_state` and `undo_to_state` tools), `ask_spotfire`, which sends a request to Spotfire's assistant, is offered by default as a test. The server notes the analysis's undo state, runs the assistant's turn and leaves its changes for the agent to inspect with the read-only tools. The test ends when the agent calls the server's `end_test` tool, when the next `ask_spotfire` starts, after `--test-minutes` (10 by default), when the agent's MCP client disconnects or when the server stops; then the changes are undone. While a test is open the terminal reminds you that the analysis has test changes: if you edit the analysis meanwhile, Spotfire refuses to undo them, so your edits are never lost, and the terminal says so. Press K in the terminal to keep the changes of the open test. What undo can't take back, such as a saved skill or reloaded data, is listed to the agent and in the terminal. With `--allow-changes`, `ask_spotfire` keeps its changes and isn't a test. A Spotfire without the undo tools offers `ask_spotfire` only with `--allow-changes`.
 
 Each project has its own development server, on a free port. To find it from any terminal in the project:
 
@@ -117,12 +119,12 @@ Wildcards are not supported. Existing configurations with `--origin` retain
 their restriction; omit it for key-only pairing.
 
 For slower tools, `--timeout` can be increased up to 600000 milliseconds. Only one backend operation
-runs at a time; concurrent calls fail as busy. Requests are limited to 64 KiB
+runs at a time; the relay queues concurrent calls so they wait their turn. Requests are limited to 64 KiB
 and backend results to 4 MiB. Disconnect and timeout request cooperative
 cancellation, not rollback; check a mutation's outcome before retrying.
 
 1. Start the development command. Its terminal output contains a fresh
-   `http://127.0.0.1:<port>/#key=...` connection URL. Allow the configured MCP server to start if prompted.
+   `http://127.0.0.1:<port>/#<key>` connection URL. Allow the configured MCP server to start if prompted.
 2. In a **spike-enabled** Spotfire client, open Mods development and connect to
    that URL. Keep the key private. No manifest or AI configuration is required.
 3. Read the MCP resource `spotfire-relay://spike/probe`. It returns a nonce,
@@ -147,7 +149,7 @@ manifest serving, snapshots and literal `reload` messages on `/live-reload`.
 The private pairing URL connects MCP and, if the paired folder has a
 `mod-manifest.json`, loads that mod once. To pair with a nested manifest, keep
 the fragment on that manifest's URL, for example
-`http://127.0.0.1:8090/dist/mod-manifest.json#key=...`. The key never goes into
+`http://127.0.0.1:8090/dist/mod-manifest.json#<key>`. The key never goes into
 an HTTP request. A URL without the key connects the mod as before, without
 pairing.
 
