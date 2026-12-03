@@ -408,12 +408,64 @@ async function main() {
     }
 
     /**
+     * Spotfire runs one relay request at a time and refuses the next while one runs ("Another relay request is
+     * running"), and coding clients send tool calls in parallel. Requests wait their turn here instead: each is sent
+     * when the one before it has finished, and its timeout starts when it is sent.
+     */
+    let queueTail = Promise.resolve();
+    let queued = 0;
+
+    /**
      * @param {string | undefined} method
      * @param {Record<string, unknown>} params
      * @param {AbortSignal} signal
      * @returns {Promise<unknown>}
      */
     async function forward(method, params, signal) {
+        if (!target || target.readyState !== WebSocket.OPEN) {
+            throw new McpError(ErrorCode.InternalError, "No Spotfire analysis is connected.");
+        }
+        if (method && !generation) {
+            throw new McpError(ErrorCode.InternalError, "Reconnect Spotfire using relay protocol version 2 for document tools.");
+        }
+        if (signal.aborted) {
+            throw new McpError(ErrorCode.InternalError, "Relay request already cancelled.");
+        }
+        if (queued >= 16) {
+            throw new McpError(ErrorCode.InternalError, "Too many pending relay requests.");
+        }
+        queued++;
+        const previous = queueTail;
+        /** @type {() => void} */
+        let release = () => {};
+        queueTail = new Promise(resolve => (release = resolve));
+        try {
+            await new Promise((resolve, reject) => {
+                const cancelled = () => reject(new McpError(ErrorCode.InternalError,
+                    "Relay request cancelled before it was sent; the analysis is unchanged."));
+                const waited = setTimeout(() => reject(new McpError(ErrorCode.InternalError,
+                    "Spotfire was busy with other relay requests for too long; this one was not sent.")), timeout);
+                signal.addEventListener("abort", cancelled, { once: true });
+                previous.then(() => {
+                    clearTimeout(waited);
+                    signal.removeEventListener("abort", cancelled);
+                    resolve(undefined);
+                });
+            });
+            return await send(method, params, signal);
+        } finally {
+            queued--;
+            release();
+        }
+    }
+
+    /**
+     * @param {string | undefined} method
+     * @param {Record<string, unknown>} params
+     * @param {AbortSignal} signal
+     * @returns {Promise<unknown>}
+     */
+    async function send(method, params, signal) {
         const socket = target;
         if (!socket || socket.readyState !== WebSocket.OPEN) {
             throw new McpError(ErrorCode.InternalError, "No Spotfire analysis is connected.");
@@ -423,9 +475,6 @@ async function main() {
         }
         if (signal.aborted) {
             throw new McpError(ErrorCode.InternalError, "Relay request already cancelled.");
-        }
-        if (pending.size >= 16) {
-            throw new McpError(ErrorCode.InternalError, "Too many pending relay requests.");
         }
         const nonce = randomUUID();
         const attachment = method ? generation : undefined;

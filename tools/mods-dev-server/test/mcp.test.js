@@ -207,6 +207,39 @@ describe("MCP relay spike", function () {
         assert.deepEqual(await call, result);
     });
 
+    it("queues parallel calls so Spotfire gets one at a time, and drops a call cancelled while it waits", async () => {
+        const { socket, reply } = await attach(undefined, 2);
+        const { generation } = JSON.parse((await reply)[0].toString());
+        const received = [];
+        socket.on("message", data => received.push(JSON.parse(data.toString())));
+        const answer = (request, text) => socket.send(JSON.stringify({
+            type: "result", generation, id: request.id, result: { content: [{ type: "text", text }], isError: false }
+        }));
+        const waitFor = async count => {
+            while (received.length < count) {
+                await new Promise(resolve => setTimeout(resolve, 10));
+            }
+        };
+        const controller = new AbortController();
+        const first = client.callTool({ name: "read_document", arguments: { n: 1 } });
+        const second = client.callTool({ name: "read_document", arguments: { n: 2 } });
+        const third = assert.rejects(
+            client.callTool({ name: "write_document" }, undefined, { signal: controller.signal }), /cancel|abort/i);
+        await waitFor(1);
+        await new Promise(resolve => setTimeout(resolve, 100));
+        assert.equal(received.length, 1, "the second call waits while the first runs");
+        controller.abort();
+        await third;
+        answer(received[0], "one");
+        assert.equal((await first).content[0].text, "one");
+        await waitFor(2);
+        assert.deepEqual(received[1].params.arguments, { n: 2 });
+        answer(received[1], "two");
+        assert.equal((await second).content[0].text, "two");
+        await new Promise(resolve => setTimeout(resolve, 100));
+        assert.deepEqual(received.map(r => r.type), ["request", "request"], "the cancelled call never reached Spotfire");
+    });
+
     it("forwards MCP cancellation independently of an unfinished tool call", async () => {
         const { socket, reply } = await attach(undefined, 2);
         const { generation } = JSON.parse((await reply)[0].toString());
