@@ -90,26 +90,31 @@ Verify each script and skill you write or change, level by level; don't go on un
    test. Each `SKILL.md` names only scripts and parameters in the manifest, no built-in tool, and is listed in `files`.
 2. **Level 2, load and run (Spotfire MCP server):** the development server and its MCP relay are local to this
    project. Each project runs its own, on a free port it picks itself. Other Spotfire development servers or relays on
-   the machine, on any port, belong to other projects: never reuse, stop or connect to them. In this order:
-   1. **Start the development server first.** Run `npm run dev` from the project folder, unless it is already running
-      from this folder: in a terminal the user can see if your client has one (e.g. VS Code), otherwise as a background
-      command whose output you can read.
-   2. **Have the user pair it.** Show the user the whole `Connect Spotfire to http://127.0.0.1:<port>/#key=…` line it
-      prints, key included (Spotfire needs the key to pair, and the URL works only on this machine), and ask them to
-      pair it in Spotfire's Mods development panel; keep the URL out of files, commits and anything else you write.
-      End your turn and wait for their answer.
+   the machine, on any port, belong to other projects: never reuse, stop or connect to them. Reach Spotfire only through the
+   `spotfire` MCP server below, never from a shell (don't run `mcp.js --attach` or write a client for the relay): its
+   tools change the user's analysis, and the user approves them in the coding client. In this order:
+   1. **Find or start the development server.** Run `npm run dev:status` in the project folder: it says whether this
+      project's server runs, at which URL, and whether Spotfire is connected. If it doesn't run, start `npm run dev`
+      from the project folder: in a terminal the user can see if your client has one (e.g. VS Code), otherwise as a
+      background command whose output you can read. Don't start a second one; `npm run dev:stop` stops it.
+   2. **Have the user pair it,** unless `npm run dev:status` says Spotfire is connected. Show the user the whole
+      `Connect Spotfire to http://127.0.0.1:<port>/#key=…` line, key included (Spotfire needs the key to pair, and the
+      URL works only on this machine), and ask them to pair it in Spotfire's Mods development panel. If you can't read
+      the line `npm run dev` printed, or it is more than five minutes old, run `npm run dev:pair`: it prints a new one
+      and puts it on the user's clipboard. Keep the URL out of files, commits and anything else you write. End your
+      turn and wait for their answer.
    3. **Find the Spotfire tools.** The coding client runs the project's `spotfire` MCP server (`.mcp.json`); it attaches
-      to this project's development server only, so if the client started it before `npm run dev`, it failed and
-      offers no tools. Its tools include `connect_mod` and `run_verification`; if you don't see them, search your
-      available tools for `connect_mod`. If they're still missing once the user has paired, **ask the user to start
-      or restart the `spotfire` MCP server, end your turn and wait**: in VS Code, Command Palette → *MCP: List
-      Servers* → `spotfire` → *Start* (or *Restart*), or the *Start* link above it in `.mcp.json`; in other clients,
-      their MCP server list. If it fails with "No development server is running" right after `npm run dev`, ask them
-      to start it once more.
-   4. **Run the scripts.** Call `connect_mod` with the server URL from that line, without the `#key=...` fragment
-      (`http://127.0.0.1:<port>/`), again after every manifest change. Then `run_verification` with the mod's `id`,
-      the script id and its arguments; pass a data table as its address (`/Analysis/Data/Tables[...]`, from the tool
-      that searches the analysis's entities, currently `search_entities`, with `Type: "DataTable"`), never its name.
+      to this project's development server by itself whenever that runs, and Spotfire's tools appear once Spotfire is
+      paired. They include `connect_mod` and `run_verification`; if you don't see them, search your available tools
+      for `connect_mod`. Only if `npm run dev:status` says Spotfire is connected and they're still missing, **ask the
+      user to restart the `spotfire` MCP server, end your turn and wait** (VS Code: Command Palette → *MCP: List
+      Servers* → `spotfire` → *Restart*; other clients: their MCP server list).
+   4. **Run the scripts.** Call `connect_mod` with the server URL from `npm run dev:status` (`http://127.0.0.1:<port>/`,
+      never with a `#key=...` fragment), again after every manifest change. Then `run_verification` with the mod's
+      `id`, the script id and its arguments; pass a data table as its address (`/Analysis/Data/Tables[...]`, from the
+      tool that searches the analysis's entities, currently `search_entities`, with `Type: "DataTable"`), never its
+      name. `npm run dev` builds with an inline source map, so `Script.SourceStack` points to your TypeScript lines;
+      build with `npm run build` before publishing.
       Passed means `"Passed": true`; otherwise read `Script.Error`, `Script.SourceStack` and any
       `Script.SourceMapWarning` or `Script.SourceMapError`. For a **read-only script**, check the figures in
       `Script.Result` against a total you know or one from querying the data.
@@ -121,8 +126,8 @@ Verify each script and skill you write or change, level by level; don't go on un
    its scripts. Unlike Levels 2–3, **this changes the open analysis for real and is not undone**, so ask the user
    first, then tell them what it added. Skip it when the tool isn't there.
 
-Use the fallback below **only after** the user has said they can't pair or start the server, or the tools are still
-missing after a restart. If Spotfire's tools are **not available or the connection fails**, don't stop; tell the user:
+Use the fallback below **only after** the user has said they can't pair, or the tools are still missing after a
+restart. If Spotfire's tools are **not available or the connection fails**, don't stop; tell the user:
 
 > ⚠️ Level 2–3 verification skipped: could not connect to Spotfire's MCP server.
 > Only Level 1 (TypeScript check and build) was run.
