@@ -89,6 +89,14 @@ function stop(code) {
     if (process.connected) {
         process.disconnect();
     }
+    // A child that doesn't end when asked would keep the session running: end it.
+    setTimeout(() => {
+        for (const child of children) {
+            if (child.exitCode === null && child.signalCode === null) {
+                child.kill("SIGKILL");
+            }
+        }
+    }, 8000).unref();
 }
 
 process.on("SIGINT", () => stop(0));

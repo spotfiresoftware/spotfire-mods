@@ -74,7 +74,11 @@ describe("development MCP connection", function () {
     async function stopServer(child) {
         if (child.exitCode === null && child.signalCode === null) {
             const exited = once(child, "exit");
-            child.send("stop");
+            if (child.connected) {
+                child.send("stop");
+            } else {
+                child.kill();
+            }
             await exited;
         }
     }
@@ -289,6 +293,23 @@ describe("development MCP connection", function () {
         await exited;
         assert.deepEqual(await fs.readdir(path.join(temp, ".spotfire-mods-relay")), []);
         assert.equal((await run("--status")).code, 1);
+    });
+
+    it("stops from another terminal while a mod view holds its live reload and a request open", async function () {
+        this.timeout(20000);
+        const reload = new WebSocket(`ws://${url.host}/live-reload`);
+        await once(reload, "open");
+        // A request whose headers never finish keeps an HTTP connection open, as a browser's can.
+        const held = net.createConnection({ host: "127.0.0.1", port: Number(url.port) });
+        await once(held, "connect");
+        held.write("GET /mod-manifest.json HTTP/1.1\r\nHost: 127.0.0.1\r\n");
+        held.on("error", () => {});
+        const exited = once(server, "exit");
+        assert.equal((await run("--stop")).code, 0);
+        const result = await Promise.race([exited.then(() => "exited"), new Promise(resolve => setTimeout(resolve, 10000, "still running"))]);
+        held.destroy();
+        reload.terminate();
+        assert.equal(result, "exited");
     });
 
     it("removes its connection state when its terminal closes", async function () {

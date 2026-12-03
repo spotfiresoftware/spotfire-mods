@@ -169,6 +169,9 @@ async function main() {
         }
         sockets.close();
         http.close();
+        // close() waits for every open connection, e.g. a mod view's live reload or a request a browser left open; the
+        // file watcher and live reload end only when it has closed.
+        http.closeAllConnections?.();
         await Promise.all([...clients].map(client => client.close()));
     }
 
@@ -181,6 +184,8 @@ async function main() {
             if (process.connected) {
                 process.disconnect();
             }
+            // Whatever still holds the process open, a stop that was asked for ends it.
+            setTimeout(() => process.exit(), 3000).unref();
         });
     }
 
