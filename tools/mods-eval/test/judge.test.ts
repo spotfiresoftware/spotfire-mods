@@ -9,6 +9,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
 import {
+    buildPrompt,
     judgeExperiment,
     parseAnswer,
     parseClaudeJudgeOutput,
@@ -18,6 +19,7 @@ import {
     type JudgeRequest,
     type Judgment
 } from "../src/judge.js";
+import { loadTask } from "../src/parser.js";
 import type { RubricCriterion } from "../src/types.js";
 import { tempDir } from "./helpers.js";
 
@@ -378,4 +380,50 @@ test("tells the judge whether the agent's scripts ran in live Spotfire or only a
     const live = await judge();
     assert.match(live, /used live Spotfire/);
     assert.doesNotMatch(live, /was a mock/);
+});
+test("buildPrompt shows the judge the conversation with the user and the agent's final message", async () => {
+    const { trialDir, taskFile } = await experiment();
+    const task = await loadTask(taskFile);
+    const runFile = path.join(trialDir, "run.json");
+    const meta = JSON.parse(await readFile(runFile, "utf8"));
+
+    const none = await buildPrompt(task, trialDir);
+    assert.ok(none.includes("# The conversation with the user\n\nNo conversation recorded."), none);
+    assert.ok(none.indexOf("# The conversation with the user") < none.indexOf("# Spotfire MCP calls the agent made"));
+
+    const turn = { turn: 1, reason: "other", outcome: "answered from underperforming", atMs: 1, factIds: ["underperforming"] };
+    await writeFile(
+        runFile,
+        JSON.stringify({
+            ...meta,
+            agentRelay: {
+                turns: [{ ...turn, excerpt: "Which assets count as underperforming?", reply: "Below 80% of the type curve. Continue." }],
+                lastAgentMessage: "x".repeat(5000) + "Done: the page lists 3 underperforming assets."
+            }
+        })
+    );
+    const prompt = await buildPrompt(task, trialDir);
+    for (const part of [
+        "## User turn 1 (other)",
+        "Which assets count as underperforming?",
+        "Below 80% of the type curve. Continue.",
+        "The agent's final message:",
+        "Done: the page lists 3 underperforming assets."
+    ]) {
+        assert.ok(prompt.includes(part), `prompt lacks ${part}`);
+    }
+    assert.ok(!prompt.includes("x".repeat(3001)), "the final message is bounded");
+
+    // Without a simulated user, the final message comes from the transcript (Claude Code stream-json here).
+    await writeFile(runFile, JSON.stringify(meta));
+    const event = (text: string, parent: string | null = null) =>
+        JSON.stringify({ type: "assistant", parent_tool_use_id: parent, message: { content: [{ type: "text", text }] } });
+    await writeFile(
+        path.join(trialDir, "agent-stdout.jsonl"),
+        [event("Working on it."), event("Final: all checks passed."), event("subagent says hi", "toolu_1")].join("\n") + "\n"
+    );
+    const fromTranscript = await buildPrompt(task, trialDir);
+    assert.ok(fromTranscript.includes("no simulated user"), fromTranscript);
+    assert.ok(fromTranscript.includes("```text\nFinal: all checks passed.\n```"));
+    assert.ok(!fromTranscript.includes("subagent says hi"));
 });

@@ -33,6 +33,8 @@ import {
     type RelayBridge
 } from "./relay.js";
 import { SimulatedUser } from "./simulatedUser.js";
+import { claudeCodeJudge, type JudgeBackend } from "./judge.js";
+import { factAnswerer } from "./userAnswers.js";
 import { createSealedEnv, findAncestorMarkers } from "./sealedEnv.js";
 import { SpotfireCli } from "./spotfireCli.js";
 import { SpotfireServerState } from "./spotfireServer.js";
@@ -54,6 +56,7 @@ import type {
     EvalTask,
     IsolationCheck,
     IsolationStatus,
+    JudgeConfig,
     KnowledgeVariant,
     RunMetadata,
     RunMetrics,
@@ -69,6 +72,7 @@ import {
     fingerprintWorkspace,
     gitBaseline,
     gitDiff,
+    gitResetToBaseline,
     hashSnapshot,
     missingScriptFiles,
     rewriteMcpConfigs,
@@ -105,6 +109,10 @@ export interface RunEvalOptions {
     spotfireServer?: SpotfireServerLifecycle;
     /** The simulated user's behaviour; see `SimulatedUserConfig`. */
     user?: SimulatedUserConfig;
+    /** The experiment's judge settings: the simulated user answers a task's questions with its model by default. */
+    judge?: JudgeConfig | null;
+    /** How the simulated user asks its model (default: the judge's Claude Code backend), e.g. a stub in tests. */
+    userBackend?: JudgeBackend;
     passThroughEnv: string[];
     allowManagedSettings: boolean;
     keepWorkspace: boolean;
@@ -286,6 +294,25 @@ export async function runEval(task: EvalTask, opts: RunEvalOptions): Promise<Run
     let agentResult: AgentRunResult | null = null;
     let checks: CheckResult[] = [];
     let metrics: RunMetrics | null = null;
+    let modKept = false;
+    /** Copies the agent's mod into the run folder (per keepMods), once, while the workspace still holds it. */
+    const keepThisRunsMod = async (): Promise<void> => {
+        if (modKept) {
+            return;
+        }
+        modKept = true;
+        const keepMode = opts.keepMods ?? "passing";
+        if (keepMode === "all" || (keepMode === "passing" && outcomeOf(checks, infra) === "pass")) {
+            try {
+                const kept = await keepMod(ws, path.join(runDir, "mod"));
+                meta.keptMod = kept.kept;
+            } catch (e) {
+                // Retention is best effort; a missing or malformed artifact must not change the run outcome.
+                meta.keptMod = null;
+                progress(`could not retain the mod: ${(e as Error).message ?? String(e)}`);
+            }
+        }
+    };
 
     try {
         await mkdir(ws);
@@ -569,6 +596,18 @@ export async function runEval(task: EvalTask, opts: RunEvalOptions): Promise<Run
                     await conversationControls?.restartMcpServer();
                 },
                 restartsUnasked: opts.user?.restartsUnasked ?? true,
+                ...(task.user && task.user.knows.length > 0
+                    ? {
+                          answer: factAnswerer({
+                              facts: task.user.knows,
+                              taskPrompt: task.prompt,
+                              backend: opts.userBackend ?? claudeCodeJudge,
+                              model: opts.user?.model ?? opts.judge?.model ?? null,
+                              workRoot: opts.workRoot
+                          }),
+                          factsKnown: task.user.knows.length
+                      }
+                    : {}),
                 startDevServer: async () => {
                     userStarting = true;
                     try {
@@ -803,6 +842,29 @@ export async function runEval(task: EvalTask, opts: RunEvalOptions): Promise<Run
                 detail: problems.length === 0 ? "the fixture tables and filters are as before the run" : problems.join("; ")
             });
         }
+        if (liveSpotfire && useRelay && bridge && serverUrl) {
+            // Spotfire keeps the mod it last loaded for each mod id, and lists its skills to every later run: load the
+            // starting mod again, so the next run doesn't see this run's skills. Keep this run's mod first.
+            await keepThisRunsMod();
+            const client = new McpClient(bridge.url, { timeoutMs: 60_000 });
+            try {
+                await gitResetToBaseline(ws, sealed.env);
+                const built = await runShell("npm run build --ignore-scripts", { cwd: ws, env: sealed.env, timeoutMs: 5 * 60_000 });
+                if (built.timedOut || built.exitCode !== 0) {
+                    throw new Error(`building the starting mod failed: ${tail((built.stdout + "\n" + built.stderr).trim(), 300)}`);
+                }
+                await client.initialize();
+                await client.waitForTools((t) => t.some((x) => x.name === "connect_mod"));
+                await client.callTool("connect_mod", { ServerUrl: serverUrl, AddVisualization: false });
+                meta.devModReset = "reset";
+                progress("loaded the starting mod again in Spotfire");
+            } catch (e) {
+                meta.devModReset = (e as Error).message;
+                progress(`could not load the starting mod again: ${(e as Error).message}`);
+            } finally {
+                await client.close();
+            }
+        }
     } catch (e) {
         if (!(e instanceof Abort)) {
             infra.push(`harness error: ${(e as Error).stack ?? String(e)}`);
@@ -829,18 +891,7 @@ export async function runEval(task: EvalTask, opts: RunEvalOptions): Promise<Run
         if (meta.leftoverProcesses.length > 0) {
             progress(`stopped ${meta.leftoverProcesses.length} process(es) left running in the workspace`);
         }
-        const keepMode = opts.keepMods ?? "passing";
-        const keepThisMod = keepMode === "all" || (keepMode === "passing" && outcomeOf(checks, infra) === "pass");
-        if (keepThisMod) {
-            try {
-                const kept = await keepMod(ws, path.join(runDir, "mod"));
-                meta.keptMod = kept.kept;
-            } catch (e) {
-                // Retention is best effort; a missing or malformed artifact must not change the run outcome.
-                meta.keptMod = null;
-                progress(`could not retain the mod: ${(e as Error).message ?? String(e)}`);
-            }
-        }
+        await keepThisRunsMod();
         if (!opts.keepWorkspace) {
             progress("removing the workspace");
             const removed = await Promise.race([

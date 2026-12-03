@@ -291,7 +291,9 @@ export const CSV_COLUMNS = {
         "spotfire_server_failures",
         "turns_without_server",
         "restart_after_server_failure",
-        "shell_attaches_refused"
+        "shell_attaches_refused",
+        "user_facts_asked",
+        "user_answer_errors"
     ],
     checks: [...RUN_KEY, "tier", "check", "status", "message", "regraded", "status_before_regrade"],
     criteria: [...RUN_KEY, "criterion", "critical", "verdict", "votes_pass", "votes", "split", "evidence"],
@@ -839,7 +841,10 @@ export function agentRelayColumns(meta: RunMetadata): Row {
                 ? server.failures.length > 0 &&
                   a.turns.some((t) => (t.reason === "restart" || t.reason === "pair+restart") && t.atMs >= server.failures[0]!.atMs)
                 : "",
-        shell_attaches_refused: a?.shellAttachesRefused ?? ""
+        shell_attaches_refused: a?.shellAttachesRefused ?? "",
+        // Tasks with user.knows: the facts the user gave out of those it knows, e.g. "2 of 3" (not "2/3", a date to Excel).
+        user_facts_asked: a?.factsAsked ? `${a.factsAsked.length} of ${a.factsKnown ?? "?"}` : "",
+        user_answer_errors: a?.factsAsked ? (a.answerErrors?.length ?? 0) : ""
     };
 }
 

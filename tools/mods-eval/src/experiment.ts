@@ -53,6 +53,7 @@ export interface ExperimentOptions
         | "devServer"
         | "spotfireServer"
         | "user"
+        | "judge"
         | "passThroughEnv"
     > {
     experimentName: string;
@@ -158,6 +159,7 @@ export async function runExperiment(config: ExperimentConfig, opts: ExperimentOp
             devServer: config.devServer,
             ...(config.spotfireServer ? { spotfireServer: config.spotfireServer } : {}),
             ...(config.user ? { user: config.user } : {}),
+            judge: config.judge,
             passThroughEnv: config.passThroughEnv,
             keepMods: config.keepMods ?? opts.keepMods ?? "passing"
         });

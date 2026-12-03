@@ -96,6 +96,11 @@ export interface JudgeSpec {
     rubric: RubricCriterion[];
     /** Absolute path of a folder with a reference solution, laid out like the project. */
     reference: string | null;
+    /**
+     * Absolute paths of files of shared criteria (lists shaped like `rubric`), whose criteria `rubric` already holds,
+     * after the task's own.
+     */
+    include?: string[];
 }
 
 export interface EvalTask {
@@ -118,8 +123,20 @@ export interface EvalTask {
     expectedTrajectory: ExpectedTrajectory;
     verification: Verification;
     judge: JudgeSpec | null;
+    /** What the simulated user (the business expert who asked) knows, to answer the agent's questions with. */
+    user?: TaskUser;
     sourcePath: string;
     sourceSha256: string;
+}
+
+/** A fact the simulated user knows about the business, e.g. what "underperforming" means. */
+export interface UserFact {
+    id: string;
+    fact: string;
+}
+
+export interface TaskUser {
+    knows: UserFact[];
 }
 
 export interface KnowledgeVariant {
@@ -197,6 +214,8 @@ export interface SimulatedUserConfig {
      * doesn't know the server failed would.
      */
     restartsUnasked: boolean;
+    /** The model that answers the agent's questions from a task's `user.knows`; the judge's model when unset. */
+    model?: string;
 }
 
 export interface ExperimentConfig {
@@ -314,6 +333,8 @@ export interface UserTurn {
     atMs: number;
     /** The end of the agent's message that the reason was read from. */
     excerpt: string;
+    /** The task's `user.knows` facts the answer used; set when the user answered a question from them. */
+    factIds?: string[];
 }
 
 export interface SimulatedUserRecord {
@@ -330,6 +351,14 @@ export interface SimulatedUserRecord {
     userStartedDevServerAtMs?: number | null;
     /** The agent's last message has the "Level 2–3 verification skipped" warning. */
     endedWithSkipWarning?: boolean;
+    /** Tasks with `user.knows`: how many facts the user knows. */
+    factsKnown?: number;
+    /** Tasks with `user.knows`: the facts the user gave in answers, unique, in the order first given. */
+    factsAsked?: string[];
+    /** Answers that failed (the user replied that it can't answer instead). */
+    answerErrors?: string[];
+    /** The end of the agent's last non-empty turn-ending message, for the judge. */
+    lastAgentMessage?: string;
 }
 
 /**
@@ -478,6 +507,11 @@ export interface RunMetadata {
     promptNote?: string;
     /** Relative run-directory path of the retained loadable mod, when one was copied. */
     keptMod?: string | null;
+    /**
+     * Live runs with a relay: after grading, the workspace was put back to its start and its mod loaded again, so
+     * the analysis lists the starting mod's skills, not this run's, for the next run. "reset", or why it failed.
+     */
+    devModReset?: string;
     /** What the agent's session offered: its subagent types, skills and tools. */
     agentSession?: AgentSessionInfo | null;
     infraErrors: string[];

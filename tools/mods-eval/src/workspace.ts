@@ -247,6 +247,12 @@ export async function gitBaseline(workspaceDir: string, env: NodeJS.ProcessEnv):
     await git(workspaceDir, env, ["tag", "mods-eval-baseline"]);
 }
 
+/** Puts the workspace back to the baseline commit: the agent's changes and new files go (ignored files stay). */
+export async function gitResetToBaseline(workspaceDir: string, env: NodeJS.ProcessEnv): Promise<void> {
+    await git(workspaceDir, env, ["reset", "-q", "--hard", "mods-eval-baseline"]);
+    await git(workspaceDir, env, ["clean", "-fdq"]);
+}
+
 /** Writes the agent's changes against the baseline, including new files, to `patchFile`. Returns name-status lines. */
 export async function gitDiff(workspaceDir: string, env: NodeJS.ProcessEnv, patchFile: string): Promise<string[]> {
     await git(workspaceDir, env, ["add", "-A"]);

@@ -1,0 +1,168 @@
+# Spotfire AI plugin project
+
+This project is a Spotfire **action mod** that adds AI capabilities to Spotfire: skills for Spotfire's AI chat (Ask
+Spotfire), with the scripts they run, in TypeScript, declared in `mod-manifest.json` and built with
+`@spotfire/mods-sdk`.
+
+## Start with the project skills
+
+Users describe what they want in their own words. The project skills in `.claude/skills/` turn a request into the
+parts to build and say which docs to read. Load the one for the topic before writing code (or read its `SKILL.md`):
+
+| Skill | When |
+| --- | --- |
+| `spotfire-mod-design` | first, for any new request: which parts to build, and which files to read |
+| `spotfire-expressions` | any Spotfire expression: calculated columns, axes, colors, bands, periods |
+| `spotfire-pages-and-charts` | pages, charts, tables of rows, selections, drill-downs, running again |
+| `spotfire-document-properties` | a value the user adjusts and the analysis follows |
+
+## Requirements and design: `BRD.md` and `TDD.md`
+
+The project keeps what the business wants in `BRD.md` (in the business's words: goal, numbered requirements, rules and
+definitions, assumptions) and how it is built in `TDD.md` (the parts, which part meets each requirement, the data they
+need, the computations, the verification), at the project root. Start them from
+`node_modules/@spotfire/mods-sdk/knowledge/templates/BRD.md` and `TDD.md`, and keep each to about a page. If the
+project already has requirement or design documents (e.g. under `spec/`), keep those up to date instead of writing new
+ones. They are not runtime files: don't list them in the manifest's `files`.
+
+For **every** request, before writing code:
+
+1. **BRD.md:** write it if it is missing. Otherwise check whether the request changes it: a requirement, a rule, a
+   definition. Many requests (a fix, a color) change nothing; then leave it as it is. Record each thing the user
+   asked for as a numbered requirement, including what they said in passing ("asking again must not add a second
+   chart").
+2. **Open questions:** a term, threshold or rule that neither the request nor the analysis settles, and that changes
+   what is built or a figure, is a question for the user: ask all of them in one message, end your turn and wait. Don't
+   ask what you can find out from the analysis. Decide everything else yourself and write it in the BRD as an
+   assumption the user can correct.
+3. **TDD.md:** write or update the parts, which part meets each requirement, the data requirements (the role of each
+   table and column the scripts take as parameters), and the computations. The skill `spotfire-mod-design` turns the
+   requirements into parts.
+
+Then write the code. When one of BRD.md, TDD.md, a `SKILL.md` or a script changes in a way the others describe, update
+them in the same turn. At the end, report each requirement: met or not, and how it was verified.
+
+## The parts
+
+| Part | Declared in | What it does |
+| --- | --- | --- |
+| **Skill** | `skills[]`, instructions in `skills/<id>/SKILL.md` | The workflow: when the skill applies, what to find out, which scripts to run with which arguments, what to ask and tell the user. Plain language, no code, no arithmetic. |
+| **Read-only script** | `scripts[]` with `"readOnly": true` | **Every calculation** the skill reports or branches on, and every read of the analysis: tables, columns, values, marking, charts. Runs on a snapshot, cannot change anything. |
+| **Action script** | `scripts[]` without `readOnly` | **Every change** to the analysis, from one color to a page of linked charts: undone as one step, the same every time. Runs in a transaction. |
+| **Spotfire's built-in capabilities** | Nothing: Spotfire's AI has them | **Only what no script can do:** rendering a chart to check it, knowing whether the AI may edit, running the mod's scripts. They change between Spotfire versions. The skill says what to do; the AI picks the tool. |
+
+Rules:
+- **Script first.** When a script and a built-in tool or verb can both do a step, the skill runs a script: an action
+  script for a change ("make the bars blue" too), a read-only script for a figure or a read. Scripts are deterministic,
+  reviewed and tested, so results are reproducible; built-in tools and verbs change between Spotfire versions. Write
+  general scripts with parameters, not one per request. **This holds for a skill you change, too:** go through all of
+  its steps, also those the request doesn't mention, and give each step a built-in tool or verb does a script wherever
+  a script can do it.
+- **Calculation stays in scripts.** Every figure the AI reports comes from a read-only script, never from the model's
+  arithmetic, a chart or a built-in query.
+- **The words are the assistant's.** A script returns figures and facts, never a finished sentence for the user; the
+  skill has the assistant write the text from them, so the user can ask for another tone, length or language. A
+  required wording (a closed list of recommendations) goes in the skill's references, with the rule for choosing an
+  entry. An insight agent's LLM-written text, when you port it, moves to the skill this way, not into a script.
+- **Never name a built-in tool in a `SKILL.md`**, or its arguments; write what to do ("render the chart").
+- **The skill confirms before a change**, unless the user asked for exactly that change.
+- **Scripts that compute the same thing share one builder** in `src/utils/`.
+- **Running a script again changes nothing more.** It finds what it added before (by name or title) and reuses or
+  rebuilds it: no second page, chart, column, table, relation or marking; a value the user edited is kept.
+- **Roles, not names: the mod works on anyone's data.** No script names a table or column of the user's data, in code
+  or in an expression string. A script takes the data table and each column it reads as parameters (the column's role,
+  e.g. `dateColumn`, `valueColumn`); the skill has the assistant fill them in from the analysis, asking when more than one
+  column fits. The skill's **"Data it needs"** section says what each role holds and how to recognise it, from the
+  TDD's data requirements. Only tables and columns the mod creates have fixed names. See
+  `node_modules/@spotfire/mods-sdk/knowledge/design-patterns/roles-not-names.md`.
+- **Describe everything.** Spotfire's AI only sees the `description` of each skill, script and parameter.
+- **Default:** one skill, read-only scripts for the calculations and reads, action scripts for the changes.
+- **The starter's example, read once:** `skills/calculated-columns/SKILL.md` runs `src/scripts/tools/describe-table.ts`
+  (a read-only script that reads a table's columns) and then `src/scripts/actions/add-calculated-column.ts` (an action
+  script that adds the column the user asked for); both are declared in `mod-manifest.json` with
+  `"visibility": "internal"`. That is all it contains: copy its structure, don't list its folders again, and replace it
+  when no longer needed.
+- **Insight agents** (`agents[]`, one script that does everything) only on explicit request.
+
+## Project rules
+
+- Scripts live in `src/scripts/`, one entry point per file: read-only in `src/scripts/tools/`, action in
+  `src/scripts/actions/` (built to `build/tools/x.js`, `build/actions/x.js`). Shared code in `src/utils/`.
+- Prefer the SDK commands to editing the manifest; move a new script into its subfolder and update `file` to match:
+  `npx mods-sdk add-script <id> --name "<name>" [--read-only]`, `npx mods-sdk add-parameter <script-id> <name> <type>`,
+  `npx mods-sdk add-skill <id> --name "<name>" --description "<description>"`.
+- `env.d.ts` is generated by `npm run build`; never edit it. List every runtime file (each `SKILL.md`) in `files`.
+- Scripts set `"visibility": "internal"` unless the user should also run them from the Actions flyout. A skill refers
+  to a script by its manifest `name`.
+- A read-only script never sets `wrapInTransaction`. Return `{ error: string }` to tell the AI what to do
+  differently; throw only for bugs. Code is synchronous: no `async`, Promises or `setTimeout`.
+
+## The Spotfire API
+
+The project's knowledge (guides, design patterns, pitfalls, the API index) ships with the mods SDK, in
+`node_modules/@spotfire/mods-sdk/knowledge/`, and matches the installed SDK version. Searches that respect
+`.gitignore` skip `node_modules`: read those files by path, or search that folder by giving it as the path.
+
+`node_modules/@spotfire/mods-sdk/knowledge/spotfire-api/README.md` says how to find types and members; `node_modules/@spotfire/mods-sdk/knowledge/spotfire-api/pitfalls.md` lists the mistakes,
+including the names that don't exist. The skill `spotfire-mod-design` says which guide to read for what you build;
+the guides' code compiles, so copy it rather than guessing a member. `node_modules/@spotfire/mods-api/action-mods/api.d.ts`
+is about 62,000 lines: never read it in full; search it for one name.
+
+## Verification: required for every change
+
+Verify each script and skill you write or change, level by level; don't go on until the current level passes.
+
+1. **Level 1, static:** `npx tsc` and `npm run build`; fix every error and manifest warning. If the project has tests
+   (`npm test`), run them after every change and fix what fails; when a fix changes behaviour a test pins, update that
+   test. Each `SKILL.md` names only scripts and parameters in the manifest, no built-in tool, and is listed in `files`.
+2. **Level 2, load and run (Spotfire MCP server):** the development server and its MCP relay are local to this
+   project. Each project runs its own, on a free port it picks itself. Other Spotfire development servers or relays on
+   the machine, on any port, belong to other projects: never reuse, stop or connect to them. Reach Spotfire only through the
+   `spotfire` MCP server below, never from a shell (don't run `mcp.js --attach` or write a client for the relay): its
+   tools change the user's analysis, and the user approves them in the coding client. In this order:
+   1. **Find or start the development server.** Run `npm run dev:status` in the project folder: it says whether this
+      project's server runs, at which URL, and whether Spotfire is connected. If it doesn't run, start `npm run dev`
+      from the project folder: in a terminal the user can see if your client has one (e.g. VS Code), otherwise as a
+      background command whose output you can read. Don't start a second one; `npm run dev:stop` stops it.
+   2. **Have the user pair it,** unless `npm run dev:status` says Spotfire is connected. Show the user the whole
+      `Connect Spotfire to http://127.0.0.1:<port>/#key=…` line, key included (Spotfire needs the key to pair, and the
+      URL works only on this machine), and ask them to pair it in Spotfire's Mods development panel. If you can't read
+      the line `npm run dev` printed, or it is more than five minutes old, run `npm run dev:pair`: it prints a new one
+      and puts it on the user's clipboard. Keep the URL out of files, commits and anything else you write. End your
+      turn and wait for their answer.
+   3. **Find the Spotfire tools.** The coding client runs the project's `spotfire` MCP server (`.mcp.json`); it attaches
+      to this project's development server by itself whenever that runs, and Spotfire's tools appear once Spotfire is
+      paired. They include `connect_mod` and `run_verification`; if you don't see them, search your available tools
+      for `connect_mod`. Only if `npm run dev:status` says Spotfire is connected and they're still missing, **ask the
+      user to restart the `spotfire` MCP server, end your turn and wait** (VS Code: Command Palette → *MCP: List
+      Servers* → `spotfire` → *Restart*; other clients: their MCP server list).
+   4. **Run the scripts.** Call `connect_mod` with the server URL from `npm run dev:status` (`http://127.0.0.1:<port>/`,
+      never with a `#key=...` fragment), again after every manifest change. Then `run_verification` with the mod's
+      `id`, the script id and its arguments; pass a data table as its address (`/Analysis/Data/Tables[...]`, from the
+      tool that searches the analysis's entities, currently `search_entities`, with `Type: "DataTable"`), never its
+      name. `npm run dev` builds with an inline source map, so `Script.SourceStack` points to your TypeScript lines;
+      build with `npm run build` before publishing.
+      Passed means `"Passed": true`; otherwise read `Script.Error`, `Script.SourceStack` and any
+      `Script.SourceMapWarning` or `Script.SourceMapError`. For a **read-only script**, check the figures in
+      `Script.Result` against a total you know or one from querying the data.
+3. **Level 3, transactional:** `run_verification` runs an action script in a transaction and undoes it. Check the
+   change before it is undone with an assertion script (`assertionScriptId`, a script of the same mod that throws when
+   the change is wrong) or a rendered image (`render`).
+4. **End to end (optional, only with the user's consent):** if Spotfire offers a tool that sends a request to its
+   assistant (currently `ask_spotfire`), it can run a skill as a user would: the assistant picks the skill and runs
+   its scripts. Unlike Levels 2–3, **this changes the open analysis for real and is not undone**, so ask the user
+   first, then tell them what it added. The development server offers it only when the user started it with
+   `npm run dev -- --allow-changes`; skip this level when the tool isn't there.
+
+Use the fallback below **only after** the user has said they can't pair, or the tools are still missing after a
+restart. If Spotfire's tools are **not available or the connection fails**, don't stop; tell the user:
+
+> ⚠️ Level 2–3 verification skipped: could not connect to Spotfire's MCP server.
+> Only Level 1 (TypeScript check and build) was run.
+> The script has not been executed in Spotfire.
+
+Then ask for the table and column names you need; never invent them.
+
+**On failure** fix the code and run the level again; **stop after 3 failed attempts at the same level** and summarize
+what failed. **Report** each script and skill, e.g. `describe-table: L1 passed, L2–3 passed`, and each requirement of
+the BRD, e.g. `R3 (no second chart): met, verified by running add-chart twice`.

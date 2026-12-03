@@ -302,3 +302,73 @@ agent: { adapter: copilot-cli, model: auto }
         return true;
     });
 });
+
+test("parses the user's facts and rejects duplicate fact ids", async () => {
+    const dir = await tempDir();
+    await mkdir(path.join(dir, "snapshot"));
+    const task = (knows: string) => `
+id: t
+kind: targeted
+prompt: p
+startingRepoSnapshot: snapshot
+user:
+  knows: ${knows}
+`;
+    await writeFile(
+        path.join(dir, "t.yaml"),
+        task(`
+    - id: underperforming
+      fact: "An asset is underperforming when its monthly production is below 80% of its type curve for 3 months in a row."
+    - { id: boe, fact: Production is in barrels of oil equivalent. }`)
+    );
+    const loaded = await loadTask(path.join(dir, "t.yaml"));
+    assert.deepEqual(
+        loaded.user?.knows.map((k) => k.id),
+        ["underperforming", "boe"]
+    );
+    assert.match(loaded.user!.knows[0]!.fact, /below 80%/);
+
+    await writeFile(path.join(dir, "dup.yaml"), task(`[{ id: a, fact: x }, { id: a, fact: y }, { id: b, fact: "" }]`));
+    await assert.rejects(loadTask(path.join(dir, "dup.yaml")), (e: unknown) => {
+        const text = (e as ValidationError).errors.join("\n");
+        assert.ok(text.includes("user.knows: fact ids must be unique: a"), text);
+        assert.ok(text.includes("user.knows[2].fact: must be a non-empty string"), text);
+        return true;
+    });
+});
+
+test("merges the criteria of judge.include files after the task's own", async () => {
+    const dir = await tempDir();
+    await mkdir(path.join(dir, "snapshot"));
+    await mkdir(path.join(dir, "shared"));
+    await writeFile(path.join(dir, "shared", "a.yaml"), "- { id: no-names, critical: true, text: No hard-coded names. }\n");
+    await writeFile(path.join(dir, "shared", "b.yaml"), "- { id: described, text: Described. }\n");
+    const task = (judge: string) => `
+id: t
+kind: targeted
+prompt: p
+startingRepoSnapshot: snapshot
+judge:
+${judge}
+`;
+    await writeFile(path.join(dir, "t.yaml"), task("  rubric: [{ id: sorted, text: Sorted. }]\n  include: [shared/a.yaml, shared/b.yaml]"));
+    const loaded = await loadTask(path.join(dir, "t.yaml"));
+    assert.deepEqual(
+        loaded.judge?.rubric.map((c) => [c.id, c.critical]),
+        [
+            ["sorted", false],
+            ["no-names", true],
+            ["described", false]
+        ]
+    );
+    assert.deepEqual(loaded.judge?.include, [path.join(dir, "shared", "a.yaml"), path.join(dir, "shared", "b.yaml")]);
+
+    await writeFile(path.join(dir, "only.yaml"), task("  include: [shared/a.yaml]"));
+    assert.deepEqual((await loadTask(path.join(dir, "only.yaml"))).judge?.rubric.map((c) => c.id), ["no-names"]);
+
+    await writeFile(path.join(dir, "dup.yaml"), task("  rubric: [{ id: described, text: Mine. }]\n  include: [shared/b.yaml]"));
+    await assert.rejects(loadTask(path.join(dir, "dup.yaml")), /judge.rubric: criterion ids must be unique \(also across judge.include\): described/);
+
+    await writeFile(path.join(dir, "missing.yaml"), task("  include: [shared/none.yaml]"));
+    await assert.rejects(loadTask(path.join(dir, "missing.yaml")), /judge.include\[0\]: file not found/);
+});

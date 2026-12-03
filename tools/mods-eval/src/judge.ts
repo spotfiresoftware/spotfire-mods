@@ -18,7 +18,7 @@ import { type AgentRoles, describeRoles, readRoles } from "./roles.js";
 import type { EvalReport, EvalTask, JudgeConfig, RubricCriterion, RunMetadata, TrajectoryLog } from "./types.js";
 
 /** Bump when the judge's instructions or the way materials are presented change; judgments of different versions are not comparable. */
-export const JUDGE_VERSION = "3";
+export const JUDGE_VERSION = "4";
 
 const WHAT_RAN = {
     mock: `The code was never executed in Spotfire. The Spotfire MCP server the agent used was a mock that only checks that \
@@ -412,9 +412,95 @@ export async function buildPrompt(task: EvalTask, trialDir: string): Promise<str
         parts.push("# The agent's changes as a diff against the starting project", "");
         parts.push("```diff", tail(diff, MAX_DIFF_CHARS), "```", "");
     }
+    parts.push("# The conversation with the user", "");
+    parts.push(...(await conversationSummary(trialDir)), "");
     parts.push("# Spotfire MCP calls the agent made", "");
     parts.push(...(await mcpCallSummary(trialDir)), "");
     return parts.join("\n");
+}
+
+/** How much of the agent's message before a user turn, and of its final message, the judge sees. */
+const MAX_TURN_EXCERPT_CHARS = 1500;
+const MAX_FINAL_MESSAGE_CHARS = 3000;
+
+/**
+ * The simulated user's turns (run.json `agentRelay.turns`) and the agent's final message: the one the user last read
+ * (`agentRelay.lastAgentMessage`), else the last main-agent text in `agent-stdout.jsonl`.
+ */
+async function conversationSummary(trialDir: string): Promise<string[]> {
+    let relay: RunMetadata["agentRelay"] = null;
+    try {
+        relay = (JSON.parse(await readFile(path.join(trialDir, "run.json"), "utf8")) as RunMetadata).agentRelay ?? null;
+    } catch {
+        // No run.json: nothing recorded.
+    }
+    const turns = relay?.turns ?? [];
+    const final = relay?.lastAgentMessage?.trim() || (await lastAssistantText(path.join(trialDir, "agent-stdout.jsonl")));
+    if (turns.length === 0 && !final) {
+        return ["No conversation recorded."];
+    }
+    const out: string[] = [
+        "What the person who asked (a simulated user) told the agent when it ended a turn, for context: it shows what " +
+            "the user asked for or answered. The agent's own claims here are not evidence.",
+        ""
+    ];
+    if (!relay) {
+        out.push("The run had no simulated user: the agent worked from the request alone.", "");
+    } else if (turns.length === 0) {
+        out.push("The agent asked the user nothing.", "");
+    }
+    for (const t of turns) {
+        out.push(`## User turn ${t.turn} (${t.reason})`, "", "The end of the agent's message:", "");
+        out.push(...textBlock(tail(t.excerpt.trim(), MAX_TURN_EXCERPT_CHARS)), "", "The user's reply:", "");
+        out.push(...textBlock(t.reply), "");
+    }
+    out.push("The agent's final message:", "");
+    out.push(...(final ? textBlock(tail(final, MAX_FINAL_MESSAGE_CHARS)) : ["Not recorded."]));
+    return out;
+}
+
+function textBlock(text: string): string[] {
+    const fence = text.includes("```") ? "````" : "```";
+    return [`${fence}text`, text, fence];
+}
+
+/** The last text of the main agent (not a subagent) in a Claude Code stream-json or Copilot CLI JSONL transcript. */
+export async function lastAssistantText(file: string): Promise<string> {
+    let text: string;
+    try {
+        text = await readFile(file, "utf8");
+    } catch {
+        return "";
+    }
+    let last = "";
+    for (const line of text.split("\n")) {
+        if (!line.trim().startsWith("{")) {
+            continue;
+        }
+        let event: Record<string, unknown>;
+        try {
+            event = JSON.parse(line);
+        } catch {
+            continue;
+        }
+        let found = "";
+        if (event.type === "assistant" && (event.parent_tool_use_id === null || event.parent_tool_use_id === undefined)) {
+            const content = (event.message as { content?: unknown } | undefined)?.content;
+            found = (Array.isArray(content) ? content : [])
+                .filter((b) => b?.type === "text" && typeof b.text === "string")
+                .map((b) => b.text as string)
+                .join("\n");
+        } else if (event.type === "assistant.message") {
+            const data = (event.data ?? {}) as { content?: unknown; parentToolCallId?: unknown };
+            if (typeof data.content === "string" && !data.parentToolCallId) {
+                found = data.content;
+            }
+        }
+        if (found.trim()) {
+            last = found.trim();
+        }
+    }
+    return last;
 }
 
 /** The roles recorded at grading (roles.json), or found from the final files; null for runs without either. */

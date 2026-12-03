@@ -26,7 +26,9 @@ import type {
     OrderingRule,
     RubricCriterion,
     SimulatedUserConfig,
+    TaskUser,
     ToolExpectation,
+    UserFact,
     ValueMatcher
 } from "./types.js";
 
@@ -47,6 +49,9 @@ export async function loadTask(file: string): Promise<EvalTask> {
     const { data, text } = await readStructured(abs);
     const v = new Validator(abs);
     const task = parseTask(v, data, path.dirname(abs));
+    if (task?.judge) {
+        await mergeIncludedCriteria(v, task.judge);
+    }
     if (task) {
         const snapshot = task.startingRepoSnapshot;
         if (!(await isDirectory(snapshot))) {
@@ -193,33 +198,81 @@ export function parseJudgeConfig(v: Validator, at: string, raw: unknown): JudgeC
     return { model, votes: v.int(`${at}.votes`, o.votes, { min: 1, max: 9, optional: true }) ?? 1 };
 }
 
+function parseCriterion(v: Validator, at: string, c: unknown): RubricCriterion {
+    const co = v.object(at, c);
+    let critical = false;
+    if (co?.critical !== undefined) {
+        if (typeof co.critical !== "boolean") {
+            v.error(`${at}.critical`, "must be true or false");
+        } else {
+            critical = co.critical;
+        }
+    }
+    return { id: v.id(`${at}.id`, co?.id) ?? "", text: v.string(`${at}.text`, co?.text) ?? "", critical };
+}
+
+/** The task's own rubric; criteria from `judge.include` files are merged by `mergeIncludedCriteria`. */
 function parseJudge(v: Validator, raw: unknown, base: string): JudgeSpec | null {
     const o = v.object("judge", raw, true);
     if (!o) {
         return null;
     }
-    const rubric = (v.array("judge.rubric", o.rubric) ?? []).map((c, i): RubricCriterion => {
-        const at = `judge.rubric[${i}]`;
-        const co = v.object(at, c);
-        let critical = false;
-        if (co?.critical !== undefined) {
-            if (typeof co.critical !== "boolean") {
-                v.error(`${at}.critical`, "must be true or false");
-            } else {
-                critical = co.critical;
-            }
-        }
-        return { id: v.id(`${at}.id`, co?.id) ?? "", text: v.string(`${at}.text`, co?.text) ?? "", critical };
-    });
-    if (o.rubric !== undefined && rubric.length === 0) {
+    const include =
+        o.include === undefined ? undefined : (v.stringArray("judge.include", o.include) ?? []).map((p) => path.resolve(base, p));
+    const rubric = (v.array("judge.rubric", o.rubric, include !== undefined) ?? []).map((c, i) =>
+        parseCriterion(v, `judge.rubric[${i}]`, c)
+    );
+    if (o.rubric !== undefined && rubric.length === 0 && include === undefined) {
         v.error("judge.rubric", "needs at least one criterion");
     }
-    const ids = rubric.map((c) => c.id);
-    if (new Set(ids).size !== ids.length) {
-        v.error("judge.rubric", "criterion ids must be unique");
-    }
     const reference = v.string("judge.reference", o.reference, true);
-    return { rubric, reference: reference ? path.resolve(base, reference) : null };
+    return { rubric, reference: reference ? path.resolve(base, reference) : null, ...(include ? { include } : {}) };
+}
+
+/** Appends the criteria of the `judge.include` files (lists shaped like `judge.rubric`) to the task's own. */
+async function mergeIncludedCriteria(v: Validator, judge: JudgeSpec): Promise<void> {
+    for (const [i, file] of (judge.include ?? []).entries()) {
+        const at = `judge.include[${i}]`;
+        if (!existsSync(file)) {
+            v.error(at, `file not found: ${file}`);
+            continue;
+        }
+        let data: unknown;
+        try {
+            data = (await readStructured(file)).data;
+        } catch (e) {
+            v.error(at, e instanceof ValidationError ? e.errors.join("; ") : (e as Error).message);
+            continue;
+        }
+        const list = v.array(`${at} (${file})`, data) ?? [];
+        judge.rubric.push(...list.map((c, j) => parseCriterion(v, `${at}[${j}]`, c)));
+    }
+    if (judge.include && judge.rubric.length === 0) {
+        v.error("judge.rubric", "needs at least one criterion (with judge.include)");
+    }
+    const ids = judge.rubric.map((c) => c.id);
+    const duplicates = [...new Set(ids.filter((id, i) => ids.indexOf(id) !== i))];
+    if (duplicates.length > 0) {
+        v.error("judge.rubric", `criterion ids must be unique (also across judge.include): ${duplicates.join(", ")}`);
+    }
+}
+
+function parseTaskUser(v: Validator, raw: unknown): TaskUser {
+    const o = v.object("user", raw);
+    const knows = (v.array("user.knows", o?.knows) ?? []).map((k, i): UserFact => {
+        const at = `user.knows[${i}]`;
+        const ko = v.object(at, k);
+        return { id: v.id(`${at}.id`, ko?.id) ?? "", fact: v.string(`${at}.fact`, ko?.fact) ?? "" };
+    });
+    if (o?.knows !== undefined && knows.length === 0) {
+        v.error("user.knows", "needs at least one fact");
+    }
+    const ids = knows.map((k) => k.id);
+    const duplicates = [...new Set(ids.filter((id, i) => ids.indexOf(id) !== i))];
+    if (duplicates.length > 0) {
+        v.error("user.knows", `fact ids must be unique: ${duplicates.join(", ")}`);
+    }
+    return { knows };
 }
 
 function parseTask(v: Validator, data: unknown, base: string): Omit<EvalTask, "sourcePath" | "sourceSha256"> | null {
@@ -258,7 +311,8 @@ function parseTask(v: Validator, data: unknown, base: string): Omit<EvalTask, "s
                 parseMcpCheck(v, `verification.mcpChecks[${i}]`, c, base)
             )
         },
-        judge: parseJudge(v, o.judge, base)
+        judge: parseJudge(v, o.judge, base),
+        ...(o.user !== undefined ? { user: parseTaskUser(v, o.user) } : {})
     };
 }
 
@@ -477,7 +531,14 @@ function parseVariant(v: Validator, at: string, raw: unknown, base: string): Kno
 
 function parseUser(v: Validator, raw: unknown): SimulatedUserConfig {
     const o = v.object("user", raw);
-    return { restartsUnasked: v.bool("user.restartsUnasked", o?.restartsUnasked, true) ?? true };
+    const model = v.string("user.model", o?.model, true);
+    if (model === "auto") {
+        v.error("user.model", "pin a model; `auto` lets the service pick a different model per answer");
+    }
+    return {
+        restartsUnasked: v.bool("user.restartsUnasked", o?.restartsUnasked, true) ?? true,
+        ...(model ? { model } : {})
+    };
 }
 
 function parseDevServer(v: Validator, raw: unknown): DevServerConfig | null {

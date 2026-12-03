@@ -9,6 +9,8 @@ import { writeFile } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
 import { asksToRunDev, classifyStop, MAX_USER_TURNS, OTHER_REPLY, PAIR_REPLY, RESTART_REPLY, SimulatedUser } from "../src/simulatedUser.js";
+import type { JudgeRequest } from "../src/judge.js";
+import { factAnswerer } from "../src/userAnswers.js";
 import { tempDir } from "./helpers.js";
 
 test("the reason the agent ended its turn is read from the end of its message", () => {
@@ -245,4 +247,87 @@ test("after the relay prints a new key, the user pairs the key in the agent's la
     // Seen in skills-v7: the pairing dropped, the relay printed a new key, and the agent showed it.
     await user.onTurnEnd("The relay disconnected and printed a new key. Please pair it: Connect Spotfire to http://127.0.0.1:6200/#key=bbbb");
     assert.deepEqual(paired, ["http://127.0.0.1:6200/#key=aaaa", "http://127.0.0.1:6200/#key=bbbb"]);
+});
+test("a user who knows the business answers the agent's questions from the task's facts", async () => {
+    const asked: string[] = [];
+    let pairs = 0;
+    const user = new SimulatedUser({
+        pair: async () => {
+            pairs++;
+        },
+        restart: async () => {},
+        elapsed: () => 10,
+        factsKnown: 3,
+        answer: async (message) => {
+            asked.push(message);
+            return { reply: "Below 80% of its type curve for 3 months in a row. Continue.", factIds: ["underperforming"] };
+        }
+    });
+    const question = "Before I build it: which assets count as underperforming?";
+    assert.equal(await user.onTurnEnd(question), "Below 80% of its type curve for 3 months in a row. Continue.");
+    assert.deepEqual(asked, [question]);
+    assert.deepEqual(user.record.turns[0]!.factIds, ["underperforming"]);
+    assert.equal(user.record.turns[0]!.outcome, "answered from underperforming");
+    await user.onTurnEnd("And which assets count as underperforming over a quarter?");
+    assert.deepEqual(user.record.factsAsked, ["underperforming"], "unique ids");
+    assert.equal(user.record.factsKnown, 3);
+    assert.equal(user.record.lastAgentMessage, "And which assets count as underperforming over a quarter?");
+
+    // A request to pair is not a question for the answerer.
+    await user.onTurnEnd("Please pair the URL in Spotfire: Connect Spotfire to http://127.0.0.1:6300/#key=beef");
+    assert.equal(asked.length, 2);
+    assert.equal(pairs, 1);
+    assert.equal(user.record.turns[2]!.factIds, undefined);
+});
+
+test("without facts, or when the answer fails, the user says it can't answer", async () => {
+    const plain = new SimulatedUser({ pair: async () => {}, restart: async () => {}, elapsed: () => 0 });
+    assert.equal(await plain.onTurnEnd("Which column should I use?"), OTHER_REPLY);
+    assert.equal(plain.record.factsAsked, undefined);
+    assert.equal(plain.record.answerErrors, undefined);
+
+    const failing = new SimulatedUser({
+        pair: async () => {},
+        restart: async () => {},
+        elapsed: () => 0,
+        factsKnown: 1,
+        answer: async () => {
+            throw new Error("the judge timed out");
+        }
+    });
+    assert.equal(await failing.onTurnEnd("Which column should I use?"), OTHER_REPLY);
+    assert.deepEqual(failing.record.answerErrors, ["the judge timed out"]);
+    assert.deepEqual(failing.record.factsAsked, []);
+    assert.equal(failing.record.turns[0]!.outcome, "answer failed: the judge timed out");
+});
+
+test("factAnswerer asks the backend with the facts and the agent's message, and rejects unknown fact ids", async () => {
+    const facts = [
+        { id: "underperforming", fact: "Below 80% of the type curve for 3 months." },
+        { id: "boe", fact: "Production is in barrels of oil equivalent." }
+    ];
+    const requests: JudgeRequest[] = [];
+    let answer: unknown = { reply: "Below 80% of the type curve for 3 months. Continue.", factIds: ["underperforming"] };
+    const answerer = factAnswerer({
+        facts,
+        taskPrompt: "Flag underperforming assets.",
+        backend: async (req) => {
+            requests.push(req);
+            return { answer, raw: "", modelsUsed: null, costUsd: null, error: null };
+        },
+        model: "judge-model",
+        workRoot: await tempDir()
+    });
+    assert.deepEqual(await answerer("What is underperforming?"), {
+        reply: "Below 80% of the type curve for 3 months. Continue.",
+        factIds: ["underperforming"]
+    });
+    assert.equal(requests[0]!.model, "judge-model");
+    for (const part of ["Flag underperforming assets.", "`boe`: Production is in barrels", "What is underperforming?"]) {
+        assert.ok(requests[0]!.prompt.includes(part), `prompt lacks ${part}`);
+    }
+    assert.match(requests[0]!.system, /ONLY the facts/);
+    answer = { reply: "x", factIds: ["made-up"] };
+    await assert.rejects(answerer("?"), /unknown facts: made-up/);
+    await assert.rejects(factAnswerer({ facts, taskPrompt: "", backend: async () => assert.fail(), model: null, workRoot: "" })("?"), /no model/);
 });

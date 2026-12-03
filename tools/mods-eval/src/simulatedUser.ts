@@ -7,10 +7,12 @@
 // The user of a run in which the agent starts the project's MCP relay itself, as the starter's AGENTS.md has it: when
 // the agent ends its turn asking for something, this user pairs the relay in Spotfire (with the URL from the agent's
 // own `npm run dev` output), restarts the agent's `spotfire` MCP server, or says to go on, at most MAX_USER_TURNS times.
-// It does only what the agent asks.
+// It does only what the agent asks. A task's `user.knows` lets it answer the agent's questions as the business expert
+// who asked for the work, from those facts only (userAnswers.ts).
 import { readFile, stat } from "node:fs/promises";
 import { findPairingUrl, type PairingUrl } from "./relay.js";
 import type { SimulatedUserRecord, UserTurn } from "./types.js";
+import type { Answerer } from "./userAnswers.js";
 
 export type { SimulatedUserRecord, UserTurn };
 
@@ -18,6 +20,10 @@ export const MAX_USER_TURNS = 5;
 export const PAIR_REPLY = "Done: I've paired it in Spotfire. Continue.";
 export const RESTART_REPLY = "Done: I restarted the spotfire MCP server. Continue.";
 export const OTHER_REPLY = "Please continue with what you have; I can't answer further questions now.";
+/** How much of the end of the agent's message a user turn records. */
+const EXCERPT_CHARS = 1500;
+/** How much of the end of the agent's last message the record keeps, for the judge. */
+const LAST_MESSAGE_CHARS = 4000;
 
 export type StopReason = UserTurn["reason"] | "done";
 
@@ -84,6 +90,13 @@ export interface SimulatedUserOptions {
      * false: only when the agent asks for a restart.
      */
     restartsUnasked?: boolean;
+    /**
+     * Answers a question the agent ends its turn with from the task's `user.knows` (see userAnswers.ts); throws why it
+     * could not. Unset: the user answers no questions (OTHER_REPLY).
+     */
+    answer?: Answerer;
+    /** How many facts `answer` knows, for the record. */
+    factsKnown?: number;
     progress?: (message: string) => void;
 }
 
@@ -103,7 +116,12 @@ export class SimulatedUser {
     /** The latest pairing URL the agent showed the user in a message (whatever way it ran npm run dev), and when. */
     private shown: { url: PairingUrl; at: number } | null = null;
 
-    constructor(private readonly opts: SimulatedUserOptions) {}
+    constructor(private readonly opts: SimulatedUserOptions) {
+        if (opts.answer) {
+            this.record.factsKnown = opts.factsKnown ?? 0;
+            this.record.factsAsked = [];
+        }
+    }
 
     /** An output file of one of the agent's background commands, where `npm run dev` prints its pairing URL. */
     addBackgroundOutput(file: string): void {
@@ -142,6 +160,9 @@ export class SimulatedUser {
     /** The reply to the agent's turn-ending message, or null when it is done (or the turns are used up). */
     async onTurnEnd(text: string): Promise<string | null> {
         this.record.endedWithSkipWarning = SKIP_WARNING.test(text);
+        if (text.trim()) {
+            this.record.lastAgentMessage = text.slice(-LAST_MESSAGE_CHARS);
+        }
         let reason = classifyStop(text);
         // An agent that ran npm run dev where the harness can't read it (e.g. `(npm run dev > /tmp/dev.log &)`) can
         // still show the user its pairing line; the user pastes that into Spotfire.
@@ -190,13 +211,36 @@ export class SimulatedUser {
         if (started) {
             reply = reply === OTHER_REPLY ? `Done: ${started}. Continue.` : `Done: ${started}. ${reply.replace(/^Done: /, "")}`;
         }
+        // A plain question gets an answer from what the user knows; a message about setting up Spotfire before it is
+        // paired keeps the setup behaviour above.
+        let factIds: string[] | undefined;
+        if (reason === "other" && !started && this.opts.answer && !(this.record.pairedAtMs === null && mentionsSetup(text))) {
+            try {
+                const answer = await this.opts.answer(text);
+                if (answer) {
+                    reply = answer.reply;
+                    factIds = answer.factIds;
+                    outcomes.push(factIds.length > 0 ? `answered from ${factIds.join(", ")}` : "answered without a fact");
+                    for (const id of factIds) {
+                        if (!this.record.factsAsked!.includes(id)) {
+                            this.record.factsAsked!.push(id);
+                        }
+                    }
+                }
+            } catch (e) {
+                const why = (e as Error).message;
+                (this.record.answerErrors ??= []).push(why);
+                outcomes.push(`answer failed: ${why}`);
+            }
+        }
         const turn: UserTurn = {
             turn: this.record.turns.length + 1,
             reason,
             outcome: outcomes.join("; ") || "replied",
             reply,
             atMs: this.opts.elapsed(),
-            excerpt: text.slice(-300)
+            excerpt: text.slice(-EXCERPT_CHARS),
+            ...(factIds ? { factIds } : {})
         };
         this.record.turns.push(turn);
         this.opts.progress?.(`user turn ${turn.turn} (${reason}): ${turn.outcome}`);
