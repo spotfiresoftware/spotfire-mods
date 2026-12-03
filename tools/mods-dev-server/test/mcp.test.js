@@ -34,7 +34,8 @@ describe("MCP relay spike", function () {
         await start();
     });
 
-    async function start(args = []) {
+    // The relay mechanics tests offer every tool; "offers only reading and mod tools by default" checks the default.
+    async function start(args = ["--allow-changes"]) {
         diagnostics = "";
         transport = new StdioClientTransport({
             command: process.execPath,
@@ -339,6 +340,49 @@ describe("MCP relay spike", function () {
             await closed;
             await nextPairingUrl(connection);
         }
+    });
+
+    it("offers only reading and mod tools by default, and refuses a changing tool even unlisted", async () => {
+        await client.close();
+        await start([]);
+        const { socket, reply } = await attach(undefined, 2);
+        const { generation } = JSON.parse((await reply)[0].toString());
+        const tool = (name, readOnlyHint) => ({
+            name, description: name, inputSchema: { type: "object", properties: {} },
+            annotations: { readOnlyHint, destructiveHint: !readOnlyHint }
+        });
+        const tools = [tool("read_document", true), tool("write_document", false), tool("run_verification", false)];
+        const requests = [];
+        socket.on("message", data => {
+            const message = JSON.parse(data.toString());
+            requests.push(message);
+            const result = message.method === "tools/list" ? { tools } : { content: [{ type: "text", text: "done" }], isError: false };
+            socket.send(JSON.stringify({ type: "result", generation, id: message.id, result }));
+        });
+        // As a script that attached by itself would: a call without listing the tools first.
+        await assert.rejects(client.callTool({ name: "write_document" }), /changes the open analysis.*--allow-changes/);
+        assert.deepEqual(requests.map(request => request.method), ["tools/list"], "the call never reached Spotfire");
+        assert.deepEqual((await client.listTools()).tools.map(t => t.name), ["read_document", "run_verification", "relay_probe"]);
+        assert.equal((await client.callTool({ name: "run_verification", arguments: {} })).content[0].text, "done");
+        assert.match(diagnostics, /tools that change the open analysis are not offered/);
+        assert.match(diagnostics, /Refused Spotfire tool write_document/);
+    });
+
+    it("offers and logs the changing tools with --allow-changes", async () => {
+        const { socket, reply } = await attach(undefined, 2);
+        const { generation } = JSON.parse((await reply)[0].toString());
+        const tools = [{
+            name: "write_document", description: "w", inputSchema: { type: "object", properties: {} },
+            annotations: { readOnlyHint: false, destructiveHint: true }
+        }];
+        socket.on("message", data => {
+            const message = JSON.parse(data.toString());
+            const result = message.method === "tools/list" ? { tools } : { content: [], isError: false };
+            socket.send(JSON.stringify({ type: "result", generation, id: message.id, result }));
+        });
+        assert.ok((await client.listTools()).tools.some(t => t.name === "write_document"));
+        await client.callTool({ name: "write_document", arguments: {} });
+        assert.match(diagnostics, /Spotfire tool write_document called: it changes the open analysis/);
     });
 
     it("honors an explicitly configured optional browser-origin restriction", async () => {

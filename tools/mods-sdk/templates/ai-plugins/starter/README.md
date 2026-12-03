@@ -44,6 +44,8 @@ The development server and its MCP relay are local to this project: each project
 
 The development command starts the build and TypeScript watchers and a single server for the mod and MCP. `npm run server` is an alias for it. Stop it with Ctrl+C, or from any terminal with `npm run dev:stop`. The MCP client attaches to that server; it does not start another. Other coding agents can run `node node_modules/@spotfire/mods-dev-server/mcp.js --attach` with the project as the working directory.
 
+The agent gets Spotfire's read-only tools and the tools to load and verify the mod. Tools that change your analysis for good, such as asking Spotfire's assistant (`ask_spotfire`), are offered only when you start the server with `npm run dev -- --allow-changes`; the terminal logs every such call.
+
 Without the MCP server the agent runs Level 1 only, and tells you that Level 2–3 was skipped.
 
 ### Troubleshooting the development server

@@ -124,7 +124,8 @@ Verify each script and skill you write or change, level by level; don't go on un
 4. **End to end (optional, only with the user's consent):** if Spotfire offers a tool that sends a request to its
    assistant (currently `ask_spotfire`), it can run a skill as a user would: the assistant picks the skill and runs
    its scripts. Unlike Levels 2–3, **this changes the open analysis for real and is not undone**, so ask the user
-   first, then tell them what it added. Skip it when the tool isn't there.
+   first, then tell them what it added. The development server offers it only when the user started it with
+   `npm run dev -- --allow-changes`; skip this level when the tool isn't there.
 
 Use the fallback below **only after** the user has said they can't pair, or the tools are still missing after a
 restart. If Spotfire's tools are **not available or the connection fails**, don't stop; tell the user:

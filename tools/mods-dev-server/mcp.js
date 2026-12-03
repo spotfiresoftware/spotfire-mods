@@ -62,7 +62,8 @@ async function main() {
             attach: { type: "boolean", default: false },
             status: { type: "boolean", default: false },
             stop: { type: "boolean", default: false },
-            pair: { type: "boolean", default: false }
+            pair: { type: "boolean", default: false },
+            "allow-changes": { type: "boolean", default: false }
         }
     });
     const commands = /** @type {const} */ (["status", "stop", "pair"]).filter(name => values[name]);
@@ -107,6 +108,16 @@ async function main() {
     /** @type {(() => void) | undefined} */
     let closeLocal;
     let stopping = false;
+    /**
+     * Without --allow-changes the relay offers Spotfire's read-only tools and the mod development tools, whose changes
+     * run_verification undoes; the others change the open analysis for good. Any program of this user can attach to
+     * the relay, e.g. an agent's shell around its coding client's tool approvals, so those are opt-in.
+     */
+    const allowChanges = values["allow-changes"];
+    const modTools = new Set(["connect_mod", "run_verification", "get_mod_status", "get_mod_log"]);
+    /** @type {Map<string, boolean> | undefined} Spotfire's tools by name: whether each changes the analysis. */
+    let changingTools;
+    let attachedClients = 0;
     /** @type {string | undefined} */
     let key;
     let keyExpiresAt = 0;
@@ -307,6 +318,7 @@ async function main() {
                 clearTimeout(authenticationTimer);
                 target = socket;
                 generation = message.version === 2 ? randomUUID() : undefined;
+                changingTools = undefined;
                 socket.send(JSON.stringify({ type: "attached", version: message.version, generation }));
                 toolsChanged();
                 logger.log("Spotfire relay connected.");
@@ -363,8 +375,9 @@ async function main() {
         clients.add(mcp);
         mcp.setRequestHandler(ListResourceTemplatesRequestSchema, async () => ({ resourceTemplates: [] }));
         mcp.setRequestHandler(ListToolsRequestSchema, async (_request, extra) => {
-            const documentTools = generation
+            const listed = generation
                 ? ListToolsResultSchema.parse(await forward("tools/list", {}, extra.signal)).tools : [];
+            const documentTools = generation ? offered(listed) : [];
             if (documentTools.some(tool => tool.name === "relay_probe")) {
                 throw new McpError(ErrorCode.InternalError, "Document catalogue uses the reserved relay_probe name.");
             }
@@ -391,6 +404,7 @@ async function main() {
         });
         mcp.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
             if (request.params.name !== "relay_probe") {
+                await checkCall(request.params.name, extra.signal);
                 return CallToolResultSchema.parse(await forward("tools/call", request.params, extra.signal));
             }
             if (Object.keys(request.params.arguments || {}).length !== 0) {
@@ -410,6 +424,46 @@ async function main() {
     /** @param {AbortSignal} signal */
     async function probe(signal) {
         return JSON.stringify(await forward(undefined, {}, signal));
+    }
+
+    /**
+     * The document tools this server offers, from Spotfire's list, and which of them change the analysis: those
+     * Spotfire doesn't mark read-only, except the mod development tools. A Spotfire that marks none is not filtered.
+     * @param {{ name: string, annotations?: { readOnlyHint?: boolean } }[]} tools
+     */
+    function offered(tools) {
+        const marked = tools.some(tool => typeof tool.annotations?.readOnlyHint === "boolean");
+        if (!marked && tools.length > 0 && !allowChanges && changingTools === undefined) {
+            logger.log("Spotfire doesn't say which of its tools change the analysis: offering them all.");
+        }
+        changingTools = new Map(tools.map(tool =>
+            [tool.name, marked && tool.annotations?.readOnlyHint !== true && !modTools.has(tool.name)]));
+        return allowChanges ? tools : tools.filter(tool => !changingTools?.get(tool.name));
+    }
+
+    /**
+     * Refuses a tool that changes the analysis unless the server was started with --allow-changes, also when the
+     * caller never listed the tools; says so in the dev terminal either way.
+     * @param {string} name
+     * @param {AbortSignal} signal
+     */
+    async function checkCall(name, signal) {
+        if (allowChanges) {
+            if (changingTools?.get(name)) {
+                logger.log("Spotfire tool %s called: it changes the open analysis.", name);
+            }
+            return;
+        }
+        if ((changingTools === undefined || !changingTools.has(name)) && generation) {
+            offered(ListToolsResultSchema.parse(await forward("tools/list", {}, signal)).tools);
+        }
+        if (!changingTools?.get(name)) {
+            return;
+        }
+        logger.log("Refused Spotfire tool %s: it changes the open analysis. Start with `npm run dev -- --allow-changes` to allow it.", name);
+        throw new McpError(ErrorCode.InvalidRequest,
+            `${name} changes the open analysis for good, so this development server doesn't offer it. The user can `
+            + "allow such tools by starting it with `npm run dev -- --allow-changes`.");
     }
 
     /**
@@ -527,7 +581,13 @@ async function main() {
             closeLocal = await localMcp.listen(values.root, {
                 connected: async socket => {
                     const transport = new StdioServerTransport(socket, socket);
-                    socket.once("close", () => { void transport.close(); });
+                    attachedClients++;
+                    logger.log("An MCP client attached (%d attached).", attachedClients);
+                    socket.once("close", () => {
+                        attachedClients--;
+                        logger.log("An MCP client detached (%d attached).", attachedClients);
+                        void transport.close();
+                    });
                     await connectClient(transport);
                 },
                 control,
@@ -540,6 +600,9 @@ async function main() {
         if (origins.length) {
             logger.log("Allowed browser origins: %s", origins.join(", "));
         }
+        logger.log(allowChanges
+            ? "Spotfire tools that change the open analysis are offered (--allow-changes)."
+            : "Spotfire tools that change the open analysis are not offered; start with --allow-changes to offer them.");
     } catch (error) {
         await stop();
         throw error;
