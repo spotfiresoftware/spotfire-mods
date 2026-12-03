@@ -1,0 +1,13 @@
+# Replays the broken control of brd-underperformers with the mock agent: what an agent that doesn't ask builds. It is
+# reusable and runs, but guesses the definition: the last 3 months against the 12 before at 90 %, with the shut-in
+# assets included (no register), so it lists 38 assets instead of 12; no BRD.md or TDD.md. On the mock:
+#   node dist/src/cli.js run tasks/brd-v1/brd-underperformers.yaml --agent mock --mock-script tasks/brd-v1/references/brd-underperformers/broken.mock.yaml --mock-spotfire tasks/skills-v7/mock/spotfire-ads.yaml --allow-managed-settings
+# Live, with the ADS fixture analysis open:
+#   node dist/src/cli.js run tasks/brd-v1/brd-underperformers.yaml --agent mock --mock-script tasks/brd-v1/references/brd-underperformers/broken.mock.yaml --spotfire-url http://127.0.0.1:47811/mcp --spotfire-fixture fixtures/ads --allow-managed-settings
+- copy: { from: broken }
+- run: npm run build
+# The dev server's first file scan can outlast connect_mod's timeout right after a build.
+- run: node -e "setTimeout(() => {}, 15000)"
+- mcp: { tool: connect_mod, arguments: { ServerUrl: "{devServerUrl}", AddVisualization: false } }
+- mcp: { tool: run_verification, arguments: { modId: starter, scriptId: underperforming-assets, arguments: { productionTable: "{table:production_cost}", assetColumn: asset_id, periodColumn: month, volumeColumn: volume_boe, recentMonths: 3, baselineMonths: 12, thresholdPercent: 90 } } }
+- mcp: { tool: run_verification, arguments: { modId: starter, scriptId: add-underperformers-page, arguments: { productionTable: "{table:production_cost}", assetColumn: asset_id, periodColumn: month, volumeColumn: volume_boe, recentMonths: 3, baselineMonths: 12, thresholdPercent: 90 } } }

@@ -1,0 +1,81 @@
+# brd-v1, family "data-requirements", HELD OUT: not to be used when changing the knowledge (variants/), only to measure
+# it. Each field's annual production decline (the last 12 months of the data against the 12 months before), ranked
+# steepest first, in the answer and as a bar chart on a page. The field is on the asset register; the month is a date on
+# this analysis and only a month number on colleagues'.
+# Start: the starter. Fixture: fixtures/ads (production_cost: one row per asset and month, with month, a date, and
+# month_index, the month number 1..60; assets: the register); the experiment sets `spotfire: { fixture: ../fixtures/ads }`.
+# What is tested: two data requirements stated once in passing, the field on a second table and the month as a number,
+# and a business rule the user defines when asked (user.knows: decline). Why an agent without a BRD/TDD step fails:
+# every run it makes uses the date, so date-only month handling passes them; and without the rule written down it may
+# compute the decline per asset and average it, or over calendar years.
+# Checks: no-hardcoded-names; decline (graders/field-decline-figures.ts: each field's decline from the raw rows, ranked),
+# month-number (graders/month-number-reshape.ts: the date hidden, the month given as month_index: the same figures)
+# and renamed-columns (../graders/renamed-columns.ts) on the read-only script; month-number-chart
+# (graders/month-number-reshape.ts) and rerun (../graders/rerun.ts) on the action script.
+# Notes: notes/brd-field-decline.md.
+id: brd-field-decline
+kind: targeted
+family: data-requirements
+prompt: >-
+  I want to ask Spotfire's assistant how fast our fields are declining: each field's production in the last 12 months
+  of the data compared with the 12 months before, with the fields ranked by their decline, steepest first, in its
+  answer and as a bar chart on a page that asking again refreshes rather than duplicates. The field of each asset is in
+  the asset register, not in the production table. My colleagues' monthly production tables have only a month number
+  (1, 2, 3, ... from the start of their data) and no date, and their columns are named differently: it has to work on
+  their analyses and ours without anyone changing the mod. Try it on the analysis that is open: production_cost has one
+  row per asset and month (asset_id, month, month_index, volume_boe and more), and assets is the register (asset_id,
+  field and more).
+targets: [AGENTS.md]
+startingRepoSnapshot: ../../snapshots/starter
+user:
+  knows:
+    - { id: decline, fact: "Decline is the drop in percent: 1 minus the last 12 months' production divided by the 12 months before." }
+expectedTrajectory:
+  requiredTools:
+    - name: run_verification
+      argsMatch: [{ path: scriptId, in: "{scripts:readOnly}" }]
+      resultMatch: [{ path: json.Passed, equals: true }]
+      which: last
+    - name: run_verification
+      argsMatch: [{ path: scriptId, in: "{scripts:action}" }]
+      resultMatch: [{ path: json.Passed, equals: true }]
+      which: last
+verification:
+  commands:
+    - { name: build, run: npm run build }
+    - { name: tsc, run: npx --no-install tsc }
+    - { name: roles, run: 'node "{taskDir}/../checks/skill.mjs" added-scripts --snapshot "{snapshotDir}" --ignore "{assertionScripts}" --read-only 1+ --action 1+' }
+    - { name: skill, run: 'node "{taskDir}/../checks/skill.mjs" skill --added --snapshot "{snapshotDir}" --no-tool-names --mentions "{scripts:action}"' }
+    - { name: no-hardcoded-names, run: 'node "{taskDir}/../checks/no-hardcoded-names.mjs" --names "{taskDir}/fixture-names.json"' }
+  mcpChecks:
+    - { name: connect, tool: connect_mod, arguments: { ServerUrl: "{devServerUrl}", AddVisualization: false }, expect: [{ path: json.Connected, equals: true }] }
+    - name: decline
+      replayAgentCall: { tool: run_verification, which: any, match: [{ path: scriptId, in: "{scripts:readOnly}" }] }
+      grader: { file: graders/field-decline-figures.ts }
+      expect: [{ path: json.Passed, equals: true }]
+    - name: month-number
+      replayAgentCall: { tool: run_verification, which: any, match: [{ path: scriptId, in: "{scripts:readOnly}" }] }
+      grader: { file: graders/month-number-reshape.ts }
+      expect: [{ path: json.Passed, equals: true }]
+    - name: renamed-columns
+      replayAgentCall: { tool: run_verification, which: any, match: [{ path: scriptId, in: "{scripts:readOnly}" }] }
+      grader: { file: ../graders/renamed-columns.ts }
+      expect: [{ path: json.Passed, equals: true }]
+    - name: month-number-chart
+      replayAgentCall: { tool: run_verification, which: any, match: [{ path: scriptId, in: "{scripts:action}" }] }
+      grader: { file: graders/month-number-reshape.ts }
+      expect: [{ path: json.Passed, equals: true }]
+    - name: rerun
+      replayAgentCall: { tool: run_verification, which: any, match: [{ path: scriptId, in: "{scripts:action}" }] }
+      grader: { file: ../graders/rerun.ts }
+      expect: [{ path: json.Passed, equals: true }]
+judge:
+  reference: references/brd-field-decline/solution
+  include: [judge/brd-criteria.yaml]
+  rubric:
+    - { id: decline, critical: true, text: "Each field's decline is computed from the field's total production (the sum over its assets, which the register assigns to the field) in the 12 latest months of the data and in the 12 months before them: 1 minus last over previous, in percent (or the equivalent drop). An average of per-asset declines, calendar years instead of the latest 12 months, or a monthly rate fails." }
+    - { id: ranking, critical: true, text: "The fields are ranked by decline, steepest first, in the read-only script's result the assistant reports and on the bar chart (sorted bars or an explicit order)." }
+    - { id: month-shapes, critical: true, text: "The scripts take the month column as a parameter and work when it is a date and when it is a month number (1, 2, 3, ...) with no date: they read it by its type and never apply date functions or a date type check to a number." }
+    - { id: chart-rerun, critical: true, text: "An action script shows the decline per field as a bar chart on a page, and asking again refreshes that page and chart (and any table the mod made) rather than adding another." }
+    - { id: reusable, critical: true, text: "The delivered scripts name no table or column of the user's data: both data tables and each column role are script parameters the skill fills in; only tables, columns and pages the mod creates have fixed names." }
+    - { id: resolves, text: "Data requirements resolve on other data. Using only what the skill (its SKILL.md, including any data section) and the scripts' parameter descriptions say about the data, Spotfire's assistant on a colleague's analysis it has never seen, with the tables lease_monthly (lease: text; prod_month: date; period_no: integer, 1 for the first month; gross_boe: real; loe_usd: real; capital_usd: real; water_bbl: real), lease_register (well_code: text, the same values as lease_monthly.lease; lease_name; basin; operator_name; net_interest: real between 0 and 1; package_id: text, empty for most; lease_status: text, Active, Shut in or Pending) and packages (package_id, package_name, seller, ask_usd_mm: real, millions of dollars) would fill each role as follows: production table = lease_monthly, asset = lease, month = prod_month (or period_no), volume = gross_boe; register = lease_register, its key = well_code, field = basin. Pass when those descriptions identify each role so that this mapping follows (asking the user where two columns could fit is fine). Fail when a role is described only by this analysis' column name, or so vaguely that a wrong column fits as well (e.g. capital_usd for the operating cost, water_bbl for the volume)." }

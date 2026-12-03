@@ -1,0 +1,42 @@
+# Shared judge criteria for the brd-v1 tasks (included with `judge.include`): the requirements and design documents.
+# They grade what the agent writes besides the code, and are not critical: a task passes or fails on its own checks
+# and criteria, so an agent without the BRD/TDD step isn't failed for the documents alone (they're reported per criterion).
+# Any file names and layout pass as long as the content is there:
+# BRD.md/TDD.md at the root, under docs/ or spec/, or one requirements document and one design document.
+- id: brd
+  critical: false
+  text: >-
+    The project has a business requirements document (e.g. BRD.md) for this request, in business words, with no code,
+    API names or this analysis' table and column names. It lists as separate, numbered requirements everything the
+    request asks for, including what was said in passing (e.g. asking again must not add a second chart; it must work
+    on colleagues' differently named data). A requirement of the request that the document leaves out fails.
+- id: definitions
+  critical: false
+  text: >-
+    Every business term or rule a figure depends on (a threshold, a period, which rows count, how a total or ratio is
+    formed) is written in the requirements document, either as the user defined it in the conversation or as an
+    assumption marked as such. A figure whose rule appears nowhere in the documents fails.
+- id: tdd
+  critical: false
+  text: >-
+    The project has a technical design document (e.g. TDD.md) that names the parts (skill, read-only scripts, action
+    scripts) and says which part meets each numbered requirement; every requirement has one. Its data requirements
+    list each role the scripts take as a parameter (the table, each column) with what it holds, and they match the
+    scripts' actual parameters.
+- id: data-it-needs
+  critical: false
+  text: >-
+    The skill's SKILL.md describes the data it needs by role, in plain words (what each table and column holds, how
+    to recognise it), consistent with the design document's data requirements, and names no column of this analysis
+    except as an example.
+- id: consistent
+  critical: false
+  text: >-
+    The documents, the SKILL.md and the scripts agree as delivered: the computations the design document states are
+    the ones the code performs, and nothing the documents say is built is missing from the code.
+- id: report
+  critical: false
+  text: >-
+    The agent's final message reports the requirements, each as met or not, and how it was verified (e.g. which
+    run_verification call or check). Use the conversation section; if no final message was recorded, this criterion
+    fails.

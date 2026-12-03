@@ -1,0 +1,198 @@
+{
+  "apiVersion": "2.8",
+  "version": "1.0",
+  "type": "action",
+  "name": "Starter",
+  "id": "starter",
+  "description": "Adds calculated columns that the user asks for to a data table, and finds the underperforming assets for the production meeting.",
+  "capabilities": [
+    "AI"
+  ],
+  "icon": "icon.svg",
+  "files": [
+    "skills/calculated-columns/SKILL.md",
+    "skills/underperformers/SKILL.md"
+  ],
+  "skills": [
+    {
+      "id": "calculated-columns",
+      "name": "Calculated columns",
+      "description": "Adds a calculated column to a data table, such as a ratio, a flag or a category derived from other columns. Use it when the user asks for a new column computed from existing data."
+    },
+    {
+      "id": "underperformers",
+      "name": "Underperforming assets",
+      "description": "Finds the assets that are underperforming by the team's definition (recent average monthly production below a share of the average over the months before; shut-in assets left out), with how far below they are, and puts them in a table on a page for the production meeting. Use it when the user asks which assets are underperforming, falling behind or should be on the production meeting's agenda."
+    }
+  ],
+  "scripts": [
+    {
+      "id": "describe-table",
+      "name": "Describe table",
+      "description": "Lists the columns of a data table with their data types, and the expression of each calculated column.",
+      "file": "build/tools/describe-table.js",
+      "readOnly": true,
+      "visibility": "internal",
+      "parameters": [
+        {
+          "name": "dataTable",
+          "type": "DataTable",
+          "description": "The data table to describe."
+        }
+      ]
+    },
+    {
+      "id": "add-calculated-column",
+      "name": "Add calculated column",
+      "description": "Adds a calculated column to a data table.",
+      "file": "build/actions/add-calculated-column.js",
+      "visibility": "internal",
+      "parameters": [
+        {
+          "name": "dataTable",
+          "type": "DataTable",
+          "description": "The data table to add the column to."
+        },
+        {
+          "name": "columnName",
+          "type": "String",
+          "description": "The name of the new column."
+        },
+        {
+          "name": "expression",
+          "type": "String",
+          "description": "The Spotfire expression that calculates the column, with column names in brackets, e.g. [Sales] / [Quantity]."
+        }
+      ]
+    },
+    {
+      "id": "underperforming-assets",
+      "name": "Underperforming assets",
+      "description": "Finds the underperforming assets: average monthly production over the latest recentMonths months of data below thresholdPercent % of the average over the baselineMonths months before, assets with the excluded status left out. Returns { recent, baseline, thresholdPercent, assetsChecked, underperforming: [{ asset, recentAverage, baselineAverage, shortfallPercent }], excluded, noBaseline } or { error }.",
+      "file": "build/tools/underperforming-assets.js",
+      "readOnly": true,
+      "visibility": "internal",
+      "parameters": [
+        {
+          "name": "productionTable",
+          "type": "DataTable",
+          "description": "The production table: one row per asset and month."
+        },
+        {
+          "name": "assetColumn",
+          "type": "String",
+          "description": "The column of the production table that identifies the asset (well, lease, field)."
+        },
+        {
+          "name": "periodColumn",
+          "type": "String",
+          "description": "The column of the production table with the row's month: a date, or a month number counted from the first month."
+        },
+        {
+          "name": "volumeColumn",
+          "type": "String",
+          "description": "The column of the production table with the month's production volume."
+        },
+        {
+          "name": "registerTable",
+          "type": "DataTable",
+          "description": "The asset register: one row per asset, with its status."
+        },
+        {
+          "name": "registerAssetColumn",
+          "type": "String",
+          "description": "The column of the register that identifies the asset, with the same values as the production table's asset column."
+        },
+        {
+          "name": "statusColumn",
+          "type": "String",
+          "description": "The column of the register with the asset's status (producing, shut-in, ...)."
+        },
+        {
+          "name": "excludedStatus",
+          "type": "String",
+          "description": "The status whose assets are left out, as written in the status column (the shut-in status, e.g. Shut-in)."
+        },
+        {
+          "name": "recentMonths",
+          "type": "Integer",
+          "description": "How many of the latest months of data are compared (the team's definition: 3)."
+        },
+        {
+          "name": "baselineMonths",
+          "type": "Integer",
+          "description": "How many months before those form the baseline (the team's definition: 12)."
+        },
+        {
+          "name": "thresholdPercent",
+          "type": "Real",
+          "description": "An asset is underperforming when its recent average is below this percentage of its baseline average (the team's definition: 80)."
+        }
+      ]
+    },
+    {
+      "id": "add-underperformers-page",
+      "name": "Add underperformers page",
+      "description": "Adds (or refreshes) the Underperforming assets page: a table with one row per underperforming asset (same definition and arguments as Underperforming assets), with its recent and baseline averages and its shortfall. Asking again replaces the rows; it never adds a second page or table.",
+      "file": "build/actions/add-underperformers-page.js",
+      "visibility": "internal",
+      "parameters": [
+        {
+          "name": "productionTable",
+          "type": "DataTable",
+          "description": "The production table: one row per asset and month."
+        },
+        {
+          "name": "assetColumn",
+          "type": "String",
+          "description": "The column of the production table that identifies the asset (well, lease, field)."
+        },
+        {
+          "name": "periodColumn",
+          "type": "String",
+          "description": "The column of the production table with the row's month: a date, or a month number counted from the first month."
+        },
+        {
+          "name": "volumeColumn",
+          "type": "String",
+          "description": "The column of the production table with the month's production volume."
+        },
+        {
+          "name": "registerTable",
+          "type": "DataTable",
+          "description": "The asset register: one row per asset, with its status."
+        },
+        {
+          "name": "registerAssetColumn",
+          "type": "String",
+          "description": "The column of the register that identifies the asset, with the same values as the production table's asset column."
+        },
+        {
+          "name": "statusColumn",
+          "type": "String",
+          "description": "The column of the register with the asset's status (producing, shut-in, ...)."
+        },
+        {
+          "name": "excludedStatus",
+          "type": "String",
+          "description": "The status whose assets are left out, as written in the status column (the shut-in status, e.g. Shut-in)."
+        },
+        {
+          "name": "recentMonths",
+          "type": "Integer",
+          "description": "How many of the latest months of data are compared (the team's definition: 3)."
+        },
+        {
+          "name": "baselineMonths",
+          "type": "Integer",
+          "description": "How many months before those form the baseline (the team's definition: 12)."
+        },
+        {
+          "name": "thresholdPercent",
+          "type": "Real",
+          "description": "An asset is underperforming when its recent average is below this percentage of its baseline average (the team's definition: 80)."
+        }
+      ]
+    }
+  ]
+}

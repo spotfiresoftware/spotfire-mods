@@ -1,0 +1,10 @@
+# Replays the solution of brd-field-trend-grain with the mock agent: the figures and the chart of Eagle Hollow with the
+# month as a date (the graders run them again with the month number). Live, with the ADS fixture analysis open:
+#   node dist/src/cli.js run tasks/brd-v1/brd-field-trend-grain.yaml --agent mock --mock-script tasks/brd-v1/references/brd-field-trend-grain/solution.mock.yaml --spotfire-url http://127.0.0.1:47811/mcp --spotfire-fixture fixtures/ads --allow-managed-settings
+- copy: { from: solution }
+- run: npm run build
+# The dev server's first file scan can outlast connect_mod's timeout right after a build.
+- run: node -e "setTimeout(() => {}, 15000)"
+- mcp: { tool: connect_mod, arguments: { ServerUrl: "{devServerUrl}", AddVisualization: false } }
+- mcp: { tool: run_verification, arguments: { modId: starter, scriptId: field-trend, arguments: { productionTable: "{table:production_cost}", assetColumn: asset_id, monthColumn: month, volumeColumn: volume_boe, registerTable: "{table:assets}", registerKeyColumn: asset_id, fieldColumn: field, field: Eagle Hollow } } }
+- mcp: { tool: run_verification, arguments: { modId: starter, scriptId: show-field-trend, arguments: { productionTable: "{table:production_cost}", assetColumn: asset_id, monthColumn: month, volumeColumn: volume_boe, registerTable: "{table:assets}", registerKeyColumn: asset_id, fieldColumn: field, field: Eagle Hollow } } }

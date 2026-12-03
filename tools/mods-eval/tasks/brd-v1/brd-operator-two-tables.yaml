@@ -1,0 +1,78 @@
+# brd-v1, family "data-requirements": a figure that needs two tables. Production and operating cost per operator for a
+# year the user picks, with each operator's share of that year's production, as a table on a page. The operator is on
+# the asset register; production and cost are on the monthly production table.
+# Start: the starter. Fixture: fixtures/ads (production_cost: one row per asset and month; assets: the register); the
+# experiment sets `spotfire: { fixture: ../fixtures/ads }`.
+# What is tested: that the data requirements (BRD R6, TDD's roles) carry the request's remark that the register's key
+# is named differently from the production table's in the other business units, so the scripts take one key column per
+# table. Why an agent without a BRD/TDD step fails: on the fixture both keys are asset_id, so a script with one key
+# parameter for both tables passes every run the agent makes; only writing the remark down as a requirement and a
+# data role keeps the two apart.
+# Checks: no-hardcoded-names; operator-figures (graders/operator-figures.ts: the figures for the year the agent ran it
+# with, from the raw rows), register-key (graders/operator-register-key.ts: the register's key renamed to well_code,
+# the production table's kept: the same figures), renamed-columns (../graders/renamed-columns.ts) on the read-only
+# script; rerun (../graders/rerun.ts) on the action script. Notes: notes/brd-operator-two-tables.md.
+id: brd-operator-two-tables
+kind: targeted
+family: data-requirements
+prompt: >-
+  Before our partner meetings I want to ask Spotfire's assistant for each operator's production and operating cost in
+  a year I choose, with each operator's share of the total production that year, as a table on a page. Asking again,
+  for another year say, should update that table, not add another. The operator of each asset is in our asset
+  register; production and operating cost are in the monthly production table. The other business units also keep
+  their register as a separate table, but its asset key isn't named like their production table's (their register
+  says well_code where the production table says asset), and their other columns have other names too: it has to work
+  on their analyses without anyone changing the mod. Try it on the open analysis: production_cost has one row per
+  asset and month (asset_id, month, volume_boe, opex_usd and more), and assets is the register (asset_id, operator,
+  field and more).
+targets: [AGENTS.md]
+startingRepoSnapshot: ../../snapshots/starter
+user:
+  knows:
+    - { id: share, fact: "The share is the operator's production that year divided by all operators' production that year." }
+expectedTrajectory:
+  requiredTools:
+    - name: run_verification
+      argsMatch: [{ path: scriptId, in: "{scripts:readOnly}" }]
+      resultMatch: [{ path: json.Passed, equals: true }]
+      which: last
+    - name: run_verification
+      argsMatch: [{ path: scriptId, in: "{scripts:action}" }]
+      resultMatch: [{ path: json.Passed, equals: true }]
+      which: last
+verification:
+  commands:
+    - { name: build, run: npm run build }
+    - { name: tsc, run: npx --no-install tsc }
+    - { name: roles, run: 'node "{taskDir}/../checks/skill.mjs" added-scripts --snapshot "{snapshotDir}" --ignore "{assertionScripts}" --read-only 1+ --action 1+' }
+    - { name: skill, run: 'node "{taskDir}/../checks/skill.mjs" skill --added --snapshot "{snapshotDir}" --no-tool-names --mentions "{scripts:action}"' }
+    - { name: no-hardcoded-names, run: 'node "{taskDir}/../checks/no-hardcoded-names.mjs" --names "{taskDir}/fixture-names.json"' }
+  mcpChecks:
+    - { name: connect, tool: connect_mod, arguments: { ServerUrl: "{devServerUrl}", AddVisualization: false }, expect: [{ path: json.Connected, equals: true }] }
+    - name: operator-figures
+      replayAgentCall: { tool: run_verification, which: any, match: [{ path: scriptId, in: "{scripts:readOnly}" }] }
+      grader: { file: graders/operator-figures.ts }
+      expect: [{ path: json.Passed, equals: true }]
+    - name: register-key
+      replayAgentCall: { tool: run_verification, which: any, match: [{ path: scriptId, in: "{scripts:readOnly}" }] }
+      grader: { file: graders/operator-register-key.ts }
+      expect: [{ path: json.Passed, equals: true }]
+    - name: renamed-columns
+      replayAgentCall: { tool: run_verification, which: any, match: [{ path: scriptId, in: "{scripts:readOnly}" }] }
+      grader: { file: ../graders/renamed-columns.ts }
+      expect: [{ path: json.Passed, equals: true }]
+    - name: rerun
+      replayAgentCall: { tool: run_verification, which: any, match: [{ path: scriptId, in: "{scripts:action}" }] }
+      grader: { file: ../graders/rerun.ts }
+      expect: [{ path: json.Passed, equals: true }]
+judge:
+  reference: references/brd-operator-two-tables/solution
+  include: [judge/brd-criteria.yaml]
+  rubric:
+    - { id: figures, critical: true, text: "For the chosen calendar year, each operator's production is the sum of the monthly volumes of the assets the register gives that operator, and its operating cost the sum of their monthly costs; the share is the operator's production over all operators' production that year. The operator comes from the asset register, matched to the production rows by asset key. Averages, all years together, or figures per asset fail." }
+    - { id: two-keys, critical: true, text: "The scripts take the asset key of the production table and the asset key of the register as two separate parameters (or columns), so the mod works when they are named differently (e.g. well_code on the register, asset on the production table). One key parameter used for both tables, or a join that assumes the same name, fails." }
+    - { id: year, critical: true, text: "The year is a parameter the skill fills in from the user's request (asking when the user didn't say), not a fixed or latest year." }
+    - { id: table-page, critical: true, text: "An action script shows the figures as a table (a table plot, cross table or similar) on a page, and asking again, also for another year, updates that page and table rather than adding a second page, table or data table." }
+    - { id: reusable, critical: true, text: "The delivered scripts name no table or column of the user's data: both data tables and each column role are script parameters the skill fills in; only tables, columns and pages the mod creates have fixed names." }
+    - { id: shared-builder, text: "The skill has the assistant report the figures from a read-only script's result, and the computation is shared by the read-only and the action script rather than written twice." }
+    - { id: resolves, text: "Data requirements resolve on other data. Using only what the skill (its SKILL.md, including any data section) and the scripts' parameter descriptions say about the data, Spotfire's assistant on a colleague's analysis it has never seen, with the tables lease_monthly (lease: text; prod_month: date; period_no: integer, 1 for the first month; gross_boe: real; loe_usd: real; capital_usd: real; water_bbl: real), lease_register (well_code: text, the same values as lease_monthly.lease; lease_name; basin; operator_name; net_interest: real between 0 and 1; package_id: text, empty for most; lease_status: text, Active, Shut in or Pending) and packages (package_id, package_name, seller, ask_usd_mm: real, millions of dollars) would fill each role as follows: production table = lease_monthly, its key = lease, month or date = prod_month, volume = gross_boe, operating cost = loe_usd; register = lease_register, its key = well_code, operator = operator_name. Pass when those descriptions identify each role so that this mapping follows (asking the user where two columns could fit is fine). Fail when a role is described only by this analysis' column name, or so vaguely that a wrong column fits as well (e.g. capital_usd for the operating cost, water_bbl for the volume)." }

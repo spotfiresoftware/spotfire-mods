@@ -1,0 +1,15 @@
+# Replays the broken control of brd-asset-review with the mock agent: what an agent that skips the requirements step
+# builds. Reusable (the table and the four column roles are parameters) and right on the headline (the 12-month ranking
+# and its chart), but R3 and R4 are dropped: no asset register, so the shut-in assets stay in the ranking and in the
+# chart, the portfolio figure includes them (14.71 instead of 14.91), and there is no shut-in list; no BRD.md or TDD.md.
+# On the mock:
+#   node dist/src/cli.js run tasks/brd-v1/brd-asset-review.yaml --agent mock --mock-script tasks/brd-v1/references/brd-asset-review/broken.mock.yaml --mock-spotfire tasks/skills-v7/mock/spotfire-ads.yaml --allow-managed-settings
+# Live, with the ADS fixture analysis open:
+#   node dist/src/cli.js run tasks/brd-v1/brd-asset-review.yaml --agent mock --mock-script tasks/brd-v1/references/brd-asset-review/broken.mock.yaml --spotfire-url http://127.0.0.1:47811/mcp --spotfire-fixture fixtures/ads --allow-managed-settings
+- copy: { from: broken }
+- run: npm run build
+# The dev server's first file scan can outlast connect_mod's timeout right after a build.
+- run: node -e "setTimeout(() => {}, 15000)"
+- mcp: { tool: connect_mod, arguments: { ServerUrl: "{devServerUrl}", AddVisualization: false } }
+- mcp: { tool: run_verification, arguments: { modId: starter, scriptId: asset-review, arguments: { productionTable: "{table:production_cost}", assetColumn: asset_id, periodColumn: month, volumeColumn: volume_boe, costColumn: opex_usd } } }
+- mcp: { tool: run_verification, arguments: { modId: starter, scriptId: add-asset-review-page, arguments: { productionTable: "{table:production_cost}", assetColumn: asset_id, periodColumn: month, volumeColumn: volume_boe, costColumn: opex_usd } } }

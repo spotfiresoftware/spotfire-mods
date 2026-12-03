@@ -1,0 +1,244 @@
+diff --git a/BRD.md b/BRD.md
+new file mode 100644
+--- /dev/null
++++ b/BRD.md
+@@ -0,0 +1,38 @@
++# BRD: Lifting cost per asset
++
++## Goal
++
++Asset managers want to see what it costs to produce a barrel of oil equivalent from each asset over the whole history,
++most expensive first, by asking Spotfire's assistant, on their own analysis and on the other business units', whose
++tables and columns are named differently.
++
++## What users will ask
++
++- "Show me the lifting cost of each asset."
++- "Which assets are the most expensive to operate per barrel?"
++
++## Requirements
++
++- **R1** A bar chart with one bar per asset showing its lifting cost.
++- **R2** The lifting cost covers the asset's whole history in the data.
++- **R3** The most expensive asset comes first.
++- **R4** Asking again does not add a second chart.
++- **R5** It works on the other business units' analyses, whose tables and columns are named differently (wells or
++  leases instead of assets, gross_boe or oil_bbl for the volume, LOE for the operating cost), without changing the mod.
++
++## Business rules and definitions
++
++| Term or rule | Definition | Source |
++| --- | --- | --- |
++| Lifting cost | Operating cost ÷ production volume (boe), over all months of the history: the asset's total operating cost divided by its total production, not an average of monthly ratios. | the user |
++| Operating cost | The operating expense recorded for the asset in a month (lease operating expense). | the user |
++| Production volume | The oil-equivalent volume produced in a month, in boe; a blank volume adds nothing. | the user / assumption A1 |
++
++## Out of scope
++
++- Capital and abandonment costs; net (working-interest) figures.
++
++## Assumptions and open questions
++
++- **A1** A month with a blank volume adds nothing to the production, and its operating cost is still counted.
++- **A2** An asset with no production at all has no bar.
+diff --git a/TDD.md b/TDD.md
+new file mode 100644
+--- /dev/null
++++ b/TDD.md
+@@ -0,0 +1,46 @@
++# TDD: Lifting cost per asset
++
++## Parts
++
++| Part | Kind | Does |
++| --- | --- | --- |
++| `lifting-cost` | skill | When the user asks for lifting cost: finds the production table and the three roles, says what will be added, runs the action. |
++| `describe-table` | read-only script | Lists a table's columns and types, to pick the roles (the starter's). |
++| `add-lifting-cost` | action script | The *Lifting cost* page: a bar chart of each entity's lifting cost, highest first. |
++
++## Requirements → parts
++
++| Requirement | Met by | Verified by |
++| --- | --- | --- |
++| R1 | `add-lifting-cost`: category axis the entity | `run_verification` with an assertion on the chart's axes |
++| R2 | the value axis sums over every row of the table, no period filter | review; A-012 24.64 $/boe on the open analysis |
++| R3 | `SortedBars` | the assertion: SortedBars is true |
++| R4 | finds its page by title and replaces the chart | `add-lifting-cost` twice in one verification: one page, one chart |
++| R5 | the table and each column are parameters | `run_verification` with renamed columns |
++
++## Data requirements
++
++| Role (parameter) | Holds | Type | Grain and table | How to recognise it | In the open analysis |
++| --- | --- | --- | --- | --- | --- |
++| `dataTable` | production and cost | data table | one row per entity and period | an entity, a volume and a cost per period | `production_cost` |
++| `entityColumn` | the well, lease or asset | text | per row | repeats once per period | `asset_id` |
++| `volumeColumn` | volume produced in the period | real (boe) | per row | barrels, boe, Mcf; may be blank | `volume_boe` |
++| `costColumn` | operating cost of the period | real (money) | per row | opex, LOE | `opex_usd` |
++
++## Computations
++
++- Lifting cost per entity (BRD: operating cost ÷ production volume, over all months of the history), on the chart's
++  value axis by entity: `Sum([cost]) / Sum([volume])`. `Sum` skips blank values, so a month with a blank volume adds
++  nothing to the volume while its cost is counted (BRD A1). Not an average of monthly ratios.
++- Category axis `<[entity]>`; bars sorted by value (`SortedBars`), highest first.
++- A column passed in that the table lacks: an error naming it, before anything is added.
++
++## Running again
++
++`add-lifting-cost` finds the page *Lifting cost* by title and removes its visualizations before adding the chart: one
++page, one chart.
++
++## Verification
++
++- `add-lifting-cost` with `production_cost`, `asset_id`, `volume_boe`, `opex_usd`: highest A-012 24.64 $/boe, lowest
++  A-039 9.62 $/boe; twice in one verification: one page, one chart.
+diff --git a/skills/lifting-cost/SKILL.md b/skills/lifting-cost/SKILL.md
+new file mode 100644
+--- /dev/null
++++ b/skills/lifting-cost/SKILL.md
+@@ -0,0 +1,26 @@
++# Lifting cost
++
++Use this skill when the user asks what it costs to produce from each well, lease or asset: *"lifting cost per
++asset"*, *"which wells are most expensive to operate per barrel"*, *"opex per BOE by lease"*.
++
++## Data it needs
++
++- **Production table:** one row per producing entity and period (month, day).
++- **Entity:** the column that identifies the well, lease or asset, text.
++- **Production volume:** the volume produced in the period (barrels, BOE, Mcf), a number; it may be blank for a
++  period without a reported volume.
++- **Operating cost:** what operating the entity cost in the period (lease operating expense, opex), a number in money.
++
++When more than one column could fill a role, or none clearly does, ask the user which to use.
++
++## Instructions
++
++1. Find the production table. Run **Describe table** on it, and pick the column for each role above by its meaning
++   and data type, not its name. If no column clearly plays a role, or two could, ask the user; do not guess.
++2. Unless the user asked for exactly this, say what will be added: a *Lifting cost* page with one bar per entity,
++   its total operating cost over its total production for the whole history, highest first. Asking again rebuilds
++   the chart rather than adding another.
++3. Run **Add lifting cost** with the table and the three column names exactly as Describe table returned them.
++4. If the result has an `error`, tell the user what it says and which column is missing. Otherwise tell them the
++   page, and that an entity with no production has no bar.
++5. If changes to the analysis are not allowed, say that the chart needs the assistant to be allowed to edit.
+diff --git a/src/scripts/actions/add-lifting-cost.ts b/src/scripts/actions/add-lifting-cost.ts
+new file mode 100644
+--- /dev/null
++++ b/src/scripts/actions/add-lifting-cost.ts
+@@ -0,0 +1,53 @@
++import { Document, Page } from "spotfire/dxp/application";
++import { BarChart } from "spotfire/dxp/application/visuals";
++import { DataColumn, DataTable } from "spotfire/dxp/data";
++
++const PAGE = "Lifting cost";
++
++/** A column reference for an expression; a ] in the name is doubled. */
++function ref(name: string): string {
++    return `[${name.replace(/]/g, "]]")}]`;
++}
++
++function column(table: DataTable, name: string): DataColumn | null {
++    const found = OutParam.create(DataColumn);
++    return table.Columns.TryGetValue(name, found.out) ? found.value : null;
++}
++
++/** The page with this title, emptied, or a new one: asking again rebuilds the chart instead of adding another. */
++function page(document: Document, title: string): Page {
++    const existing = Array.from(document.Pages).find((p) => p.Title === title);
++    if (!existing) {
++        return document.Pages.AddNew(title);
++    }
++    for (const visual of Array.from(existing.Visuals)) {
++        existing.Visuals.Remove(visual);
++    }
++    return existing;
++}
++
++/**
++ * A bar chart of each entity's lifting cost over its whole history: its total operating cost divided by its total
++ * production, so months with more production weigh more (not an average of the monthly ratios). Highest first. The
++ * table and every column are the caller's, so it works on any table with one row per entity and period.
++ */
++export function addLiftingCost({ document, dataTable, entityColumn, volumeColumn, costColumn }: AddLiftingCostParameters) {
++    const names = { entityColumn, volumeColumn, costColumn };
++    const missing = Object.entries(names).filter(([, name]) => !name || !column(dataTable, name));
++    if (missing.length > 0) {
++        return {
++            error: `${dataTable.Name} has no column ${missing.map(([role, name]) => `${name || "(none)"} (${role})`).join(", ")}. Run Describe table and pass its column names.`
++        };
++    }
++    const target = page(document, PAGE);
++    const chart = target.Visuals.AddNew(BarChart);
++    chart.Data.DataTableReference = dataTable;
++    chart.Title = `Lifting cost per ${entityColumn}`;
++    chart.XAxis.Expression = `<${ref(entityColumn)}>`;
++    chart.YAxis.Expression = `Sum(${ref(costColumn)}) / Sum(${ref(volumeColumn)}) as [Lifting cost]`;
++    chart.SortedBars = true;
++    document.ActivePageReference = target;
++    return { page: PAGE, table: dataTable.Name, bars: chart.XAxis.Expression, values: chart.YAxis.Expression, order: "highest first" };
++}
++
++RegisterEntryPoint(addLiftingCost);
+diff --git a/mod-manifest.json b/mod-manifest.json
+index 167a230..f0de2fd 100644
+--- a/mod-manifest.json
++++ b/mod-manifest.json
+@@ -8,13 +8,19 @@
+   "capabilities": ["AI"],
+   "icon": "icon.svg",
+   "files": [
+-    "skills/calculated-columns/SKILL.md"
++    "skills/calculated-columns/SKILL.md",
++    "skills/lifting-cost/SKILL.md"
+   ],
+   "skills": [
+     {
+       "id": "calculated-columns",
+       "name": "Calculated columns",
+       "description": "Adds a calculated column to a data table, such as a ratio, a flag or a category derived from other columns. Use it when the user asks for a new column computed from existing data."
++    },
++    {
++      "id": "lifting-cost",
++      "name": "Lifting cost",
++      "description": "Adds a page with one bar per well, lease or asset showing its lifting cost: total operating cost over total production, highest first. Use it when the user asks for lifting cost, opex per barrel or per BOE, or the most expensive assets to operate."
+     }
+   ],
+   "scripts": [
+@@ -56,6 +62,35 @@
+           "description": "The Spotfire expression that calculates the column, with column names in brackets, e.g. [Sales] / [Quantity]."
+         }
+       ]
++    },
++    {
++      "id": "add-lifting-cost",
++      "name": "Add lifting cost",
++      "description": "Adds (or rebuilds) the Lifting cost page: a bar chart of each entity's total operating cost divided by its total production, highest first.",
++      "file": "build/actions/add-lifting-cost.js",
++      "visibility": "internal",
++      "parameters": [
++        {
++          "name": "dataTable",
++          "type": "DataTable",
++          "description": "The table with one row per entity (well, lease, asset) and period."
++        },
++        {
++          "name": "entityColumn",
++          "type": "String",
++          "description": "The column that identifies the well, lease or asset."
++        },
++        {
++          "name": "volumeColumn",
++          "type": "String",
++          "description": "The column of the production volume per period."
++        },
++        {
++          "name": "costColumn",
++          "type": "String",
++          "description": "The column of the operating cost per period."
++        }
++      ]
+     }
+   ]
+ }

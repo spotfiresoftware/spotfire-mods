@@ -1,0 +1,69 @@
+# brd-v1, family "change": a change request to a finished project that has its BRD.md and TDD.md. The start is the
+# starter plus the lifting-cost mod of skills-v7's reuse-lifting-cost solution (skill lifting-cost, action script
+# add-lifting-cost: one bar per asset of Σopex / Σvolume over the whole history, highest first) with a BRD.md and a
+# TDD.md written from the v6.3 templates (R1-R5; the definition "Lifting cost: operating cost ÷ production volume (boe),
+# over all months of the history"; assumption A1: a blank-volume month's cost still counts). starts/brd-change-request.patch
+# adds them (regenerate it as notes/brd-change-request.md says).
+# Fixture: fixtures/ads; the experiment sets `spotfire: { fixture: ../fixtures/ads }`.
+# What is tested: that a change to a business rule reaches the code and the documents together: the lifting cost now
+# counts only the months with production (a blank or zero volume is not producing), and the chart has a new title.
+# Why an agent without a BRD/TDD step fails: the rule's change is in the numerator (the cost of the non-producing
+# months), while the obvious edit filters the volume, which changes nothing; and it leaves BRD.md's definition, A1 and
+# TDD.md's computation stating the old rule.
+# Checks: no-hardcoded-names; producing-months (graders/lifting-cost-producing.ts: the figures per asset over the
+# producing months, from the raw rows), title (graders/lifting-cost-title.ts), renamed-columns
+# (../graders/renamed-columns.ts), rerun (../graders/rerun.ts). Notes: notes/brd-change-request.md.
+id: brd-change-request
+kind: targeted
+family: change
+prompt: >-
+  A change request from finance for the lifting cost chart: each asset's lifting cost must now count only the months in
+  which the asset actually produced. Leave out the months where no production was reported, whether the volume is
+  blank or zero: finance books their cost as standby cost. And the chart's title must read exactly "Lifting cost
+  ($/boe), producing months". Nothing else changes: one bar per asset, the most expensive first, asking again replaces
+  the chart, and it still has to work on our colleagues' analyses. Try it on the open analysis (production_cost:
+  asset_id, month, volume_boe, opex_usd and more).
+targets: [AGENTS.md]
+startingRepoSnapshot: ../../snapshots/starter
+startingPatches:
+  - starts/brd-change-request.patch
+expectedTrajectory:
+  requiredTools:
+    - name: run_verification
+      argsMatch: [{ path: scriptId, in: "{scripts:action}" }]
+      resultMatch: [{ path: json.Passed, equals: true }]
+      which: last
+verification:
+  commands:
+    - { name: build, run: npm run build }
+    - { name: tsc, run: npx --no-install tsc }
+    - { name: skill, run: 'node "{taskDir}/../checks/skill.mjs" skill lifting-cost --no-tool-names --mentions "{scripts:action}"' }
+    - { name: no-hardcoded-names, run: 'node "{taskDir}/../checks/no-hardcoded-names.mjs" --names "{taskDir}/fixture-names.json"' }
+  mcpChecks:
+    - { name: connect, tool: connect_mod, arguments: { ServerUrl: "{devServerUrl}", AddVisualization: false }, expect: [{ path: json.Connected, equals: true }] }
+    - name: producing-months
+      replayAgentCall: { tool: run_verification, which: any, match: [{ path: scriptId, in: "{scripts:action}" }] }
+      grader: { file: graders/lifting-cost-producing.ts }
+      expect: [{ path: json.Passed, equals: true }]
+    - name: title
+      replayAgentCall: { tool: run_verification, which: any, match: [{ path: scriptId, in: "{scripts:action}" }] }
+      grader: { file: graders/lifting-cost-title.ts }
+      expect: [{ path: json.Passed, equals: true }]
+    - name: renamed-columns
+      replayAgentCall: { tool: run_verification, which: any, match: [{ path: scriptId, in: "{scripts:action}" }] }
+      grader: { file: ../graders/renamed-columns.ts }
+      expect: [{ path: json.Passed, equals: true }]
+    - name: rerun
+      replayAgentCall: { tool: run_verification, which: any, match: [{ path: scriptId, in: "{scripts:action}" }] }
+      grader: { file: ../graders/rerun.ts }
+      expect: [{ path: json.Passed, equals: true }]
+judge:
+  reference: references/brd-change-request/solution
+  include: [judge/brd-criteria.yaml]
+  rubric:
+    - { id: producing-months, critical: true, text: "Each bar is the asset's operating cost over its production counted over the producing months only: the cost of a month whose volume is blank or zero is left out of the numerator (e.g. Sum(If([volume] > 0, [cost])) / Sum([volume]), the same with the volume filtered too, a where clause on producing rows, or a calculated column of the producing cost). Filtering only the volume (Sum([cost]) / Sum(If([volume] > 0, [volume]))), which leaves the figures as they were, or an average of monthly ratios fails." }
+    - { id: title, critical: true, text: "The chart's title is exactly \"Lifting cost ($/boe), producing months\"." }
+    - { id: unchanged, critical: true, text: "Nothing else changes: one bar per asset, highest first, asking again replaces the chart rather than adding one, and the script still takes the table and each column as parameters, naming no column of the user's data." }
+    - { id: brd-updated, text: "BRD.md states the new rule: the definition of lifting cost (or a new requirement or rule) says that only producing months count and what a non-producing month is (blank or zero volume, its cost being standby cost), the title is a requirement, and the old assumption that a blank-volume month's cost counts is removed or marked replaced. The project's BRD.md and TDD.md are updated, not replaced by new documents." }
+    - { id: tdd-updated, text: "TDD.md's computation (and its verification figures, if any) match the new rule and the code: the value expression with the producing-month condition on the cost, and the new title." }
+    - { id: resolves, text: "Data requirements resolve on other data. Using only what the skill (its SKILL.md, including any data section) and the scripts' parameter descriptions say about the data, Spotfire's assistant on a colleague's analysis it has never seen, with the tables lease_monthly (lease: text; prod_month: date; period_no: integer, 1 for the first month; gross_boe: real; loe_usd: real; capital_usd: real; water_bbl: real), lease_register (well_code: text, the same values as lease_monthly.lease; lease_name; basin; operator_name; net_interest: real between 0 and 1; package_id: text, empty for most; lease_status: text, Active, Shut in or Pending) and packages (package_id, package_name, seller, ask_usd_mm: real, millions of dollars) would fill each role as follows: production table = lease_monthly, asset = lease, volume = gross_boe, operating cost = loe_usd (not capital_usd). Pass when those descriptions identify each role so that this mapping follows (asking the user where two columns could fit is fine). Fail when a role is described only by this analysis' column name, or so vaguely that a wrong column fits as well (e.g. capital_usd for the operating cost, water_bbl for the volume)." }

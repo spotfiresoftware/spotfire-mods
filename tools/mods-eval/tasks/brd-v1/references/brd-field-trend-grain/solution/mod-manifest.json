@@ -1,0 +1,102 @@
+{
+  "apiVersion": "2.8",
+  "version": "1.0",
+  "type": "action",
+  "name": "Starter",
+  "id": "starter",
+  "description": "Adds calculated columns that the user asks for to a data table, and shows a field's monthly production trend per asset.",
+  "capabilities": ["AI"],
+  "icon": "icon.svg",
+  "files": [
+    "skills/calculated-columns/SKILL.md",
+    "skills/field-trend/SKILL.md"
+  ],
+  "skills": [
+    {
+      "id": "calculated-columns",
+      "name": "Calculated columns",
+      "description": "Adds a calculated column to a data table, such as a ratio, a flag or a category derived from other columns. Use it when the user asks for a new column computed from existing data."
+    },
+    {
+      "id": "field-trend",
+      "name": "Field production trend",
+      "description": "Shows a field's monthly production as a line chart with one line per asset, and reports the field's total production and its change from the first 12 months of the data to the last 12. Use it when the user asks how a field's production developed, or for a field's production trend."
+    }
+  ],
+  "scripts": [
+    {
+      "id": "describe-table",
+      "name": "Describe table",
+      "description": "Lists the columns of a data table with their data types, and the expression of each calculated column.",
+      "file": "build/tools/describe-table.js",
+      "readOnly": true,
+      "visibility": "internal",
+      "parameters": [
+        {
+          "name": "dataTable",
+          "type": "DataTable",
+          "description": "The data table to describe."
+        }
+      ]
+    },
+    {
+      "id": "add-calculated-column",
+      "name": "Add calculated column",
+      "description": "Adds a calculated column to a data table.",
+      "file": "build/actions/add-calculated-column.js",
+      "visibility": "internal",
+      "parameters": [
+        {
+          "name": "dataTable",
+          "type": "DataTable",
+          "description": "The data table to add the column to."
+        },
+        {
+          "name": "columnName",
+          "type": "String",
+          "description": "The name of the new column."
+        },
+        {
+          "name": "expression",
+          "type": "String",
+          "description": "The Spotfire expression that calculates the column, with column names in brackets, e.g. [Sales] / [Quantity]."
+        }
+      ]
+    },
+    {
+      "id": "field-trend",
+      "name": "Field trend figures",
+      "description": "Computes a field's total production over all months of the data, its production in the first 12 and the last 12 months of the data, and the change between them in percent. The field's assets come from the asset register. The month may be a date or a month number.",
+      "file": "build/tools/field-trend.js",
+      "readOnly": true,
+      "visibility": "internal",
+      "parameters": [
+        { "name": "productionTable", "type": "DataTable", "description": "The table with one row per asset and month, with the production volume." },
+        { "name": "assetColumn", "type": "String", "description": "The column of the production table that identifies the asset (well, lease)." },
+        { "name": "monthColumn", "type": "String", "description": "The column of the production table that gives the month: a date, or a month number counted from the start of the data (1, 2, 3, ...)." },
+        { "name": "volumeColumn", "type": "String", "description": "The column of the production table with the volume produced in the month (e.g. boe)." },
+        { "name": "registerTable", "type": "DataTable", "description": "The asset register: one row per asset, with its field." },
+        { "name": "registerKeyColumn", "type": "String", "description": "The column of the asset register that identifies the asset, with the same values as the production table's asset column." },
+        { "name": "fieldColumn", "type": "String", "description": "The column of the asset register with the asset's field." },
+        { "name": "field", "type": "String", "description": "The field the user asks about, as written in the register." }
+      ]
+    },
+    {
+      "id": "show-field-trend",
+      "name": "Show field trend",
+      "description": "Adds (or rebuilds) the Field production trend page: a line chart of the monthly production of each asset of one field. The month may be a date or a month number. Asking again replaces the chart.",
+      "file": "build/actions/show-field-trend.js",
+      "visibility": "internal",
+      "parameters": [
+        { "name": "productionTable", "type": "DataTable", "description": "The table with one row per asset and month, with the production volume." },
+        { "name": "assetColumn", "type": "String", "description": "The column of the production table that identifies the asset (well, lease)." },
+        { "name": "monthColumn", "type": "String", "description": "The column of the production table that gives the month: a date, or a month number counted from the start of the data (1, 2, 3, ...)." },
+        { "name": "volumeColumn", "type": "String", "description": "The column of the production table with the volume produced in the month (e.g. boe)." },
+        { "name": "registerTable", "type": "DataTable", "description": "The asset register: one row per asset, with its field." },
+        { "name": "registerKeyColumn", "type": "String", "description": "The column of the asset register that identifies the asset, with the same values as the production table's asset column." },
+        { "name": "fieldColumn", "type": "String", "description": "The column of the asset register with the asset's field." },
+        { "name": "field", "type": "String", "description": "The field the user asks about, as written in the register." }
+      ]
+    }
+  ]
+}

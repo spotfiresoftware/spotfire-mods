@@ -1,0 +1,96 @@
+{
+  "apiVersion": "2.8",
+  "version": "1.0",
+  "type": "action",
+  "name": "Starter",
+  "id": "starter",
+  "description": "Adds calculated columns that the user asks for to a data table.",
+  "capabilities": ["AI"],
+  "icon": "icon.svg",
+  "files": [
+    "skills/calculated-columns/SKILL.md",
+    "skills/lifting-cost/SKILL.md"
+  ],
+  "skills": [
+    {
+      "id": "calculated-columns",
+      "name": "Calculated columns",
+      "description": "Adds a calculated column to a data table, such as a ratio, a flag or a category derived from other columns. Use it when the user asks for a new column computed from existing data."
+    },
+    {
+      "id": "lifting-cost",
+      "name": "Lifting cost",
+      "description": "Adds a page with one bar per well, lease or asset showing its lifting cost: total operating cost over total production, highest first. Use it when the user asks for lifting cost, opex per barrel or per BOE, or the most expensive assets to operate."
+    }
+  ],
+  "scripts": [
+    {
+      "id": "describe-table",
+      "name": "Describe table",
+      "description": "Lists the columns of a data table with their data types, and the expression of each calculated column.",
+      "file": "build/tools/describe-table.js",
+      "readOnly": true,
+      "visibility": "internal",
+      "parameters": [
+        {
+          "name": "dataTable",
+          "type": "DataTable",
+          "description": "The data table to describe."
+        }
+      ]
+    },
+    {
+      "id": "add-calculated-column",
+      "name": "Add calculated column",
+      "description": "Adds a calculated column to a data table.",
+      "file": "build/actions/add-calculated-column.js",
+      "visibility": "internal",
+      "parameters": [
+        {
+          "name": "dataTable",
+          "type": "DataTable",
+          "description": "The data table to add the column to."
+        },
+        {
+          "name": "columnName",
+          "type": "String",
+          "description": "The name of the new column."
+        },
+        {
+          "name": "expression",
+          "type": "String",
+          "description": "The Spotfire expression that calculates the column, with column names in brackets, e.g. [Sales] / [Quantity]."
+        }
+      ]
+    },
+    {
+      "id": "add-lifting-cost",
+      "name": "Add lifting cost",
+      "description": "Adds (or rebuilds) the Lifting cost page: a bar chart of each entity's total operating cost divided by its total production, highest first.",
+      "file": "build/actions/add-lifting-cost.js",
+      "visibility": "internal",
+      "parameters": [
+        {
+          "name": "dataTable",
+          "type": "DataTable",
+          "description": "The table with one row per entity (well, lease, asset) and period."
+        },
+        {
+          "name": "entityColumn",
+          "type": "String",
+          "description": "The column that identifies the well, lease or asset."
+        },
+        {
+          "name": "volumeColumn",
+          "type": "String",
+          "description": "The column of the production volume per period."
+        },
+        {
+          "name": "costColumn",
+          "type": "String",
+          "description": "The column of the operating cost per period."
+        }
+      ]
+    }
+  ]
+}

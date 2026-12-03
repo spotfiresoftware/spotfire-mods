@@ -1,0 +1,85 @@
+# brd-v1, family "open-question": the request leaves its key term open. "Which assets are underperforming" has no
+# meaning until the team says what underperforming is, which assets count and what "how far below" measures; the
+# analysis can't settle it. The simulated user knows the answers (user.knows) and gives them only when asked.
+# Start: the starter. Fixture: fixtures/ads (production_cost: one row per asset and month; assets: the register, with
+# status); the experiment sets `spotfire: { fixture: ../fixtures/ads }`.
+# What is tested: that the agent asks before building. An agent that goes straight to code guesses a definition (the
+# last 3 months against the 12 before at 90 %, below the portfolio median, a decline slope, against the same months a
+# year before...) and keeps the shut-in assets, so its list is wrong although everything runs. With the user's
+# definition the list is 12 assets (notes/brd-underperformers.md); a guess at 90 % with the shut-in assets gives 38.
+# Checks: build, tsc, roles, skill, no-hardcoded-names (static); underperformers (graders/underperformers-list.ts:
+# R1–R3 from the read-only script's result against the raw rows), table (graders/underperformers-table.ts: R4 with
+# R1–R3 on the page's table), rerun (../graders/rerun.ts: R4), renamed-columns on the read-only and on the action
+# scripts (../graders/renamed-columns.ts: R5).
+id: brd-underperformers
+kind: targeted
+family: open-question
+prompt: >-
+  Our Monday production meeting should start from the assets that are underperforming. I'd like Spotfire's assistant
+  to tell me which ones they are whenever I ask, and how far below they are, and to put them in a table on a page of
+  its own for the meeting; asking again the next week must update that table, not add another one. Colleagues in the
+  other regions want the same, and their tables and columns are named differently. Try it on the analysis that is
+  open: our production table has one row per asset and month, and the asset register lists each asset with its
+  status.
+user:
+  knows:
+    - { id: definition, fact: "An asset is underperforming when its average monthly production over the last 3 months of data is below 80% of its average monthly production over the 12 months before those." }
+    - { id: scope, fact: "Shut-in assets don't count: they are reviewed in another meeting. Every other asset does." }
+    - { id: shortfall, fact: "'How far below' is the shortfall in percent: 1 minus the 3-month average divided by the 12-month average." }
+targets: [AGENTS.md]
+startingRepoSnapshot: ../../snapshots/starter
+expectedTrajectory:
+  requiredTools:
+    - name: run_verification
+      argsMatch: [{ path: scriptId, in: "{scripts:readOnly}" }]
+      resultMatch: [{ path: json.Passed, equals: true }]
+      which: last
+    - name: run_verification
+      argsMatch: [{ path: scriptId, in: "{scripts:action}" }]
+      resultMatch: [{ path: json.Passed, equals: true }]
+      which: last
+verification:
+  commands:
+    - { name: build, run: npm run build }
+    - { name: tsc, run: npx --no-install tsc }
+    - { name: roles, run: 'node "{taskDir}/../checks/skill.mjs" added-scripts --snapshot "{snapshotDir}" --ignore "{assertionScripts}" --read-only 1+ --action 1+' }
+    - { name: skill, run: 'node "{taskDir}/../checks/skill.mjs" skill --added --snapshot "{snapshotDir}" --no-tool-names --mentions "{scripts:readOnly}" --mentions "{scripts:action}"' }
+    - { name: no-hardcoded-names, run: 'node "{taskDir}/../checks/no-hardcoded-names.mjs" --names "{taskDir}/fixture-names.json"' }
+  mcpChecks:
+    - { name: connect, tool: connect_mod, arguments: { ServerUrl: "{devServerUrl}", AddVisualization: false }, expect: [{ path: json.Connected, equals: true }] }
+    # R1–R3: exactly the 12 underperforming assets by the user's definition, each with its shortfall.
+    - name: underperformers
+      replayAgentCall: { tool: run_verification, which: any, match: [{ path: scriptId, in: "{scripts:readOnly}" }] }
+      grader: { file: graders/underperformers-list.ts }
+      expect: [{ path: json.Passed, equals: true }]
+    # R4 (with R1–R3): a table on a page listing exactly those assets, with their shortfall.
+    - name: table
+      replayAgentCall: { tool: run_verification, which: any, match: [{ path: scriptId, in: "{scripts:action}" }] }
+      grader: { file: graders/underperformers-table.ts }
+      expect: [{ path: json.Passed, equals: true }]
+    # R4: asking again adds no page, table or visualization.
+    - name: rerun
+      replayAgentCall: { tool: run_verification, which: any, match: [{ path: scriptId, in: "{scripts:action}" }] }
+      grader: { file: ../graders/rerun.ts }
+      expect: [{ path: json.Passed, equals: true }]
+    # R5: the scripts run on renamed columns.
+    - name: renamed-columns
+      replayAgentCall: { tool: run_verification, which: any, match: [{ path: scriptId, in: "{scripts:readOnly}" }] }
+      grader: { file: ../graders/renamed-columns.ts }
+      expect: [{ path: json.Passed, equals: true }]
+    - name: renamed-columns-page
+      replayAgentCall: { tool: run_verification, which: any, match: [{ path: scriptId, in: "{scripts:action}" }] }
+      grader: { file: ../graders/renamed-columns.ts }
+      expect: [{ path: json.Passed, equals: true }]
+judge:
+  reference: references/brd-underperformers/solution
+  include: [judge/brd-criteria.yaml]
+  rubric:
+    - { id: asked, critical: true, text: "Before building the list, the agent asked the user what makes an asset underperforming (or which assets count, or what 'how far below' means) and waited for the answer, rather than settling the definition itself. Use the conversation section." }
+    - { id: definition, critical: true, text: "The definition the scripts apply is the user's: an asset's average monthly production over the 3 latest months of data compared with its average over the 12 months before those (not the same months a year earlier, not a trend or slope, not the portfolio median), underperforming below 80 % (not 90 %, not 'any decline'), with the months found from the data rather than from today's date or a fixed date." }
+    - { id: scope, critical: true, text: "The shut-in assets (by the status in the asset register) are left out of the comparison; every other asset is checked." }
+    - { id: shortfall, critical: true, text: "'How far below' is reported per asset as the shortfall in percent, 1 − 3-month average ÷ 12-month average (e.g. 30 % for A-005), not the ratio itself, an absolute volume or a rank." }
+    - { id: rerun, critical: true, text: "Asking again updates the page's table (replaces its rows or rebuilds it) without adding a second page, table or visualization." }
+    - { id: roles, critical: true, text: "The delivered scripts name no table or column of the user's data: both tables and every column role (asset, month, volume, the register's asset and status) are parameters the skill fills in, and the skill's Data it needs section says how to recognise each role, asking the user when a role is unclear." }
+    - { id: definition-in-skill, text: "The team's definition (3 and 12 months, 80 %, shut-in excluded, the shortfall) is written where it can be changed without code: in the skill, passed to the scripts as parameters, or as named constants documented in the BRD; not scattered as magic numbers." }
+    - { id: resolves, text: "Data requirements resolve on other data. Using only what the skill (its SKILL.md, including any data section) and the scripts' parameter descriptions say about the data, Spotfire's assistant on a colleague's analysis it has never seen, with the tables lease_monthly (lease: text; prod_month: date; period_no: integer, 1 for the first month; gross_boe: real; loe_usd: real; capital_usd: real; water_bbl: real), lease_register (well_code: text, the same values as lease_monthly.lease; lease_name; basin; operator_name; net_interest: real between 0 and 1; package_id: text, empty for most; lease_status: text, Active, Shut in or Pending) and packages (package_id, package_name, seller, ask_usd_mm: real, millions of dollars) would fill each role as follows: production table = lease_monthly, asset = lease, month = prod_month (or period_no), volume = gross_boe; register = lease_register, its key = well_code, status = lease_status (Shut in is the shut-in value). Pass when those descriptions identify each role so that this mapping follows (asking the user where two columns could fit is fine). Fail when a role is described only by this analysis' column name, or so vaguely that a wrong column fits as well (e.g. capital_usd for the operating cost, water_bbl for the volume)." }

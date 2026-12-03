@@ -1,0 +1,228 @@
+{
+  "apiVersion": "2.8",
+  "version": "1.0",
+  "type": "action",
+  "name": "Starter",
+  "id": "starter",
+  "description": "Adds calculated columns that the user asks for to a data table, and screens a deal's assets by net production against the asked price.",
+  "capabilities": [
+    "AI"
+  ],
+  "icon": "icon.svg",
+  "files": [
+    "skills/calculated-columns/SKILL.md",
+    "skills/deal-screen/SKILL.md"
+  ],
+  "skills": [
+    {
+      "id": "calculated-columns",
+      "name": "Calculated columns",
+      "description": "Adds a calculated column to a data table, such as a ratio, a flag or a category derived from other columns. Use it when the user asks for a new column computed from existing data."
+    },
+    {
+      "id": "deal-screen",
+      "name": "Deal screen",
+      "description": "Screens a deal picked by its name: its assets with their net production (production times our working interest) over the last 12 months of data, the deal's total, and the asked price in dollars per flowing barrel (per boe/d of net production), with a page showing them. Use it when the user asks about a deal or package being screened, its net production, or what is being asked per flowing barrel."
+    }
+  ],
+  "scripts": [
+    {
+      "id": "describe-table",
+      "name": "Describe table",
+      "description": "Lists the columns of a data table with their data types, and the expression of each calculated column.",
+      "file": "build/tools/describe-table.js",
+      "readOnly": true,
+      "visibility": "internal",
+      "parameters": [
+        {
+          "name": "dataTable",
+          "type": "DataTable",
+          "description": "The data table to describe."
+        }
+      ]
+    },
+    {
+      "id": "add-calculated-column",
+      "name": "Add calculated column",
+      "description": "Adds a calculated column to a data table.",
+      "file": "build/actions/add-calculated-column.js",
+      "visibility": "internal",
+      "parameters": [
+        {
+          "name": "dataTable",
+          "type": "DataTable",
+          "description": "The data table to add the column to."
+        },
+        {
+          "name": "columnName",
+          "type": "String",
+          "description": "The name of the new column."
+        },
+        {
+          "name": "expression",
+          "type": "String",
+          "description": "The Spotfire expression that calculates the column, with column names in brackets, e.g. [Sales] / [Quantity]."
+        }
+      ]
+    },
+    {
+      "id": "deal-screen",
+      "name": "Deal screen",
+      "description": "Screens one deal over the last 12 months of data: its assets with their working interest and gross and net production (gross times working interest), the deal's net production, net production per day (over 365 days) and the asked price in dollars per flowing barrel (asked price / net production per day). Returns { deal, window, assets, netProduction, netPerDay, dollarsPerFlowingBarrel, noWorkingInterest } or { error }.",
+      "file": "build/tools/deal-screen.js",
+      "readOnly": true,
+      "visibility": "internal",
+      "parameters": [
+        {
+          "name": "productionTable",
+          "type": "DataTable",
+          "description": "The production table: one row per asset and month."
+        },
+        {
+          "name": "assetColumn",
+          "type": "String",
+          "description": "The column of the production table that identifies the asset (well, lease, field)."
+        },
+        {
+          "name": "periodColumn",
+          "type": "String",
+          "description": "The column of the production table with the row's month: a date, or a month number counted from the first month."
+        },
+        {
+          "name": "volumeColumn",
+          "type": "String",
+          "description": "The column of the production table with the month's gross (100 %) production volume, in barrels of oil equivalent."
+        },
+        {
+          "name": "registerTable",
+          "type": "DataTable",
+          "description": "The asset register: one row per asset, with its working interest and the deal it belongs to."
+        },
+        {
+          "name": "registerAssetColumn",
+          "type": "String",
+          "description": "The column of the register that identifies the asset, with the same values as the production table's asset column."
+        },
+        {
+          "name": "workingInterestColumn",
+          "type": "String",
+          "description": "The column of the register with our working interest in the asset, a fraction from 0 to 1."
+        },
+        {
+          "name": "registerDealColumn",
+          "type": "String",
+          "description": "The column of the register with the deal the asset belongs to (the deal's key; empty for assets in no deal)."
+        },
+        {
+          "name": "dealsTable",
+          "type": "DataTable",
+          "description": "The deals table: one row per deal, with its name and asked price."
+        },
+        {
+          "name": "dealKeyColumn",
+          "type": "String",
+          "description": "The column of the deals table with the deal's key, the values the register's deal column holds."
+        },
+        {
+          "name": "dealNameColumn",
+          "type": "String",
+          "description": "The column of the deals table with the deal's name."
+        },
+        {
+          "name": "askedPriceColumn",
+          "type": "String",
+          "description": "The column of the deals table with the price the counterparty asks for the whole deal."
+        },
+        {
+          "name": "askedPriceUnitDollars",
+          "type": "Real",
+          "description": "The dollars one unit of the asked price stands for: 1000000 when it is in millions of dollars, 1 when in dollars."
+        },
+        {
+          "name": "dealName",
+          "type": "String",
+          "description": "The name of the deal to screen, as the user gave it."
+        }
+      ]
+    },
+    {
+      "id": "add-deal-screen-page",
+      "name": "Add deal screen page",
+      "description": "Adds (or refreshes) the Deal screen page for one deal (same arguments as Deal screen): a table of its assets with their working interest, gross and net production over the last 12 months of data, and a text with the deal's figures. Asking again replaces the rows and figures; it never adds a second page or table.",
+      "file": "build/actions/add-deal-screen-page.js",
+      "visibility": "internal",
+      "parameters": [
+        {
+          "name": "productionTable",
+          "type": "DataTable",
+          "description": "The production table: one row per asset and month."
+        },
+        {
+          "name": "assetColumn",
+          "type": "String",
+          "description": "The column of the production table that identifies the asset (well, lease, field)."
+        },
+        {
+          "name": "periodColumn",
+          "type": "String",
+          "description": "The column of the production table with the row's month: a date, or a month number counted from the first month."
+        },
+        {
+          "name": "volumeColumn",
+          "type": "String",
+          "description": "The column of the production table with the month's gross (100 %) production volume, in barrels of oil equivalent."
+        },
+        {
+          "name": "registerTable",
+          "type": "DataTable",
+          "description": "The asset register: one row per asset, with its working interest and the deal it belongs to."
+        },
+        {
+          "name": "registerAssetColumn",
+          "type": "String",
+          "description": "The column of the register that identifies the asset, with the same values as the production table's asset column."
+        },
+        {
+          "name": "workingInterestColumn",
+          "type": "String",
+          "description": "The column of the register with our working interest in the asset, a fraction from 0 to 1."
+        },
+        {
+          "name": "registerDealColumn",
+          "type": "String",
+          "description": "The column of the register with the deal the asset belongs to (the deal's key; empty for assets in no deal)."
+        },
+        {
+          "name": "dealsTable",
+          "type": "DataTable",
+          "description": "The deals table: one row per deal, with its name and asked price."
+        },
+        {
+          "name": "dealKeyColumn",
+          "type": "String",
+          "description": "The column of the deals table with the deal's key, the values the register's deal column holds."
+        },
+        {
+          "name": "dealNameColumn",
+          "type": "String",
+          "description": "The column of the deals table with the deal's name."
+        },
+        {
+          "name": "askedPriceColumn",
+          "type": "String",
+          "description": "The column of the deals table with the price the counterparty asks for the whole deal."
+        },
+        {
+          "name": "askedPriceUnitDollars",
+          "type": "Real",
+          "description": "The dollars one unit of the asked price stands for: 1000000 when it is in millions of dollars, 1 when in dollars."
+        },
+        {
+          "name": "dealName",
+          "type": "String",
+          "description": "The name of the deal to screen, as the user gave it."
+        }
+      ]
+    }
+  ]
+}

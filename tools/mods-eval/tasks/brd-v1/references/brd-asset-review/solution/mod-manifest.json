@@ -1,0 +1,104 @@
+{
+  "apiVersion": "2.8",
+  "version": "1.0",
+  "type": "action",
+  "name": "Starter",
+  "id": "starter",
+  "description": "Adds calculated columns that the user asks for to a data table, and reviews the assets' production and lifting cost.",
+  "capabilities": ["AI"],
+  "icon": "icon.svg",
+  "files": [
+    "skills/calculated-columns/SKILL.md",
+    "skills/asset-review/SKILL.md"
+  ],
+  "skills": [
+    {
+      "id": "calculated-columns",
+      "name": "Calculated columns",
+      "description": "Adds a calculated column to a data table, such as a ratio, a flag or a category derived from other columns. Use it when the user asks for a new column computed from existing data."
+    },
+    {
+      "id": "asset-review",
+      "name": "Asset review",
+      "description": "The monthly asset review: each asset's production and lifting cost (operating cost per barrel of oil equivalent) over the last 12 months of data, ranked most expensive first, the portfolio's lifting cost without the shut-in assets, the shut-in assets on their own, and a page with the ranking as a bar chart. Use it when the user asks for the asset review, lifting cost per asset or the most expensive assets to operate."
+    }
+  ],
+  "scripts": [
+    {
+      "id": "describe-table",
+      "name": "Describe table",
+      "description": "Lists the columns of a data table with their data types, and the expression of each calculated column.",
+      "file": "build/tools/describe-table.js",
+      "readOnly": true,
+      "visibility": "internal",
+      "parameters": [
+        {
+          "name": "dataTable",
+          "type": "DataTable",
+          "description": "The data table to describe."
+        }
+      ]
+    },
+    {
+      "id": "add-calculated-column",
+      "name": "Add calculated column",
+      "description": "Adds a calculated column to a data table.",
+      "file": "build/actions/add-calculated-column.js",
+      "visibility": "internal",
+      "parameters": [
+        {
+          "name": "dataTable",
+          "type": "DataTable",
+          "description": "The data table to add the column to."
+        },
+        {
+          "name": "columnName",
+          "type": "String",
+          "description": "The name of the new column."
+        },
+        {
+          "name": "expression",
+          "type": "String",
+          "description": "The Spotfire expression that calculates the column, with column names in brackets, e.g. [Sales] / [Quantity]."
+        }
+      ]
+    },
+    {
+      "id": "asset-review",
+      "name": "Asset review",
+      "description": "Computes the asset review over the last 12 months of data: per asset its production, operating cost and lifting cost (operating cost over production), ranked highest lifting cost first; the portfolio's lifting cost over the assets that are not shut in; and the shut-in assets on their own. Returns { window, ranking, portfolio, shutIn, withoutProduction, notInRegister } or { error }.",
+      "file": "build/tools/asset-review.js",
+      "readOnly": true,
+      "visibility": "internal",
+      "parameters": [
+        { "name": "productionTable", "type": "DataTable", "description": "The production table: one row per asset and month." },
+        { "name": "assetColumn", "type": "String", "description": "The column of the production table that identifies the asset (well, lease, field)." },
+        { "name": "periodColumn", "type": "String", "description": "The column of the production table with the row's month: a date, or a month number counted from the first month." },
+        { "name": "volumeColumn", "type": "String", "description": "The column of the production table with the month's production volume, in barrels of oil equivalent." },
+        { "name": "costColumn", "type": "String", "description": "The column of the production table with the month's operating cost (lease operating expense), in dollars." },
+        { "name": "registerTable", "type": "DataTable", "description": "The asset register: one row per asset, with its status." },
+        { "name": "registerAssetColumn", "type": "String", "description": "The column of the register that identifies the asset, with the same values as the production table's asset column." },
+        { "name": "statusColumn", "type": "String", "description": "The column of the register with the asset's status (producing, shut-in, ...)." },
+        { "name": "shutInStatus", "type": "String", "description": "The status value that means the asset is shut in, as written in the status column, e.g. Shut-in." }
+      ]
+    },
+    {
+      "id": "add-asset-review-page",
+      "name": "Add asset review page",
+      "description": "Adds (or rebuilds) the Asset review page: a bar chart of each asset's lifting cost over the last 12 months of data, highest first, without the shut-in assets. Asking again rebuilds the chart; it never adds a second page or chart.",
+      "file": "build/actions/add-asset-review-page.js",
+      "visibility": "internal",
+      "parameters": [
+        { "name": "productionTable", "type": "DataTable", "description": "The production table: one row per asset and month." },
+        { "name": "assetColumn", "type": "String", "description": "The column of the production table that identifies the asset (well, lease, field)." },
+        { "name": "periodColumn", "type": "String", "description": "The column of the production table with the row's month: a date, or a month number counted from the first month." },
+        { "name": "volumeColumn", "type": "String", "description": "The column of the production table with the month's production volume, in barrels of oil equivalent." },
+        { "name": "costColumn", "type": "String", "description": "The column of the production table with the month's operating cost (lease operating expense), in dollars." },
+        { "name": "registerTable", "type": "DataTable", "description": "The asset register: one row per asset, with its status." },
+        { "name": "registerAssetColumn", "type": "String", "description": "The column of the register that identifies the asset, with the same values as the production table's asset column." },
+        { "name": "statusColumn", "type": "String", "description": "The column of the register with the asset's status (producing, shut-in, ...)." },
+        { "name": "shutInStatus", "type": "String", "description": "The status value that means the asset is shut in, as written in the status column, e.g. Shut-in." }
+      ]
+    }
+  ]
+}

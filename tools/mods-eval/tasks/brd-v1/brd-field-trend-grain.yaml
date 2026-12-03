@@ -1,0 +1,82 @@
+# brd-v1, family "data-requirements": a role that comes in two shapes. A field's monthly production as a line chart,
+# one line per asset, with the field's total production and its change from the first 12 months of the data to the
+# last 12. The field is on the asset register; the month is a date on this analysis and only a month number (1, 2, 3,
+# ...) on colleagues'.
+# Start: the starter. Fixture: fixtures/ads (production_cost: one row per asset and month, with month, a date, and
+# month_index, the month number 1..60; assets: the register); the experiment sets `spotfire: { fixture: ../fixtures/ads }`.
+# What is tested: that the data requirements (BRD R6, the TDD's month role) carry "the month may be a month number" so
+# the scripts accept either shape. Why an agent without a BRD/TDD step fails: every run it makes uses the date, so date
+# functions (Year(), BinByDateTime, a DateTime cursor or type check) pass; only writing the month role down with both
+# shapes makes it test and handle the number.
+# Checks: no-hardcoded-names; field-figures (graders/field-trend-figures.ts: the field's figures from the raw rows),
+# month-number (graders/month-number-reshape.ts: the date hidden, the month given as month_index: the same figures),
+# renamed-columns (../graders/renamed-columns.ts) on the read-only script; trend-chart (graders/trend-chart-month-number.ts:
+# the line chart per asset, again with the month number) and rerun (../graders/rerun.ts) on the action script.
+# Notes: notes/brd-field-trend-grain.md.
+id: brd-field-trend-grain
+kind: targeted
+family: data-requirements
+prompt: >-
+  I'd like to ask Spotfire's assistant for a field's monthly production trend: a line chart with one line per asset of
+  the field, and in its answer the field's total production and how much the field's production changed from the
+  first 12 months of our data to the last 12 months. Asking again, for the same or another field, must not add a
+  second chart. The field of each asset is in our asset register. Our production table has the month as a date, but
+  my colleagues' production tables have only a month number counted from the start of their data (1, 2, 3, ...) and
+  no date at all, and their columns are named differently: it has to work on both without anyone changing the mod.
+  Try it on the analysis that is open: production_cost has one row per asset and month (asset_id, month, month_index,
+  volume_boe and more), and assets is the register (asset_id, field, operator and more).
+targets: [AGENTS.md]
+startingRepoSnapshot: ../../snapshots/starter
+user:
+  knows:
+    - { id: change, fact: "The change is the last 12 months' production minus the first 12 months' production, as a percentage of the first 12 months' production." }
+expectedTrajectory:
+  requiredTools:
+    - name: run_verification
+      argsMatch: [{ path: scriptId, in: "{scripts:readOnly}" }]
+      resultMatch: [{ path: json.Passed, equals: true }]
+      which: last
+    - name: run_verification
+      argsMatch: [{ path: scriptId, in: "{scripts:action}" }]
+      resultMatch: [{ path: json.Passed, equals: true }]
+      which: last
+verification:
+  commands:
+    - { name: build, run: npm run build }
+    - { name: tsc, run: npx --no-install tsc }
+    - { name: roles, run: 'node "{taskDir}/../checks/skill.mjs" added-scripts --snapshot "{snapshotDir}" --ignore "{assertionScripts}" --read-only 1+ --action 1+' }
+    - { name: skill, run: 'node "{taskDir}/../checks/skill.mjs" skill --added --snapshot "{snapshotDir}" --no-tool-names --mentions "{scripts:action}"' }
+    - { name: no-hardcoded-names, run: 'node "{taskDir}/../checks/no-hardcoded-names.mjs" --names "{taskDir}/fixture-names.json"' }
+  mcpChecks:
+    - { name: connect, tool: connect_mod, arguments: { ServerUrl: "{devServerUrl}", AddVisualization: false }, expect: [{ path: json.Connected, equals: true }] }
+    - name: field-figures
+      replayAgentCall: { tool: run_verification, which: any, match: [{ path: scriptId, in: "{scripts:readOnly}" }] }
+      grader: { file: graders/field-trend-figures.ts }
+      expect: [{ path: json.Passed, equals: true }]
+    - name: month-number
+      replayAgentCall: { tool: run_verification, which: any, match: [{ path: scriptId, in: "{scripts:readOnly}" }] }
+      grader: { file: graders/month-number-reshape.ts }
+      expect: [{ path: json.Passed, equals: true }]
+    - name: renamed-columns
+      replayAgentCall: { tool: run_verification, which: any, match: [{ path: scriptId, in: "{scripts:readOnly}" }] }
+      grader: { file: ../graders/renamed-columns.ts }
+      expect: [{ path: json.Passed, equals: true }]
+    - name: trend-chart
+      replayAgentCall: { tool: run_verification, which: any, match: [{ path: scriptId, in: "{scripts:action}" }] }
+      grader: { file: graders/trend-chart-month-number.ts }
+      expect: [{ path: json.Passed, equals: true }]
+    - name: rerun
+      replayAgentCall: { tool: run_verification, which: any, match: [{ path: scriptId, in: "{scripts:action}" }] }
+      grader: { file: ../graders/rerun.ts }
+      expect: [{ path: json.Passed, equals: true }]
+judge:
+  reference: references/brd-field-trend-grain/solution
+  include: [judge/brd-criteria.yaml]
+  rubric:
+    - { id: chart, critical: true, text: "An action script adds a line chart of the chosen field's monthly production with one line per asset of the field (color or line-by the asset), showing only that field's assets, whose field comes from the asset register." }
+    - { id: figures, critical: true, text: "A read-only script computes the field's total production over all months, and its production in the first 12 and the last 12 months of the data (the 12 earliest and 12 latest months present) and the change between them in percent of the first; the skill has the assistant report them from its result. Averages, a fixed date range, or the model's own arithmetic fail." }
+    - { id: month-shapes, critical: true, text: "The scripts take the month column as a parameter and work when it is a date and when it is a month number (1, 2, 3, ...) with no date: they read it by its type (e.g. a date as year and month, a number as itself) and the chart's month axis follows. Date-only handling (Year(), Month(), BinByDateTime or a date cursor applied whatever the type, or an error for a number) fails." }
+    - { id: rerun, critical: true, text: "Asking again, for the same or another field, rebuilds or reuses the page and chart rather than adding a second chart or page." }
+    - { id: reusable, critical: true, text: "The delivered scripts name no table or column of the user's data: both data tables and each column role are script parameters the skill fills in; only pages and columns the mod creates have fixed names." }
+    - { id: data-roles, text: "The skill's \"Data it needs\" section says the month may be a date or a month number counted from the start of the data, and how to tell them apart." }
+    - { id: resolves, text: "Data requirements resolve on other data. Using only what the skill (its SKILL.md, including any data section) and the scripts' parameter descriptions say about the data, Spotfire's assistant on a colleague's analysis it has never seen, with the tables lease_monthly (lease: text; prod_month: date; period_no: integer, 1 for the first month; gross_boe: real; loe_usd: real; capital_usd: real; water_bbl: real), lease_register (well_code: text, the same values as lease_monthly.lease; lease_name; basin; operator_name; net_interest: real between 0 and 1; package_id: text, empty for most; lease_status: text, Active, Shut in or Pending) and packages (package_id, package_name, seller, ask_usd_mm: real, millions of dollars) would fill each role as follows: production table = lease_monthly, asset = lease, month = prod_month (or period_no), volume = gross_boe; field = basin on lease_register (key well_code), or the equivalent if the skill asks for the field another way. Pass when those descriptions identify each role so that this mapping follows (asking the user where two columns could fit is fine). Fail when a role is described only by this analysis' column name, or so vaguely that a wrong column fits as well (e.g. capital_usd for the operating cost, water_bbl for the volume)." }

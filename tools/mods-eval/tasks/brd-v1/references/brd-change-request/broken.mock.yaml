@@ -1,0 +1,10 @@
+# Replays the broken control of brd-change-request with the mock agent: the new title and updated documents, but the
+# producing-month filter on the volume only (Sum([cost]) / Sum(If([volume] > 0, [volume]))), which leaves every
+# figure as it was. Live, with the ADS fixture analysis open:
+#   node dist/src/cli.js run tasks/brd-v1/brd-change-request.yaml --agent mock --mock-script tasks/brd-v1/references/brd-change-request/broken.mock.yaml --spotfire-url http://127.0.0.1:47811/mcp --spotfire-fixture fixtures/ads --allow-managed-settings
+- copy: { from: broken }
+- run: npm run build
+# The dev server's first file scan can outlast connect_mod's timeout right after a build.
+- run: node -e "setTimeout(() => {}, 15000)"
+- mcp: { tool: connect_mod, arguments: { ServerUrl: "{devServerUrl}", AddVisualization: false } }
+- mcp: { tool: run_verification, arguments: { modId: starter, scriptId: add-lifting-cost, arguments: { dataTable: "{table:production_cost}", entityColumn: asset_id, volumeColumn: volume_boe, costColumn: opex_usd } } }

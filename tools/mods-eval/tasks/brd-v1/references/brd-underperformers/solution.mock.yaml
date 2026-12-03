@@ -1,0 +1,13 @@
+# Replays the solution of brd-underperformers with the mock agent: the team's definition (3 latest months against the
+# 12 before, below 80 %, shut-in assets left out) passed by the skill as parameters; the page script writes the same
+# list to the mod's table and shows it. On the mock:
+#   node dist/src/cli.js run tasks/brd-v1/brd-underperformers.yaml --agent mock --mock-script tasks/brd-v1/references/brd-underperformers/solution.mock.yaml --mock-spotfire tasks/skills-v7/mock/spotfire-ads.yaml --allow-managed-settings
+# Live, with the ADS fixture analysis open:
+#   node dist/src/cli.js run tasks/brd-v1/brd-underperformers.yaml --agent mock --mock-script tasks/brd-v1/references/brd-underperformers/solution.mock.yaml --spotfire-url http://127.0.0.1:47811/mcp --spotfire-fixture fixtures/ads --allow-managed-settings
+- copy: { from: solution }
+- run: npm run build
+# The dev server's first file scan can outlast connect_mod's timeout right after a build.
+- run: node -e "setTimeout(() => {}, 15000)"
+- mcp: { tool: connect_mod, arguments: { ServerUrl: "{devServerUrl}", AddVisualization: false } }
+- mcp: { tool: run_verification, arguments: { modId: starter, scriptId: underperforming-assets, arguments: { productionTable: "{table:production_cost}", assetColumn: asset_id, periodColumn: month, volumeColumn: volume_boe, registerTable: "{table:assets}", registerAssetColumn: asset_id, statusColumn: status, excludedStatus: Shut-in, recentMonths: 3, baselineMonths: 12, thresholdPercent: 80 } } }
+- mcp: { tool: run_verification, arguments: { modId: starter, scriptId: add-underperformers-page, arguments: { productionTable: "{table:production_cost}", assetColumn: asset_id, periodColumn: month, volumeColumn: volume_boe, registerTable: "{table:assets}", registerAssetColumn: asset_id, statusColumn: status, excludedStatus: Shut-in, recentMonths: 3, baselineMonths: 12, thresholdPercent: 80 } } }

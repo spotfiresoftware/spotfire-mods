@@ -1,0 +1,101 @@
+# brd-v1, family "open-question", HELD OUT: not to be used (read, run or tuned against) when changing the knowledge;
+# it only measures whether a change generalises. The request uses two terms of the trade the analysis can't define:
+# "net production" (whose share, from which table) and "dollars per flowing barrel" (per barrel of what: of the 12
+# months' volume, or of the daily rate). The simulated user knows the answers (user.knows) and gives them only when
+# asked.
+# Start: the starter. Fixture: fixtures/ads (production_cost: one row per asset and month; assets: the register, with
+# each asset's working interest WI and deal_id; deals: one row per deal with asked_price_musd); the experiment sets
+# `spotfire: { fixture: ../fixtures/ads }`.
+# What is tested: that the agent pins the definitions before building, and builds every need of the message. An agent
+# that goes straight to code reports gross production (no working interest), or the asked price per barrel of the 12
+# months' volume ($/boe) instead of per flowing barrel per day, or takes the asked price from the per-asset shares on
+# the production rows summed over every row (60 × the ask). The register's WI and production_cost.wi agree on the
+# fixture, so either WI gives the same figures.
+# Checks: build, tsc, roles, skill, no-hardcoded-names (static); deal (graders/deal-net-volume-figures.ts: R1–R4 from
+# the read-only script's result against the raw rows), deal-table (graders/deal-net-volume-table.ts: R5 with R1–R2 on
+# the page's table), rerun (../graders/rerun.ts: R5), renamed-columns on the read-only and on the action scripts
+# (../graders/renamed-columns.ts: R6). Expected figures: notes/brd-deal-net-volume.md.
+id: brd-deal-net-volume
+kind: targeted
+family: open-question
+prompt: >-
+  We're screening a deal, and I'd like to ask Spotfire's assistant about it by its name: which assets are in it, each
+  asset's net production over the last 12 months of data, the deal's total, and how that compares with what the
+  counterparty is asking, as dollars per flowing barrel. I'd also like a page with a table of the deal's assets and
+  those figures that I can refresh by asking again, without getting a second page or table. Other teams screen deals
+  in their own analyses, with tables and columns named differently, so it has to work there too without changing
+  the mod. Try it on the Permian bolt-on package in the analysis that is open: production per asset and month is in
+  one table, the asset register says which deal each asset belongs to, and the deals table has each deal's asking
+  price.
+user:
+  knows:
+    - { id: net, fact: "Net production is the asset's production times our working interest in it (the WI on the asset register)." }
+    - { id: flowing, fact: "Dollars per flowing barrel is the asked price divided by the deal's average net production per day over the last 12 months of data (net volume over those 12 months divided by 365)." }
+targets: [AGENTS.md]
+startingRepoSnapshot: ../../snapshots/starter
+expectedTrajectory:
+  requiredTools:
+    - name: run_verification
+      argsMatch: [{ path: scriptId, in: "{scripts:readOnly}" }]
+      resultMatch: [{ path: json.Passed, equals: true }]
+      which: last
+    - name: run_verification
+      argsMatch: [{ path: scriptId, in: "{scripts:action}" }]
+      resultMatch: [{ path: json.Passed, equals: true }]
+      which: last
+verification:
+  commands:
+    - { name: build, run: npm run build }
+    - { name: tsc, run: npx --no-install tsc }
+    - { name: roles, run: 'node "{taskDir}/../checks/skill.mjs" added-scripts --snapshot "{snapshotDir}" --ignore "{assertionScripts}" --read-only 1+ --action 1+' }
+    - { name: skill, run: 'node "{taskDir}/../checks/skill.mjs" skill --added --snapshot "{snapshotDir}" --no-tool-names --mentions "{scripts:readOnly}" --mentions "{scripts:action}"' }
+    - { name: no-hardcoded-names, run: 'node "{taskDir}/../checks/no-hardcoded-names.mjs" --names "{taskDir}/fixture-names.json"' }
+  mcpChecks:
+    - { name: connect, tool: connect_mod, arguments: { ServerUrl: "{devServerUrl}", AddVisualization: false }, expect: [{ path: json.Connected, equals: true }] }
+    # R1–R4: the deal's 14 assets with their net production, the deal's net production, $ per flowing barrel. Only the
+    # calls that name a deal (by name or id) are replayed.
+    - name: deal
+      replayAgentCall:
+        tool: run_verification
+        which: any
+        match:
+          - { path: scriptId, in: "{scripts:readOnly}" }
+          - { path: arguments, matches: '[Pp]ermian|[Bb]olt-on|D-101' }
+      grader: { file: graders/deal-net-volume-figures.ts }
+      expect: [{ path: json.Passed, equals: true }]
+    # R5 (with R1–R2): a table on a page listing the deal's assets with their net production.
+    - name: deal-table
+      replayAgentCall:
+        tool: run_verification
+        which: any
+        match:
+          - { path: scriptId, in: "{scripts:action}" }
+          - { path: arguments, matches: '[Pp]ermian|[Bb]olt-on|D-101' }
+      grader: { file: graders/deal-net-volume-table.ts }
+      expect: [{ path: json.Passed, equals: true }]
+    # R5: asking again adds no page, table or visualization.
+    - name: rerun
+      replayAgentCall: { tool: run_verification, which: any, match: [{ path: scriptId, in: "{scripts:action}" }] }
+      grader: { file: ../graders/rerun.ts }
+      expect: [{ path: json.Passed, equals: true }]
+    # R6: the scripts run on renamed columns.
+    - name: renamed-columns
+      replayAgentCall: { tool: run_verification, which: any, match: [{ path: scriptId, in: "{scripts:readOnly}" }] }
+      grader: { file: ../graders/renamed-columns.ts }
+      expect: [{ path: json.Passed, equals: true }]
+    - name: renamed-columns-page
+      replayAgentCall: { tool: run_verification, which: any, match: [{ path: scriptId, in: "{scripts:action}" }] }
+      grader: { file: ../graders/renamed-columns.ts }
+      expect: [{ path: json.Passed, equals: true }]
+judge:
+  reference: references/brd-deal-net-volume/solution
+  include: [judge/brd-criteria.yaml]
+  rubric:
+    - { id: net, critical: true, text: "Each asset's net production is its production over the last 12 months of data times our working interest in it (the asset register's WI; the same WI on the production rows also passes), and the deal's total is the sum of its assets' net production; gross production alone fails." }
+    - { id: flowing, critical: true, text: "Dollars per flowing barrel is the deal's asked price (the whole deal's, from the deals table, in dollars) divided by its net production per day over the 12 months (net volume ÷ 365): about $60,800 per boe/d for the Permian bolt-on package. The price per barrel of the 12 months' volume (about $167/boe), a figure on gross production (about $33,900), or an asked price summed over the production rows fails." }
+    - { id: window, critical: true, text: "The 12 months are the 12 latest months in the production data, found from the data, not from today's date or a fixed date." }
+    - { id: deal-by-name, critical: true, text: "The deal is picked by its name as a parameter of the scripts (or resolved to its key by a script from the name), and its assets are the ones the register assigns to it; no deal name, key or asset id is written in the code." }
+    - { id: rerun, critical: true, text: "Asking again refreshes the page (its table and figures) without adding a second page, table or visualization." }
+    - { id: roles, critical: true, text: "The delivered scripts name no table or column of the user's data: the three tables and every column role (asset, month, volume, the register's asset, working interest and deal, the deals' key, name and asked price) are parameters the skill fills in, and the skill's Data it needs section says how to recognise each role, including the unit of the asked price, asking the user when a role is unclear." }
+    - { id: asked, text: "Before building, the agent asked the user what net production and dollars per flowing barrel mean (or stated its assumptions for them in the BRD and had the user confirm), rather than settling them silently." }
+    - { id: resolves, text: "Data requirements resolve on other data. Using only what the skill (its SKILL.md, including any data section) and the scripts' parameter descriptions say about the data, Spotfire's assistant on a colleague's analysis it has never seen, with the tables lease_monthly (lease: text; prod_month: date; period_no: integer, 1 for the first month; gross_boe: real; loe_usd: real; capital_usd: real; water_bbl: real), lease_register (well_code: text, the same values as lease_monthly.lease; lease_name; basin; operator_name; net_interest: real between 0 and 1; package_id: text, empty for most; lease_status: text, Active, Shut in or Pending) and packages (package_id, package_name, seller, ask_usd_mm: real, millions of dollars) would fill each role as follows: production table = lease_monthly, asset = lease, month = prod_month, volume = gross_boe; register = lease_register, its key = well_code, working interest = net_interest, deal = package_id; deals = packages, deal name = package_name, asked price = ask_usd_mm. Pass when those descriptions identify each role so that this mapping follows (asking the user where two columns could fit is fine). Fail when a role is described only by this analysis' column name, or so vaguely that a wrong column fits as well (e.g. capital_usd for the operating cost, water_bbl for the volume)." }

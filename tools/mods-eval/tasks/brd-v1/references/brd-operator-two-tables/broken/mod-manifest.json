@@ -1,0 +1,102 @@
+{
+  "apiVersion": "2.8",
+  "version": "1.0",
+  "type": "action",
+  "name": "Starter",
+  "id": "starter",
+  "description": "Adds calculated columns that the user asks for to a data table, and shows production and operating cost per operator for a year.",
+  "capabilities": ["AI"],
+  "icon": "icon.svg",
+  "files": [
+    "skills/calculated-columns/SKILL.md",
+    "skills/operator-production/SKILL.md"
+  ],
+  "skills": [
+    {
+      "id": "calculated-columns",
+      "name": "Calculated columns",
+      "description": "Adds a calculated column to a data table, such as a ratio, a flag or a category derived from other columns. Use it when the user asks for a new column computed from existing data."
+    },
+    {
+      "id": "operator-production",
+      "name": "Operator production",
+      "description": "Reports production and operating cost per operator for a calendar year, with each operator's share of that year's production, and shows them as a table on a page. Use it when the user asks for production, opex or production share by operator, e.g. to prepare a partner meeting."
+    }
+  ],
+  "scripts": [
+    {
+      "id": "describe-table",
+      "name": "Describe table",
+      "description": "Lists the columns of a data table with their data types, and the expression of each calculated column.",
+      "file": "build/tools/describe-table.js",
+      "readOnly": true,
+      "visibility": "internal",
+      "parameters": [
+        {
+          "name": "dataTable",
+          "type": "DataTable",
+          "description": "The data table to describe."
+        }
+      ]
+    },
+    {
+      "id": "add-calculated-column",
+      "name": "Add calculated column",
+      "description": "Adds a calculated column to a data table.",
+      "file": "build/actions/add-calculated-column.js",
+      "visibility": "internal",
+      "parameters": [
+        {
+          "name": "dataTable",
+          "type": "DataTable",
+          "description": "The data table to add the column to."
+        },
+        {
+          "name": "columnName",
+          "type": "String",
+          "description": "The name of the new column."
+        },
+        {
+          "name": "expression",
+          "type": "String",
+          "description": "The Spotfire expression that calculates the column, with column names in brackets, e.g. [Sales] / [Quantity]."
+        }
+      ]
+    },
+    {
+      "id": "operator-production",
+      "name": "Operator production",
+      "description": "Computes, for one calendar year, each operator's production, operating cost and share of all operators' production, joining the monthly production rows to the asset register by asset key. Returns the operators, highest production first, and the years in the data.",
+      "file": "build/tools/operator-production.js",
+      "readOnly": true,
+      "visibility": "internal",
+      "parameters": [
+        { "name": "productionTable", "type": "DataTable", "description": "The table with one row per asset and month: production volume and operating cost." },
+        { "name": "keyColumn", "type": "String", "description": "The column that identifies the asset (well, lease), in the production table and the asset register." },
+        { "name": "monthColumn", "type": "String", "description": "The date column of the production table that gives each row's month." },
+        { "name": "volumeColumn", "type": "String", "description": "The column of the production table with the volume produced in the month (e.g. boe)." },
+        { "name": "costColumn", "type": "String", "description": "The column of the production table with the operating cost of the month." },
+        { "name": "registerTable", "type": "DataTable", "description": "The asset register: one row per asset, with its operator." },
+        { "name": "operatorColumn", "type": "String", "description": "The column of the asset register with the asset's operator." },
+        { "name": "year", "type": "Integer", "description": "The calendar year, e.g. 2024." }
+      ]
+    },
+    {
+      "id": "show-operator-production",
+      "name": "Show operator production",
+      "description": "Adds (or updates) the Operator production page: a table of each operator's production, operating cost and share of production for one calendar year. Asking again updates the same table.",
+      "file": "build/actions/show-operator-production.js",
+      "visibility": "internal",
+      "parameters": [
+        { "name": "productionTable", "type": "DataTable", "description": "The table with one row per asset and month: production volume and operating cost." },
+        { "name": "keyColumn", "type": "String", "description": "The column that identifies the asset (well, lease), in the production table and the asset register." },
+        { "name": "monthColumn", "type": "String", "description": "The date column of the production table that gives each row's month." },
+        { "name": "volumeColumn", "type": "String", "description": "The column of the production table with the volume produced in the month (e.g. boe)." },
+        { "name": "costColumn", "type": "String", "description": "The column of the production table with the operating cost of the month." },
+        { "name": "registerTable", "type": "DataTable", "description": "The asset register: one row per asset, with its operator." },
+        { "name": "operatorColumn", "type": "String", "description": "The column of the asset register with the asset's operator." },
+        { "name": "year", "type": "Integer", "description": "The calendar year, e.g. 2024." }
+      ]
+    }
+  ]
+}

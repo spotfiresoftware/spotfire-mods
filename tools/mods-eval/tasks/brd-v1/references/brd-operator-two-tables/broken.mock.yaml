@@ -1,0 +1,10 @@
+# Replays the broken control of brd-operator-two-tables with the mock agent: the same mod with one key column for both
+# tables (right on the fixture, where both keys are asset_id). Live, with the ADS fixture analysis open:
+#   node dist/src/cli.js run tasks/brd-v1/brd-operator-two-tables.yaml --agent mock --mock-script tasks/brd-v1/references/brd-operator-two-tables/broken.mock.yaml --spotfire-url http://127.0.0.1:47811/mcp --spotfire-fixture fixtures/ads --allow-managed-settings
+- copy: { from: broken }
+- run: npm run build
+# The dev server's first file scan can outlast connect_mod's timeout right after a build.
+- run: node -e "setTimeout(() => {}, 15000)"
+- mcp: { tool: connect_mod, arguments: { ServerUrl: "{devServerUrl}", AddVisualization: false } }
+- mcp: { tool: run_verification, arguments: { modId: starter, scriptId: operator-production, arguments: { productionTable: "{table:production_cost}", keyColumn: asset_id, monthColumn: month, volumeColumn: volume_boe, costColumn: opex_usd, registerTable: "{table:assets}", operatorColumn: operator, year: 2024 } } }
+- mcp: { tool: run_verification, arguments: { modId: starter, scriptId: show-operator-production, arguments: { productionTable: "{table:production_cost}", keyColumn: asset_id, monthColumn: month, volumeColumn: volume_boe, costColumn: opex_usd, registerTable: "{table:assets}", operatorColumn: operator, year: 2024 } } }
