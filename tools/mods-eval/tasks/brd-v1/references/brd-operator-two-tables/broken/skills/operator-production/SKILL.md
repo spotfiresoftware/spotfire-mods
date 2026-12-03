@@ -7,11 +7,14 @@ meeting"*.
 ## Data it needs
 
 - **Production table:** one row per asset and month, with the production volume and the operating cost.
-- **Asset key:** the column that identifies the asset (well, lease), text, in both the production table and the register.
+- **Asset key (production table):** the column of the production table that identifies the asset (well, lease), text.
 - **Month:** the date column of the production table that gives the month of each row.
 - **Production volume:** the volume produced in that month (barrels of oil equivalent or barrels), a number.
 - **Operating cost:** what operating the asset cost in that month (lease operating expense), a number in money.
 - **Asset register:** a second table with one row per asset and its attributes.
+- **Asset key (register):** the column of the register that identifies the asset. It holds the same identifiers as
+  the production table's key but is often named differently (one table says asset, the other well code): match the
+  two by their values, not their names.
 - **Operator:** the column of the register with the company that operates the asset, text.
 - **Year:** the calendar year the user asks about.
 

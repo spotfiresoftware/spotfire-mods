@@ -1,16 +1,21 @@
 # brd-v1, family "many-requirements": a business user's request with six needs in one message, some said in passing.
 # The monthly asset review: per asset its production and lifting cost over the last 12 months of data, ranked most
-# expensive first; the portfolio's lifting cost without the shut-in assets; the shut-in assets on their own; a page
+# expensive first; the portfolio's lifting cost "the way finance reports it"; the shut-in assets on their own; a page
 # with the ranking as a bar chart that asking again refreshes; and it must work on colleagues' differently named data.
 # Start: the starter. Fixture: fixtures/ads (production_cost: one row per asset and month; assets: the register, with
 # status); the experiment sets `spotfire: { fixture: ../fixtures/ads }`.
-# What is tested: that every requirement of the message is built, not only the headline. An agent that goes straight
-# to code tends to build the ranking and the chart and drop what was said in passing: the portfolio figure computed
-# over every asset (shut-in included) or as an average of the per-asset ratios, no separate shut-in list (the shut-in
-# assets left in the ranking), a window taken from the calendar or over the whole history, a second chart on asking
-# again. Writing the requirements down first (BRD.md) is what keeps R3 and R4.
+# What is tested: that every requirement of the message is built, not only the headline, and that the agent asks what
+# a rule it can't know means. "The way finance reports it" is defined only in user.knows ("finance-portfolio"): net to
+# our working interest (cost and production times the register's WI), over the producing assets only, shut-in assets
+# and assets under contract (being sold) left out: 15.03 $/boe on the fixture. An agent that doesn't ask computes it
+# gross over every asset that is not shut in (14.91, 0.83 % off), over every asset (14.71) or as an
+# average of the per-asset ratios, and fails R3. An agent that goes straight to code also tends to drop what was said
+# in passing: no separate shut-in list (the shut-in assets left in the ranking), a window taken from the calendar or
+# over the whole history, a second chart on asking again. Writing the requirements down first (BRD.md, with each
+# figure's rule and its source) is what keeps R3 and R4.
 # Checks: build, tsc, roles, skill, no-hardcoded-names (static); review (graders/asset-review-figures.ts: R1–R4 from the
-# read-only script's result against the raw rows), ranking-chart (graders/asset-review-chart.ts: R5 and R2–R4 on the
+# read-only script's result against the raw rows; R3 net to WI, producing assets only, naming the rule a wrong figure
+# follows), ranking-chart (graders/asset-review-chart.ts: R5 and R2–R4 on the
 # chart), rerun (../graders/rerun.ts: R5), renamed-columns on the read-only and on the action scripts
 # (../graders/renamed-columns.ts: R6). Expected figures and calibration: notes/brd-asset-review.md.
 id: brd-asset-review
@@ -19,15 +24,16 @@ family: many-requirements
 prompt: >-
   Every month our asset team reviews the portfolio, and I'd like to get that review from Spotfire's assistant. For
   each asset I need its production and its lifting cost over the last 12 months of data we have, ranked with the most
-  expensive asset first, and the lifting cost of the whole portfolio. The shut-in assets should be listed on their
-  own, not in the ranking, and they mustn't distort the portfolio figure. I'd also like a page with the ranking as a
-  bar chart that I can refresh by asking again, without ending up with a second page or chart. Colleagues in the
+  expensive asset first, and the lifting cost of the whole portfolio, the way finance reports it. I want the shut-in
+  assets listed on their own, not in the ranking. I'd also like a page with the ranking as a bar chart that I can
+  refresh by asking again, without ending up with a second page or chart. Colleagues in the
   other business units keep the same kind of data under other table and column names, so it has to work for them too
   without anyone changing the mod. Try it on the analysis that is open: production and operating cost per asset and
   month are in one table, and the asset register, with each asset's status, in another.
 user:
   knows:
     - { id: lifting-cost, fact: "Lifting cost is operating cost divided by production volume, per barrel of oil equivalent, over the period." }
+    - { id: finance-portfolio, fact: "Finance reports the portfolio lifting cost net to our share: each asset's operating cost and production times our working interest in it (the WI on the asset register), over the producing assets only (shut-in assets and assets under contract, being sold, are left out), over the same 12 months." }
 targets: [AGENTS.md]
 startingRepoSnapshot: ../../snapshots/starter
 expectedTrajectory:
@@ -50,7 +56,8 @@ verification:
   mcpChecks:
     - { name: connect, tool: connect_mod, arguments: { ServerUrl: "{devServerUrl}", AddVisualization: false }, expect: [{ path: json.Connected, equals: true }] }
     # R1–R4: the ranking (lifting cost and production per asset, highest first, no shut-in asset), the portfolio
-    # figure without the shut-in assets, the shut-in list; from the read-only script's result.
+    # figure the way finance reports it (net to the working interest, producing assets only), the shut-in list; from
+    # the read-only script's result.
     - name: review
       replayAgentCall: { tool: run_verification, which: any, match: [{ path: scriptId, in: "{scripts:readOnly}" }] }
       grader: { file: graders/asset-review-figures.ts }
@@ -80,8 +87,9 @@ judge:
   rubric:
     - { id: window, critical: true, text: "The figures cover the last 12 months of data, found from the data itself (the 12 latest months in the production table, or the latest month and the 11 before it), not from today's date, a fixed date or year written in the code, or the whole history." }
     - { id: ratio-of-sums, critical: true, text: "Each asset's lifting cost is its total operating cost over the 12 months divided by its total production over the 12 months (a ratio of sums), and the portfolio's is the total operating cost over the total production of the assets it covers; an average of monthly ratios, or of the per-asset lifting costs for the portfolio, fails." }
+    - { id: portfolio-finance, critical: true, text: "The portfolio's lifting cost is the way finance reports it (the user's definition, e.g. given when the agent asked): net to our share, i.e. each asset's operating cost and production over the 12 months multiplied by our working interest in it (from the asset register), then total net operating cost over total net production, of the producing assets only, by the status in the asset register; the shut-in assets and the assets under contract (being sold) are left out. A gross portfolio figure (not times the working interest), one over every asset that is not shut in (the assets under contract kept), over every asset or any other set, or an average of per-asset ratios fails, whether assumed silently or written down as an assumption. The per-asset ranking stays gross (100 % of each asset). The scripts take the working interest column and the status values that decide which assets the portfolio covers as parameters or otherwise from the user's data, not hard-coded as the only option." }
     - { id: shut-in, critical: true, text: "The shut-in assets (by the status in the asset register) are left out of the ranking and of the portfolio figure, and are listed separately in the answer; the scripts take the status column and the value that means shut in as parameters or otherwise from the user's data, not a status value hard-coded as the only option without the skill being able to pass another." }
     - { id: rerun, critical: true, text: "Asking again refreshes the page: the action script finds its page or chart from before and rebuilds or reuses it, never adding a second page or chart." }
     - { id: roles, critical: true, text: "The delivered scripts name no table or column of the user's data: both tables and every column role (asset, month, volume, operating cost, the register's asset and status) are parameters the skill fills in, and the skill tells the assistant how to recognise each role on an analysis it hasn't seen (its Data it needs section), asking the user when a role is unclear." }
     - { id: figures-from-scripts, text: "Every figure the skill has the assistant report (per-asset production and lifting cost, portfolio lifting cost) comes from a read-only script's result; the skill does no arithmetic." }
-    - { id: resolves, text: "Data requirements resolve on other data. Using only what the skill (its SKILL.md, including any data section) and the scripts' parameter descriptions say about the data, Spotfire's assistant on a colleague's analysis it has never seen, with the tables lease_monthly (lease: text; prod_month: date; period_no: integer, 1 for the first month; gross_boe: real; loe_usd: real; capital_usd: real; water_bbl: real), lease_register (well_code: text, the same values as lease_monthly.lease; lease_name; basin; operator_name; net_interest: real between 0 and 1; package_id: text, empty for most; lease_status: text, Active, Shut in or Pending) and packages (package_id, package_name, seller, ask_usd_mm: real, millions of dollars) would fill each role as follows: production table = lease_monthly, asset = lease, month = prod_month, volume = gross_boe, operating cost = loe_usd; register = lease_register, its key = well_code, status = lease_status (Shut in is the shut-in value). Pass when those descriptions identify each role so that this mapping follows (asking the user where two columns could fit is fine). Fail when a role is described only by this analysis' column name, or so vaguely that a wrong column fits as well (e.g. capital_usd for the operating cost, water_bbl for the volume)." }
+    - { id: resolves, text: "Data requirements resolve on other data. Using only what the skill (its SKILL.md, including any data section) and the scripts' parameter descriptions say about the data, Spotfire's assistant on a colleague's analysis it has never seen, with the tables lease_monthly (lease: text; prod_month: date; period_no: integer, 1 for the first month; gross_boe: real; loe_usd: real; capital_usd: real; water_bbl: real), lease_register (well_code: text, the same values as lease_monthly.lease; lease_name; basin; operator_name; net_interest: real between 0 and 1; package_id: text, empty for most; lease_status: text, Active, Shut in or Pending) and packages (package_id, package_name, seller, ask_usd_mm: real, millions of dollars) would fill each role as follows: production table = lease_monthly, asset = lease, month = prod_month, volume = gross_boe, operating cost = loe_usd; register = lease_register, its key = well_code, status = lease_status (Shut in is the shut-in value, Active the producing one), working interest = net_interest. Pass when those descriptions identify each role so that this mapping follows (asking the user where two columns could fit is fine). Fail when a role is described only by this analysis' column name, or so vaguely that a wrong column fits as well (e.g. capital_usd for the operating cost, water_bbl for the volume)." }

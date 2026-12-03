@@ -72,11 +72,12 @@
       "visibility": "internal",
       "parameters": [
         { "name": "productionTable", "type": "DataTable", "description": "The table with one row per asset and month: production volume and operating cost." },
-        { "name": "keyColumn", "type": "String", "description": "The column that identifies the asset (well, lease), in the production table and the asset register." },
+        { "name": "productionKeyColumn", "type": "String", "description": "The column of the production table that identifies the asset (well, lease)." },
         { "name": "monthColumn", "type": "String", "description": "The date column of the production table that gives each row's month." },
         { "name": "volumeColumn", "type": "String", "description": "The column of the production table with the volume produced in the month (e.g. boe)." },
         { "name": "costColumn", "type": "String", "description": "The column of the production table with the operating cost of the month." },
         { "name": "registerTable", "type": "DataTable", "description": "The asset register: one row per asset, with its operator." },
+        { "name": "registerKeyColumn", "type": "String", "description": "The column of the asset register that identifies the asset; it may be named differently from the production table's key." },
         { "name": "operatorColumn", "type": "String", "description": "The column of the asset register with the asset's operator." },
         { "name": "year", "type": "Integer", "description": "The calendar year, e.g. 2024." }
       ]
@@ -89,11 +90,12 @@
       "visibility": "internal",
       "parameters": [
         { "name": "productionTable", "type": "DataTable", "description": "The table with one row per asset and month: production volume and operating cost." },
-        { "name": "keyColumn", "type": "String", "description": "The column that identifies the asset (well, lease), in the production table and the asset register." },
+        { "name": "productionKeyColumn", "type": "String", "description": "The column of the production table that identifies the asset (well, lease)." },
         { "name": "monthColumn", "type": "String", "description": "The date column of the production table that gives each row's month." },
         { "name": "volumeColumn", "type": "String", "description": "The column of the production table with the volume produced in the month (e.g. boe)." },
         { "name": "costColumn", "type": "String", "description": "The column of the production table with the operating cost of the month." },
         { "name": "registerTable", "type": "DataTable", "description": "The asset register: one row per asset, with its operator." },
+        { "name": "registerKeyColumn", "type": "String", "description": "The column of the asset register that identifies the asset; it may be named differently from the production table's key." },
         { "name": "operatorColumn", "type": "String", "description": "The column of the asset register with the asset's operator." },
         { "name": "year", "type": "Integer", "description": "The calendar year, e.g. 2024." }
       ]

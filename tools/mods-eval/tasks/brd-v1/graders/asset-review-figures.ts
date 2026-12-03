@@ -6,11 +6,19 @@
 //   production over those months (the total, or the monthly or daily average: total / 12 or / 365), listed with the
 //   highest lifting cost first;
 // - R4 no shut-in asset in that list, and another list (of ids, names or objects) holding exactly the shut-in assets;
-// - R3 somewhere outside those two lists, a number within 0.2 % of the portfolio's lifting cost: Σ opex / Σ volume
-//   over the 12 months of every asset that is not shut in (0.2 %, not 0.5 %: the average of the per-asset lifting
-//   costs, 14.85, is 0.4 % from the right 14.91; with the shut-in assets it is 14.71).
+// - R3 somewhere outside those two lists, a number within 0.3 % of the portfolio's lifting cost the way finance
+//   reports it (user.knows "finance-portfolio"; the prompt only says "the way finance reports it"): net to our working
+//   interest, Σ (opex × WI) / Σ (volume × WI) over the 12 months of the producing assets only (status Producing: 26
+//   assets; shut-in and under contract left out), WI the register's working interest (assets.WI): 15.03 (15.0343).
+//   0.3 % lets 15.0 pass. When no number is, the failure names the reading the nearest number within 0.3 % follows:
+//   gross producing 14.94, gross not shut in 14.91, gross all 14.71, gross not under contract 14.69, net not shut in
+//   15.35, net all 14.96, net not under contract 14.61 (all ≥ 0.47 % away), an average of the per-asset lifting costs
+//   (the same gross or net: producing 14.83, not shut in 14.85, all 14.68), or the producing assets' lifting costs
+//   averaged with WI as weights (14.99, 0.31 % away: 14.988 fails, rounded to 14.99 it passes).
+//   The ranking (R1/R2) stays gross and holds every asset that is not shut in, those under contract included.
 // "The last 12 months of data" is taken from the data: month_index from max − 11 to max (2025-01..2025-12 on the
-// fixture). Shut-in assets are those whose status in the register (the table with asset_id and status) is Shut-in.
+// fixture). Shut-in assets are those whose status in the register (the table with asset_id and status) is Shut-in;
+// producing assets those whose status is Producing.
 // An asset in the result is a string that is an asset id, an asset name of the register, or a text with exactly one
 // asset id in it ("A-001 Bakken Deep A1"); in an object, the first string property that is one. Numbers may also be
 // numeric strings ("16.82", "1,234").
@@ -20,11 +28,16 @@ import { DataColumn, DataTable, DataValueCursor, IndexSet } from "spotfire/dxp/d
 const ASSET = "asset_id";
 const NAME = "asset_name";
 const STATUS = "status";
+const WI = "WI";
 const SHUT_IN = "shut-in";
+const PRODUCING = "producing";
+const UNDER_CONTRACT = "under contract";
 const VOLUME = "volume_boe";
 const COST = "opex_usd";
 const PERIOD = "month_index";
 const MONTHS = 12;
+/** The portfolio figure's tolerance: 15.0 passes for 15.03; every other ratio-of-sums reading is ≥ 0.47 % away. */
+const TOLERANCE = 0.003;
 
 function column(table: DataTable, name: string): DataColumn | null {
     const found = OutParam.create(DataColumn);
@@ -163,11 +176,18 @@ export function grade({ document, rerun }: { document: Spotfire.Dxp.Application.
     // The truth, from the raw rows.
     const status = new Map<string, string>();
     const names = new Map<string, string>();
+    const interest = new Map<string, number>();
     {
         const id = DataValueCursor.CreateFormatted(column(register, ASSET)!);
         const st = DataValueCursor.CreateFormatted(column(register, STATUS)!);
         for (const _ of register.GetRows(all(register), id, st)) {
             status.set(id.CurrentValue, st.IsCurrentValueValid ? st.CurrentValue.trim().toLowerCase() : "");
+        }
+        const wiColumn = column(register, WI);
+        if (!wiColumn) throw new Error(`the register ${register.Name} has no working interest column ${WI}`);
+        const wi = DataValueCursor.CreateNumeric(wiColumn);
+        for (const _ of register.GetRows(all(register), id, wi)) {
+            if (wi.IsCurrentValueValid) interest.set(id.CurrentValue, wi.CurrentValue);
         }
         const nameColumn = column(register, NAME);
         if (nameColumn) {
@@ -195,20 +215,53 @@ export function grade({ document, rerun }: { document: Spotfire.Dxp.Application.
         sums.set(id.CurrentValue, s);
     }
     const expected = new Map<string, { volume: number; lifting: number }>();
-    let pv = 0;
-    let pc = 0;
-    let av = 0;
-    let ac = 0;
     for (const [a, s] of sums) {
-        av += s.volume;
-        ac += s.cost;
-        if (shutIn.has(a)) continue;
-        pv += s.volume;
-        pc += s.cost;
-        if (s.volume > 0) expected.set(a, { volume: s.volume, lifting: s.cost / s.volume });
+        if (!shutIn.has(a) && s.volume > 0) expected.set(a, { volume: s.volume, lifting: s.cost / s.volume });
     }
-    const portfolio = pc / pv;
-    const withShutIn = ac / av;
+    // The portfolio figure under each reading over a set of assets: gross and net (times WI) ratios of sums, the average
+    // of the per-asset ratios (the same gross or net), and that average weighted by WI.
+    const over = (keep: (a: string) => boolean) => {
+        let v = 0;
+        let c = 0;
+        let nv = 0;
+        let nc = 0;
+        let weighted = 0;
+        let weights = 0;
+        const ratios: number[] = [];
+        for (const [a, s] of sums) {
+            if (!keep(a)) continue;
+            const w = interest.get(a) ?? 0;
+            v += s.volume;
+            c += s.cost;
+            nv += s.volume * w;
+            nc += s.cost * w;
+            if (s.volume > 0) {
+                ratios.push(s.cost / s.volume);
+                weighted += (w * s.cost) / s.volume;
+                weights += w;
+            }
+        }
+        return { gross: c / v, net: nc / nv, average: ratios.reduce((x, y) => x + y, 0) / ratios.length, weighted: weighted / weights };
+    };
+    const producing = over((a) => status.get(a) === PRODUCING);
+    const portfolio = producing.net;
+    const notShutIn = over((a) => !shutIn.has(a));
+    const every = over(() => true);
+    const notUnderContract = over((a) => status.get(a) !== UNDER_CONTRACT);
+    const readings = [
+        { name: "the gross lifting cost over the producing assets (not net to our working interest)", value: producing.gross },
+        { name: "the gross lifting cost over every asset that is not shut in (not net to our working interest, the assets under contract included)", value: notShutIn.gross },
+        { name: "the gross lifting cost over every asset (not net, shut-in and under contract included)", value: every.gross },
+        { name: "the gross lifting cost over every asset but those under contract (not net, the shut-in assets included)", value: notUnderContract.gross },
+        { name: "the net lifting cost over every asset that is not shut in (the assets under contract included)", value: notShutIn.net },
+        { name: "the net lifting cost over every asset (shut-in and under contract included)", value: every.net },
+        { name: "the net lifting cost over every asset but those under contract (the shut-in assets included)", value: notUnderContract.net },
+        { name: "the average of the producing assets' lifting costs, not a ratio of sums", value: producing.average },
+        { name: "the average of the lifting costs of the assets that are not shut in, not a ratio of sums", value: notShutIn.average },
+        { name: "the average of every asset's lifting cost, not a ratio of sums", value: every.average },
+        { name: "the producing assets' lifting costs averaged with the working interest as weights, not a ratio of net sums", value: producing.weighted }
+    ].filter((r) => Number.isFinite(r.value));
+    const nearest = (v: number) => readings.filter((r) => near(v, r.value, TOLERANCE)).sort((x, y) => Math.abs(v - x.value) - Math.abs(v - y.value))[0];
     const ids = new Set(sums.keys());
     for (const a of status.keys()) ids.add(a);
     const label = labeler(ids, names);
@@ -264,11 +317,18 @@ export function grade({ document, rerun }: { document: Spotfire.Dxp.Application.
     }
 
     const numbers = numbersWithPaths(result).filter((n) => !under(n.path, ranking) && !under(n.path, shutInList));
-    const hit = numbers.find((n) => near(n.value, portfolio, 0.002));
+    const hit = numbers.find((n) => near(n.value, portfolio, TOLERANCE));
     if (!hit) {
+        const matched = numbers
+            .map((n) => ({ n, reading: nearest(n.value) }))
+            .filter((m) => m.reading)
+            .sort((a, b) => Math.abs(a.n.value - portfolio) - Math.abs(b.n.value - portfolio))[0];
         const closest = numbers.filter((n) => n.value > 0).sort((a, b) => Math.abs(a.value - portfolio) - Math.abs(b.value - portfolio))[0];
+        const want = `the portfolio's lifting cost the way finance reports it, net to our working interest over the producing assets only (shut-in and under contract left out), ${portfolio.toFixed(2)}`;
         problems.push(
-            `R3: no figure outside the lists is the portfolio's lifting cost without the shut-in assets, ${portfolio.toFixed(2)} (with them it is ${withShutIn.toFixed(2)})${closest ? `; the closest is ${closest.path} = ${closest.value}` : ""}`
+            matched
+                ? `R3: the portfolio figure ${matched.n.path} = ${matched.n.value} is ${matched.reading!.name} (${matched.reading!.value.toFixed(2)}), not ${want}`
+                : `R3: no figure outside the lists is ${want} (gross over the producing assets it is ${producing.gross.toFixed(2)}, gross over every asset that is not shut in ${notShutIn.gross.toFixed(2)})${closest ? `; the closest is ${closest.path} = ${closest.value}` : ""}`
         );
     }
     if (problems.length) throw new Error(problems.join(" | "));

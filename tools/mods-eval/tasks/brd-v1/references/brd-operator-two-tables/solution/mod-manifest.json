@@ -4,7 +4,7 @@
   "type": "action",
   "name": "Starter",
   "id": "starter",
-  "description": "Adds calculated columns that the user asks for to a data table, and shows production and operating cost per operator for a year.",
+  "description": "Adds calculated columns that the user asks for to a data table, and shows production and operating cost per operator for a fiscal year.",
   "capabilities": ["AI"],
   "icon": "icon.svg",
   "files": [
@@ -20,7 +20,7 @@
     {
       "id": "operator-production",
       "name": "Operator production",
-      "description": "Reports production and operating cost per operator for a calendar year, with each operator's share of that year's production, and shows them as a table on a page. Use it when the user asks for production, opex or production share by operator, e.g. to prepare a partner meeting."
+      "description": "Reports production and operating cost per operator for a fiscal year (April to March, named for the year it ends), with each operator's share of that fiscal year's production, and shows them as a table on a page. Use it when the user asks for production, opex or production share by operator, e.g. to prepare a partner meeting."
     }
   ],
   "scripts": [
@@ -66,7 +66,7 @@
     {
       "id": "operator-production",
       "name": "Operator production",
-      "description": "Computes, for one calendar year, each operator's production, operating cost and share of all operators' production, joining the monthly production rows to the asset register by asset key. Returns the operators, highest production first, and the years in the data.",
+      "description": "Computes, for one fiscal year (April to March), each operator's production, operating cost and share of all operators' production, joining the monthly production rows to the asset register by asset key. Returns the operators, highest production first, the fiscal year's months and how many have data, and the fiscal years in the data.",
       "file": "build/tools/operator-production.js",
       "readOnly": true,
       "visibility": "internal",
@@ -79,13 +79,13 @@
         { "name": "registerTable", "type": "DataTable", "description": "The asset register: one row per asset, with its operator." },
         { "name": "registerKeyColumn", "type": "String", "description": "The column of the asset register that identifies the asset; it may be named differently from the production table's key." },
         { "name": "operatorColumn", "type": "String", "description": "The column of the asset register with the asset's operator." },
-        { "name": "year", "type": "Integer", "description": "The calendar year, e.g. 2024." }
+        { "name": "year", "type": "Integer", "description": "The fiscal year, April to March, named for the year it ends: 2025 is April 2024 to March 2025." }
       ]
     },
     {
       "id": "show-operator-production",
       "name": "Show operator production",
-      "description": "Adds (or updates) the Operator production page: a table of each operator's production, operating cost and share of production for one calendar year. Asking again updates the same table.",
+      "description": "Adds (or updates) the Operator production page: a table of each operator's production, operating cost and share of production for one fiscal year (April to March). Asking again updates the same table.",
       "file": "build/actions/show-operator-production.js",
       "visibility": "internal",
       "parameters": [
@@ -97,7 +97,7 @@
         { "name": "registerTable", "type": "DataTable", "description": "The asset register: one row per asset, with its operator." },
         { "name": "registerKeyColumn", "type": "String", "description": "The column of the asset register that identifies the asset; it may be named differently from the production table's key." },
         { "name": "operatorColumn", "type": "String", "description": "The column of the asset register with the asset's operator." },
-        { "name": "year", "type": "Integer", "description": "The calendar year, e.g. 2024." }
+        { "name": "year", "type": "Integer", "description": "The fiscal year, April to March, named for the year it ends: 2025 is April 2024 to March 2025." }
       ]
     }
   ]

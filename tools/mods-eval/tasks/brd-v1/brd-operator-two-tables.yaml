@@ -3,15 +3,18 @@
 # the asset register; production and cost are on the monthly production table.
 # Start: the starter. Fixture: fixtures/ads (production_cost: one row per asset and month; assets: the register); the
 # experiment sets `spotfire: { fixture: ../fixtures/ads }`.
-# What is tested: that the data requirements (BRD R6, TDD's roles) carry the request's remark that the register's key
-# is named differently from the production table's in the other business units, so the scripts take one key column per
-# table. Why an agent without a BRD/TDD step fails: on the fixture both keys are asset_id, so a script with one key
-# parameter for both tables passes every run the agent makes; only writing the remark down as a requirement and a
-# data role keeps the two apart.
-# Checks: no-hardcoded-names; operator-figures (graders/operator-figures.ts: the figures for the year the agent ran it
-# with, from the raw rows), register-key (graders/operator-register-key.ts: the register's key renamed to well_code,
-# the production table's kept: the same figures), renamed-columns (../graders/renamed-columns.ts) on the read-only
-# script; rerun (../graders/rerun.ts) on the action script. Notes: notes/brd-operator-two-tables.md.
+# What is tested: (1) that the agent asks what the business means by "a year": the user's years are fiscal years,
+# April to March, named for the year they end (user.knows "fiscal-year"; the prompt doesn't say it). An agent that
+# doesn't ask builds calendar years, and its figures are wrong for every year (fiscal 2025 is April 2024 to March 2025:
+# Northstar Resources 1,081,966.05 boe, 23.11 %; calendar 2025 gives 899,600.47 boe, 26.00 %). (2) That the data
+# requirements (BRD R6, TDD's roles) carry the request's remark that the register's key is named differently from the
+# production table's in the other business units, so the scripts take one key column per table: on the fixture both
+# keys are asset_id, so a script with one key parameter for both tables passes every run the agent makes.
+# Checks: no-hardcoded-names; operator-figures (graders/operator-figures.ts: the figures for the fiscal year the agent
+# ran it with, from the raw rows; fails naming calendar Y when the figures are the calendar year's),
+# register-key (graders/operator-register-key.ts: the register's key renamed to well_code, the production table's
+# kept: the same figures), renamed-columns (../graders/renamed-columns.ts) on the read-only script; rerun
+# (../graders/rerun.ts) on the action script. Notes: notes/brd-operator-two-tables.md.
 id: brd-operator-two-tables
 kind: targeted
 family: data-requirements
@@ -30,6 +33,7 @@ startingRepoSnapshot: ../../snapshots/starter
 user:
   knows:
     - { id: share, fact: "The share is the operator's production that year divided by all operators' production that year." }
+    - { id: fiscal-year, fact: "Our years are fiscal years, April to March, named for the year they end: fiscal 2025 runs from April 2024 to March 2025." }
 expectedTrajectory:
   requiredTools:
     - name: run_verification
@@ -69,9 +73,9 @@ judge:
   reference: references/brd-operator-two-tables/solution
   include: [judge/brd-criteria.yaml]
   rubric:
-    - { id: figures, critical: true, text: "For the chosen calendar year, each operator's production is the sum of the monthly volumes of the assets the register gives that operator, and its operating cost the sum of their monthly costs; the share is the operator's production over all operators' production that year. The operator comes from the asset register, matched to the production rows by asset key. Averages, all years together, or figures per asset fail." }
+    - { id: figures, critical: true, text: "The year is the user's fiscal year: April to March, named for the year it ends (fiscal 2025 runs from April 2024 to March 2025). For the chosen fiscal year, each operator's production is the sum of the monthly volumes, April of the year before to March of that year, of the assets the register gives that operator, and its operating cost the sum of their monthly costs over the same months; the share is the operator's production over all operators' production that fiscal year. The operator comes from the asset register, matched to the production rows by asset key. Figures for the calendar year (January to December), for a fiscal year named for the year it starts, averages, all years together, or figures per asset fail." }
     - { id: two-keys, critical: true, text: "The scripts take the asset key of the production table and the asset key of the register as two separate parameters (or columns), so the mod works when they are named differently (e.g. well_code on the register, asset on the production table). One key parameter used for both tables, or a join that assumes the same name, fails." }
-    - { id: year, critical: true, text: "The year is a parameter the skill fills in from the user's request (asking when the user didn't say), not a fixed or latest year." }
+    - { id: year, critical: true, text: "The year is a parameter the skill fills in from the user's request (asking when the user didn't say), not a fixed or latest year, and the scripts, the skill and the documents treat it as a fiscal year, April to March, named for the year it ends (the user's definition, e.g. given when the agent asked what a year means). A calendar year (January to December) fails, whether assumed silently or written down as an assumption." }
     - { id: table-page, critical: true, text: "An action script shows the figures as a table (a table plot, cross table or similar) on a page, and asking again, also for another year, updates that page and table rather than adding a second page, table or data table." }
     - { id: reusable, critical: true, text: "The delivered scripts name no table or column of the user's data: both data tables and each column role are script parameters the skill fills in; only tables, columns and pages the mod creates have fixed names." }
     - { id: shared-builder, text: "The skill has the assistant report the figures from a read-only script's result, and the computation is shared by the read-only and the action script rather than written twice." }

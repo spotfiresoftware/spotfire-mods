@@ -115,10 +115,29 @@ async function fillCache(snapshotDir: string, entry: string, logFile?: string): 
         }
         await mkdir(out, { recursive: true });
         if (await exists(path.join(project, "node_modules"))) {
-            await rename(path.join(project, "node_modules"), path.join(out, "node_modules"));
+            await renameRetrying(path.join(project, "node_modules"), path.join(out, "node_modules"));
         }
-        await rename(out, entry);
+        await renameRetrying(out, entry);
     } finally {
         await rm(staging, { recursive: true, force: true });
+    }
+}
+
+/**
+ * Renames a folder npm has just written, retrying for a while on Windows' EPERM/EBUSY/EACCES: a virus scanner or the
+ * search indexer holds new files open for a moment (seen 3 Dec when filling the cache for a rebuilt snapshot).
+ */
+async function renameRetrying(from: string, to: string): Promise<void> {
+    for (let attempt = 1; ; attempt++) {
+        try {
+            await rename(from, to);
+            return;
+        } catch (e) {
+            const code = (e as NodeJS.ErrnoException).code;
+            if (attempt >= 20 || !["EPERM", "EBUSY", "EACCES"].includes(code ?? "")) {
+                throw e;
+            }
+            await new Promise((resolve) => setTimeout(resolve, 500 * attempt));
+        }
     }
 }

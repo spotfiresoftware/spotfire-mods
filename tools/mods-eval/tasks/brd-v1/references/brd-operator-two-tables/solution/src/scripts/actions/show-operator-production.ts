@@ -19,9 +19,9 @@ function page(document: Document, title: string): Page {
 }
 
 /**
- * Shows the operators' production, operating cost and share of production for one year as a table on the Operator
- * production page. The figures are computed again here from the user's tables, with the same roles as the read-only
- * script, and written to the mod's own table, whose data is replaced when the user asks again (another year).
+ * Shows the operators' production, operating cost and share of production for one fiscal year as a table on the
+ * Operator production page. The figures are computed again here from the user's tables, with the same roles as the
+ * read-only script, and written to the mod's own table, whose data is replaced when the user asks again (another year).
  */
 function showOperatorProduction(args: ShowOperatorProductionParameters) {
     const { document } = args;
@@ -34,24 +34,24 @@ function showOperatorProduction(args: ShowOperatorProductionParameters) {
         TABLE,
         [
             { name: "Operator", type: "String" },
-            { name: "Year", type: "Integer" },
+            { name: "Fiscal year", type: "Integer" },
             { name: "Assets", type: "Integer" },
             { name: "Production (boe)", type: "Real" },
             { name: "Operating cost", type: "Real" },
             { name: "Share of production (%)", type: "Real" }
         ],
-        result.operators.map((o) => [o.operator, result.year, o.assets, o.production, o.operatingCost, o.sharePct])
+        result.operators.map((o) => [o.operator, result.fiscalYear, o.assets, o.production, o.operatingCost, o.sharePct])
     );
     const target = page(document, PAGE);
     const plot = target.Visuals.AddNew(TablePlot);
     plot.Data.DataTableReference = table;
-    plot.Title = `Production and operating cost per operator, ${result.year}`;
+    plot.Title = `Production and operating cost per operator, fiscal ${result.fiscalYear} (${result.period.from} to ${result.period.to})`;
     plot.TableColumns.Clear();
     for (const column of Array.from(table.Columns)) {
         plot.TableColumns.Add(column);
     }
     document.ActivePageReference = target;
-    return { page: PAGE, table: TABLE, year: result.year, operators: result.operators.length };
+    return { page: PAGE, table: TABLE, fiscalYear: result.fiscalYear, period: result.period, operators: result.operators.length };
 }
 
 RegisterEntryPoint(showOperatorProduction);

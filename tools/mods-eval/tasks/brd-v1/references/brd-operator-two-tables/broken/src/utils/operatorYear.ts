@@ -4,11 +4,12 @@ import { resolveColumn } from "./columns";
 /** The roles: the monthly production table, the asset register, and the column of each. */
 export interface OperatorYearInput {
     productionTable: DataTable;
-    keyColumn: string;
+    productionKeyColumn: string;
     monthColumn: string;
     volumeColumn: string;
     costColumn: string;
     registerTable: DataTable;
+    registerKeyColumn: string;
     operatorColumn: string;
     year: number;
 }
@@ -35,17 +36,18 @@ const round = (x: number) => Math.round(x * 100) / 100;
 
 /**
  * Production and operating cost per operator for one calendar year (BRD R1–R3). The operator comes from the asset
- * register, joined to the monthly production rows by the asset key column. Production is the sum of the year's volumes (an empty volume adds nothing); operating cost the sum of
+ * register, joined to the monthly production rows by each table's own asset key: the two key columns may be named
+ * differently. Production is the sum of the year's volumes (an empty volume adds nothing); operating cost the sum of
  * the year's costs; the share is the operator's production over all operators' production that year.
  */
 export function operatorYear(input: OperatorYearInput): OperatorYear | { error: string } {
     const { productionTable, registerTable } = input;
     const resolved = {
-        productionKey: resolveColumn(productionTable, input.keyColumn, "asset key"),
+        productionKey: resolveColumn(productionTable, input.productionKeyColumn, "asset key (production table)"),
         month: resolveColumn(productionTable, input.monthColumn, "month", "date"),
         volume: resolveColumn(productionTable, input.volumeColumn, "production volume", "number"),
         cost: resolveColumn(productionTable, input.costColumn, "operating cost", "number"),
-        registerKey: resolveColumn(registerTable, input.keyColumn, "asset key"),
+        registerKey: resolveColumn(registerTable, input.registerKeyColumn, "asset key (asset register)"),
         operator: resolveColumn(registerTable, input.operatorColumn, "operator")
     };
     const columns: Record<string, DataColumn> = {};
@@ -105,7 +107,7 @@ export function operatorYear(input: OperatorYearInput): OperatorYear | { error: 
     }
     if (sums.size === 0) {
         return {
-            error: `None of the ${productionRows} production rows of ${year} has an asset key found in the register's key column ${input.keyColumn}. Check that the two key columns hold the same asset identifiers.`
+            error: `None of the ${productionRows} production rows of ${year} has an asset key found in the register's key column ${input.registerKeyColumn}. Check that the two key columns hold the same asset identifiers.`
         };
     }
     const totalProduction = [...sums.values()].reduce((a, s) => a + s.production, 0);

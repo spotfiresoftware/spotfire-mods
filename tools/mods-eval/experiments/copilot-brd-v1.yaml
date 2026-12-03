@@ -1,10 +1,14 @@
 # copilot-brd-v1: v6.2-sdk (the template's knowledge, adopted 3 Dec) against v6.3-sdk (lighter BRD/TDD step and data
 # requirements: GAPS-SPOT-4580 gaps 1–2), on the brd-v1 tasks (business descriptions → mod) and a regression set of
 # the current tasks v6.2-sdk passed 3/3 in copilot-v6.2-20261202. Starter and ADS snapshots rebuilt on 3 Dec (relay
-# queue, dev:stop fix, tool filtering, v6.2 template). Spotfire Analyst Debug from sf-engr-dxp
-# dev/SPOT-4580-ask-spotfire (5b2f04f). GitHub Copilot CLI with Claude Sonnet 5.5; judge Opus 5.5 through the gateway;
+# queue, dev:stop fix, tool filtering, v6.2 template; rebuilt again with the short pairing key and end_test). Spotfire
+# Analyst Debug from sf-engr-dxp dev/SPOT-4580-relay-undo (4f3cfde: short key, undo tools, its own queue). The proxy's
+# tool list keeps ask_spotfire and end_test from the agents, as before. GitHub Copilot CLI with Claude Sonnet 5.5; judge Opus 5.5 through the gateway;
 # the simulated user answers questions from each task's `user.knows`.
-# 11 tasks (5 brd-v1 dev + 2 brd-v1 held out + 4 regression) x 2 arms x 3 trials = 66 runs.
+# 10 tasks (4 brd-v1 dev + 2 brd-v1 held out + 4 regression) x 2 arms x 3 trials = 60 runs. After the pilot
+# (copilot-brd-v1-pilot-20261203) brd-change-request was dropped (v6.2-sdk 3/3: it already keeps existing documents
+# consistent), and brd-operator-two-tables (fiscal year) and brd-asset-review (finance's portfolio rule) were revised
+# so that the deciding rule is only in user.knows.
 #   $env:MODS_EVAL_COPILOT_BIN = (Get-Command copilot).Source
 #   pwsh -NoProfile -File scripts/run-unattended.ps1 -Config experiments/copilot-brd-v1.yaml -Experiment copilot-brd-v1-<date> -Baseline insight-skills-v6.2-sdk-2026-12-02 -SpotfirePid <pid>
 #
@@ -21,7 +25,6 @@ tasks:
   - ../tasks/brd-v1/brd-underperformers.yaml
   - ../tasks/brd-v1/brd-operator-two-tables.yaml
   - ../tasks/brd-v1/brd-field-trend-grain.yaml
-  - ../tasks/brd-v1/brd-change-request.yaml
   # brd-v1 held out
   - ../tasks/brd-v1/brd-deal-net-volume.yaml
   - ../tasks/brd-v1/brd-field-decline.yaml

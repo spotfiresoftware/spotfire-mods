@@ -20,7 +20,7 @@
     {
       "id": "asset-review",
       "name": "Asset review",
-      "description": "The monthly asset review: each asset's production and lifting cost (operating cost per barrel of oil equivalent) over the last 12 months of data, ranked most expensive first, the portfolio's lifting cost without the shut-in assets, the shut-in assets on their own, and a page with the ranking as a bar chart. Use it when the user asks for the asset review, lifting cost per asset or the most expensive assets to operate."
+      "description": "The monthly asset review: each asset's production and lifting cost (operating cost per barrel of oil equivalent) over the last 12 months of data, ranked most expensive first, the portfolio's lifting cost the way finance reports it (net to our working interest, producing assets only), the shut-in assets on their own, and a page with the ranking as a bar chart. Use it when the user asks for the asset review, lifting cost per asset or the most expensive assets to operate."
     }
   ],
   "scripts": [
@@ -66,7 +66,7 @@
     {
       "id": "asset-review",
       "name": "Asset review",
-      "description": "Computes the asset review over the last 12 months of data: per asset its production, operating cost and lifting cost (operating cost over production), ranked highest lifting cost first; the portfolio's lifting cost over the assets that are not shut in; and the shut-in assets on their own. Returns { window, ranking, portfolio, shutIn, withoutProduction, notInRegister } or { error }.",
+      "description": "Computes the asset review over the last 12 months of data: per asset its production, operating cost and lifting cost (operating cost over production), ranked highest lifting cost first; the portfolio's lifting cost the way finance reports it, net to our working interest (cost and production times each asset's working interest) over the producing assets only (shut-in, under contract and other statuses left out); and the shut-in assets on their own. Returns { window, ranking, portfolio, shutIn, withoutProduction, notInRegister } or { error }.",
       "file": "build/tools/asset-review.js",
       "readOnly": true,
       "visibility": "internal",
@@ -79,7 +79,9 @@
         { "name": "registerTable", "type": "DataTable", "description": "The asset register: one row per asset, with its status." },
         { "name": "registerAssetColumn", "type": "String", "description": "The column of the register that identifies the asset, with the same values as the production table's asset column." },
         { "name": "statusColumn", "type": "String", "description": "The column of the register with the asset's status (producing, shut-in, ...)." },
-        { "name": "shutInStatus", "type": "String", "description": "The status value that means the asset is shut in, as written in the status column, e.g. Shut-in." }
+        { "name": "shutInStatus", "type": "String", "description": "The status value that means the asset is shut in, as written in the status column, e.g. Shut-in." },
+        { "name": "producingStatus", "type": "String", "description": "The status value of the producing assets, as written in the status column, e.g. Producing: the portfolio figure covers only these (finance leaves out shut-in assets and assets under contract)." },
+        { "name": "workingInterestColumn", "type": "String", "description": "The column of the register with our working interest in the asset (our share, WI, net interest), a number between 0 and 1: the portfolio figure is net to it." }
       ]
     },
     {
@@ -97,7 +99,9 @@
         { "name": "registerTable", "type": "DataTable", "description": "The asset register: one row per asset, with its status." },
         { "name": "registerAssetColumn", "type": "String", "description": "The column of the register that identifies the asset, with the same values as the production table's asset column." },
         { "name": "statusColumn", "type": "String", "description": "The column of the register with the asset's status (producing, shut-in, ...)." },
-        { "name": "shutInStatus", "type": "String", "description": "The status value that means the asset is shut in, as written in the status column, e.g. Shut-in." }
+        { "name": "shutInStatus", "type": "String", "description": "The status value that means the asset is shut in, as written in the status column, e.g. Shut-in." },
+        { "name": "producingStatus", "type": "String", "description": "The status value of the producing assets, as written in the status column, e.g. Producing: the portfolio figure covers only these (finance leaves out shut-in assets and assets under contract)." },
+        { "name": "workingInterestColumn", "type": "String", "description": "The column of the register with our working interest in the asset (our share, WI, net interest), a number between 0 and 1: the portfolio figure is net to it." }
       ]
     }
   ]

@@ -1,5 +1,7 @@
-# Replays the solution of brd-asset-review with the mock agent: both scripts take the two tables and every column role,
-# the read-only script returns the ranking, the portfolio without the shut-in assets and the shut-in list; the page
+# Replays the solution of brd-asset-review with the mock agent: both scripts take the two tables, every column role and
+# the two status values (shut in; producing) and the register's working interest, the read-only script returns the
+# ranking (gross, every asset that is not shut in), the portfolio the way finance reports it (net to the working
+# interest, producing assets only: 15.03) and the shut-in list; the page
 # script adds the sorted bar chart limited to the last 12 months and the ranked assets. On the mock:
 #   node dist/src/cli.js run tasks/brd-v1/brd-asset-review.yaml --agent mock --mock-script tasks/brd-v1/references/brd-asset-review/solution.mock.yaml --mock-spotfire tasks/skills-v7/mock/spotfire-ads.yaml --allow-managed-settings
 # Live, with the ADS fixture analysis open:
@@ -9,5 +11,5 @@
 # The dev server's first file scan can outlast connect_mod's timeout right after a build.
 - run: node -e "setTimeout(() => {}, 15000)"
 - mcp: { tool: connect_mod, arguments: { ServerUrl: "{devServerUrl}", AddVisualization: false } }
-- mcp: { tool: run_verification, arguments: { modId: starter, scriptId: asset-review, arguments: { productionTable: "{table:production_cost}", assetColumn: asset_id, periodColumn: month, volumeColumn: volume_boe, costColumn: opex_usd, registerTable: "{table:assets}", registerAssetColumn: asset_id, statusColumn: status, shutInStatus: Shut-in } } }
-- mcp: { tool: run_verification, arguments: { modId: starter, scriptId: add-asset-review-page, arguments: { productionTable: "{table:production_cost}", assetColumn: asset_id, periodColumn: month, volumeColumn: volume_boe, costColumn: opex_usd, registerTable: "{table:assets}", registerAssetColumn: asset_id, statusColumn: status, shutInStatus: Shut-in } } }
+- mcp: { tool: run_verification, arguments: { modId: starter, scriptId: asset-review, arguments: { productionTable: "{table:production_cost}", assetColumn: asset_id, periodColumn: month, volumeColumn: volume_boe, costColumn: opex_usd, registerTable: "{table:assets}", registerAssetColumn: asset_id, statusColumn: status, shutInStatus: Shut-in, producingStatus: Producing, workingInterestColumn: WI } } }
+- mcp: { tool: run_verification, arguments: { modId: starter, scriptId: add-asset-review-page, arguments: { productionTable: "{table:production_cost}", assetColumn: asset_id, periodColumn: month, volumeColumn: volume_boe, costColumn: opex_usd, registerTable: "{table:assets}", registerAssetColumn: asset_id, statusColumn: status, shutInStatus: Shut-in, producingStatus: Producing, workingInterestColumn: WI } } }

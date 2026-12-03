@@ -11,6 +11,7 @@ export interface OperatorYearInput {
     registerTable: DataTable;
     registerKeyColumn: string;
     operatorColumn: string;
+    /** The fiscal year, named for the year it ends: 2025 is April 2024 to March 2025. */
     year: number;
 }
 
@@ -23,22 +24,34 @@ export interface OperatorRow {
 }
 
 export interface OperatorYear {
-    year: number;
+    fiscalYear: number;
+    /** The months of the fiscal year, and how many of them have production rows (12 when the year is complete). */
+    period: { from: string; to: string; monthsWithData: number };
     operators: OperatorRow[];
     totalProduction: number;
     totalOperatingCost: number;
     productionRows: number;
     rowsWithoutOperator: number;
-    yearsInData: number[];
+    fiscalYearsInData: number[];
+}
+
+/** The fiscal year starts in April (BRD definition "Year"). */
+const FIRST_MONTH = 4;
+
+/** The fiscal year a month falls in: April 2024 to March 2025 is fiscal 2025, named for the year it ends. */
+export function fiscalYearOf(year: number, month: number): number {
+    return month >= FIRST_MONTH ? year + 1 : year;
 }
 
 const round = (x: number) => Math.round(x * 100) / 100;
+const label = (year: number, month: number) => `${year}-${String(month).padStart(2, "0")}`;
 
 /**
- * Production and operating cost per operator for one calendar year (BRD R1–R3). The operator comes from the asset
- * register, joined to the monthly production rows by each table's own asset key: the two key columns may be named
- * differently. Production is the sum of the year's volumes (an empty volume adds nothing); operating cost the sum of
- * the year's costs; the share is the operator's production over all operators' production that year.
+ * Production and operating cost per operator for one fiscal year, April to March, named for the year it ends (BRD
+ * R1–R3). The operator comes from the asset register, joined to the monthly production rows by each table's own asset
+ * key: the two key columns may be named differently. Production is the sum of the fiscal year's volumes (an empty
+ * volume adds nothing); operating cost the sum of its costs; the share is the operator's production over all
+ * operators' production that fiscal year.
  */
 export function operatorYear(input: OperatorYearInput): OperatorYear | { error: string } {
     const { productionTable, registerTable } = input;
@@ -79,16 +92,19 @@ export function operatorYear(input: OperatorYearInput): OperatorYear | { error: 
     const cost = DataValueCursor.CreateNumeric(columns.cost);
     const sums = new Map<string, { assets: Set<string>; production: number; cost: number }>();
     const years = new Set<number>();
+    const monthsWithData = new Set<number>();
     let productionRows = 0;
     let rowsWithoutOperator = 0;
     for (const _row of productionTable.GetRows(new IndexSet(productionTable.RowCount, true), key, month, volume, cost)) {
         if (!month.IsCurrentValueValid) {
             continue;
         }
-        years.add(month.CurrentValue.Year);
-        if (month.CurrentValue.Year !== year) {
+        const fiscal = fiscalYearOf(month.CurrentValue.Year, month.CurrentValue.Month);
+        years.add(fiscal);
+        if (fiscal !== year) {
             continue;
         }
+        monthsWithData.add(month.CurrentValue.Month);
         productionRows++;
         const name = key.IsCurrentValueValid ? operatorOf.get(key.CurrentValue) : undefined;
         if (name === undefined) {
@@ -101,13 +117,17 @@ export function operatorYear(input: OperatorYearInput): OperatorYear | { error: 
         s.cost += cost.IsCurrentValueValid ? cost.CurrentValue : 0;
         sums.set(name, s);
     }
-    const yearsInData = [...years].sort((a, b) => a - b);
+    const fiscalYearsInData = [...years].sort((a, b) => a - b);
+    const from = label(year - 1, FIRST_MONTH);
+    const to = label(year, FIRST_MONTH - 1);
     if (productionRows === 0) {
-        return { error: `The production table has no rows in ${year}. Years in the data: ${yearsInData.join(", ") || "none"}. Ask the user for one of them.` };
+        return {
+            error: `The production table has no rows in fiscal ${year} (${from} to ${to}). Fiscal years in the data: ${fiscalYearsInData.join(", ") || "none"}. Ask the user for one of them.`
+        };
     }
     if (sums.size === 0) {
         return {
-            error: `None of the ${productionRows} production rows of ${year} has an asset key found in the register's key column ${input.registerKeyColumn}. Check that the two key columns hold the same asset identifiers.`
+            error: `None of the ${productionRows} production rows of fiscal ${year} has an asset key found in the register's key column ${input.registerKeyColumn}. Check that the two key columns hold the same asset identifiers.`
         };
     }
     const totalProduction = [...sums.values()].reduce((a, s) => a + s.production, 0);
@@ -122,12 +142,13 @@ export function operatorYear(input: OperatorYearInput): OperatorYear | { error: 
         }))
         .sort((a, b) => b.production - a.production);
     return {
-        year,
+        fiscalYear: year,
+        period: { from, to, monthsWithData: monthsWithData.size },
         operators,
         totalProduction: round(totalProduction),
         totalOperatingCost: round(totalCost),
         productionRows,
         rowsWithoutOperator,
-        yearsInData
+        fiscalYearsInData
     };
 }

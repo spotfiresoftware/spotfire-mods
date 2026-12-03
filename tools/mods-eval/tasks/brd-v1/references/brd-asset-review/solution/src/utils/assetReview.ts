@@ -1,5 +1,18 @@
-import { DataTable, DataValueCursor } from "spotfire/dxp/data";
+import { DataColumn, DataTable, DataValueCursor } from "spotfire/dxp/data";
 import { allRows, Period, latestPeriods, periodReader, resolveColumn, round, valueByEntity } from "./data";
+
+/** Each asset's working interest from the register: our share of it, a fraction (0.25) or a percentage (25). */
+function interestByAsset(table: DataTable, asset: DataColumn, interest: DataColumn): Map<string, number> {
+    const id = DataValueCursor.CreateFormatted(asset);
+    const wi = DataValueCursor.CreateNumeric(interest);
+    const out = new Map<string, number>();
+    for (const _ of table.GetRows(allRows(table), id, wi)) {
+        if (id.IsCurrentValueValid && wi.IsCurrentValueValid) {
+            out.set(id.CurrentValue, wi.CurrentValue);
+        }
+    }
+    return out;
+}
 
 /** The months of the review: the last 12 months of data (BRD R1). */
 export const REVIEW_MONTHS = 12;
@@ -15,6 +28,10 @@ export interface AssetReviewInput {
     registerAssetColumn: string;
     statusColumn: string;
     shutInStatus: string;
+    /** The status value of the producing assets: the only ones finance's portfolio figure covers. */
+    producingStatus: string;
+    /** The register's column with our working interest in each asset: finance's portfolio figure is net to it. */
+    workingInterestColumn: string;
 }
 
 export interface AssetFigures {
@@ -31,8 +48,21 @@ export interface AssetReview {
     window: { from: string; to: string; months: number };
     /** The assets that are not shut in and produced in the window, highest lifting cost first (BRD R1, R2). */
     ranking: AssetFigures[];
-    /** Total operating cost over total production of the ranked assets (BRD R3). */
-    portfolio: { assets: number; production: number; operatingCost: number; liftingCost: number | null };
+    /**
+     * The portfolio's lifting cost the way finance reports it (BRD R3): net to our working interest (each asset's
+     * operating cost and production times its working interest), over the producing assets only; the statuses it
+     * leaves out (shut-in, under contract, ...) and the producing assets without a working interest (left out too).
+     */
+    portfolio: {
+        basis: string;
+        assets: number;
+        netProduction: number;
+        netOperatingCost: number;
+        liftingCost: number | null;
+        covers: string;
+        statusesLeftOut: string[];
+        withoutWorkingInterest: string[];
+    };
     /** The shut-in assets, on their own (BRD R4). */
     shutIn: AssetFigures[];
     /** Assets that are not shut in but had no production in the window: no lifting cost. */
@@ -59,14 +89,25 @@ export function computeAssetReview(input: AssetReviewInput): AssetReview | { err
     if ("error" in registerAsset) return registerAsset;
     const status = resolveColumn(r, input.statusColumn, "asset status", "text");
     if ("error" in status) return status;
+    const interest = resolveColumn(r, input.workingInterestColumn, "working interest", "number");
+    if ("error" in interest) return interest;
 
     const statuses = valueByEntity(r, registerAsset.column, status.column);
-    const wanted = String(input.shutInStatus ?? "").trim().toLowerCase();
-    const isShutIn = (id: string) => (statuses.get(id) ?? "").trim().toLowerCase() === wanted;
-    if (![...statuses.values()].some((s) => s.trim().toLowerCase() === wanted)) {
-        const distinct = [...new Set(statuses.values())].filter((s) => s !== "");
+    const interests = interestByAsset(r, registerAsset.column, interest.column);
+    const normal = (s: string | undefined) => String(s ?? "").trim().toLowerCase();
+    const distinct = [...new Set([...statuses.values()].map((s) => s.trim()))].filter((s) => s !== "");
+    const wanted = normal(input.shutInStatus);
+    const producing = normal(input.producingStatus);
+    const isShutIn = (id: string) => normal(statuses.get(id)) === wanted;
+    const isProducing = (id: string) => normal(statuses.get(id)) === producing;
+    if (![...statuses.values()].some((s) => normal(s) === wanted)) {
         return {
             error: `No asset of ${r.Name} has the status "${input.shutInStatus}". Its statuses are: ${distinct.join(", ") || "none"}. Pass the one that means shut in, or ask the user.`
+        };
+    }
+    if (![...statuses.values()].some((s) => normal(s) === producing)) {
+        return {
+            error: `No asset of ${r.Name} has the status "${input.producingStatus}". Its statuses are: ${distinct.join(", ") || "none"}. Pass the one that means producing, or ask the user.`
         };
     }
 
@@ -100,15 +141,26 @@ export function computeAssetReview(input: AssetReviewInput): AssetReview | { err
     const ranking: AssetFigures[] = [];
     const shutIn: AssetFigures[] = [];
     const withoutProduction: string[] = [];
+    const leftOut = new Set<string>();
+    const withoutInterest: string[] = [];
+    let assets = 0;
     let production = 0;
     let operatingCost = 0;
     for (const [assetId, s] of sums) {
+        const share = interests.get(assetId);
+        if (isProducing(assetId) && share === undefined) {
+            withoutInterest.push(assetId);
+        } else if (isProducing(assetId)) {
+            assets++;
+            production += s.production * share!;
+            operatingCost += s.operatingCost * share!;
+        } else {
+            leftOut.add(statuses.get(assetId)?.trim() || "not in the register");
+        }
         if (isShutIn(assetId)) {
             shutIn.push(figures(assetId, s));
             continue;
         }
-        production += s.production;
-        operatingCost += s.operatingCost;
         if (s.production > 0) {
             ranking.push(figures(assetId, s));
         } else {
@@ -127,10 +179,14 @@ export function computeAssetReview(input: AssetReviewInput): AssetReview | { err
         window: { from: from.label, to: window[window.length - 1]!.label, months: window.length },
         ranking,
         portfolio: {
-            assets: ranking.length,
-            production: round(production, 1),
-            operatingCost: round(operatingCost, 2),
-            liftingCost: production > 0 ? round(operatingCost / production, 2) : null
+            basis: "net to our working interest",
+            assets,
+            netProduction: round(production, 1),
+            netOperatingCost: round(operatingCost, 2),
+            liftingCost: production > 0 ? round(operatingCost / production, 2) : null,
+            covers: distinct.find((s) => normal(s) === producing) ?? input.producingStatus,
+            statusesLeftOut: [...leftOut].sort(),
+            withoutWorkingInterest: withoutInterest.sort()
         },
         shutIn,
         withoutProduction: withoutProduction.sort(),
