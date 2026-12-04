@@ -13,7 +13,7 @@ Design-level only.
 - **A script creates a page only when it has something to put on it.** Resolve a page you populate with `addOrFindPage`; resolve a page another script owns with the read-only `findPage` and no-op when it returns `null`. Pre-creating a page for a later script to find leaves the analyst an empty tab whenever that later script is not run — and for a recommendation card the user may decline, that is the common case, not the edge case. `addOrFindPage` also sets `ActivePageReference`, so pre-creating a page does not merely add an empty tab — it navigates the user to it. Distinct from `clearPageVisuals`: that helper answers *"two scripts write to one page, how do they avoid clobbering each other?"*; this rule answers the prior question, *"which of them brings the page into existence?"*
 - **Page name is a stable identifier, not a display artifact.** The
   action script looks pages up by name via `addOrFindPage`; if the
-  BRS renames a page mid-flight or the analyst re-orders pages, the
+  user renames a page mid-flight or the analyst re-orders pages, the
   script still finds the right one. Names should be
   `PascalCase` or `Title Case` — never dependent on the analyst's
   filter selections or dynamic values.
@@ -34,11 +34,11 @@ Design-level only.
   navigation to Step-by-step affects every page, not just the ones
   the mod adds. If the customer analysis already runs a different
   navigation mode, the mod should NOT change it — flag the
-  incompatibility in Section 1.4 and let the analyst decide.
+  incompatibility under Assumptions and open questions in BRD.md and let the analyst decide.
 
 ## When to use
 
-Apply this pattern when the BRS mentions:
+Apply this pattern when the request mentions:
 
 - "Summary page + detail page" / "overview + drill-down"
 - "Scenario A and Scenario B on separate pages"

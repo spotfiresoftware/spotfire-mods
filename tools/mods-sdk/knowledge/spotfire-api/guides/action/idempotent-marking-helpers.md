@@ -6,7 +6,7 @@ version: "1.0.0"
 
 ## Idempotent marking helpers
 
-> **Design-level pattern:** see [`brs-to-tdd/patterns/marking-roles-and-re-marking.md`](../../../design-patterns/marking-roles-and-re-marking.md) for the design decisions these helpers implement — which marking a visual writes to versus reads from (never the same one), and the re-mark control a marked cohort needs because a marking is transient state.
+> **Design-level pattern:** see [`marking-roles-and-re-marking.md`](../../../design-patterns/marking-roles-and-re-marking.md) for the design decisions these helpers implement — which marking a visual writes to versus reads from (never the same one), and the re-mark control a marked cohort needs because a marking is transient state.
 
 Two write helpers in `utils/markings.ts` cover the only two non-trivial idempotency cases in the patterns below — copy them as-is when scaffolding a project, then import from `../utils/markings`. There are two **read** helpers alongside them for insight agents (`findMarking`, `readMarkedColumnValues`) — see the agent-side note beneath the table:
 

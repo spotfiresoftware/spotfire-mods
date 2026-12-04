@@ -6,7 +6,7 @@ version: "1.0.0"
 
 ## Visual Context Structure
 
-The insight phase receives a `VisualContext` with access to the document snapshot and services.
+An insight agent receives a `VisualContext` with access to the document snapshot and services.
 
 ```typescript
 interface VisualContext {

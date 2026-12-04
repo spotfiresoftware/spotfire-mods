@@ -13,19 +13,19 @@ Design-level only.
 - **Box vs violin vs distribution-histogram.** Box plots show
   quartiles crisply and are the default for numeric distribution
   comparison. Violin overlays add shape (bimodality, skew, kurtosis)
-  at the cost of interpretability — use when the BRS mentions
+  at the cost of interpretability — use when the request mentions
   "shape", "modality", or "distribution beyond quartiles". The
   distribution-histogram overlay is better than violin for discrete
   data (integer counts, quantised measurements) where a smoothed
   kernel-density curve misrepresents the true distribution.
 - **Category cardinality matters.** Above ~30 boxes, individual
-  distributions blur together. If the BRS's grouping column has
+  distributions blur together. If the grouping column has
   high cardinality, propose grouping (top-N + "others" bucket) or
   splitting into trellis panels along a second dimension.
 - **Comparison circles are a real answer, not decoration.** When
-  the BRS asks "are these boxes statistically distinct?", enable
+  the user asks "are these boxes statistically distinct?", enable
   Tukey-style comparison circles — they give a per-pair
-  overlap read that quartile alignment alone can't. If the BRS
+  overlap read that quartile alignment alone can't. If the user
   doesn't ask, don't enable them — they add visual noise.
 - **Reference points integrate with the box plot's stats panel.**
   Target lines, spec limits, corporate averages should be added
@@ -37,7 +37,7 @@ Design-level only.
 
 ## When to use
 
-Apply this pattern when the BRS mentions:
+Apply this pattern when the request mentions:
 
 - "Compare the distribution of X across categories" — one distribution
   per category, side by side
@@ -50,7 +50,7 @@ Apply this pattern when the BRS mentions:
 
 The symptom that should make you reach for this pattern: an
 attempted bar-chart-with-Avg summary or a stacked histogram that
-collapses information the BRS explicitly asked for — the reader
+collapses information the user explicitly asked for — the reader
 can't tell if two groups have the same mean-but-different-spread,
 or if one group has a bimodal shape.
 

@@ -3,12 +3,11 @@ name: skill-runbook
 title: Skill Runbook Driving Scripts and Built-In Capabilities
 kind: architecture
 version: 1.0.0
-brs_triggers:
+triggers:
 - a workflow the user starts in Ask Spotfire with one request
 - an investigation whose next step depends on what the previous one found
 - the user should choose a scenario or confirm a change along the way
 - "I want an insight agent that …"
-tdd_sections_affected: []
 implements: []
 related_patterns:
 - builtin-or-script
@@ -68,7 +67,8 @@ result.
 - **Start from the data, through a script.** The first steps find the table and
   columns: a read-only script that resolves the columns for each role, by name and
   type, and returns the candidates. When more than one candidate fits, ask the user
-  rather than guess.
+  rather than guess. The skill's **Data it needs** section describes each role in
+  plain words ([roles-not-names.md](roles-not-names.md)).
 - **Ask the scenario questions upfront and branch on them.** "Quick check or full
   review?", "Which target: plan or last year?". A runbook is plain language that
   Spotfire's AI interprets, so branching on an answer needs no code. Pass the
@@ -132,6 +132,13 @@ read-only script and one action script share one builder. The code is in
 
 Use this skill when the user asks which products, regions or customers have a low
 margin, how margins compare, or where the margin falls short.
+
+## Data it needs
+
+- **Sales table:** one row per sale or order line.
+- **Entity:** what the margin is compared across, such as product, region or customer: text.
+- **Sales:** the revenue of the row, a number.
+- **Cost:** the cost of the row, a number in the same currency as sales.
 
 ## Instructions
 

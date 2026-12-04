@@ -16,8 +16,9 @@ Read these before designing a skill, or any feature with more than one script. T
 
 ## The other patterns
 
-Most of the other patterns come from an insight-agent toolkit. Read their terms as follows, and ignore references to design-document sections ("Section 5"):
+Most of the other patterns come from an insight-agent toolkit. Read their terms as follows:
 
+- **BRD, TDD:** BRD.md (the business requirements) and TDD.md (the technical design), the two short documents written in the user's project.
 - **Insight phase, insight agent:** a read-only script that the skill runs; see [read-only-analysis.md](read-only-analysis.md).
 - **Card, accepting a card, recommendation phase:** an action script that the skill runs, after confirming when the change is a decision. Card text is the skill's reply, built from the scripts' results.
 - **When to use** names the requests that call for the pattern.

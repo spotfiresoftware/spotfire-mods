@@ -5,6 +5,13 @@ description: Use first, when the user asks for something new in this Spotfire pr
 
 # From the user's request to the parts, and what to read
 
+## First: the requirements and the design
+
+Before the parts, follow "Requirements and design" in `AGENTS.md`: check `BRD.md` against the request (write it if it
+is missing), ask the open questions, and then record what you decide here in `TDD.md`: the parts, which part meets each
+requirement, the data requirements (each role a script takes as a parameter), and the computations. Templates:
+`node_modules/@spotfire/mods-sdk/knowledge/templates/`.
+
 ## The parts
 
 Users describe what they want, not the parts. Read the request like this:
@@ -34,7 +41,7 @@ their rules; read further only for the code you need.
 
 | You build | Read |
 | --- | --- |
-| any skill with scripts | `design-patterns/skill-runbook.md`; `design-patterns/builtin-or-script.md` for which part does each step; `design-patterns/roles-not-names.md` for how scripts get the user's tables and columns |
+| any skill with scripts | `design-patterns/skill-runbook.md`; `design-patterns/builtin-or-script.md` for which part does each step; `design-patterns/roles-not-names.md` for how scripts get the user's tables and columns, and the skill's "Data it needs" section |
 | figures the skill reports (a read-only script) | `design-patterns/read-only-analysis.md`, `spotfire-api/guides/dataflow/reading-data-values.md` |
 | figures from dates (years, months, periods) | `spotfire-api/guides/dataflow/reading-data-values.md` (dates section) |
 | figures from two tables (lookups, targets, joins) | `spotfire-api/guides/dataflow/reading-data-values.md` (two tables), `spotfire-api/guides/dataflow/table-relations.md` when the analysis needs a relation |

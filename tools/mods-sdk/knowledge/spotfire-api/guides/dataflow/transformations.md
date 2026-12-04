@@ -89,15 +89,15 @@ dataTable.AddTransformation(unpivot);
 
 ### DataFunctionTransformation — do not use
 
-**Rule (single source of truth).** Every data-function call from a script goes through the `executeMultiInputDataFunction` utility (insight phase, transient) or the `addPersistentDataFunction` utility (live-preview / recommendation phases, persistent). Do **not** add a `DataFunctionTransformation` to a `DataFlowBuilder`, and do **not** call `DataFunctionInvocationBuilder` or `DataFunctionExecutorService` directly.
+**Rule (single source of truth).** Every data-function call from a script goes through the `executeMultiInputDataFunction` utility (read-only script, transient) or the `addPersistentDataFunction` utility (action script, persistent). Do **not** add a `DataFunctionTransformation` to a `DataFlowBuilder`, and do **not** call `DataFunctionInvocationBuilder` or `DataFunctionExecutorService` directly.
 
 **Why** — these three reasons cover the closed set of motivations; downstream snippets back-reference this list rather than restating it:
 
-1. **Dynamic column resolution.** Data functions receive column names as scalar string inputs (`in_time_column`, `in_value_column`, …) per the dynamic-resolution rule. `DataFunctionInvocationBuilder` accepts scalar string inputs alongside table inputs; `DataFunctionTransformation` cannot pass scalar inputs and therefore forces column names to be hardcoded inside the Python function — a direct violation of the rule.
-2. **Multi-input data functions.** The DataFlow API has no `JoinTransformation` / `UnionTransformation`, so a multi-input Python data function is the only join/union path available in the insight phase (see [§ Joins and Unions Note](#joins-and-unions-note) below). Only `DataFunctionInvocationBuilder` can bind more than one table input; `DataFunctionTransformation` is single-input.
+1. **Column names as parameters.** Data functions receive column names as scalar string inputs (`in_time_column`, `in_value_column`, …) per [roles, not names](../../../design-patterns/roles-not-names.md). `DataFunctionInvocationBuilder` accepts scalar string inputs alongside table inputs; `DataFunctionTransformation` cannot pass scalar inputs and therefore forces column names to be hardcoded inside the Python function — a direct violation of the rule.
+2. **Multi-input data functions.** The DataFlow API has no `JoinTransformation` / `UnionTransformation`, so a multi-input Python data function is the only join/union path available in a read-only script (see [Joins and Unions Note](joins-and-unions-note.md)). Only `DataFunctionInvocationBuilder` can bind more than one table input; `DataFunctionTransformation` is single-input.
 3. **One pattern for every case.** Single-input / single-output flows through the same call shape as multi-input / multi-output, eliminating the decision tree and keeping reader-lifecycle / `dispose()` handling in one place (`executeMultiInputDataFunction`).
 
-**Where the rule appears.** Canonical body lives here. Other sites are back-references: `datafunctions.md` (top § "Choosing the execution pattern by phase" + § Best Practices), `dataflow.md` (§ Joins and Unions Note, plus the inline reminder in the `buildMetricDataFlow` example earlier in this file), and `brs-to-tdd/instructions/brs-to-tdd-instructions.md` (data-function rule paragraph). If a fourth site needs to mention the rule, link here rather than restate.
+**Where the rule appears.** Canonical body lives here. Other sites are back-references: [datafunctions/best-practices.md](../datafunctions/best-practices.md) and [Joins and Unions Note](joins-and-unions-note.md). If another site needs to mention the rule, link here rather than restate.
 
 ### ExcludeColumnsTransformation
 

@@ -104,7 +104,7 @@ addSnapshotTransformations(dfb);  // ← byte-identical to the insight-phase cal
 const snapshotTable = document.Data.Tables.Add("Field Health Snapshot", dfb.Build());
 ```
 
-> **Design-level pattern:** see [`read-only-analysis.md`](../../../design-patterns/read-only-analysis.md) for when this pattern is mandatory in a TDD and which TDD sections it forces.
+> **Design-level pattern:** see [`read-only-analysis.md`](../../../design-patterns/read-only-analysis.md) for when this pattern is mandatory.
 
 **Do not snapshot data function output via `Tables.Add(...)` in Live Preview / Recommendation phases.** That path:
 
@@ -118,7 +118,7 @@ During the **Insight phase**, stream the output `DataRowReader` into an in-memor
 
 > **Insight-phase only — do not hide this behind a builder that an action script calls.** `readRowsAsSbdfFileDataSource` produces a `SbdfFileDataSource` that has no link back to the data function. If an action script reaches it (directly, or via a `buildXxxDataFlow()` helper passed to `getOrCreateSupportingTable`), the resulting supporting table will be a one-shot SBDF import with no lineage — the user cannot inspect the computation from *Data > Data Functions* or refresh it when source data changes. Action scripts MUST use `addPersistentDataFunction` instead — see datafunctions.md § Persistent Data Functions and the paired-helper convention in § Sharing inputs between Insight and Action phases.
 >
-> The same constraint applies when the rows are **not** data-function output but are scalar values reduced from an existing DataTable in the document. Re-deriving them via `readRowsAsSbdfFileDataSource` produces a display table with no transformations and no lineage. Build the display table by rooting a fresh `DataFlowBuilder` at `new DataTableDataSource(existingTable)` instead — see [§ Deriving Display Tables from an Existing DataTable](#deriving-display-tables-from-an-existing-datatable).
+> The same constraint applies when the rows are **not** data-function output but are scalar values reduced from an existing DataTable in the document. Re-deriving them via `readRowsAsSbdfFileDataSource` produces a display table with no transformations and no lineage. Build the display table by rooting a fresh `DataFlowBuilder` at `new DataTableDataSource(existingTable)` instead — see [§ Deriving Display Tables from an Existing DataTable](deriving-display-tables-from-an-existing-datatable.md).
 
 **Usage — Insight phase (read output → feed into new DataFlow):**
 

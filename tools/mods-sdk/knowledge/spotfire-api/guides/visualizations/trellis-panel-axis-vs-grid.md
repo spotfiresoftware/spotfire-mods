@@ -22,4 +22,4 @@ chart.Trellis.RowAxis.Expression    = categoricalAxis(rowDimension);
 chart.Trellis.ColumnAxis.Expression = categoricalAxis(columnDimension);
 ```
 
-`PanelAxis` and `RowAxis`/`ColumnAxis` are mutually exclusive — setting one clears the other. Trellis with more than ~50 panels degrades rendering performance — when the entity cardinality is unbounded, document it as an assumption in TDD Section 1.4 and consider color-by instead.
+`PanelAxis` and `RowAxis`/`ColumnAxis` are mutually exclusive — setting one clears the other. Trellis with more than ~50 panels degrades rendering performance — when the entity cardinality is unbounded, record it under Assumptions in BRD.md and consider color-by instead.

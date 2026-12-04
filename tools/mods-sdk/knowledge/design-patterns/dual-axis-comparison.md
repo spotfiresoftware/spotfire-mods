@@ -15,16 +15,16 @@ Design-level only.
   can stack), lines carry averages / rates / percentages / targets
   (things that don't add). Reversing the convention (line for a
   count, bars for a percentage) works technically but reads
-  as noise. Record the reason in Section 1.4 if you reverse it.
+  as noise. Record the reason in the TDD if you reverse it.
 - **Secondary Y axis is the whole point.** If both measures share a
   scale, a plain bar chart with comma-joined Y expressions works
   fine — no need for a combination chart. The combination chart
   earns its place specifically when the secondary Y axis lets the
-  smaller-magnitude series stay legible. If Section 1.4 says
+  smaller-magnitude series stay legible. If the TDD says
   "secondary Y axis: no", the pattern doesn't apply — use plain
   bar chart or line chart.
 - **Two series is a chart; three is a mistake.** Combination charts
-  scale poorly beyond two series (or two per axis). If the BRS
+  scale poorly beyond two series (or two per axis). If the user
   wants a third series, either it belongs on the primary Y with the
   bars (add as another bar or line on the primary scale), or the
   design needs a KPI panel — see [`kpi-card.md`](kpi-card.md) for
@@ -39,7 +39,7 @@ Design-level only.
 
 ## When to use
 
-Apply this pattern when the BRS mentions:
+Apply this pattern when the request mentions:
 
 - "Volume and rate on the same chart" (bars for count, line for rate)
 - "Actual with a target / forecast line" where the target is a series

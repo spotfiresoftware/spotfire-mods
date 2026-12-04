@@ -9,11 +9,11 @@ version: "1.0.0"
 - A read-only script reads with `document.Properties.Get(name)`, falling back to the default when the property is not registered yet.
 - It cannot register one: the snapshot throws `The node is in state 'Snapshot' that does not allow manipulation.`
 
-### 5. Reading the live value in the insight phase
+### 5. Reading the live value in a read-only script
 
-Once a value is exposed as a live document property, every **insight-phase** code path that previously used a default constant (headline summary sentence, preview-thumbnail SVG, LLM prompt context, scalar arguments passed to the action script) must switch to a registry-probe reader. Without it, re-editing the live property recomputes the visualization expression but leaves the insight card's headline saying the old number — a silent desync that the user catches before the agent does.
+Once a value is exposed as a live document property, every **read-only script** code path that previously used a default constant (the figures it reports, scalar arguments passed to the action script) must switch to a registry-probe reader. Without it, re-editing the live property recomputes the visualization expression but leaves the reported figure saying the old number — a silent desync that the user catches before the agent does.
 
-The symmetric `readDocumentPropertyNumber` helper in [`utils/documentProperties.ts`](../utils/documentProperties.ts) encapsulates the registry-probe + value-bag-read + fallback-to-default chain. Import it rather than re-deriving the chain:
+The symmetric `readDocumentPropertyNumber` helper in [`utils/documentProperties.ts`](../../utils/documentProperties.ts) encapsulates the registry-probe + value-bag-read + fallback-to-default chain. Import it rather than re-deriving the chain:
 
 ```typescript
 import { readDocumentPropertyNumber } from "../../utils/documentProperties";
@@ -30,7 +30,7 @@ const oilPriceUsdPerBbl = readDocumentPropertyNumber(
 );
 ```
 
-The fallback path matters precisely because the insight phase may fire before any action script has registered the property; the seed default IS the right answer in that case. Without this reader, re-editing the live property leaves the insight card's headline summary saying the old number while the KPI tile recomputes — a silent desync the user catches before the agent does.
+The fallback path matters precisely because a read-only script may run before any action script has registered the property; the seed default IS the right answer in that case. Without this reader, re-editing the live property leaves the reported figure saying the old number while the KPI tile recomputes — a silent desync the user catches before the agent does.
 
 **Pitfalls:**
 

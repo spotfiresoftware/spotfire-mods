@@ -6,9 +6,9 @@ version: "1.0.0"
 
 ## Coordinating Markings Across Visualizations
 
-> **Design-level pattern:** see [`brs-to-tdd/patterns/marking-dashboard.md`](../../../design-patterns/marking-dashboard.md) for when to apply marking coordination in a TDD and which TDD sections it forces (related visuals, master/detail wiring, page-context selections).
+> **Design-level pattern:** see [`marking-dashboard.md`](../../../design-patterns/marking-dashboard.md) for when to apply marking coordination and what the TDD must state (related visuals, master/detail wiring, page-context selections).
 
-> **Design-level pattern:** see [`brs-to-tdd/patterns/marking-roles-and-re-marking.md`](../../../design-patterns/marking-roles-and-re-marking.md) for the two roles every visual plays against markings — it **writes** to `Data.MarkingReference` and **reads** from `Data.Filterings` — and why binding both to one marking collapses the view on the first click (Section 1.4 re-mark artefact, Section 5 writer ≠ reader per visual).
+> **Design-level pattern:** see [`marking-roles-and-re-marking.md`](../../../design-patterns/marking-roles-and-re-marking.md) for the two roles every visual plays against markings — it **writes** to `Data.MarkingReference` and **reads** from `Data.Filterings` — and why binding both to one marking collapses the view on the first click (the re-mark control, and writer ≠ reader per visual).
 
 > ⚠ **Write `WhereClauseExpression` only on visualizations this script created.** An action script owns the visuals it adds to a page it owns. Assigning `Data.WhereClauseExpression` to visualizations discovered by walking `document.Pages` / `page.Visuals` re-cuts charts the end user built, on pages the mod does not own, with no affordance to undo it short of Ctrl+Z — which also reverts whatever decision the card was there to record. A recommendation script that needs to narrow the analysis has two **reversible** mechanisms instead:
 >

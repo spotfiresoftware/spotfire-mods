@@ -12,10 +12,10 @@ Design-level only.
 
 - **Pie chart is legitimate ≤ 6 categories.** The manual and
   visualisation-perception literature converge: angle judgement
-  breaks down beyond roughly 6 wedges. If the BRS asks for a pie
+  breaks down beyond roughly 6 wedges. If the user asks for a pie
   and the cardinality is ≤ 6, use it — don't argue with the
-  designer. If cardinality is > 6 and the BRS explicitly says
-  "pie", surface the tradeoff in Section 1.4 and propose a treemap
+  designer. If cardinality is > 6 and the user explicitly says
+  "pie", surface the tradeoff under Assumptions and open questions in BRD.md and propose a treemap
   or sorted bar chart with a note that the user can override.
 - **Treemap is the default above 6 categories.** Area is easier to
   judge than angle at scale, and treemaps handle hierarchical
@@ -30,8 +30,7 @@ Design-level only.
 - **Pareto callout belongs in the card text, not the chart.**
   Treemaps and pies don't naturally show "these N cover 80 %" —
   the reader has to eyeball. When Pareto is the point, put the
-  N and the cumulative % in the card headline
-  (per `actionable-recommendations.md`)
+  N and the cumulative % in the skill's reply
   and use the chart as evidence.
 - **Composition trend over time is a different chart.** For
   "how did the mix change over time", use a 100 %-stacked area or
@@ -40,7 +39,7 @@ Design-level only.
 
 ## When to use
 
-Apply this pattern when the BRS mentions:
+Apply this pattern when the request mentions:
 
 - "Portfolio composition" / "how is the total split"
 - "Market share by segment / product / region"
@@ -50,7 +49,7 @@ Apply this pattern when the BRS mentions:
 - "Proportion of the whole" (single-total decomposition)
 
 The symptom that should make you reach for this pattern: the mod
-defaults to a pie chart on any composition BRS regardless of
+defaults to a pie chart on any composition request regardless of
 cardinality, or a bar chart when the reader really needs to see the
 share-of-whole rather than the ranking.
 

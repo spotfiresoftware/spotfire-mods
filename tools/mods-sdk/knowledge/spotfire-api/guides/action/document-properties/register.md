@@ -18,7 +18,7 @@ Custom document property names MUST be identifier-style: each name segment may c
 > The name segments of a custom property name must be identifier-style names, starting with a letter and containing only letters and digits.
 > Parameter name: propertyName
 
-Use `camelCase` or `PascalCase` (e.g., `oilPriceUsdPerBbl`, NOT `oil_price_usd_per_bbl`). When the BRS prose names the value in snake_case, the TDD must transcribe it to an identifier-style name and record the mapping in §1.4.
+Use `camelCase` or `PascalCase` (e.g., `oilPriceUsdPerBbl`, NOT `oil_price_usd_per_bbl`). When the BRD names the value in snake_case, the TDD must transcribe it to an identifier-style name and record the mapping under Parts (document properties).
 
 ### 2. Registration — the register-then-assign idempotent dance
 
@@ -26,7 +26,7 @@ The 5-arg `CreateCustomPrototype(name, description, defaultValue, dataType, attr
 
 > Invalid default value for property.
 
-The working pattern is a four-step **register-then-assign dance**: probe the registry, box the default through the type's formatter, create the prototype with the 3-arg overload, then assign the typed value through the `Value` setter. This is encapsulated in the `ensureDocumentProperty` helper in [`utils/documentProperties.ts`](../utils/documentProperties.ts) — import it rather than re-deriving the four steps:
+The working pattern is a four-step **register-then-assign dance**: probe the registry, box the default through the type's formatter, create the prototype with the 3-arg overload, then assign the typed value through the `Value` setter. This is encapsulated in the `ensureDocumentProperty` helper in [`utils/documentProperties.ts`](../../utils/documentProperties.ts) — import it rather than re-deriving the four steps:
 
 ```typescript
 import { ensureDocumentProperty } from "../../utils/documentProperties";
@@ -39,7 +39,7 @@ const { DataType } = Spotfire.Dxp.Data;
 ensureDocumentProperty(document, "oilPriceUsdPerBbl", DataType.Real, 70);
 ```
 
-The helper's four internal steps each work around one ClearScript gotcha and are documented in the source comments — read [`utils/documentProperties.ts`](../utils/documentProperties.ts) before reaching for the raw API. The four gotchas, in summary:
+The helper's four internal steps each work around one ClearScript gotcha and are documented in the source comments — read [`utils/documentProperties.ts`](../../utils/documentProperties.ts) before reaching for the raw API. The four gotchas, in summary:
 
 1. **Probe** via `TryGetProperty(DataPropertyClass.Document, name, probe.out)` so a second run leaves the live value alone.
 2. **Box** the JS value as the target .NET type via `dataType.Formatter.TryParse(String(value), typedValue.out)` — the OutParam wrapper holds the boxed `System.Object`. Never read `typedValue.value`; that auto-unwraps back to a JS number, defeating the boxing the next time the value crosses an `any`-typed boundary.

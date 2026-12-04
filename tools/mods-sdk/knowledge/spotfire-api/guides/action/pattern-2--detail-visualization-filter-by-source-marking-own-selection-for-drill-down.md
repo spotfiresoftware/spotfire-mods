@@ -14,7 +14,7 @@ version: "1.0.0"
 - Look markings up before adding them (`ensureMarking`), so a rerun adds none.
 
 
-> **Design-level pattern:** see [`brs-to-tdd/patterns/marking-roles-and-re-marking.md`](../../../design-patterns/marking-roles-and-re-marking.md) for why the detail visual's **reader** marking (`Filterings`) and **writer** marking (`MarkingReference`) must differ, and for the re-mark control a cohort needs because a marking is transient state (Section 1.4 re-mark artefact, Section 5 per-visual roles).
+> **Design-level pattern:** see [`marking-roles-and-re-marking.md`](../../../design-patterns/marking-roles-and-re-marking.md) for why the detail visual's **reader** marking (`Filterings`) and **writer** marking (`MarkingReference`) must differ, and for the re-mark control a cohort needs because a marking is transient state.
 
 Use when the new visual is a **drill-down** of the source — it should show only what the user marked on the source, and the user should be able to mark a *sub-set* of those rows independently.
 

@@ -3,10 +3,9 @@ name: builtin-capabilities
 title: Spotfire's AI's Built-In Capabilities, and the Script That Does It Instead
 kind: architecture
 version: 2.0.0
-brs_triggers:
+triggers:
 - deciding whether a skill step needs a script
 - a skill step that inspects, renders, edits or queries the analysis
-tdd_sections_affected: []
 implements: []
 related_patterns:
 - builtin-or-script

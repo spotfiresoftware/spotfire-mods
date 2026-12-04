@@ -3,12 +3,11 @@ name: read-only-analysis
 title: Read-Only Analysis Script with a Shared Builder
 kind: architecture
 version: 1.0.0
-brs_triggers:
+triggers:
 - a skill reports, ranks or compares figures computed from the data
 - the skill branches on a computed result (anything below a threshold, the largest gap)
 - the same figures should also be shown as a table or chart in the analysis
 - "an insight agent that finds …"
-tdd_sections_affected: []
 implements:
 - snippet: dataflow/sharing-a-builder-between-read-only-and-action-scripts.md
 - snippet: action/idempotent-recommendation-phase-helpers.md

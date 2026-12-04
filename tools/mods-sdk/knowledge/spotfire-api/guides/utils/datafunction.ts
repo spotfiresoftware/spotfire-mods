@@ -17,7 +17,7 @@ const { DataTableDataSource } = Spotfire.Dxp.Data.Import;
  * Search the Spotfire library for a data function by title and agent name.
  *
  * `agentName` MUST be the agent **display name** (e.g. `"Pump Health Agent"`) —
- * the same string that `tdd-to-datafunction` writes into the SFD `<Description>`
+ * the same string written into the SFD `<Description>`
  * as `"Used by <display name>."`. Passing the snake_case agent id
  * (e.g. `"pump_health_agent"`) will not match and the search will fall through
  * to the title-only fallback.

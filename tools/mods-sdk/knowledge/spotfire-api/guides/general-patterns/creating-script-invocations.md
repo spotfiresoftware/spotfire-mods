@@ -28,4 +28,4 @@ const action = utils.CreateScriptInvocation("my-action", {
 });
 ```
 
-All action-script parameters are required (see ../../_shared/constraints.md). When the insight phase has no real value to pass, substitute a sentinel default literal: `""` for `String`, `0` for `Real` / `Integer`, `false` for `Boolean`.
+All action-script parameters are required (see [Reading Script Arguments](../action/reading-script-arguments.md)). When the insight agent has no real value to pass, substitute a sentinel default literal: `""` for `String`, `0` for `Real` / `Integer`, `false` for `Boolean`.

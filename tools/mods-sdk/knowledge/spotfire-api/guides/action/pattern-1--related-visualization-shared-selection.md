@@ -15,4 +15,4 @@ const sourceMarking =
 related.Data.MarkingReference = sourceMarking;
 ```
 
-When there is no obvious source visual (e.g. the script is augmenting a page that already exists), fall back directly to `document.ActiveMarkingSelectionReference`. The visual then participates in whatever selection the rest of the page is already using. Cross-table linking still requires a `Relation` between the two tables — see [`ensureRelation`](#idempotent-recommendation-phase-helpers).
+When there is no obvious source visual (e.g. the script is augmenting a page that already exists), fall back directly to `document.ActiveMarkingSelectionReference`. The visual then participates in whatever selection the rest of the page is already using. Cross-table linking still requires a `Relation` between the two tables — see [`ensureRelation`](idempotent-recommendation-phase-helpers.md).

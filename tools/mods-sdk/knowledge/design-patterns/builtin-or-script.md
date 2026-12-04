@@ -3,11 +3,10 @@ name: builtin-or-script
 title: Script First; Built-In Capability Only When No Script Can
 kind: architecture
 version: 2.0.0
-brs_triggers:
+triggers:
 - any request for a skill, an analysis workflow or a change to the analysis
 - a figure the AI reports, ranks, compares or acts on
 - an edit the AI could make with a built-in capability
-tdd_sections_affected: []
 implements: []
 related_patterns:
 - builtin-capabilities

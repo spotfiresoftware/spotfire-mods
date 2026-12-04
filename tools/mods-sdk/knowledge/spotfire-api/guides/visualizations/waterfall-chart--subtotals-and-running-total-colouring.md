@@ -6,7 +6,7 @@ version: "1.0.0"
 
 ## Waterfall chart — subtotals and running-total colouring
 
-> **Design-level pattern:** see [`brs-to-tdd/patterns/waterfall-bridge.md`](../../../design-patterns/waterfall-bridge.md) for when to use a waterfall (Section 1.4 records the contribution sequence + subtotal flagging; Section 4 frames the bridge as "why did X change from A to B"; Section 5 wires subtotal bars + positive/negative colour scheme).
+> **Design-level pattern:** see [`waterfall-bridge.md`](../../../design-patterns/waterfall-bridge.md) for when to use a waterfall (the contribution sequence and subtotal flagging, the "why did X change from A to B" framing, subtotal bars and the positive/negative colour scheme).
 
 `WaterfallChart` visualises a running total across an ordered categorical axis — floating bars for individual contributions, anchor bars for subtotals and totals. The action script must flag which category values are subtotals versus deltas; without the flag every bar floats and the reader loses their reference anchors.
 
@@ -52,7 +52,7 @@ import { Coloring, RuleValue } from "Spotfire.Dxp.Application.Visuals.Conditiona
 // Apply the same conditional-coloring pattern as any other chart's Color axis.
 // The Y axis holds signed values; a `Positive` / `Negative` / `Anchor` rule set
 // works exactly like the categorical-color-rule pattern documented at
-// [TablePlot per-column coloring](#tableplot-per-column-coloring--categorical-and-numeric-gradient-rules).
+// [TablePlot per-column coloring](tableplot-per-column-coloring--categorical-and-numeric-gradient-rules.md).
 ```
 
 ### Cardinality bound

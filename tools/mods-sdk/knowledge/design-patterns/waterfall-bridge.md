@@ -17,7 +17,7 @@ Design-level only.
   reading order — volume → price → mix → fx) is right when the
   business hierarchy dictates the sequence and the reader needs to
   see the categories in a predictable order across runs. Record
-  the choice in Section 1.4; do not switch between runs.
+  the choice in the TDD; do not switch between runs.
 - **Subtotal anchors are not optional decoration.** For any bridge
   longer than ~5 categories, midpoint subtotal bars break the
   chart into visually digestible chunks and give the reader
@@ -29,7 +29,7 @@ Design-level only.
   the *coloring* (red for climbing, green for descending) rather
   than the geometry. Bar direction should always match the numeric
   sign so the reader's spatial intuition matches the arithmetic.
-- **Compositional vs sequential.** If the BRS is really asking
+- **Compositional vs sequential.** If the user is really asking
   "what makes up the total" (composition of a single value), that's
   [`portfolio-composition.md`](portfolio-composition.md) — treemap
   or pie, not waterfall. Waterfall is specifically for
@@ -43,7 +43,7 @@ Design-level only.
 
 ## When to use
 
-Apply this pattern when the BRS mentions:
+Apply this pattern when the request mentions:
 
 - "P & L walk" / "revenue walk" / "cost walk"
 - "Variance bridge" / "budget-to-actual bridge"
@@ -63,4 +63,3 @@ total's trajectory.
 
 - Waterfall construction — subtotal flagging + running-total colouring → [snippets/visualizations.md § Waterfall chart — subtotals and running-total colouring](../spotfire-api/guides/visualizations/waterfall-chart--subtotals-and-running-total-colouring.md)
 - Generic visualisation-add scaffolding → [snippets/action.md § Creating Visualizations](../spotfire-api/guides/action/creating-visualizations.md)
-- Contribution ordering / callout → governed by `actionable-recommendations.md` for the "largest delta" callout in the card

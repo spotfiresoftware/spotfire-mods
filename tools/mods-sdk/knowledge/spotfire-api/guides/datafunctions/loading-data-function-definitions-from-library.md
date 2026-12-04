@@ -8,7 +8,7 @@ version: "1.0.0"
 
 **Requires: LibraryRead capability**
 
-> **Agent name = display name.** The third argument to `searchLibraryForDataFunction` (and the wildcard in the raw `description:` filter below) must be the agent **display name** as written into the SFD `<Description>` by `tdd-to-datafunction` (`"Used by <display name>."`) — for example `"Pump Health Agent"`. Do **not** pass the snake_case agent id (`"pump_health_agent"`); the wildcard match will fail and the call will fall through to the title-only fallback.
+> **Agent name = display name.** The third argument to `searchLibraryForDataFunction` (and the wildcard in the raw `description:` filter below) must be the agent **display name** as written into the SFD `<Description>` (`"Used by <display name>."`) — for example `"Pump Health Agent"`. Do **not** pass the snake_case agent id (`"pump_health_agent"`); the wildcard match will fail and the call will fall through to the title-only fallback.
 
 > **First arg = `ImportContext`.** `searchLibraryForDataFunction` and `addPersistentDataFunction` both take an `ImportContext` as their first argument.
 

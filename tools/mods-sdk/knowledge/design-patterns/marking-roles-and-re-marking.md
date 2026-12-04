@@ -10,7 +10,7 @@ The key considerations of this pattern; the sections below explain them.
 
 Design-level only. Runtime API pitfalls (the `api.d.ts` note that a marking present in both `MarkingReference` and `Filterings` disables marking, the `AutoConfigure()` reset, the empty-marking enum's namespace) belong in the snippets — link, don't restate.
 
-- **"The rows are marked" is not a deliverable; "the rows can be re-marked" is.** An analyst experiences an accidental click as a lost result and a workflow re-run as an expensive round trip. The re-mark control turns the cohort from transient state into something the analyst can return to at will, and it costs one bar chart. Section 1.4 must name it.
+- **"The rows are marked" is not a deliverable; "the rows can be re-marked" is.** An analyst experiences an accidental click as a lost result and a workflow re-run as an expensive round trip. The re-mark control turns the cohort from transient state into something the analyst can return to at will, and it costs one bar chart. The TDD's Parts must name it.
 - **The self-referential binding is invisible to review.** A visualization limited by marking M whose own marking is also M renders correctly and passes every gate; it collapses to the clicked row on first interaction. The runbook-side re-pointing itself cannot be checked at string level — verify it with the tool that describes an entity (currently `describe_entity`).
 - **Prefer the analyst's existing marking over a mod-owned one for the gate.** The temptation is to allocate a fresh marking "so nothing else is disturbed"; the cost is that the re-mark control then lights up only the mod's own visuals. Picking the marking the page's existing visualizations are already bound to is what makes a click on the control propagate to the analyst's charts — and it is also the marking `create_details_visualization` will limit by when that visual is the master. The details visualization's *own* selection (rule 2) gets a separate marking: the product creates one on demand, and an action script uses `ensureMarking(document, "<Page> Detail")`.
 - **Filter the control by the predicate, never by the marking.** A re-mark control limited by the marking it drives disappears the moment the marking is empty — precisely when the analyst needs it. The `WhereClauseExpression` over the cohort-defining expression keeps every candidate row on screen whatever is currently marked, and the category axis on the same expression gives the analyst a one-click way back to each subset.
@@ -18,7 +18,7 @@ Design-level only. Runtime API pitfalls (the `api.d.ts` note that a marking pres
 
 ## When to use
 
-Apply this pattern whenever the output of an agent, an action script or a shipped `SKILL.md` runbook is **a set of rows** the analyst is meant to look at — the BRS says things like:
+Apply this pattern whenever the output of an agent, an action script or a shipped `SKILL.md` runbook is **a set of rows** the analyst is meant to look at — the request says things like:
 
 - "highlight the rows that failed a check" / "the outliers" / "the shortlist"
 - "the analyst reviews a cohort and drills into it"

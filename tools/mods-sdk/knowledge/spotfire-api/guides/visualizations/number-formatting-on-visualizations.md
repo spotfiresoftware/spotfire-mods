@@ -6,7 +6,7 @@ version: "1.0.0"
 
 ## Number formatting on visualizations
 
-> **Design-level pattern:** see [`brs-to-tdd/patterns/visualization-number-formatting.md`](../../../design-patterns/visualization-number-formatting.md) for when each formatting strategy is appropriate in a TDD and which TDD sections the choice affects.
+> **Design-level pattern:** see [`visualization-number-formatting.md`](../../../design-patterns/visualization-number-formatting.md) for when each formatting strategy is appropriate.
 
 Spotfire's default numeric output is two trailing decimals with no thousands separator (e.g. `12.00`, `1234.50`, `0.15`) and is almost never what an insight-agent visualization should show. Formatting lives in two places — the bound `DataColumn`'s `Properties.Formatter` (column-level) or the visualization's per-axis `Scale.Formatting` (axis-level) — and the right place depends on **who owns the table** and whether the axis value comes from a single source column.
 

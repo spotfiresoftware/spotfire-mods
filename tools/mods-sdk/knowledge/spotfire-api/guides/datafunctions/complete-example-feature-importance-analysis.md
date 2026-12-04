@@ -22,7 +22,7 @@ function featureImportanceAnalysis({ context, resources, utils }: VisualContext)
     const visualization = context.Visual.As(Spotfire.Dxp.Application.Visuals.Visualization)!;
     const dataTable = visualization.Data.DataTableReference!;
 
-    // Resolve the target column dynamically (see snippets/dynamic-resolution.md).
+    // Resolve the target column dynamically (see insight-agents/dynamic-resolution/overview.md).
     const targetColumnName = /* resolved at runtime */ "Target";
 
     // Load feature importance data function from library.

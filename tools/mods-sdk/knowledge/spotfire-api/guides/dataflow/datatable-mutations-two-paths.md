@@ -60,7 +60,7 @@ because `AddTransformation` opens its own transaction. The `Columns.AddCalculate
 A separate limit applies *after* the column exists: a column defined with `OVER ([key])` repeats per row of its group, so summing it across groups multiplies it by the group size (and the correcting divisor cannot be written inline — `Sum([m] / (Count() OVER ([k])))` is "not a valid expression"), and a `Case` classifier that mixes `OVER` terms with raw per-row terms assigns different classes to different rows of one entity. See [Entity-level columns on entity-period tables](entity-level-columns-on-entity-period-tables.md).
 
 To surface values from a related table in a visualization:
-1. **Materialize the join into a single supporting table** — in the insight phase via a multi-input Python data function, or in the action script via `DataTable.AddColumns()` (see [Joins and Unions Note](#joins-and-unions-note)) — then bind the visual to the joined table; or
+1. **Materialize the join into a single supporting table** — in a read-only script via a multi-input Python data function, or in the action script via `DataTable.AddColumns()` (see [Joins and Unions Note](joins-and-unions-note.md)) — then bind the visual to the joined table; or
 2. **Use a visualization that supports cross-table axis expressions** (axis expressions accept `[OtherTable].[col]` when a `Relation` exists); or
 3. **Add a `Relation` for marking propagation only**, and accept that the details table cannot show columns from the other side.
 

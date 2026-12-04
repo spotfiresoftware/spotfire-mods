@@ -1,12 +1,14 @@
 ---
-name: "dynamic-resolution/complete-dynamic-resolution-pattern"
+name: "insight-agents/dynamic-resolution/complete-dynamic-resolution-pattern"
 title: "Complete Dynamic Resolution Pattern"
 version: "1.0.0"
 ---
 
+> **Only for an insight agent script, built when the user asks for one.** Skills, read-only scripts and action scripts take the tables and columns as parameters instead; see [roles, not names](../../../../design-patterns/roles-not-names.md).
+
 ## Complete Dynamic Resolution Pattern
 
-Combines all the above into a reusable resolution flow for insight agents.
+Combines [reading the visualization's configuration](../../visualizations/reading-a-visualizations-configuration.md) (`extractVisualConfig`) and [enumerating the tables and columns](enumerating-available-tables-and-columns.md) (`getDocumentTableSchemas`) into a reusable resolution flow for insight agents.
 
 ```typescript
 function resolveDynamicContext(

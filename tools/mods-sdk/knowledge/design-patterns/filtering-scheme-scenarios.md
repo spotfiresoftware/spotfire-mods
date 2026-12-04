@@ -15,7 +15,7 @@ Design-level only.
   visualisation reads the same filter state. Introducing a second
   scheme is deliberate — it lets one visualisation ignore filters
   another one honours. Do not add schemes proactively; add them
-  only when the BRS explicitly needs the isolation.
+  only when the BRD explicitly needs the isolation.
 - **Scheme membership is a property of each visualisation.** A
   visualisation subscribes to zero, one, or multiple schemes. Zero
   means "always show every row" (rare, useful for reference /
@@ -23,7 +23,7 @@ Design-level only.
   subscribed scheme" (intersection semantics — useful when a
   drill-down page wants both its own scheme AND the summary
   page's scheme to apply). Record per-visualisation subscription
-  in Section 5.
+  in the TDD's Parts.
 - **User's scheme edits are theirs.** If the user changes filter
   values in a mod-shipped scheme, the mod must NOT overwrite them
   on re-run. Use the same idempotent-registration pattern as
@@ -48,7 +48,7 @@ Design-level only.
 
 ## When to use
 
-Apply this pattern when the BRS mentions:
+Apply this pattern when the request mentions:
 
 - "Compare filtered vs unfiltered on the same page"
 - "Scenario A vs scenario B side by side"

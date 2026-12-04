@@ -25,8 +25,8 @@ Design-level only.
   synchronous*.** A ten-line Levenberg–Marquardt or a hundred-line DBSCAN
   belongs in `src/utils/`; the mod stays self-contained and the utility
   runs on the agent thread. A hundred-thousand-line ML pipeline belongs
-  in a Python data function called through a bootstrap card — see
-  `bootstrap-recommendation.md`.
+  in a Python data function; see the
+  [data function guides](../spotfire-api/guides/datafunctions/overview.md).
 - **Seed every stochastic step.** Random-restart optimisers, DBSCAN
   initial seeds, k-means centroids — all must be seeded deterministically
   so the card the engineer sees now matches the accepted card's output
@@ -77,12 +77,8 @@ both import the same utility.
 ## API touch-points
 
 - The mod bundle layout that hosts the utility (typescript sources under
-  `src/`, built with the mod's esbuild config, shared between agents and
-  scripts) → `product-features/action-mods.md`.
-- Reusing the *result* of an insight-phase DataFlow inside the action
+  `src/`, shared between scripts) →
+  [Code Organization: Utility Files](../spotfire-api/guides/general-patterns/code-organization-utility-files.md).
+- Reusing the *result* of a read-only script's DataFlow inside the action
   script's DataFlow (when the shared thing is a table transform, not a
   numerical utility) → [`read-only-analysis.md`](read-only-analysis.md).
-- Portfolio scans that call the utility per entity →
-  `portfolio-scan-agent.md`.
-- Card ranking and text that must agree with the utility's outputs →
-  `actionable-recommendations.md`.

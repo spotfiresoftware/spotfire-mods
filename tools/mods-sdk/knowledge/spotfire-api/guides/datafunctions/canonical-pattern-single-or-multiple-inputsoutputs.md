@@ -23,7 +23,7 @@ function runFeatureImportance({ context, resources, utils }: VisualContext) {
     );
 
     // Resolve target/features columns dynamically from the visualization context
-    // (see snippets/dynamic-resolution.md). Pass them in as scalar string inputs.
+    // (see insight-agents/dynamic-resolution/overview.md). Pass them in as scalar string inputs.
     const targetColumnName = /* resolved at runtime */ "Target";
 
     // Single call — tables + scalars in one payload.

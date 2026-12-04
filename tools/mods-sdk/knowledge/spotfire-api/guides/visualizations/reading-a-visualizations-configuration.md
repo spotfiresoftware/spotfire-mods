@@ -1,12 +1,12 @@
 ---
-name: "dynamic-resolution/extracting-visualization-configuration"
-title: "Extracting Visualization Configuration"
+name: "visualizations/reading-a-visualizations-configuration"
+title: "Reading a visualization's configuration"
 version: "1.0.0"
 ---
 
-## Extracting Visualization Configuration
+## Reading a visualization's configuration
 
-Get the axis expressions, trellis settings, data filter, and data table from the active visualization.
+Use this in a read-only script that must check a chart's settings: its data table, axis expressions, color-by, trellis and data filter (where clause). Cast the visual to its type, then read the settings. The same function is in [`utils/visualContext.ts`](../utils/visualContext.ts) as `extractVisualConfig`.
 
 The `switch (visual.TypeId)` + `visual.As(T)` shape is a constraint, not a style: `visual instanceof ScatterPlot` throws `TypeError: Function has non-object prototype 'undefined' in instanceof check` because `Spotfire.Dxp.*` classes are type tokens over .NET document nodes. See [Document nodes are wrappers](../general/document-nodes-are-wrappers.md).
 

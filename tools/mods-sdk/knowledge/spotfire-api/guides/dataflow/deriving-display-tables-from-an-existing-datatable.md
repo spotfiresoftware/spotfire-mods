@@ -6,9 +6,9 @@ version: "1.0.0"
 
 ## Deriving Display Tables from an Existing DataTable
 
-> **Design-level pattern:** see [`brs-to-tdd/patterns/derived-display-table.md`](../../../design-patterns/derived-display-table.md) for when to apply this pattern in a TDD and which TDD sections it forces (Section 1.4 source-table presence assumption, Section 4 "outputs handed to action scripts" rule, Section 5 action-script structure, Section 7 optional `build*DisplayTable` helper).
+> **Design-level pattern:** see [`derived-display-table.md`](../../../design-patterns/derived-display-table.md) for when to apply this pattern and what the TDD must record (that the source table exists, which outputs are handed to action scripts, the action script's structure, an optional `build*DisplayTable` helper).
 
-Action scripts that need a small derived/aggregated display table (KPI tile, summary bar, per-category total) **must** derive that table from an existing materialized DataTable via a fresh `DataFlowBuilder` rooted at `new DataTableDataSource(existingTable)`. Do **not** pass scalar values from the insight phase as action-script parameters and rebuild the table from them via `readRowsAsSbdfFileDataSource`.
+Action scripts that need a small derived/aggregated display table (KPI tile, summary bar, per-category total) **must** derive that table from an existing materialized DataTable via a fresh `DataFlowBuilder` rooted at `new DataTableDataSource(existingTable)`. Do **not** pass scalar values from a read-only script as action-script parameters and rebuild the table from them via `readRowsAsSbdfFileDataSource`.
 
 Two failure modes that this rule prevents:
 

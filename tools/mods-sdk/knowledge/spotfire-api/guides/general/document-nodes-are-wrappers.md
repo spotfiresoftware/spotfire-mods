@@ -28,7 +28,7 @@ for (const visual of page.Visuals) {
 }
 ```
 
-This is also *why* `extractVisualConfig` in `utils/visualContext.ts` is a `TypeId` switch rather than an `instanceof` chain ([Extracting Visualization Configuration](../dynamic-resolution/extracting-visualization-configuration.md)) — the shape is a constraint, not a style choice.
+This is also *why* `extractVisualConfig` in `utils/visualContext.ts` is a `TypeId` switch rather than an `instanceof` chain ([Reading a visualization's configuration](../visualizations/reading-a-visualizations-configuration.md)) — the shape is a constraint, not a style choice.
 
 **Known boundary.** It is not verified whether `instanceof` works on exception classes (e.g. `error instanceof AiModelException`, shown in Error Handling for AI Operations). Exception classes are declared as `class X extends System.Exception` and reach script as `Error`-satisfying objects. If you see the `TypeError` above on an exception class, prefer a duck-typed check (`"IsRetryable" in error`).
 

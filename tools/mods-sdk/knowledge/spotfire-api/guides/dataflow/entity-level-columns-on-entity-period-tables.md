@@ -6,7 +6,7 @@ version: "1.1.0"
 
 ## Entity-level columns on entity-period tables — composing them and aggregating them
 
-> **Design-level pattern:** [`brs-to-tdd/patterns/join-flags-on-source.md`](../../../design-patterns/join-flags-on-source.md) is what puts per-entity values on a long (entity-period) source table in the first place; both halves below are consequences of that pattern. The guard-first classifier ordering comes from `actionable-recommendations.md`.
+> **Design-level pattern:** [`join-flags-on-source.md`](../../../design-patterns/join-flags-on-source.md) is what puts per-entity values on a long (entity-period) source table in the first place; both halves below are consequences of that pattern.
 
 A fact table with one row per entity **per period** (well-month, asset-quarter, SKU-week) carries two kinds of column, and Spotfire does not tell them apart:
 

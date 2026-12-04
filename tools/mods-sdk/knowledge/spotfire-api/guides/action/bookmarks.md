@@ -6,7 +6,7 @@ version: "1.1.0"
 
 ## Bookmarks
 
-> **Design-level pattern:** see [`brs-to-tdd/patterns/bookmark-guided-flow.md`](../../../design-patterns/bookmark-guided-flow.md) for when a mod ships bookmarks (Section 1.4 records the inventory with captured components + scope; Section 5 lists idempotent capture-setup + text-area apply buttons; Section 2 names each step / switch as a bookmark apply).
+> **Design-level pattern:** see [`bookmark-guided-flow.md`](../../../design-patterns/bookmark-guided-flow.md) for when a mod ships bookmarks (the TDD's Parts list the bookmarks with their captured components and scope, and the idempotent capture-setup and text-area apply buttons).
 
 A bookmark is a named snapshot of analysis state — active page, filter values, markings, visualisation state, property values (whichever `BookmarkComponentFlags` the mod records) — that the mod can capture once and apply on demand later. Mods author bookmarks in two shapes: **seed bookmarks** the recommendation phase captures once during setup (baseline, scenario A, scenario B, …); and **decision-record bookmarks** an action script captures at the moment a card is accepted, so the state the analyst signed off against is recoverable without re-running the workflow.
 

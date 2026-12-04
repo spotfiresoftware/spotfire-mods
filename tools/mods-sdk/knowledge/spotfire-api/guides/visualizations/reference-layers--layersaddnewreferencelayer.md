@@ -6,7 +6,7 @@ version: "1.0.0"
 
 ## Reference layers — `Layers.AddNewReferenceLayer()`
 
-> **Design-level pattern:** see [`brs-to-tdd/patterns/reference-overlay.md`](../../../design-patterns/reference-overlay.md) — band vs box vs line vs filter is a design call about what the user is being asked to interpret (comparison vs containment vs scoping).
+> **Design-level pattern:** see [`reference-overlay.md`](../../../design-patterns/reference-overlay.md) — band vs box vs line vs filter is a design call about what the user is being asked to interpret (comparison vs containment vs scoping).
 
 When a chart needs to highlight a rolling window (recent N days, in-spec band, change-of-process boundary) *without* filtering its data, add a `ReferenceLayer` via `chart.Layers.AddNewReferenceLayer()` and configure it as a vertical band on the X axis. The two endpoints of the band are supplied as expressions on `ValueColumn` and `SecondaryValueColumn`, and `ValueAxis = ReferenceElements.ValueAxis.X` flips the band from its default Y-axis orientation:
 

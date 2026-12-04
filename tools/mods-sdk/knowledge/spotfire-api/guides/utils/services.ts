@@ -14,7 +14,7 @@
  * `context` parameter, so `context.ImportContext` is unavailable. Use this
  * helper whenever an action script needs to build a `DataFlowBuilder`, call
  * `DataSource.Connect()`, or invoke a data function — i.e. whenever code
- * reused from the insight phase expects an `ImportContext`.
+ * reused from a read-only script expects an `ImportContext`.
  *
  * See `snippets/action.md` § "Obtaining ImportContext in Action Scripts".
  */

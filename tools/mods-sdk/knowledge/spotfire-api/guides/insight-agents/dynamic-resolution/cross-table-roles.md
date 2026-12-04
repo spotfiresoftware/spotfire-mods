@@ -1,8 +1,10 @@
 ---
-name: "dynamic-resolution/cross-table-roles"
+name: "insight-agents/dynamic-resolution/cross-table-roles"
 title: "Cross-table roles"
 version: "1.0.0"
 ---
+
+> **Only for an insight agent script, built when the user asks for one.** Skills, read-only scripts and action scripts take the tables and columns as parameters instead; see [roles, not names](../../../../design-patterns/roles-not-names.md).
 
 ## Cross-table roles
 

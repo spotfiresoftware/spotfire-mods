@@ -24,7 +24,7 @@ Design-level only.
   marks their result. For a Reset button, `Set All` is right. For
   a Scenario switch that shouldn't change page focus, capture
   Filters and Properties only. Record the choice per bookmark in
-  Section 1.4.
+  the TDD's Parts.
 - **Idempotent seed vs user-editable bookmarks.** Bookmarks the
   mod ships need to seed exactly once on install — re-running the
   setup script must not overwrite user edits. Use a
@@ -37,12 +37,12 @@ Design-level only.
   stays self-contained. Library-published bookmarks are for
   cross-analysis sharing — legitimate for large enterprise
   deployments, but adds a library dependency the mod's install
-  flow must handle. Default to analysis-scoped unless the BRS
+  flow must handle. Default to analysis-scoped unless the BRD
   explicitly asks for library scope.
 
 ## When to use
 
-Apply this pattern when the BRS mentions:
+Apply this pattern when the request mentions:
 
 - "Reset to defaults" button that clears filters and returns to a
   known baseline

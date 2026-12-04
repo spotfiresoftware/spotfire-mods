@@ -49,4 +49,4 @@ feature.ColorAxis.Expression = `Avg([${metricColumn}])`;
 feature.Data.MarkingReference = pageMarking;
 ```
 
-As with marker layers, a `DataRelation` joining the aggregate-driver and geocoding tables on the region-key column(s) must be registered before the layer evaluates (same `Relations.FindRelation` / `Relations.Add` pattern as in [Cross-table overlays in a trellis](#cross-table-overlays-in-a-trellis--set-a-data-relation) above).
+As with marker layers, a `DataRelation` joining the aggregate-driver and geocoding tables on the region-key column(s) must be registered before the layer evaluates (same `Relations.FindRelation` / `Relations.Add` pattern as in [Cross-table overlays in a trellis](cross-table-overlays-in-a-trellis--set-a-data-relation.md)).

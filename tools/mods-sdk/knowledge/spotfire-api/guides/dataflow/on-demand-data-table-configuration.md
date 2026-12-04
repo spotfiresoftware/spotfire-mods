@@ -6,7 +6,7 @@ version: "1.0.0"
 
 ## On-Demand Data Table Configuration
 
-> **Design-level pattern:** see [`brs-to-tdd/patterns/details-on-demand-choice.md`](../../../design-patterns/details-on-demand-choice.md) for when on-demand is the right choice (Section 1.4 records the source-size envelope; the three-way choice between built-in Details on Demand panel / user-created details visualisation / on-demand DataTable).
+> **Design-level pattern:** see [`details-on-demand-choice.md`](../../../design-patterns/details-on-demand-choice.md) for when on-demand is the right choice (the source-size envelope; the three-way choice between built-in Details on Demand panel / user-created details visualisation / on-demand DataTable).
 
 An on-demand `DataTable` (re)queries its source when a subscribed trigger changes — typically a marking selection, a filter value, or a document property. The DataTable stays small until the trigger fires; the source is queried per-selection rather than up-front.
 

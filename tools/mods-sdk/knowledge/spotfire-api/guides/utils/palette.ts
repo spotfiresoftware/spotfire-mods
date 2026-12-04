@@ -36,7 +36,7 @@ const { HeatMap } = Spotfire.Dxp.Application.Visuals;
  *    the helper calls `Breakpoints.Clear()` before adding.
  *
  * The helper is the mechanical-boilerplate layer. Project-specific
- * palettes (e.g. a four-stop severity palette pinned to a BRS
+ * palettes (e.g. a four-stop severity palette pinned to a BRD
  * threshold parameter) stay in the calling script as a thin
  * function that calls this helper with domain-specific stops — see
  * snippets/visualizations.md § "Marker-layer palette — own the

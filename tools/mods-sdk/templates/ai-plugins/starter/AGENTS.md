@@ -16,6 +16,32 @@ parts to build and say which docs to read. Load the one for the topic before wri
 | `spotfire-pages-and-charts` | pages, charts, tables of rows, selections, drill-downs, running again |
 | `spotfire-document-properties` | a value the user adjusts and the analysis follows |
 
+## Requirements and design: `BRD.md` and `TDD.md`
+
+The project keeps what the business wants in `BRD.md` (in the business's words: goal, numbered requirements, rules and
+definitions, assumptions) and how it is built in `TDD.md` (the parts, which part meets each requirement, the data they
+need, the computations, the verification), at the project root. Start them from
+`node_modules/@spotfire/mods-sdk/knowledge/templates/BRD.md` and `TDD.md`, and keep each to about a page. If the
+project already has requirement or design documents (e.g. under `spec/`), keep those up to date instead of writing new
+ones. They are not runtime files: don't list them in the manifest's `files`.
+
+For **every** request, before writing code:
+
+1. **BRD.md:** write it if it is missing. Otherwise check whether the request changes it: a requirement, a rule, a
+   definition. Many requests (a fix, a color) change nothing; then leave it as it is. Record each thing the user
+   asked for as a numbered requirement, including what they said in passing ("asking again must not add a second
+   chart").
+2. **Open questions:** a term, threshold or rule that neither the request nor the analysis settles, and that changes
+   what is built or a figure, is a question for the user: ask all of them in one message, end your turn and wait. Don't
+   ask what you can find out from the analysis. Decide everything else yourself and write it in the BRD as an
+   assumption the user can correct.
+3. **TDD.md:** write or update the parts, which part meets each requirement, the data requirements (the role of each
+   table and column the scripts take as parameters), and the computations. The skill `spotfire-mod-design` turns the
+   requirements into parts.
+
+Then write the code. When one of BRD.md, TDD.md, a `SKILL.md` or a script changes in a way the others describe, update
+them in the same turn. At the end, report each requirement: met or not, and how it was verified.
+
 ## The parts
 
 | Part | Declared in | What it does |
@@ -46,7 +72,8 @@ Rules:
 - **Roles, not names: the mod works on anyone's data.** No script names a table or column of the user's data, in code
   or in an expression string. A script takes the data table and each column it reads as parameters (the column's role,
   e.g. `dateColumn`, `valueColumn`); the skill has the assistant fill them in from the analysis, asking when more than one
-  column fits. Only tables and columns the mod creates have fixed names. See
+  column fits. The skill's **"Data it needs"** section says what each role holds and how to recognise it, from the
+  TDD's data requirements. Only tables and columns the mod creates have fixed names. See
   `node_modules/@spotfire/mods-sdk/knowledge/design-patterns/roles-not-names.md`.
 - **Describe everything.** Spotfire's AI only sees the `description` of each skill, script and parameter.
 - **Default:** one skill, read-only scripts for the calculations and reads, action scripts for the changes.
@@ -140,4 +167,5 @@ restart. If Spotfire's tools are **not available or the connection fails**, don'
 Then ask for the table and column names you need; never invent them.
 
 **On failure** fix the code and run the level again; **stop after 3 failed attempts at the same level** and summarize
-what failed. **Report** each script and skill, e.g. `describe-table: L1 passed, L2–3 passed`.
+what failed. **Report** each script and skill, e.g. `describe-table: L1 passed, L2–3 passed`, and each requirement of
+the BRD, e.g. `R3 (no second chart): met, verified by running add-chart twice`.

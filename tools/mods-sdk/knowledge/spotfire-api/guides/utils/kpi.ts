@@ -137,8 +137,8 @@ function hasTopLevelComma(expression: string): boolean {
  *    the BarChart multi-measure alias syntax mistakenly pasted into one tile;
  *    the hint points at the per-tile array.
  *
- * See `snippets/visualizations.md` § "KPI Chart" for the design pattern
- * (`brs-to-tdd/patterns/kpi-card.md`) and a raw-API equivalent for callers
+ * See `visualizations/kpi-chart--headline-tiles-with-independent-scales.md` for the design pattern
+ * (`design-patterns/kpi-card.md`) and a raw-API equivalent for callers
  * who need full expression flexibility.
  */
 export function addKpiChart(

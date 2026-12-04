@@ -6,7 +6,7 @@ version: "1.0.0"
 
 ## TablePlot Column Configuration
 
-> **Design-level pattern:** see [`brs-to-tdd/patterns/detail-table.md`](../../../design-patterns/detail-table.md) for when the TDD must name the column list (Section 4 card preview, Section 5 action-script row) instead of leaving it to the code generator.
+> **Design-level pattern:** see [`detail-table.md`](../../../design-patterns/detail-table.md) for when the TDD must name the column list instead of leaving it to the code generator.
 
 `TablePlot` uses `TableColumns` (a `TableColumnCollection`), not a simple `ColumnNames` list. **Default to configuring only the columns the TDD calls for** — a focused column set is easier for the user to scan than the whole schema. Add each column explicitly with `TableColumns.Add(...)` (or `AddRange(...)` for a batch); the order of the `Add` calls is the visual column order.
 

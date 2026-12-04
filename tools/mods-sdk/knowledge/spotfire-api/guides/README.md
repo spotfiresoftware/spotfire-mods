@@ -17,9 +17,8 @@ The guides were written for a toolkit that built insight agents. In this project
 | Insight phase, insight script, the agent computing a metric | A **read-only script** the skill runs. It gets `document`, a snapshot of the analysis, and no `application`; it returns its findings as the script's result. Where a guide uses `context.ImportContext`, use `getImportContext(document)` from [`utils/services.ts`](utils/services.ts). |
 | Action script, recommendation phase, live preview, accepting a card | An **action script** the skill runs, after confirming when the change is a decision. The skill can run it again, so the guides' rules for re-clicked cards apply. |
 | Card text, `ReportResult`, `ActionModInsight`, insight image | The script's returned result, which the skill turns into its reply. Skip the card-building code. |
-| Insight agent (`agents[]`), `context.UserInteraction.PromptUser`, the agent's own LLM loop | Built only on explicit request. A skill asks the user itself; scripts take parameters. |
+| Insight agent (`agents[]`), `context.UserInteraction.PromptUser`, the agent's own LLM loop | Built only on explicit request; see [insight agents](#insight-agents-only-on-request). A skill asks the user itself; scripts take parameters. |
 | Built-in or orchestrator tools named in a guide (`run_sql`, `apply_insight`, `configure_document_entity` …) | Spotfire's built-in capabilities, which change between versions: use a script instead whenever one can do the step; see [builtin-capabilities.md](../../design-patterns/builtin-capabilities.md). Never name them in a `SKILL.md`. |
-| TDD, BRS, "Section 1.4", "Section 5" | The design documents of that toolkit. Ignore the references; the rules themselves apply. |
 | `T("key")`, text bundle | UI text from a translation bundle, which this project does not have: write the text as a string literal. |
 | `const { BarChart } = Spotfire.Dxp.Application.Visuals;` | Works here too. The code in this project imports from modules instead: `import { BarChart } from "spotfire/dxp/application/visuals";`. |
 
@@ -111,21 +110,6 @@ Running data functions (TERR/Python) from a script: inputs, outputs, persistent 
 - [Reading Data Function Outputs](datafunctions/reading-data-function-outputs.md)
 - [Reusable Multi-Input Execution Utility](datafunctions/reusable-multi-input-execution-utility.md)
 
-### dynamic-resolution
-
-Finding the tables and columns to use at run time instead of hard-coding names, and escaping them in expressions.
-
-- [Complete Dynamic Resolution Pattern](dynamic-resolution/complete-dynamic-resolution-pattern.md)
-- [Cross-table roles](dynamic-resolution/cross-table-roles.md)
-- [Data-agnostic error messages](dynamic-resolution/data-agnostic-error-messages.md)
-- [Enumerating Available Tables and Columns](dynamic-resolution/enumerating-available-tables-and-columns.md)
-- [Escaping Identifiers in Expressions](dynamic-resolution/escaping-identifiers-in-expressions.md)
-- [Extracting Visualization Configuration](dynamic-resolution/extracting-visualization-configuration.md)
-- [Overview](dynamic-resolution/overview.md)
-- [Passing Resolved Columns to Action Scripts](dynamic-resolution/passing-resolved-columns-to-action-scripts.md)
-- [Passing Resolved Columns to Data Functions](dynamic-resolution/passing-resolved-columns-to-data-functions.md)
-- [Usage in an Action Script](dynamic-resolution/usage-in-an-action-script.md)
-
 ### general-patterns
 
 Coding patterns: .NET collections, reading rows, resources, errors, type conversions, building expressions.
@@ -137,6 +121,7 @@ Coding patterns: .NET collections, reading rows, resources, errors, type convers
 - [Data Type Conversions](general-patterns/data-type-conversions.md)
 - [DataColumnSignature Usage](general-patterns/datacolumnsignature-usage.md)
 - [Error Handling Pattern](general-patterns/error-handling-pattern.md)
+- [Error messages name the role](general-patterns/error-messages-name-the-role.md)
 - [Getting Services](general-patterns/getting-services.md)
 - [Progress Reporting](general-patterns/progress-reporting.md)
 - [Reading Data from DataRowReader](general-patterns/reading-data-from-datarowreader.md)
@@ -197,8 +182,19 @@ Configuring each visualization type: histograms and binning, sort order, KPI cha
 - [Page Layout — `LayoutDefinition`](visualizations/page-layout--layoutdefinition.md)
 - [Pre-rendered overlay tables for line/scatter charts](visualizations/pre-rendered-overlay-tables-for-linescatter-charts.md)
 - [geographical (WebMercator with tile layer, WGS84 without) vs cartesian (None)](visualizations/projection--geographical-webmercator-with-tile-layer-wgs84-without-vs-cartesian-none.md)
+- [Reading a visualization's configuration](visualizations/reading-a-visualizations-configuration.md)
 - [Reference layers — `Layers.AddNewReferenceLayer()`](visualizations/reference-layers--layersaddnewreferencelayer.md)
 - [Standard tile layer — geographical base map](visualizations/standard-tile-layer--geographical-base-map.md)
 - [TablePlot per-column coloring — categorical and numeric (gradient) rules](visualizations/tableplot-per-column-coloring--categorical-and-numeric-gradient-rules.md)
 - [Trellis: panel axis vs grid](visualizations/trellis-panel-axis-vs-grid.md)
 - [Waterfall chart — subtotals and running-total colouring](visualizations/waterfall-chart--subtotals-and-running-total-colouring.md)
+
+### insight agents (only on request)
+
+Build these only when the user explicitly asks for an insight agent. An insight agent finds its tables and columns at run time with an LLM call; skills, read-only scripts and action scripts take them as parameters instead (see [roles, not names](../../design-patterns/roles-not-names.md)).
+
+- [Dynamic resolution: overview](insight-agents/dynamic-resolution/overview.md)
+- [Enumerating Available Tables and Columns](insight-agents/dynamic-resolution/enumerating-available-tables-and-columns.md)
+- [Complete Dynamic Resolution Pattern](insight-agents/dynamic-resolution/complete-dynamic-resolution-pattern.md)
+- [Cross-table roles](insight-agents/dynamic-resolution/cross-table-roles.md)
+- [Passing Resolved Columns to Action Scripts](insight-agents/dynamic-resolution/passing-resolved-columns-to-action-scripts.md)

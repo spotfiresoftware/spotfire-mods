@@ -8,7 +8,7 @@ version: "1.0.0"
 
 Action scripts (live preview + recommendation phases) do **not** receive a `context` parameter, so `context.ImportContext` is unavailable. Use the `getImportContext` helper from `utils/services.ts` to resolve it from the document's service container:
 
-> See `general-patterns.md` § "Context Types: Insight vs Recommendation Phase" for the canonical decision table and the **closed set of two valid `ImportContext` acquisition shapes**. The rule's scope is every `.ts` file in the project, including shared utilities under `src/utils/`.
+> This rule applies to every `.ts` file in the project, including shared utilities under `src/utils/`.
 
 ```typescript
 import { getImportContext } from "../../utils/services";
@@ -23,4 +23,4 @@ function my_action({ document, application, resources }: My_actionParameters) {
 RegisterEntryPoint(my_action);
 ```
 
-Use this same pattern wherever an action script needs to rebuild a shared DataFlow (see `dataflow.md` — "Reusing the Insight Phase DataFlow in the Action Script").
+Use this same pattern wherever an action script needs to rebuild a shared DataFlow (see [Sharing a builder between a read-only script and an action script](../dataflow/sharing-a-builder-between-read-only-and-action-scripts.md)).

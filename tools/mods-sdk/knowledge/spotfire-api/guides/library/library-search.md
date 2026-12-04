@@ -88,4 +88,4 @@ libraryManager.Search(
 );
 ```
 
-This pattern relies on the SFD `<Description>` element containing the insight agent name (set during data function generation by the `tdd-to-datafunction` skill).
+This pattern relies on the SFD `<Description>` element containing the insight agent name (set when the data function is saved to the library).

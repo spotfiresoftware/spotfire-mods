@@ -10,8 +10,8 @@ parameter's default. The user's data reaches a script only through its parameter
 | --- | --- |
 | **Parameters for roles** | An action or read-only script takes the data table (a `DataTable` parameter) and one string parameter per column it reads, named for the column's **role**: `dateColumn`, `valueColumn`, `assetIdColumn`, `statusColumn`. The description says what the column holds ("the column with each row's date"), so Spotfire's AI can choose it. |
 | **A read-only "find columns" script** | Returns the table's columns with their data types (and, for a text column, a few distinct values), so the skill can match the user's words to columns. One such script serves every skill of the mod. |
-| **The skill** | Tells the assistant to run the find-columns script, pick the column for each role from the user's words and the types, **ask the user when more than one column fits or none does**, and then run the action script with them. It names roles, never columns. |
-| **Validation in the script** | Each column parameter is looked up in the table; a missing one returns `{ error }` naming the role and listing the candidates of the right type, so the assistant can ask the user. |
+| **The skill** | Tells the assistant to run the find-columns script, pick the column for each role from the user's words and the types, **ask the user when more than one column fits or none does**, and then run the action script with them. It names roles, never columns. Its **"Data it needs"** section (below) describes each role. |
+| **Validation in the script** | Each column parameter is looked up in the table; a missing one returns `{ error }` naming the role and listing the candidates of the right type, so the assistant can ask the user ([error messages name the role](../spotfire-api/guides/general-patterns/error-messages-name-the-role.md)). |
 | **Fixed names only for what the mod creates** | A calculated column, table, page or marking the mod adds may have a fixed name (prefer one that won't collide, e.g. `Row share (screening)`); the skill or script finds it again by that name. |
 
 ## The lookup
@@ -42,8 +42,32 @@ export function resolveColumn(
 // e.g. resolveColumn(table, dateColumn, "date", [DataType.Date, DataType.DateTime])
 ```
 
-In an expression, use the resolved name with `]` escaped: `` `[${column.Name.replace(/]/g, "]]")}]` ``
-([escaping identifiers](../spotfire-api/guides/dynamic-resolution/escaping-identifiers-in-expressions.md)).
+In an expression, use the resolved name with `]` escaped: `` `[${column.Name.replace(/]/g, "]]")}]` ``, or
+`column.NameEscapedForExpression` when you have the `DataColumn`
+([escaping identifiers](../spotfire-api/guides/general-patterns/building-expressions-always-escape-identifiers.md)).
+
+## "Data it needs": the roles in the skill
+
+Spotfire's assistant fills in the parameters on an analysis nobody has seen, so the skill tells it what to look for.
+Each `SKILL.md` that runs scripts on the user's data has a section **Data it needs**, written from the data
+requirements in TDD.md: one line per role, in plain words, with what it holds, its type and grain, and how to recognise
+it. It names no column of any analysis.
+
+```markdown
+## Data it needs
+
+- **Production table:** one row per asset and month.
+- **Asset:** the column that identifies the asset (a well, lease or field), text.
+- **Month:** the period of the row: a date, or a month number counted from the first month.
+- **Volume:** the oil-equivalent volume produced in that month (barrels of oil equivalent), a number.
+- **Operating cost:** what producing it cost in that month (lease operating expense), a number in dollars.
+
+When more than one column could fill a role, or none clearly does, ask the user which to use.
+```
+
+The script's parameter descriptions say the same in short, and the script checks each column it gets
+(`resolveColumn` above). Where a role can come in other shapes on other analyses (a date or a month number, a second
+table for the attributes), the script accepts each shape, or the section says which one it needs.
 
 ## What not to do
 

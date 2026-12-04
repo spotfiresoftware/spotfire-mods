@@ -15,14 +15,14 @@ Design-level only.
   view of the currently active visualisation's marked rows. For
   "show me the raw rows I just marked", the panel is enough; a
   custom details visualisation is over-engineering. Reach for a
-  custom visualisation only when the BRS wants a *specific*
+  custom visualisation only when the BRD wants a *specific*
   detail view (a chart type, a curated column subset, a
   computed measure) that the panel can't provide.
 - **On-demand is architectural, not additive.** Choosing an
   on-demand DataTable means the source is queried per marking /
   filter change. That's a load-method commitment at the
   DataTable level — you can't toggle a table between in-memory
-  and on-demand mid-mod. Record the choice in Section 1.4, and
+  and on-demand mid-mod. Record the choice in the TDD, and
   the on-demand table and its trigger as a manual setup step for
   the user: a script cannot create on-demand operations.
 - **Row-count envelope drives the choice.** Below ~100 K rows
@@ -40,13 +40,13 @@ Design-level only.
 - **Details on Demand vs details visualisation naming is not
   interchangeable.** The panel is a built-in UI element; the
   visualisation is user-created. Documenting them as
-  distinct choices in Section 1.4 avoids the "just add a details
+  distinct choices in the TDD avoids the "just add a details
   panel" ambiguity that leads to over-engineered custom
   visualisations.
 
 ## When to use
 
-Apply this pattern when the BRS mentions:
+Apply this pattern when the request mentions:
 
 - "Drill into the rows behind the insight" (any drill-down request)
 - "Click a summary to see the detail rows"

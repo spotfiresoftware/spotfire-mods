@@ -13,7 +13,7 @@ version: "1.0.0"
 - Set `document.ActivePageReference = page` at the end so the user sees it.
 
 
-> **Design-level pattern:** see [`brs-to-tdd/patterns/marking-roles-and-re-marking.md`](../../../design-patterns/marking-roles-and-re-marking.md) — a page-context marking shared by the page's visuals is what makes a re-mark control propagate; when the page's result is a marked cohort, the pattern also forces the Section 1.4 re-mark artefact and the writer ≠ reader rule per visual (the detail table below has its own `… Detail` marking for exactly that reason).
+> **Design-level pattern:** see [`marking-roles-and-re-marking.md`](../../../design-patterns/marking-roles-and-re-marking.md) — a page-context marking shared by the page's visuals is what makes a re-mark control propagate; when the page's result is a marked cohort, the pattern also forces the re-mark control and the writer ≠ reader rule per visual (the detail table below has its own `… Detail` marking for exactly that reason).
 
 When the action script creates a brand-new page that hosts several coordinated visuals, the default marking is the wrong scope — every other page in the analysis already uses it, so cross-page marking bleed becomes a usability bug. Create at least one **page-context marking** named after the page's purpose (`"Top Offenders Selection"`, `"Anomaly Window"`) and wire it into the page's visuals via Pattern 1 or Pattern 2:
 

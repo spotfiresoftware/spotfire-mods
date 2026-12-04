@@ -469,14 +469,14 @@ export function getOrCreateSupportingTable(
  * — silently dropping them via `InnerJoin` changes what the user sees and
  * breaks the contract that source-bound visualizations show every entity. When
  * `InnerJoin` is the deliberate design, call `AddColumns` directly at the call
- * site and record the choice in the TDD's Section 1.4 assumptions per
- * `brs-to-tdd/patterns/join-flags-on-source.md`.
+ * site and record the choice under Assumptions in BRD.md per
+ * `design-patterns/join-flags-on-source.md`.
  *
- * See snippets/dataflow.md § "Worked example: join a per-entity metrics table
+ * See `dataflow/joins-and-unions-note.md` § "Worked example: join a per-entity metrics table
  * onto its source" for the prose context, the downstream-cascade enumeration
  * (CSV-of-IDs script parameters and calc-column kludges become obsolete
- * together), and `brs-to-tdd/patterns/join-flags-on-source.md` for when to
- * apply this pattern in a TDD.
+ * together), and `design-patterns/join-flags-on-source.md` for when to
+ * apply this pattern.
  */
 export function ensureColumnsJoinedOntoTable(
     destinationTable: Spotfire.Dxp.Data.DataTable,

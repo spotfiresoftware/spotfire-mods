@@ -6,8 +6,6 @@ version: "1.0.0"
 
 ## Action Triggers on Visualizations
 
-> **Design-level pattern:** see `brs-to-tdd/patterns/ai-tool-augmented-agent.md` for tool-driven agents; general action-mod-script triggers are documented at the `action-mods` product-feature.
-
 An **action trigger** binds a visualisation event (click on a visual item, right-click menu entry, marking change) to an Action Mod script invocation, an IronPython script, or a bookmark apply. Modern mods wire click / right-click triggers to their own scripts so users can act on data from any chart.
 
 ### Wire a right-click menu entry to a script
