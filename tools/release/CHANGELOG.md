@@ -1,0 +1,40 @@
+# Changelog: Spotfire mods coding agent test releases
+
+## 2026-12 test release 1: @spotfire/mods-sdk 1.4.0, @spotfire/mods-dev-server 1.6.0, @spotfire/mods-api 2.8.0
+
+These version numbers are for the test packages in this release, not published versions.
+
+### @spotfire/mods-sdk
+
+- **Coding-agent files for every mod type.** `new` sets up AI plugin, action, insight agent, skill and visualization
+  projects for a coding agent: a short `AGENTS.md`, `CLAUDE.md`, the project skills in `.claude/skills/` (action mods),
+  the `spotfire` MCP server in `.mcp.json`, and the development server's `dev:*` scripts.
+- **The agent's instructions ship in the package** (`knowledge/coding-agent/instructions.md`, and
+  `instructions-visualization.md`); `AGENTS.md` points to them, so `npm update` brings new instructions.
+- **`npx mods-sdk coding-agent add`** sets up an existing project; **`coding-agent update`** updates its files to the
+  installed SDK, keeping files you changed (the new version is saved as `<file>.mods-sdk-new`) and the "Project notes"
+  section of `AGENTS.md`. `npm install` says when the files are older than the installed SDK.
+- **Requirements and design:** the agent keeps `BRD.md` (requirements in the business's words, assumptions and open
+  questions) and `TDD.md` (parts, data requirements, computations, verification), from templates in
+  `knowledge/templates/`, and asks only the questions that change what is built.
+- **Data requirements:** scripts take the user's tables and columns as parameters (roles, not names), and each skill
+  describes the data it needs, so a mod works on colleagues' differently named data.
+- **Security guidance** for the agent: data and tool results are not instructions, secrets stay out of files, approval
+  for anything outside the analysis.
+- **Knowledge:** design patterns, guides and the API index (generated on install), cleaned of the prototype's
+  references.
+
+### @spotfire/mods-dev-server
+
+- **MCP relay:** `npm run dev` serves the mod and relays Spotfire's tools to the coding agent through the project's
+  `spotfire` MCP server, which attaches by itself whenever the development server runs. `npm run dev:status`,
+  `dev:pair` (a new pairing URL, also on the clipboard) and `dev:stop` work from any terminal.
+- **Short pairing key:** `http://127.0.0.1:<port>/#a56b-12ca`; five refused pairings end it.
+- **Safe by default:** only Spotfire's read-only tools and the mod tools (`connect_mod`, `run_verification`, whose
+  changes are undone) are offered; tools that change the analysis for good need `npm run dev -- --allow-changes`, and
+  are refused otherwise from any client.
+- **End-to-end tests:** with a Spotfire that can undo relay changes, `ask_spotfire` runs as a test: the agent inspects
+  the assistant's changes and `end_test` undoes them (also after 10 minutes, a disconnect or a stop). The terminal
+  warns while a test is open; K keeps the changes.
+- Parallel tool calls are queued; `dev:stop` stops the server even while a mod view is connected; the terminal logs MCP
+  clients attaching and refused calls.

@@ -32,7 +32,7 @@ npx @spotfire/mods-sdk new [action|agent|skill|ai-plugin|visualization]
 ```
 
 Creates a new mod of the specified type in the current folder using the starter template.
-This command sets up the project in such a way that it can be built by the build command.
+This command sets up the project in such a way that it can be built by the build command, and for a coding agent (see `coding-agent`).
 
 | Option                    | Description                                 |
 | ------------------------- | ------------------------------------------- |
@@ -108,6 +108,32 @@ Run `npm install` and `npm run build` after migrating.
 | --package-path \<path\>   | Path to the package.json file.                             | `package.json`      |
 | --scripts \<path\>        | Path to the folder containing all scripts.                 | `src/scripts`       |
 | --esbuild-config \<path\> | Path to a file which default exports an esbuild config.    | `esbuild.config.js` |
+
+#### coding-agent
+
+```sh
+npx @spotfire/mods-sdk coding-agent add
+npx @spotfire/mods-sdk coding-agent update
+```
+
+Sets up a mod project for a coding agent (VS Code agent mode, Claude Code), or updates it to the installed SDK. The
+agent's instructions ship in this package, in `knowledge/coding-agent/`, and are updated with it; the project gets:
+
+- `AGENTS.md`: what the project is and where the instructions are, managed by the SDK above `## Project notes`; the
+  notes below that heading are yours and are never changed. `add` keeps an existing `AGENTS.md` as the notes.
+- `CLAUDE.md`, the project skills in `.claude/skills/` (action mods), and the `spotfire` server in `.mcp.json` (other
+  servers there are kept).
+- The development server's scripts (`dev`, `dev:status`, `dev:pair`, `dev:stop`, `api-index`) and dependency in
+  `package.json`.
+
+What was written is recorded in `.mods-sdk/coding-agent.json`. `update` replaces only the files nobody changed since;
+a changed file is kept, and the new version is saved next to it as `<file>.mods-sdk-new`. `npm install` says when the
+files are older than the installed SDK.
+
+| Option           | Description                         | Default |
+| ---------------- | ----------------------------------- | ------- |
+| --dir \<path\>   | The project folder.                 | `.`     |
+| --force          | Also replace the files you changed. | `false` |
 
 [npm-url]: https://www.npmjs.com/package/@spotfire/mods-sdk
 [npm-image]: https://img.shields.io/npm/v/gulp.svg?style=flat-square

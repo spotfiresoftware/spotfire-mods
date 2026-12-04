@@ -1,0 +1,83 @@
+# Testing the Spotfire mods coding agent
+
+This is a test release of a coding agent setup for Spotfire mods: you describe what you want in your own words, and a
+coding agent in VS Code (GitHub Copilot, agent mode) or Claude Code builds a mod for it, checks it in your open Spotfire
+analysis, and keeps short requirement and design documents. It isn't finished; we want to know where it goes wrong.
+
+## What you need
+
+- **Spotfire Analyst** built from sf-engr-dxp `dev/SPOT-4580-relay-undo` (or the branch it was merged into). Older
+  builds can't pair with this development server.
+- **Node.js 22.12** or later.
+- **VS Code** with GitHub Copilot (agent mode), or **Claude Code**.
+- The release folder (unzipped): `install.ps1` / `install.sh`, three `spotfire-mods-*.tgz` packages, this file and
+  `CHANGELOG.md`.
+
+## Start a project
+
+```powershell
+.\install.ps1 new C:\work\my-plugin                 # an AI plugin (skills with scripts); the default
+.\install.ps1 new C:\work\my-viz -Type visualization # or action, agent, skill
+```
+
+(`./install.sh new ~/work/my-plugin [type]` on macOS or Linux.) It creates the project, installs it, builds it and
+type-checks it.
+
+## Use it
+
+1. Open an analysis in Spotfire with the data you want to work on.
+2. Open the project folder in VS Code (Copilot chat in **Agent** mode) or run `claude` in it. Allow the project's
+   `spotfire` MCP server when asked (VS Code: *MCP: List Servers* → `spotfire` → *Start*).
+3. Ask for something as a business user would, e.g. "I'd like to ask Spotfire's assistant which of our assets cost the
+   most to run per barrel over the last year, as a bar chart I can refresh." Mention any rule only you know if you want
+   to see whether the agent asks for it.
+4. The agent starts the development server (`npm run dev`) and shows you a line `Connect Spotfire to
+   http://127.0.0.1:<port>/#xxxx-xxxx`. Paste that URL into Spotfire's **Mods development** panel, then tell the agent.
+5. It writes `BRD.md` (your requirements, in your words) and `TDD.md` (the design), asks what it can't decide, writes the
+   code, and runs each script in your analysis; changes it makes while verifying are undone. Review the two documents.
+6. When it says it's done, try the skill in Spotfire's assistant (Ask Spotfire) yourself.
+
+Things worth trying:
+
+- A request with several needs, one of them said in passing ("asking again mustn't add a second chart").
+- A term only you can define ("underperforming", "our fiscal year", "the way finance reports it").
+- "It has to work on my colleagues' data too", where their tables and columns are named differently.
+- A change to an existing skill, and asking again for something it built before.
+- `npm run dev:status`, `npm run dev:pair` (a new pairing URL) and `npm run dev:stop` from another terminal.
+
+While the agent tests a skill end to end with Spotfire's assistant, the terminal running `npm run dev` says a test is
+open: don't edit the analysis until it says the test ended (its changes are then undone), or press K to keep them.
+
+## Upgrading to a later test release
+
+Unzip the new release and run, for each project:
+
+```powershell
+.\install.ps1 upgrade C:\work\my-plugin
+```
+
+It installs the new packages and updates the project's coding-agent files (`AGENTS.md` above "Project notes",
+`CLAUDE.md`, `.claude/skills/`, `.mcp.json`, the `dev:*` scripts). The agent's instructions themselves live in the
+installed SDK, so they update with it. A file you changed is kept, and the new version is saved next to it as
+`<file>.mods-sdk-new`. Put your own instructions for the agent in the "Project notes" section of `AGENTS.md`; they are
+never changed. A project made without this release can be set up with `.\install.ps1 add <folder>`.
+
+## Reporting
+
+Please send, for each problem: what you asked, what happened and what you expected; the agent's conversation (VS Code:
+right-click the chat → *Copy All*, or export; Claude Code: the transcript); the output of the `npm run dev` terminal;
+and `BRD.md`/`TDD.md` if it wrote them. Don't include data you can't share.
+
+## Known limitations
+
+- **Ambiguous business terms:** the agent asks about terms it sees as undefined ("underperforming"), but often takes
+  ordinary-looking ones its own way and records that as an assumption in `BRD.md`, e.g. a calendar year where you meant
+  a fiscal one, or its own idea of "the way finance reports it". Check the assumptions in `BRD.md`.
+- **Data in another shape:** when you say colleagues' data differs (a month number instead of a date), the agent records
+  it but doesn't always make the scripts accept both.
+- **Visualization mods** have little knowledge behind them; the agent works from the API definitions. Action mods (AI
+  plugins, actions, skills, insight agents) are the main case.
+- **Spotfire build:** only builds with the relay branch work; Web Player hasn't been tried.
+- **Clients:** VS Code agent mode and Claude Code are supported; others that read `AGENTS.md` and `.mcp.json` may work.
+- **End-to-end tests** (the agent asking Spotfire's assistant to run its skill) work but haven't been evaluated much.
+- Data the agent reads from your analysis goes to the model it runs on. Use data you are allowed to share with it.

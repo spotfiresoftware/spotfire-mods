@@ -65,7 +65,7 @@ describe("new-template", () => {
         );
         expect(
             packageJson["devDependencies"]["@spotfire/mods-dev-server"]
-        ).toEqual("^1.5.0");
+        ).toEqual("^1.6.0");
         const mcp = JSON.parse(
             readFileSync(path.join(projectFolder, ".mcp.json"), "utf-8")
         );

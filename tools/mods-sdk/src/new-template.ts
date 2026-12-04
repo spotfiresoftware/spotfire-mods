@@ -4,6 +4,7 @@ import { mkdir, readdir, cp, readFile, writeFile } from "fs/promises";
 import path from "path";
 import readline from "readline/promises";
 import { createSkillFolder } from "./add-skill.js";
+import { installCodingAgent, kindOfModType } from "./coding-agent.js";
 import {
     ApiVersion,
     ModType,
@@ -238,6 +239,12 @@ async function createModTemplate({
         if (modType === ModType.Skill) {
             await setupSkill({ targetFolder, skillId: modId, skillName: modName });
         }
+
+        await installCodingAgent("new", {
+            dir: targetFolder,
+            kind: kindOfModType(modType),
+            quiet: true,
+        });
 
         if (gitignore) {
             await createGitIgnore({ targetFolder, ...quiet });

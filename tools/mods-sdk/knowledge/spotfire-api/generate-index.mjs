@@ -15,6 +15,17 @@ import path from "node:path";
 const dtsPath = path.resolve("node_modules", "@spotfire", "mods-api", "action-mods", "api.d.ts");
 const outDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "index");
 
+// After an npm update, say when the project's coding-agent files are from an older SDK.
+try {
+    const record = JSON.parse(fs.readFileSync(path.resolve(".mods-sdk", "coding-agent.json"), "utf8"));
+    const sdk = JSON.parse(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "package.json"), "utf8"));
+    if (record.sdkVersion !== sdk.version) {
+        console.log(`The coding-agent files are from @spotfire/mods-sdk ${record.sdkVersion}; ${sdk.version} is installed. Run \`npx mods-sdk coding-agent update\`.`);
+    }
+} catch {
+    // No coding-agent files in this project, or unreadable: nothing to say.
+}
+
 const ts = createRequire(path.resolve("package.json"))("typescript");
 const text = fs.readFileSync(dtsPath, "utf8");
 const sf = ts.createSourceFile(dtsPath, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);

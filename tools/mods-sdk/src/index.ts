@@ -9,6 +9,7 @@ import { addAgent } from "./add-agent.js";
 import { addSkill } from "./add-skill.js";
 import { addParameter } from "./add-parameter.js";
 import { migrate } from "./migrate.js";
+import { installCodingAgent } from "./coding-agent.js";
 
 declare module "commander" {
     interface Command {
@@ -185,6 +186,30 @@ Command.prototype.quiet = function () {
         )
         .quiet()
         .action(exec(migrate));
+
+    const codingAgent = program
+        .command("coding-agent")
+        .description(
+            "Set up a mod project for a coding agent (VS Code agent mode, Claude Code), or update its files to this SDK version"
+        );
+    for (const [name, description] of [
+        [
+            "add",
+            "write AGENTS.md, CLAUDE.md, the project skills, the spotfire MCP server and the development server's scripts; an existing AGENTS.md becomes the project notes",
+        ],
+        [
+            "update",
+            "update those files to the installed SDK; files you changed are kept, with the new version next to them",
+        ],
+    ] as const) {
+        codingAgent
+            .command(name)
+            .description(description)
+            .option("--dir <path>", "the project folder", ".")
+            .option("--force", "also replace files you changed", false)
+            .quiet()
+            .action(exec((options) => installCodingAgent(name, options)));
+    }
 
     await program.parseAsync();
 
