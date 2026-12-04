@@ -45,8 +45,12 @@ export function classifyStop(text: string): StopReason {
         (/\b(restart|reconnect|reload)\b/i.test(tail) && /\b(mcp|spotfire server|spotfire mcp)\b/i.test(tail)) ||
         // "Start the spotfire MCP server" (it failed at startup), e.g. from VS Code's MCP: List Servers.
         /\bstart\b[^.\n]{0,60}\bmcp server\b|MCP: List Servers/i.test(tail);
-    // Questions followed by a closing line, e.g. "... Is that right?\n\nSay \"go ahead\" and I'll use my picks."
-    const questionLine = /\?[*_)\s]*$/m.test(tail);
+    // Questions followed by a closing line, e.g. "... Is that right?\n\nSay \"go ahead\" and I'll use my picks.", or as
+    // list items and bold headings with the answer the agent would pick after them: "2. **Which months?** I'd use ...".
+    const questionLine =
+        /\?[*_)\s]*$/m.test(tail) ||
+        /^\s*(?:[-*]|\d+[.)])\s+[^\n]*\?(?=[\s*_)"']|$)/m.test(tail) ||
+        /\*\*[^*\n]+\?\*\*/.test(tail);
     const asks =
         request.test(tail) ||
         /\?\s*$/.test(tail.trim()) ||

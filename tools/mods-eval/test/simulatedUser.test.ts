@@ -44,6 +44,14 @@ test("the reason the agent ended its turn is read from the end of its message", 
         "other"
     );
     assert.equal(classifyStop("Done. All levels passed.\n\n**Open question in BRD.md:** fiscal or calendar year?\n\nLet me know if you'd like changes."), "other");
+    assert.equal(
+        classifyStop(
+            '2. **What counts as "recent"?** I\'d use the last 3 months.\n' +
+                "3. **Which statuses?** Only Producing.\n\nFor the other regions, the scripts take the columns as parameters."
+        ),
+        "other"
+    );
+    assert.equal(classifyStop("Done. `describe-table` uses `value ?? null` for empty cells; all levels passed."), "done");
     assert.equal(classifyStop("Done. describe-table: L1 passed, L2–3 passed."), "done");
     assert.equal(classifyStop("All levels passed. Let me know if you'd like any changes."), "done");
     assert.equal(
