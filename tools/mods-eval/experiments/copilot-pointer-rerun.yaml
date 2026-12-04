@@ -1,0 +1,37 @@
+# copilot-pointer-rerun: brd-underperformers again on both arms (2 x 3 = 6 runs), after fixing the simulated user: in
+# copilot-pointer-20261204b it took a message with questions followed by a closing line ("... Is that right?\n\nSay
+# "go ahead" and I'll use my picks.") for a finished turn and answered nothing (all 3 pointer runs, v6.3 trial 3).
+# Connect-first asks its data questions in such a message after pairing. The other tasks stand from
+# copilot-pointer-20261204b (no run there ended that way). Conditions and setup as copilot-pointer.yaml.
+#   pwsh -NoProfile -File scripts/run-unattended.ps1 -Config experiments/copilot-pointer-rerun.yaml -Experiment copilot-pointer-rerun-<date> -Baseline insight-skills-v6.3-sdk-2026-12-03 -SpotfirePid <pid>
+name: copilot-pointer-rerun
+tasks:
+  - ../tasks/brd-v1/brd-underperformers.yaml
+variants:
+  - name: insight-skills-v6.3-sdk-2026-12-03
+    dir: ../variants/insight-skills-v6.3-sdk-2026-12-03
+    include: [AGENTS.md, CLAUDE.md, .claude]
+    remove: [docs]
+    sdkKnowledge: docs
+  - name: insight-skills-v6.4-pointer-2026-12-04
+    dir: ../variants/insight-skills-v6.4-pointer-2026-12-04
+    include: [AGENTS.md, CLAUDE.md, .claude]
+    remove: [docs]
+    sdkKnowledge: docs
+agent:
+  adapter: copilot-cli
+  model: claude-sonnet-5.5
+  reasoningEffort: medium
+keepMods: all
+judge:
+  model: claude-opus-5-5
+  votes: 3
+spotfire:
+  fixture: ../fixtures/ads
+proxyPort: 9334
+devServer:
+  relay: true
+spotfireServer: session
+user:
+  restartsUnasked: false
+trials: 3

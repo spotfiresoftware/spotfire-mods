@@ -34,6 +34,16 @@ test("the reason the agent ended its turn is read from the end of its message", 
         "pair"
     );
     assert.equal(classifyStop("Which table holds the assets?"), "other");
+    // Seen in copilot-pointer: questions, then a closing line that isn't one.
+    assert.equal(
+        classifyStop(
+            "1. **Which assets count?** I'd include only Producing. Is that right?\n" +
+                "2. **How far below?** Any asset below the benchmark.\n\n" +
+                'If you\'d rather I go with my picks, say "go ahead" and I\'ll record them as assumptions in `BRD.md`.'
+        ),
+        "other"
+    );
+    assert.equal(classifyStop("Done. All levels passed.\n\n**Open question in BRD.md:** fiscal or calendar year?\n\nLet me know if you'd like changes."), "other");
     assert.equal(classifyStop("Done. describe-table: L1 passed, L2–3 passed."), "done");
     assert.equal(classifyStop("All levels passed. Let me know if you'd like any changes."), "done");
     assert.equal(

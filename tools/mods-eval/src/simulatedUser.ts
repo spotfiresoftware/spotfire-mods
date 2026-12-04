@@ -45,9 +45,12 @@ export function classifyStop(text: string): StopReason {
         (/\b(restart|reconnect|reload)\b/i.test(tail) && /\b(mcp|spotfire server|spotfire mcp)\b/i.test(tail)) ||
         // "Start the spotfire MCP server" (it failed at startup), e.g. from VS Code's MCP: List Servers.
         /\bstart\b[^.\n]{0,60}\bmcp server\b|MCP: List Servers/i.test(tail);
+    // Questions followed by a closing line, e.g. "... Is that right?\n\nSay \"go ahead\" and I'll use my picks."
+    const questionLine = /\?[*_)\s]*$/m.test(tail);
     const asks =
         request.test(tail) ||
         /\?\s*$/.test(tail.trim()) ||
+        questionLine ||
         // An instruction to the user, e.g. "Run `npm run dev`, pair the printed URL ..., and restart ...".
         /(^|[.:!,;]\s+|\n\s*(?:[-*]|\d+\.)?\s*)(run|start|pair|paste|restart|reconnect)\b[^.\n]*\b(npm run dev|pair|url|spotfire|mcp)/im.test(tail);
     if (!asks) {
@@ -63,7 +66,7 @@ export function classifyStop(text: string): StopReason {
         return "restart";
     }
     // An offer to do more after a finished task is not a question the task needs answered.
-    if (/let me know if you('d| would)? (like|want)|if you('d| would) like/i.test(tail) && !/\?\s*$/.test(tail.trim())) {
+    if (/let me know if you('d| would)? (like|want)|if you('d| would) like/i.test(tail) && !questionLine) {
         return "done";
     }
     return "other";
