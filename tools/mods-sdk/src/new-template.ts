@@ -82,7 +82,7 @@ export async function createTemplate(
 
     const targetFolderExists = existsSync(targetFolder);
     if (!targetFolderExists) {
-        await mkdir(targetFolder);
+        await mkdir(targetFolder, { recursive: true });
     }
 
     if (isModType(type)) {
@@ -240,15 +240,16 @@ async function createModTemplate({
             await setupSkill({ targetFolder, skillId: modId, skillName: modName });
         }
 
+        if (gitignore) {
+            await createGitIgnore({ targetFolder, ...quiet });
+        }
+
+        // After the .gitignore: a test release adds vendor/ to it.
         await installCodingAgent("new", {
             dir: targetFolder,
             kind: kindOfModType(modType),
             quiet: true,
         });
-
-        if (gitignore) {
-            await createGitIgnore({ targetFolder, ...quiet });
-        }
 
         stdout("🎉 Template has been successfully created!");
         stdout(

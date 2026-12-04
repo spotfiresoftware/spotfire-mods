@@ -1,5 +1,6 @@
 import { describe, expect, test } from "@jest/globals";
 import { existsSync, readFileSync } from "fs";
+import { rm } from "fs/promises";
 import path from "path";
 import {
     createGitIgnore,
@@ -26,6 +27,12 @@ describe("new-template", () => {
             quiet: true,
         });
         expect(existsSync(path.join(projectFolder, ".gitignore"))).toBeTruthy();
+    });
+
+    test("a project can be created in a folder whose parent doesn't exist yet", async () => {
+        const parent = "tests/testprojects/new-missing-parent";
+        await rm(parent, { recursive: true, force: true });
+        await setupProject(path.join(parent, "work", "my-action"), ModType.Action);
     });
 
     test("AI plugin starter can be created", async () => {

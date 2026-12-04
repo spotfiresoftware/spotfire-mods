@@ -14,8 +14,16 @@ New-Item -ItemType Directory -Force $out | Out-Null
 Push-Location "$tools\mods-sdk"; npm run build; if ($LASTEXITCODE -ne 0) { throw "mods-sdk build failed" }; Pop-Location
 foreach ($p in "mods-sdk", "mods-api", "mods-dev-server") {
     Push-Location "$tools\$p"
-    $file = (npm pack --ignore-scripts --json --pack-destination $out | ConvertFrom-Json)[0].filename
-    Pop-Location
+    $manifest = Join-Path (Get-Location) "package.json"
+    $original = [IO.File]::ReadAllText($manifest)
+    try {
+        # Only the packed SDK is marked: `new` and `coding-agent add|update` then vendor the release's tarballs.
+        if ($p -eq "mods-sdk") { npm pkg set "spotfireModsTestRelease=$Label" }
+        $file = (npm pack --ignore-scripts --json --pack-destination $out | ConvertFrom-Json)[0].filename
+    } finally {
+        [IO.File]::WriteAllText($manifest, $original)
+        Pop-Location
+    }
     $labelled = $file -replace '\.tgz$', "-$Label.tgz"
     Rename-Item (Join-Path $out $file) $labelled
     Write-Host "packed $labelled"

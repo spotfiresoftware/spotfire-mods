@@ -1,60 +1,41 @@
 #!/usr/bin/env bash
-# Installs the Spotfire mods coding agent test release, from the packages next to this script.
-#   ./install.sh new <folder> [ai-plugin|action|agent|skill|visualization]
-#   ./install.sh upgrade <project folder>
-#   ./install.sh add <project folder>
-# See install.ps1 for what each command does.
+# Installs the Spotfire mods coding agent test release into a folder of its own, from the packages next to this
+# script. It changes no global npm packages and no project.
+#   ./install.sh [folder]        # default: ./mods-test
+# Run a later release's install.sh on the same folder to upgrade it. Then use the mods SDK from that folder:
+#   cd mods-test
+#   npx mods-sdk new ai-plugin --out-dir ~/work/my-plugin    # or action, agent, skill, visualization
+#   npx mods-sdk coding-agent update --dir ~/work/my-plugin  # move a project to this release
+# See TESTING.md. To uninstall, delete the folder.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
-command="${1:?new, upgrade or add}"
-folder="${2:?a folder}"
-type="${3:-ai-plugin}"
-
-tgz() { ls "$here"/spotfire-"$1"-*.tgz 2>/dev/null | head -n 1 || true; }
-for name in mods-sdk mods-api mods-dev-server; do
-    [ -n "$(tgz "$name")" ] || { echo "spotfire-$name-*.tgz is missing next to install.sh" >&2; exit 1; }
-done
+dir="${1:-mods-test}"
 node -e 'const [a,b]=process.versions.node.split(".").map(Number); if (a<22||(a===22&&b<12)) { console.error("Node.js 22.12 or later is needed"); process.exit(1) }'
 
-use_packages() {
-    local project="$1"
-    mkdir -p "$project/vendor"
-    rm -f "$project"/vendor/spotfire-mods-*.tgz
-    for name in mods-sdk mods-api mods-dev-server; do
-        local file; file="$(tgz "$name")"
-        cp "$file" "$project/vendor/"
-        (cd "$project" && npm pkg set "devDependencies.@spotfire/$name=file:vendor/$(basename "$file")")
-    done
-    grep -qx 'vendor/' "$project/.gitignore" 2>/dev/null || echo "vendor/" >> "$project/.gitignore"
-    (cd "$project" && npm install --no-audit --no-fund)
+mkdir -p "$dir/packages"
+target="$(cd "$dir" && pwd)"
+rm -f "$target"/packages/spotfire-mods-*.tgz
+deps=""
+for name in mods-sdk mods-api mods-dev-server; do
+    file="$(ls "$here"/spotfire-"$name"-*.tgz 2>/dev/null | head -n 1 || true)"
+    [ -n "$file" ] || { echo "spotfire-$name-*.tgz is missing next to install.sh" >&2; exit 1; }
+    cp "$file" "$target/packages/"
+    deps="$deps${deps:+,}\"@spotfire/$name\": \"file:packages/$(basename "$file")\""
+done
+cat > "$target/package.json" <<EOF
+{
+  "name": "mods-test",
+  "private": true,
+  "description": "Spotfire mods coding agent test release: run the mods SDK from here (npx mods-sdk ...).",
+  "dependencies": { $deps }
 }
+EOF
 
-check_project() {
-    (cd "$1" && npm run build && npx --no-install tsc --noEmit && echo "Ready: $1")
-}
-
-mkdir -p "$(dirname "$folder")"
-project="$(cd "$(dirname "$folder")" && pwd)/$(basename "$folder")"
-case "$command" in
-    new)
-        if [ -d "$project" ] && [ -n "$(ls -A "$project")" ]; then echo "$project is not empty." >&2; exit 1; fi
-        # Runs the SDK from a scratch install of the packages next to this script: `npm exec` would fetch its peer
-        # dependency @spotfire/mods-api from the registry.
-        boot="$(mktemp -d)"
-        trap 'rm -rf "$boot"' EXIT
-        (cd "$boot" && echo '{ "name": "mods-sdk-bootstrap", "private": true }' > package.json \
-            && npm install --no-audit --no-fund --no-save "$(tgz mods-sdk)" "$(tgz mods-api)" > /dev/null)
-        node "$boot/node_modules/@spotfire/mods-sdk/dist/index.js" new "$type" --out-dir "$project" --quiet
-        use_packages "$project"
-        check_project "$project"
-        echo "Next: open $project in VS Code (or start Claude Code there) and ask the agent for what you want. See TESTING.md."
-        ;;
-    upgrade|add)
-        [ -f "$project/mod-manifest.json" ] || { echo "$project is not a mod project (no mod-manifest.json)." >&2; exit 1; }
-        use_packages "$project"
-        if [ "$command" = upgrade ] && [ -f "$project/.mods-sdk/coding-agent.json" ]; then sub=update; else sub=add; fi
-        (cd "$project" && npx --no-install mods-sdk coding-agent "$sub" && npm install --no-audit --no-fund)
-        check_project "$project"
-        ;;
-    *) echo "Use new, upgrade or add." >&2; exit 1 ;;
-esac
+echo "Installing the test release in $target (npm install)..."
+(cd "$target" && npm install --no-audit --no-fund)
+version="$(cd "$target" && npx --no-install mods-sdk --version)"
+echo "Installed @spotfire/mods-sdk $version in $target"
+echo "Next (see TESTING.md):"
+echo "  cd \"$target\""
+echo "  npx mods-sdk new ai-plugin --out-dir ~/work/my-plugin"
+echo "  cd ~/work/my-plugin && npm install && npm run build"

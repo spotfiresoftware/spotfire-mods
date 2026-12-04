@@ -1,9 +1,9 @@
 import { describe, expect, test } from "@jest/globals";
-import { existsSync, readFileSync, writeFileSync } from "fs";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "fs";
 import { mkdir, rm, writeFile } from "fs/promises";
 import path from "path";
 import { createHash } from "crypto";
-import { installCodingAgent, outdatedNotice, RECORD_FILE } from "../src/coding-agent";
+import { installCodingAgent, outdatedNotice, RECORD_FILE, testReleasePackages } from "../src/coding-agent";
 import { ModType, getVersion } from "../src/utils";
 import { setupProject } from "./test-utils";
 
@@ -118,5 +118,74 @@ describe("coding-agent", () => {
         await setupProject(project, ModType.Action);
         await rm(path.join(project, RECORD_FILE));
         await expect(installCodingAgent("update", { dir: project, quiet: true })).rejects.toThrow(/coding-agent add/);
+    });
+
+    test("a test release finds its packages in the package.json that installed it; a real release has none", async () => {
+        const root = path.resolve("tests/testprojects/release-source");
+        await rm(root, { recursive: true, force: true });
+        const sdk = path.join(root, "mods-test", "node_modules", "@spotfire", "mods-sdk");
+        await mkdir(sdk, { recursive: true });
+        await mkdir(path.join(root, "mods-test", "packages"));
+        const deps: Record<string, string> = {};
+        for (const name of ["sdk", "api", "dev-server"]) {
+            await writeFile(path.join(root, "mods-test", "packages", `spotfire-mods-${name}-1.0.0-test2.tgz`), name);
+            deps[`@spotfire/mods-${name}`] = `file:packages/spotfire-mods-${name}-1.0.0-test2.tgz`;
+        }
+        await writeFile(path.join(root, "mods-test", "package.json"), JSON.stringify({ dependencies: deps }));
+
+        await writeFile(path.join(sdk, "package.json"), JSON.stringify({ version: "1.0.0" }));
+        expect(await testReleasePackages(sdk)).toBeNull();
+
+        await writeFile(path.join(sdk, "package.json"), JSON.stringify({ version: "1.0.0", spotfireModsTestRelease: "test2" }));
+        const source = await testReleasePackages(sdk);
+        expect(source?.label).toBe("test2");
+        expect(source?.tarballs["@spotfire/mods-dev-server"]).toBe(
+            path.join(root, "mods-test", "packages", "spotfire-mods-dev-server-1.0.0-test2.tgz")
+        );
+
+        // A stamped SDK whose packages are missing says how to install the release, rather than leaving npm to fail.
+        delete deps["@spotfire/mods-api"];
+        await writeFile(path.join(root, "mods-test", "package.json"), JSON.stringify({ dependencies: deps }));
+        await expect(testReleasePackages(sdk)).rejects.toThrow(/test release test2.*no tarball for @spotfire\/mods-api.*install\.ps1/);
+    });
+
+    test("with a test release's packages, the project depends on their tarballs in vendor/, and moves to the next release's", async () => {
+        const project = "tests/testprojects/coding-agent-vendor";
+        await setupProject(project, ModType.AiPlugin);
+        const release = async (label: string) => {
+            const dir = path.resolve("tests/testprojects/release-" + label);
+            await rm(dir, { recursive: true, force: true });
+            await mkdir(dir, { recursive: true });
+            const tarballs: Record<string, string> = {};
+            for (const name of ["sdk", "api", "dev-server"]) {
+                tarballs[`@spotfire/mods-${name}`] = path.join(dir, `spotfire-mods-${name}-1.0.0-${label}.tgz`);
+                await writeFile(tarballs[`@spotfire/mods-${name}`]!, label);
+            }
+            return { label, tarballs };
+        };
+        const deps = () => JSON.parse(read(project, "package.json")).devDependencies;
+        writeFileSync(path.join(project, ".gitignore"), "node_modules/");
+
+        const test2 = await installCodingAgent("update", { dir: project, packages: await release("test2"), quiet: true });
+        expect(test2.written).toContain("package.json");
+        expect(deps()["@spotfire/mods-sdk"]).toBe("file:vendor/spotfire-mods-sdk-1.0.0-test2.tgz");
+        expect(deps()["@spotfire/mods-dev-server"]).toBe("file:vendor/spotfire-mods-dev-server-1.0.0-test2.tgz");
+        expect(read(project, ".gitignore")).toMatch(/^vendor\/$/m);
+
+        await installCodingAgent("update", { dir: project, packages: await release("test3"), quiet: true });
+        expect(deps()["@spotfire/mods-api"]).toBe("file:vendor/spotfire-mods-api-1.0.0-test3.tgz");
+        expect(readdirSync(path.join(project, "vendor")).sort()).toEqual([
+            "spotfire-mods-api-1.0.0-test3.tgz",
+            "spotfire-mods-dev-server-1.0.0-test3.tgz",
+            "spotfire-mods-sdk-1.0.0-test3.tgz",
+        ]);
+        expect(read(project, ".gitignore").match(/^vendor\/$/gm)).toHaveLength(1);
+
+        // The project's own SDK, installed from vendor/, finds the same tarballs: nothing moves.
+        const own = Object.fromEntries(
+            ["sdk", "api", "dev-server"].map((n) => [`@spotfire/mods-${n}`, path.resolve(project, "vendor", `spotfire-mods-${n}-1.0.0-test3.tgz`)])
+        );
+        const again = await installCodingAgent("update", { dir: project, packages: { label: "test3", tarballs: own }, quiet: true });
+        expect(again.written).toEqual([]);
     });
 });

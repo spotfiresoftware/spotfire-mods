@@ -13,15 +13,40 @@ analysis, and keeps short requirement and design documents. It isn't finished; w
 - The release folder (unzipped): `install.ps1` / `install.sh`, three `spotfire-mods-*.tgz` packages, this file and
   `CHANGELOG.md`.
 
-## Start a project
+## Install
+
+From the unzipped release folder:
 
 ```powershell
-.\install.ps1 new C:\work\my-plugin                 # an AI plugin (skills with scripts); the default
-.\install.ps1 new C:\work\my-viz -Type visualization # or action, agent, skill
+.\install.ps1                  # installs into .\mods-test; or .\install.ps1 -Dir C:\tools\mods-test
 ```
 
-(`./install.sh new ~/work/my-plugin [type]` on macOS or Linux.) It creates the project, installs it, builds it and
-type-checks it.
+(`./install.sh [folder]` on macOS or Linux.) It installs the three packages into the `mods-test` folder only: nothing
+global changes, and no project. To uninstall, delete the folder. npm may warn that it didn't run esbuild's install
+script; that's fine.
+
+## Start a project
+
+Use the mods SDK's own commands, run from the `mods-test` folder:
+
+```powershell
+cd mods-test
+npx mods-sdk new ai-plugin --out-dir C:\work\my-plugin     # an AI plugin (skills with scripts)
+npx mods-sdk new visualization --out-dir C:\work\my-viz    # or action, agent, skill
+cd C:\work\my-plugin
+npm install
+npm run build
+```
+
+`new` sets the project up for a coding agent (`AGENTS.md`, `.claude/skills/`, `.mcp.json`, the `dev:*` scripts) and,
+in a test release, copies the release's packages into the project's `vendor/` folder, so `npm install` doesn't need
+the registry. Run `npm install` in a new project before any `npx mods-sdk …` there.
+
+In the project, the SDK's commands are the project's own: `npx mods-sdk add-skill …`, `npx mods-sdk add-script …`,
+`npx mods-sdk add-parameter …` (see the project's `README.md`), and `npx mods-sdk coding-agent update`.
+
+A mod project made without this release: from `mods-test`, `npx mods-sdk coding-agent add --dir <project>`, then
+`npm install` in the project.
 
 ## Use it
 
@@ -54,23 +79,31 @@ Things worth trying:
 - "It has to work on my colleagues' data too", where their tables and columns are named differently.
 - A change to an existing skill, and asking again for something it built before.
 - `npm run dev:status`, `npm run dev:pair` (a new pairing URL) and `npm run dev:stop` from another terminal.
+- The SDK's commands by hand: `npx mods-sdk add-skill …`, `add-script …`, `add-parameter …`, `coding-agent update`;
+  tell us where they get in the way.
 
 While the agent tests a skill end to end with Spotfire's assistant, the terminal running `npm run dev` says a test is
 open: don't edit the analysis until it says the test ended (its changes are then undone), or press K to keep them.
 
 ## Upgrading to a later test release
 
-Unzip the new release and run, for each project:
+Unzip the new release, install it into the same folder, and move each project to it from there:
 
 ```powershell
-.\install.ps1 upgrade C:\work\my-plugin
+.\install.ps1 -Dir C:\path\to\mods-test          # the folder you installed into before
+cd C:\path\to\mods-test
+npx mods-sdk coding-agent update --dir C:\work\my-plugin
+cd C:\work\my-plugin
+npm install
 ```
 
-It installs the new packages and updates the project's coding-agent files (`AGENTS.md` above "Project notes",
-`CLAUDE.md`, `.claude/skills/`, `.mcp.json`, the `dev:*` scripts). The agent's instructions themselves live in the
-installed SDK, so they update with it. A file you changed is kept, and the new version is saved next to it as
-`<file>.mods-sdk-new`. Put your own instructions for the agent in the "Project notes" section of `AGENTS.md`; they are
-never changed. A project made without this release can be set up with `.\install.ps1 add <folder>`.
+`coding-agent update` replaces the release's packages in the project's `vendor/` and updates its coding-agent files
+(`AGENTS.md` above "Project notes", `CLAUDE.md`, `.claude/skills/`, `.mcp.json`, the `dev:*` scripts); `npm install`
+installs the new packages. The agent's instructions themselves live in the installed SDK, so they update with it. A
+file you changed is kept, and the new version is saved next to it as `<file>.mods-sdk-new`. Put your own instructions
+for the agent in the "Project notes" section of `AGENTS.md`; they are never changed.
+
+Projects from test1 or test2 (made with the old `install.ps1 new`) upgrade the same way.
 
 ## Reporting
 

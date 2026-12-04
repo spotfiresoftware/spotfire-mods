@@ -1,8 +1,21 @@
 # Changelog: Spotfire mods coding agent test releases
 
+## test3 (December 2026): same package versions as test1
+
+- **Install into a folder, then use the SDK's own commands.** `install.ps1` (`install.sh`) only installs the release
+  into a folder (`mods-test` by default): no global npm packages, no project changes. Projects are made with
+  `npx mods-sdk new <type>` from that folder; `install.ps1 new|upgrade|add` are gone.
+- **Test-release packages in projects:** in a test release, `mods-sdk new` and `coding-agent add|update` copy the
+  release's packages into the project's `vendor/` and point its dependencies at them, so `npm install` works without
+  the registry. A real release isn't affected.
+- **Upgrade:** install the new release into the same folder, then `npx mods-sdk coding-agent update --dir <project>`
+  from there and `npm install` in the project. Projects from test1 and test2 upgrade the same way.
+- The agent shows the pairing URL with its key and waits for you to pair before writing `BRD.md` (in test2 it could
+  withhold the key and go on without Spotfire).
+
 ## test2 (December 2026): same package versions as test1
 
-Upgrade a test1 project with `.\install.ps1 upgrade <folder>`.
+Upgrade a test1 project with `.\install.ps1 upgrade <folder>` (test3 and later: see TESTING.md).
 
 - **The agent connects to Spotfire first.** For a new or changed feature it starts `npm run dev` itself (in a
   background terminal) and asks you to pair before it writes `BRD.md`, instead of asking you to start the server after

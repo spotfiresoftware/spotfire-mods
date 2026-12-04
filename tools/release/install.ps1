@@ -1,95 +1,46 @@
-# Installs the Spotfire mods coding agent test release, from the packages next to this script.
-#   .\install.ps1 new <folder> [-Type ai-plugin|action|agent|skill|visualization]
-#       Creates a mod project in <folder>, set up for a coding agent, and installs, builds and type-checks it.
-#   .\install.ps1 upgrade <project folder>
-#       Moves an existing project to the packages next to this script and updates its coding-agent files
-#       (files you changed are kept; the new version is saved next to them as <file>.mods-sdk-new).
-#   .\install.ps1 add <project folder>
-#       Sets up an existing mod project, made without these packages, for a coding agent.
-param(
-    [Parameter(Mandatory = $true, Position = 0)][ValidateSet("new", "upgrade", "add")][string]$Command,
-    [Parameter(Mandatory = $true, Position = 1)][string]$Folder,
-    [ValidateSet("ai-plugin", "action", "agent", "skill", "visualization")][string]$Type = "ai-plugin"
-)
+# Installs the Spotfire mods coding agent test release into a folder of its own, from the packages next to this
+# script. It changes no global npm packages and no project.
+#   .\install.ps1 [-Dir <folder>]        # default: .\mods-test
+# Run a later release's install.ps1 on the same folder to upgrade it. Then use the mods SDK from that folder:
+#   cd mods-test
+#   npx mods-sdk new ai-plugin --out-dir C:\work\my-plugin    # or action, agent, skill, visualization
+#   npx mods-sdk coding-agent update --dir C:\work\my-plugin  # move a project to this release
+# See TESTING.md. To uninstall, delete the folder.
+param([string]$Dir = "mods-test")
 $ErrorActionPreference = "Stop"
 $here = $PSScriptRoot
-$packages = @{}
-foreach ($name in "mods-sdk", "mods-api", "mods-dev-server") {
-    $tgz = Get-ChildItem $here -Filter "spotfire-$name-*.tgz" | Select-Object -First 1
-    if (-not $tgz) { throw "spotfire-$name-*.tgz is missing next to install.ps1" }
-    $packages[$name] = $tgz
-}
 $node = (node --version) -replace "^v", ""
 if ([version]($node -replace "-.*$", "") -lt [version]"22.12.0") { throw "Node.js 22.12 or later is needed (found $node)." }
 
-function Use-Packages([string]$project) {
-    $vendor = Join-Path $project "vendor"
-    New-Item -ItemType Directory -Force $vendor | Out-Null
-    Get-ChildItem $vendor -Filter "spotfire-mods-*.tgz" | Remove-Item
-    Push-Location $project
-    try {
-        foreach ($name in $packages.Keys) {
-            Copy-Item $packages[$name].FullName $vendor
-            npm pkg set "devDependencies.@spotfire/$name=file:vendor/$($packages[$name].Name)"
-        }
-        $ignore = Join-Path $project ".gitignore"
-        if (-not (Test-Path $ignore) -or -not (Select-String -Path $ignore -Pattern '^vendor/$' -Quiet)) { Add-Content $ignore "vendor/" }
-        Write-Host "Installing (npm install)..." -ForegroundColor Cyan
-        npm install --no-audit --no-fund
-        if ($LASTEXITCODE -ne 0) { throw "npm install failed" }
-    } finally { Pop-Location }
+$target = [IO.Path]::GetFullPath($(if ([IO.Path]::IsPathRooted($Dir)) { $Dir } else { Join-Path (Get-Location).Path $Dir }))
+$packages = Join-Path $target "packages"
+New-Item -ItemType Directory -Force $packages | Out-Null
+Get-ChildItem $packages -Filter "spotfire-mods-*.tgz" | Remove-Item
+$dependencies = [ordered]@{}
+foreach ($name in "mods-sdk", "mods-api", "mods-dev-server") {
+    $tgz = Get-ChildItem $here -Filter "spotfire-$name-*.tgz" | Select-Object -First 1
+    if (-not $tgz) { throw "spotfire-$name-*.tgz is missing next to install.ps1" }
+    Copy-Item $tgz.FullName $packages
+    $dependencies["@spotfire/$name"] = "file:packages/$($tgz.Name)"
 }
+[ordered]@{
+    name         = "mods-test"
+    private      = $true
+    description  = "Spotfire mods coding agent test release: run the mods SDK from here (npx mods-sdk ...)."
+    dependencies = $dependencies
+} | ConvertTo-Json | Set-Content (Join-Path $target "package.json") -Encoding utf8
 
-function Test-Project([string]$project) {
-    Push-Location $project
-    try {
-        Write-Host "Building (npm run build) and type-checking (npx tsc)..." -ForegroundColor Cyan
-        npm run build
-        npx --no-install tsc --noEmit
-        if ($LASTEXITCODE -eq 0) { Write-Host "Ready: $project" -ForegroundColor Green } else { Write-Host "The type check failed; see above." -ForegroundColor Red }
-    } finally { Pop-Location }
-}
+Push-Location $target
+try {
+    Write-Host "Installing the test release in $target (npm install)..." -ForegroundColor Cyan
+    npm install --no-audit --no-fund
+    if ($LASTEXITCODE -ne 0) { throw "npm install failed" }
+    $version = npx --no-install mods-sdk --version
+    if ($LASTEXITCODE -ne 0) { throw "the mods SDK doesn't run from $target" }
+} finally { Pop-Location }
 
-$project = [IO.Path]::GetFullPath($(if ([IO.Path]::IsPathRooted($Folder)) { $Folder } else { Join-Path (Get-Location).Path $Folder }))
-switch ($Command) {
-    "new" {
-        if ((Test-Path $project) -and (Get-ChildItem $project -Force | Select-Object -First 1)) { throw "$project is not empty." }
-        # Runs the SDK from a scratch install of the packages next to this script: `npm exec` would fetch its peer
-        # dependency @spotfire/mods-api from the registry.
-        $boot = Join-Path ([IO.Path]::GetTempPath()) ("mods-sdk-" + [guid]::NewGuid().ToString("n"))
-        New-Item -ItemType Directory $boot | Out-Null
-        try {
-            Push-Location $boot
-            '{ "name": "mods-sdk-bootstrap", "private": true }' | Set-Content package.json
-            npm install --no-audit --no-fund --no-save $packages['mods-sdk'].FullName $packages['mods-api'].FullName | Out-Null
-            if ($LASTEXITCODE -ne 0) { throw "installing the SDK failed" }
-            Pop-Location
-            node (Join-Path $boot "node_modules\@spotfire\mods-sdk\dist\index.js") new $Type --out-dir $project --quiet
-            if ($LASTEXITCODE -ne 0) { throw "mods-sdk new failed" }
-        } finally {
-            if ((Get-Location).Path -eq $boot) { Pop-Location }
-            Remove-Item $boot -Recurse -Force -ErrorAction SilentlyContinue
-        }
-        Use-Packages $project
-        Test-Project $project
-        Write-Host "Next: open $project in VS Code (or start Claude Code there) and ask the agent for what you want. See TESTING.md." -ForegroundColor Green
-    }
-    "upgrade" {
-        if (-not (Test-Path (Join-Path $project "mod-manifest.json"))) { throw "$project is not a mod project (no mod-manifest.json)." }
-        Use-Packages $project
-        Push-Location $project
-        try {
-            $sub = if (Test-Path ".mods-sdk\coding-agent.json") { "update" } else { "add" }
-            npx --no-install mods-sdk coding-agent $sub
-            npm install --no-audit --no-fund
-        } finally { Pop-Location }
-        Test-Project $project
-    }
-    "add" {
-        if (-not (Test-Path (Join-Path $project "mod-manifest.json"))) { throw "$project is not a mod project (no mod-manifest.json)." }
-        Use-Packages $project
-        Push-Location $project
-        try { npx --no-install mods-sdk coding-agent add; npm install --no-audit --no-fund } finally { Pop-Location }
-        Test-Project $project
-    }
-}
+Write-Host "Installed @spotfire/mods-sdk $version in $target" -ForegroundColor Green
+Write-Host "Next (see TESTING.md):"
+Write-Host "  cd `"$target`""
+Write-Host "  npx mods-sdk new ai-plugin --out-dir C:\work\my-plugin"
+Write-Host "  cd C:\work\my-plugin; npm install; npm run build"

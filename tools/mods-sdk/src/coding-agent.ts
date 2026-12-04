@@ -1,6 +1,6 @@
 import { createHash } from "crypto";
 import { existsSync } from "fs";
-import { mkdir, readdir, readFile, rm, writeFile } from "fs/promises";
+import { copyFile, mkdir, readdir, readFile, realpath, rm, writeFile } from "fs/promises";
 import path from "path";
 import { ModType, QuietOtions, getDirname, getVersion, mkStdout } from "./utils.js";
 
@@ -27,6 +27,16 @@ const SCRIPTS: Record<string, string> = {
 };
 /** The development server with the MCP relay the instructions rely on. */
 const DEV_SERVER_RANGE = "^1.5.0";
+/** The packages a project gets from a test release's tarballs instead of the registry. */
+const RELEASE_PACKAGES = ["@spotfire/mods-sdk", "@spotfire/mods-api", "@spotfire/mods-dev-server"];
+/** Set in the SDK's package.json by tools/release/make-test-release.ps1, to the release's label; absent in a real release. */
+const TEST_RELEASE_FIELD = "spotfireModsTestRelease";
+
+/** Where a test release's packages are: the tarball of each of RELEASE_PACKAGES, by package name. */
+export interface PackageSource {
+    label: string;
+    tarballs: Record<string, string>;
+}
 
 export type ProjectKind = "ai-plugin" | "action" | "agent" | "skill" | "visualization";
 
@@ -44,6 +54,8 @@ export interface CodingAgentOptions extends QuietOtions {
     force?: boolean;
     /** The kind of project; read from the manifest when not given. */
     kind?: ProjectKind;
+    /** Where the `@spotfire` packages come from; found with `testReleasePackages` when not given, null for the registry. */
+    packages?: PackageSource | null;
 }
 
 export interface CodingAgentResult {
@@ -94,6 +106,42 @@ const toPosix = (p: string) => p.split(path.sep).join("/");
 
 async function sdkFolder() {
     return path.resolve(await getDirname(), "..");
+}
+
+/**
+ * For a test release of the SDK (its package.json has `spotfireModsTestRelease`), where its packages are: the `file:`
+ * tarballs that the package.json which installed it declares, i.e. the one above the `node_modules` the SDK is in (the
+ * testers' `mods-test` folder, or a project that uses the tarballs already). Null for a real release, which projects
+ * get from the registry.
+ */
+export async function testReleasePackages(sdkDir?: string): Promise<PackageSource | null> {
+    const sdk = sdkDir ?? (await sdkFolder());
+    const label: unknown = JSON.parse(await readFile(path.join(sdk, "package.json"), "utf-8"))[TEST_RELEASE_FIELD];
+    if (typeof label !== "string" || !label) {
+        return null;
+    }
+    const parts = (await realpath(sdk)).split(path.sep);
+    const at = parts.lastIndexOf("node_modules");
+    const root = at > 0 ? parts.slice(0, at).join(path.sep) || path.sep : null;
+    const manifest = root ? path.join(root, "package.json") : null;
+    const missing = (why: string) =>
+        new Error(
+            `This mods SDK is test release ${label}, but ${why}. Install the release with its install.ps1 (or install.sh) and run the SDK from that folder.`
+        );
+    if (!manifest || !existsSync(manifest)) {
+        throw missing("it is not installed from the release's packages");
+    }
+    const pkg = JSON.parse(await readFile(manifest, "utf-8"));
+    const tarballs: Record<string, string> = {};
+    for (const name of RELEASE_PACKAGES) {
+        const spec: unknown = pkg.dependencies?.[name] ?? pkg.devDependencies?.[name];
+        const file = typeof spec === "string" && spec.startsWith("file:") ? path.resolve(root!, spec.slice(5)) : null;
+        if (!file || !file.endsWith(".tgz") || !existsSync(file)) {
+            throw missing(`${manifest} has no tarball for ${name}`);
+        }
+        tarballs[name] = file;
+    }
+    return { label, tarballs };
 }
 
 /** Every file under `root`, as paths relative to it. */
@@ -165,7 +213,7 @@ async function readRecord(dir: string): Promise<CodingAgentRecord | null> {
  */
 export async function installCodingAgent(
     mode: "new" | "add" | "update",
-    { dir = ".", force = false, kind, ...quiet }: CodingAgentOptions = { quiet: false }
+    { dir = ".", force = false, kind, packages, ...quiet }: CodingAgentOptions = { quiet: false }
 ): Promise<CodingAgentResult> {
     const stdout = mkStdout(quiet);
     const project = path.resolve(dir);
@@ -173,6 +221,7 @@ export async function installCodingAgent(
     if (mode === "update" && !previous) {
         throw new Error(`This project has no coding-agent files from the mods SDK yet (no ${RECORD_FILE}): run \`npx mods-sdk coding-agent add\`.`);
     }
+    const source = packages === undefined ? await testReleasePackages() : packages;
     const projectKind = kind ?? previous?.kind ?? (await detectKind(project));
     const version = await getVersion();
     const files = await managedFiles(projectKind, version);
@@ -244,7 +293,7 @@ export async function installCodingAgent(
     }
 
     await mergeMcpConfig(project, result);
-    await updatePackageJson(project, result);
+    await updatePackageJson(project, result, source);
     await mkdir(path.join(project, ".mods-sdk"), { recursive: true });
     await writeFile(path.join(project, RECORD_FILE), JSON.stringify(record, null, 2) + "\n");
 
@@ -254,7 +303,7 @@ export async function installCodingAgent(
         for (const rel of result.removed) stdout(`  removed: ${rel}`);
         for (const rel of result.kept) stdout(`  kept, as you changed it: ${rel} (the new version is ${rel}.mods-sdk-new)`);
         if (result.written.length + result.removed.length + result.kept.length === 0) stdout("  all up to date");
-        if (result.written.includes("package.json")) stdout("  Run `npm install` to install the development server.");
+        if (result.written.includes("package.json")) stdout("  Run `npm install` in the project to install the packages.");
     }
     return result;
 }
@@ -273,8 +322,11 @@ async function mergeMcpConfig(project: string, result: CodingAgentResult) {
     result.written.push(".mcp.json");
 }
 
-/** Adds the development server's scripts and dependency to package.json where missing or older. */
-async function updatePackageJson(project: string, result: CodingAgentResult) {
+/**
+ * Adds the development server's scripts and dependency to package.json where missing or older. With a test release's
+ * `packages`, the project gets their tarballs in `vendor/` and depends on those instead of the registry.
+ */
+async function updatePackageJson(project: string, result: CodingAgentResult, packages: PackageSource | null) {
     const file = path.join(project, "package.json");
     if (!existsSync(file)) {
         return;
@@ -295,6 +347,9 @@ async function updatePackageJson(project: string, result: CodingAgentResult) {
     if (!range || /^[\^~]?1\.[0-4]\./.test(range)) {
         pkg.devDependencies["@spotfire/mods-dev-server"] = DEV_SERVER_RANGE;
     }
+    if (packages) {
+        await vendorPackages(project, pkg, packages, result);
+    }
     const next = JSON.stringify(pkg, null, 4) + "\n";
     if (next.replace(/\r\n/g, "\n") === text.replace(/\r\n/g, "\n")) {
         result.unchanged.push("package.json");
@@ -302,6 +357,49 @@ async function updatePackageJson(project: string, result: CodingAgentResult) {
     }
     await writeFile(file, next);
     result.written.push("package.json");
+}
+
+/**
+ * Puts the test release's tarballs in the project's `vendor/` (removing older ones of the same packages), points the
+ * dependencies at them, and keeps `vendor/` out of git where the project has a .gitignore.
+ */
+async function vendorPackages(
+    project: string,
+    pkg: { dependencies?: Record<string, string>; devDependencies: Record<string, string> },
+    packages: PackageSource,
+    result: CodingAgentResult
+) {
+    const vendor = path.join(project, "vendor");
+    const names = new Set(Object.values(packages.tarballs).map((file) => path.basename(file)));
+    let copied = false;
+    for (const [name, file] of Object.entries(packages.tarballs)) {
+        const base = path.basename(file);
+        const target = path.join(vendor, base);
+        if (path.resolve(file) !== path.resolve(target)) {
+            await mkdir(vendor, { recursive: true });
+            await copyFile(file, target);
+            copied = true;
+        }
+        const section = pkg.dependencies?.[name] !== undefined ? pkg.dependencies : pkg.devDependencies;
+        section[name] = `file:vendor/${base}`;
+    }
+    if (existsSync(vendor)) {
+        for (const file of await readdir(vendor)) {
+            if (/^spotfire-mods-(sdk|api|dev-server)-.*\.tgz$/.test(file) && !names.has(file)) {
+                await rm(path.join(vendor, file));
+            }
+        }
+    }
+    if (copied) {
+        result.written.push(`vendor/ (test release ${packages.label})`);
+    }
+    const ignore = path.join(project, ".gitignore");
+    if (existsSync(ignore)) {
+        const text = await readFile(ignore, "utf-8");
+        if (!/^\/?vendor\/?\s*$/m.test(text)) {
+            await writeFile(ignore, `${text}${text.endsWith("\n") || text === "" ? "" : "\n"}vendor/\n`);
+        }
+    }
 }
 
 /** One line for a project whose coding-agent files are older than the installed SDK, else null. */
