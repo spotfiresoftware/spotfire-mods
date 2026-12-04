@@ -1,8 +1,9 @@
 # Changelog: Spotfire mods coding agent test releases
 
-## 2026-12 test release 1: @spotfire/mods-sdk 1.4.0, @spotfire/mods-dev-server 1.6.0, @spotfire/mods-api 2.8.0
+## test1 (December 2026): @spotfire/mods-sdk 1.3.0, @spotfire/mods-dev-server 1.5.0, @spotfire/mods-api 2.8.0
 
-These version numbers are for the test packages in this release, not published versions.
+The packages carry the unreleased versions of their development branch; the tarballs' names say which test release they
+are from (`-test1`).
 
 ### @spotfire/mods-sdk
 

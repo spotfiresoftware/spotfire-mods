@@ -52,7 +52,7 @@ describe("coding-agent", () => {
         record.files[".claude/skills/retired/SKILL.md"] = hash("retired\n");
         await mkdir(path.join(project, ".claude/skills/retired"), { recursive: true });
         await writeFile(path.join(project, ".claude/skills/retired/SKILL.md"), "retired\n");
-        record.sdkVersion = "1.3.0";
+        record.sdkVersion = "1.2.0";
         writeFileSync(recordPath, JSON.stringify(record));
         // The user's own changes.
         writeFileSync(path.join(project, SKILL), read(project, SKILL) + "\nMy own rule.\n");
@@ -61,7 +61,7 @@ describe("coding-agent", () => {
         mcp.mcpServers.other = { command: "x" };
         writeFileSync(path.join(project, ".mcp.json"), JSON.stringify(mcp));
 
-        expect(await outdatedNotice(project)).toMatch(/from @spotfire\/mods-sdk 1\.3\.0.*coding-agent update/);
+        expect(await outdatedNotice(project)).toMatch(/from @spotfire\/mods-sdk 1\.2\.0.*coding-agent update/);
         const result = await installCodingAgent("update", { dir: project, quiet: true });
 
         expect(result.written).toContain(".claude/skills/spotfire-expressions/SKILL.md");
@@ -101,7 +101,7 @@ describe("coding-agent", () => {
         expect(agents).toMatch(/## Project notes\n\n# Our mod\n\nAlways use metric units\./);
         const updated = JSON.parse(read(pkgPath));
         expect(updated.scripts.dev).toBe("node node_modules/@spotfire/mods-dev-server/dev.js");
-        expect(updated.devDependencies["@spotfire/mods-dev-server"]).toBe("^1.6.0");
+        expect(updated.devDependencies["@spotfire/mods-dev-server"]).toBe("^1.5.0");
         expect(JSON.parse(read(project, RECORD_FILE)).kind).toBe("action");
     });
 

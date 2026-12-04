@@ -26,7 +26,7 @@ const SCRIPTS: Record<string, string> = {
     "api-index": "node node_modules/@spotfire/mods-sdk/knowledge/spotfire-api/generate-index.mjs",
 };
 /** The development server with the MCP relay the instructions rely on. */
-const DEV_SERVER_RANGE = "^1.6.0";
+const DEV_SERVER_RANGE = "^1.5.0";
 
 export type ProjectKind = "ai-plugin" | "action" | "agent" | "skill" | "visualization";
 
@@ -292,7 +292,7 @@ async function updatePackageJson(project: string, result: CodingAgentResult) {
     }
     pkg.devDependencies ??= {};
     const range: string | undefined = pkg.devDependencies["@spotfire/mods-dev-server"];
-    if (!range || /^[\^~]?1\.[0-5]\./.test(range)) {
+    if (!range || /^[\^~]?1\.[0-4]\./.test(range)) {
         pkg.devDependencies["@spotfire/mods-dev-server"] = DEV_SERVER_RANGE;
     }
     const next = JSON.stringify(pkg, null, 4) + "\n";

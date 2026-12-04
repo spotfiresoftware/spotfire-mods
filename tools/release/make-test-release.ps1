@@ -1,10 +1,12 @@
-# Builds the test release: packs @spotfire/mods-sdk, mods-api and mods-dev-server from this repository into
-# tools/release/out/mods-coding-agent-<sdk version>/ with the installers, TESTING.md and CHANGELOG.md, and zips it.
-#   pwsh -File tools/release/make-test-release.ps1
+# Builds a test release: packs @spotfire/mods-sdk, mods-api and mods-dev-server from this repository into
+# tools/release/out/mods-coding-agent-<label>/ with the installers, TESTING.md and CHANGELOG.md, and zips it.
+#   pwsh -File tools/release/make-test-release.ps1 -Label test1
+# The packages keep this branch's versions (unreleased); the label goes into the tarballs' file names, so a project
+# upgraded to the next test release installs its packages rather than npm's cached copies of the same version.
+param([Parameter(Mandatory = $true)][ValidatePattern('^[a-z0-9.-]+$')][string]$Label)
 $ErrorActionPreference = "Stop"
 $tools = Resolve-Path "$PSScriptRoot\.."
-$sdkVersion = (Get-Content "$tools\mods-sdk\package.json" -Raw | ConvertFrom-Json).version
-$name = "mods-coding-agent-$sdkVersion"
+$name = "mods-coding-agent-$Label"
 $out = Join-Path $PSScriptRoot "out\$name"
 if (Test-Path $out) { Remove-Item $out -Recurse -Force }
 New-Item -ItemType Directory -Force $out | Out-Null
@@ -14,7 +16,9 @@ foreach ($p in "mods-sdk", "mods-api", "mods-dev-server") {
     Push-Location "$tools\$p"
     $file = (npm pack --ignore-scripts --json --pack-destination $out | ConvertFrom-Json)[0].filename
     Pop-Location
-    Write-Host "packed $file"
+    $labelled = $file -replace '\.tgz$', "-$Label.tgz"
+    Rename-Item (Join-Path $out $file) $labelled
+    Write-Host "packed $labelled"
 }
 Copy-Item "$PSScriptRoot\install.ps1", "$PSScriptRoot\install.sh", "$PSScriptRoot\TESTING.md", "$PSScriptRoot\CHANGELOG.md" $out
 $zip = Join-Path $PSScriptRoot "out\$name.zip"
