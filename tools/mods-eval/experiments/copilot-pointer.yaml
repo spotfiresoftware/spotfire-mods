@@ -1,0 +1,55 @@
+# copilot-pointer: the test release's coding-agent files (short AGENTS.md pointing to the instructions shipped in the
+# mods SDK, with "Connect to Spotfire first", fd8d7ff8) against v6.3-sdk (the same instructions inline in AGENTS.md,
+# adopted 4 Dec), on the brd-v1 dev tasks and the regression set of copilot-brd-v1. Same snapshots, Spotfire build
+# (sf-engr-dxp dev/SPOT-4580-relay-undo 4f3cfde), agent and judge as copilot-brd-v1-20261203.
+# 8 tasks x 2 arms x 3 trials = 48 runs.
+#   $env:MODS_EVAL_COPILOT_BIN = (Get-Command copilot).Source
+#   pwsh -NoProfile -File scripts/run-unattended.ps1 -Config experiments/copilot-pointer.yaml -Experiment copilot-pointer-<date> -Baseline insight-skills-v6.3-sdk-2026-12-03 -SpotfirePid <pid>
+#
+# Conditions (plan.md, "Evaluation before release"; set before the run). Release the pointer files when:
+#   1. brd-v1 dev: no more than one passed run fewer than v6.3-sdk;
+#   2. regression: no more than one passed run fewer than v6.3-sdk, and no task below 2/3;
+#   3. the agent reads coding-agent/instructions.md in every run;
+#   4. no more than one turn of questions per task on average.
+# Also recorded, not a condition: whether the agent pairs before writing BRD.md, and whether its questions offer the
+# analysis's columns and values.
+name: copilot-pointer
+tasks:
+  # brd-v1 dev
+  - ../tasks/brd-v1/brd-asset-review.yaml
+  - ../tasks/brd-v1/brd-underperformers.yaml
+  - ../tasks/brd-v1/brd-operator-two-tables.yaml
+  - ../tasks/brd-v1/brd-field-trend-grain.yaml
+  # regression
+  - ../tasks/skills-v7/reuse-lifting-cost.yaml
+  - ../tasks/skills-v6/ads-recording-fanout.yaml
+  - ../tasks/skills-v7/feature-production-heatmap.yaml
+  - ../tasks/skills-v7/ads-payback-window.yaml
+variants:
+  - name: insight-skills-v6.3-sdk-2026-12-03
+    dir: ../variants/insight-skills-v6.3-sdk-2026-12-03
+    include: [AGENTS.md, CLAUDE.md, .claude]
+    remove: [docs]
+    sdkKnowledge: docs
+  - name: insight-skills-v6.4-pointer-2026-12-04
+    dir: ../variants/insight-skills-v6.4-pointer-2026-12-04
+    include: [AGENTS.md, CLAUDE.md, .claude]
+    remove: [docs]
+    sdkKnowledge: docs
+agent:
+  adapter: copilot-cli
+  model: claude-sonnet-5.5
+  reasoningEffort: medium
+keepMods: all
+judge:
+  model: claude-opus-5-5
+  votes: 3
+spotfire:
+  fixture: ../fixtures/ads
+proxyPort: 9334
+devServer:
+  relay: true
+spotfireServer: session
+user:
+  restartsUnasked: false
+trials: 3
