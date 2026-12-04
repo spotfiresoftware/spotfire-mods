@@ -35,6 +35,8 @@ test("the pairing URL is the relay's latest one; the server URL drops the key", 
     // The short key after a bare # (dev server from 3 Dec), and an agent's redacted copy, which is no URL.
     assert.equal(findPairingUrl("Connect Spotfire to http://127.0.0.1:6400/#a56b-12ca\n")?.connectionUrl, "http://127.0.0.1:6400/#a56b-12ca");
     assert.equal(findPairingUrl("Connect Spotfire to http://127.0.0.1:6400/#…"), null);
+    assert.equal(findPairingUrl("paste `http://127.0.0.1:6400/#a56b-12ca` into Development server URL")?.serverUrl, "http://127.0.0.1:6400/");
+    assert.equal(findPairingUrl("paste `http://127.0.0.1:<port>/#xxxx-xxxx`"), null);
 });
 
 test("relay states are read from the home folder's relay directory, without those a killed relay left behind", async () => {

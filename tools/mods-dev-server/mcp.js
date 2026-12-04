@@ -18,6 +18,7 @@ const { ListToolsRequestSchema, ListToolsResultSchema, CallToolRequestSchema, Ca
 const { WebSocketServer, WebSocket } = require("ws");
 const devServer = require("./server");
 const localMcp = require("./local-mcp");
+const { pairingHowTo } = localMcp;
 const { spawn } = require("node:child_process");
 
 const { version } = require("./package.json");
@@ -179,6 +180,7 @@ async function main() {
         keyTimer.unref();
         const url = `http://127.0.0.1:${address.port}/#${key}`;
         logger.log("Connect Spotfire to %s", url);
+        logger.log(pairingHowTo);
         void copyToClipboard(url).then(copied => copied && logger.log("The pairing URL is on the clipboard."));
         return url;
     }

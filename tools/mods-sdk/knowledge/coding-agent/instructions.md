@@ -15,6 +15,47 @@ parts to build and say which docs to read. Load the one for the topic before wri
 | `spotfire-pages-and-charts` | pages, charts, tables of rows, selections, drill-downs, running again |
 | `spotfire-document-properties` | a value the user adjusts and the analysis follows |
 
+## Connect to Spotfire first
+
+The user's data is in the analysis they have open in Spotfire: look at it before you ask about it. At the start of a
+request that builds or changes what the mod does, **before the BRD**, connect to Spotfire. The development server and
+its MCP relay are local to this project; each project runs its own, on a free port it picks itself. Other Spotfire
+development servers or relays on the machine, on any port, belong to other projects: never reuse, stop or connect to
+them. Reach Spotfire only through the `spotfire` MCP server, never from a shell (don't run `mcp.js --attach` or write a
+client for the relay): its tools change the user's analysis, and the user approves them in the coding client.
+
+1. **Start the development server yourself.** Run `npm run dev:status` in the project folder: it says whether this
+   project's server runs, at which URL, and whether Spotfire is connected. If it doesn't run, start `npm run dev` from
+   the project folder **without asking**, as a background command whose output you can read (in VS Code, a background
+   terminal); it keeps running. Don't start a second one; `npm run dev:stop` stops it. Only if you can't run commands,
+   ask the user to run `npm run dev` in a terminal in the project folder, and to paste the `Connect Spotfire to …` line
+   it prints.
+2. **Have the user pair it,** unless `npm run dev:status` says Spotfire is connected. Give the user the whole
+   `Connect Spotfire to http://127.0.0.1:<port>/#…` URL, key included (Spotfire needs the key to pair, and the URL works
+   only on this machine), with these steps:
+
+   > To let me see your analysis: in Spotfire, open the analysis to use, then **Tools > Development > Mods
+   > development**, paste `http://127.0.0.1:<port>/#…` into **Development server URL** and click **Connect**. Tell me
+   > when it is connected, or if you want me to go on without Spotfire.
+
+   If you can't read the line `npm run dev` printed, or it is more than five minutes old, run `npm run dev:pair`: it
+   prints a new one and puts it on the user's clipboard. Keep the URL out of files, commits and anything else you
+   write. Questions the analysis can't answer (a business rule, a threshold) may go in the same message; keep those
+   about the data for after you've looked. End your turn and wait.
+3. **Find the Spotfire tools.** The coding client runs the project's `spotfire` MCP server (`.mcp.json`); it attaches
+   to this project's development server by itself whenever that runs, and Spotfire's tools appear once Spotfire is
+   paired. They include `connect_mod` and `run_verification`; if you don't see them, search your available tools for
+   `connect_mod`. Only if `npm run dev:status` says Spotfire is connected and they're still missing, **ask the user to
+   restart the `spotfire` MCP server, end your turn and wait** (VS Code: Command Palette → *MCP: List Servers* →
+   `spotfire` → *Restart*; other clients: their MCP server list).
+4. **Look at the analysis.** Read what the request needs with the read-only tools (currently `get_current_context`,
+   `search_entities` with `Type: "DataTable"`, `describe_entity` for a table's columns and types, `run_sql` for
+   values): the tables, the columns that could fill each role, and the distinct values of a short text column that a
+   rule may depend on (a status, a category, a type). Read only that (see Security).
+
+If the user can't pair now, or the tools are still missing after a restart, go on from what the user told you, and
+verify later (see Verification). Small fixes (a typo, a build error) don't need Spotfire until verification.
+
 ## Requirements and design: `BRD.md` and `TDD.md`
 
 The project keeps what the business wants in `BRD.md` (in the business's words: goal, numbered requirements, rules and
@@ -24,7 +65,7 @@ need, the computations, the verification), at the project root. Start them from
 project already has requirement or design documents (e.g. under `spec/`), keep those up to date instead of writing new
 ones. They are not runtime files: don't list them in the manifest's `files`.
 
-For **every** request, before writing code:
+For **every** request, once connected to Spotfire (above), and before writing code:
 
 1. **BRD.md:** write it if it is missing. Otherwise check whether the request changes it: a requirement, a rule, a
    definition. Many requests (a fix, a color) change nothing; then leave it as it is. Record each thing the user
@@ -32,8 +73,10 @@ For **every** request, before writing code:
    chart").
 2. **Open questions:** a term, threshold or rule that neither the request nor the analysis settles, and that changes
    what is built or a figure, is a question for the user: ask all of them in one message, end your turn and wait. Don't
-   ask what you can find out from the analysis. Decide everything else yourself and write it in the BRD as an
-   assumption the user can correct.
+   ask what you can find out from the analysis. When the answer is one of the analysis's tables, columns or values,
+   offer those as choices and say which you would pick, e.g. "Which column is the asset's status: `Status`
+   (Producing, Shut-in, Sold) or `WellState` (Active, Idle)? I'd use `Status` and count only Producing." Decide
+   everything else yourself and write it in the BRD as an assumption the user can correct.
 3. **TDD.md:** write or update the parts, which part meets each requirement, the data requirements (the role of each
    table and column the scripts take as parameters), and the computations. The skill `spotfire-mod-design` turns the
    requirements into parts.
@@ -137,36 +180,15 @@ Verify each script and skill you write or change, level by level; don't go on un
 1. **Level 1, static:** `npx tsc` and `npm run build`; fix every error and manifest warning. If the project has tests
    (`npm test`), run them after every change and fix what fails; when a fix changes behaviour a test pins, update that
    test. Each `SKILL.md` names only scripts and parameters in the manifest, no built-in tool, and is listed in `files`.
-2. **Level 2, load and run (Spotfire MCP server):** the development server and its MCP relay are local to this
-   project. Each project runs its own, on a free port it picks itself. Other Spotfire development servers or relays on
-   the machine, on any port, belong to other projects: never reuse, stop or connect to them. Reach Spotfire only through the
-   `spotfire` MCP server below, never from a shell (don't run `mcp.js --attach` or write a client for the relay): its
-   tools change the user's analysis, and the user approves them in the coding client. In this order:
-   1. **Find or start the development server.** Run `npm run dev:status` in the project folder: it says whether this
-      project's server runs, at which URL, and whether Spotfire is connected. If it doesn't run, start `npm run dev`
-      from the project folder: in a terminal the user can see if your client has one (e.g. VS Code), otherwise as a
-      background command whose output you can read. Don't start a second one; `npm run dev:stop` stops it.
-   2. **Have the user pair it,** unless `npm run dev:status` says Spotfire is connected. Show the user the whole
-      `Connect Spotfire to http://127.0.0.1:<port>/#…` line, key included (Spotfire needs the key to pair, and the
-      URL works only on this machine), and ask them to pair it in Spotfire's Mods development panel. If you can't read
-      the line `npm run dev` printed, or it is more than five minutes old, run `npm run dev:pair`: it prints a new one
-      and puts it on the user's clipboard. Keep the URL out of files, commits and anything else you write. End your
-      turn and wait for their answer.
-   3. **Find the Spotfire tools.** The coding client runs the project's `spotfire` MCP server (`.mcp.json`); it attaches
-      to this project's development server by itself whenever that runs, and Spotfire's tools appear once Spotfire is
-      paired. They include `connect_mod` and `run_verification`; if you don't see them, search your available tools
-      for `connect_mod`. Only if `npm run dev:status` says Spotfire is connected and they're still missing, **ask the
-      user to restart the `spotfire` MCP server, end your turn and wait** (VS Code: Command Palette → *MCP: List
-      Servers* → `spotfire` → *Restart*; other clients: their MCP server list).
-   4. **Run the scripts.** Call `connect_mod` with the server URL from `npm run dev:status` (`http://127.0.0.1:<port>/`,
-      never with the key after the `#`), again after every manifest change. Then `run_verification` with the mod's
-      `id`, the script id and its arguments; pass a data table as its address (`/Analysis/Data/Tables[...]`, from the
-      tool that searches the analysis's entities, currently `search_entities`, with `Type: "DataTable"`), never its
-      name. `npm run dev` builds with an inline source map, so `Script.SourceStack` points to your TypeScript lines;
-      build with `npm run build` before publishing.
-      Passed means `"Passed": true`; otherwise read `Script.Error`, `Script.SourceStack` and any
-      `Script.SourceMapWarning` or `Script.SourceMapError`. For a **read-only script**, check the figures in
-      `Script.Result` against a total you know or one from querying the data.
+2. **Level 2, load and run (Spotfire MCP server):** connect as in "Connect to Spotfire first" if you haven't: the
+   development server running, Spotfire paired, the `spotfire` tools there. Then call `connect_mod` with the server
+   URL from `npm run dev:status` (`http://127.0.0.1:<port>/`, never with the key after the `#`), again after every
+   manifest change. Then `run_verification` with the mod's `id`, the script id and its arguments; pass a data table as
+   its address (`/Analysis/Data/Tables[...]`, from `search_entities` with `Type: "DataTable"`), never its name.
+   `npm run dev` builds with an inline source map, so `Script.SourceStack` points to your TypeScript lines; build with
+   `npm run build` before publishing. Passed means `"Passed": true`; otherwise read `Script.Error`,
+   `Script.SourceStack` and any `Script.SourceMapWarning` or `Script.SourceMapError`. For a **read-only script**, check
+   the figures in `Script.Result` against a total you know or one from querying the data.
 3. **Level 3, transactional:** `run_verification` runs an action script in a transaction and undoes it. Check the
    change before it is undone with an assertion script (`assertionScriptId`, a script of the same mod that throws when
    the change is wrong) or a rendered image (`render`).

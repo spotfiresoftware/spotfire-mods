@@ -50,7 +50,7 @@ function Test-Project([string]$project) {
     } finally { Pop-Location }
 }
 
-$project = [IO.Path]::GetFullPath((Join-Path (Get-Location).Path $Folder))
+$project = [IO.Path]::GetFullPath($(if ([IO.Path]::IsPathRooted($Folder)) { $Folder } else { Join-Path (Get-Location).Path $Folder }))
 switch ($Command) {
     "new" {
         if ((Test-Path $project) -and (Get-ChildItem $project -Force | Select-Object -First 1)) { throw "$project is not empty." }

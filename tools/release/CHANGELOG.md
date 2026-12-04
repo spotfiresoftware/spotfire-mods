@@ -1,5 +1,19 @@
 # Changelog: Spotfire mods coding agent test releases
 
+## test2 (December 2026): same package versions as test1
+
+Upgrade a test1 project with `.\install.ps1 upgrade <folder>`.
+
+- **The agent connects to Spotfire first.** For a new or changed feature it starts `npm run dev` itself (in a
+  background terminal) and asks you to pair before it writes `BRD.md`, instead of asking you to start the server after
+  writing the code.
+- **Exact pairing steps:** the agent, `npm run dev` and `npm run dev:pair` say where the URL goes: **Tools >
+  Development > Mods development**, paste into **Development server URL**, click **Connect**.
+- **It looks before it asks:** once paired, it reads your analysis's tables and columns (and the values of a status-like
+  column) and asks only what the data doesn't settle, offering your columns and values as choices.
+- `TESTING.md`: pairing steps, what to do when the agent asks you to start the server, and restarting the `spotfire` MCP
+  server.
+
 ## test1 (December 2026): @spotfire/mods-sdk 1.3.0, @spotfire/mods-dev-server 1.5.0, @spotfire/mods-api 2.8.0
 
 The packages carry the unreleased versions of their development branch; the tarballs' names say which test release they

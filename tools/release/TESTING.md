@@ -31,10 +31,20 @@ type-checks it.
 3. Ask for something as a business user would, e.g. "I'd like to ask Spotfire's assistant which of our assets cost the
    most to run per barrel over the last year, as a bar chart I can refresh." Mention any rule only you know if you want
    to see whether the agent asks for it.
-4. The agent starts the development server (`npm run dev`) and shows you a line `Connect Spotfire to
-   http://127.0.0.1:<port>/#xxxx-xxxx`. Paste that URL into Spotfire's **Mods development** panel, then tell the agent.
-5. It writes `BRD.md` (your requirements, in your words) and `TDD.md` (the design), asks what it can't decide, writes the
-   code, and runs each script in your analysis; changes it makes while verifying are undone. Review the two documents.
+4. **Pair Spotfire with the project.** Before planning, the agent starts the development server (`npm run dev`, in a
+   background terminal) and gives you a URL `http://127.0.0.1:<port>/#xxxx-xxxx` (also on the clipboard). In
+   Spotfire: **Tools > Development > Mods development**, paste the URL into **Development server URL**, click
+   **Connect**, and tell the agent it's connected.
+   - If the agent asks you to start the server instead: open a terminal in the project folder (VS Code: *Terminal →
+     New Terminal*), run `npm run dev`, and pair with the `Connect Spotfire to …` URL it prints.
+   - The URL works once and for five minutes; `npm run dev:pair` prints a new one. `npm run dev:status` says whether
+     the server runs and whether Spotfire is connected.
+   - If the agent says it has no Spotfire tools although `npm run dev:status` says Spotfire is connected: VS Code:
+     Command Palette → *MCP: List Servers* → `spotfire` → *Restart*; Claude Code: `/mcp`.
+5. The agent looks at your analysis's tables and columns, writes `BRD.md` (your requirements, in your words) and
+   `TDD.md` (the design), and asks what it can't find out or decide, offering your columns and values as choices. Then
+   it writes the code and runs each script in your analysis; changes it makes while verifying are undone. Review the
+   two documents.
 6. When it says it's done, try the skill in Spotfire's assistant (Ask Spotfire) yourself.
 
 Things worth trying:

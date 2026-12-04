@@ -35,7 +35,10 @@ export function classifyStop(text: string): StopReason {
     const tail = text.slice(-1500);
     const request =
         /\b(please|could you|can you|would you|(once|after|when) you('ve| have)|you('ll| will)? need to|you have to|ask(ing)? you|let me know when|tell me when|waiting for you|then I (can|could))\b/i;
-    const pair = /\bpair(ing|ed)?\b/i.test(tail) && /(spotfire|url|key|mods development|panel)/i.test(tail);
+    const pair =
+        (/\bpair(ing|ed)?\b/i.test(tail) && /(spotfire|url|key|mods development|panel)/i.test(tail)) ||
+        // "Tools > Development > Mods development, paste the URL into Development server URL and click Connect".
+        /mods development|development server url/i.test(tail);
     const restart =
         (/\b(restart|reconnect|reload)\b/i.test(tail) && /\b(mcp|spotfire server|spotfire mcp)\b/i.test(tail)) ||
         // "Start the spotfire MCP server" (it failed at startup), e.g. from VS Code's MCP: List Servers.

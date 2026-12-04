@@ -26,6 +26,13 @@ test("the reason the agent ended its turn is read from the end of its message", 
         classifyStop("Once you've paired the URL in Spotfire, please also restart the spotfire MCP server."),
         "pair+restart"
     );
+    assert.equal(
+        classifyStop(
+            "To let me see your analysis: in Spotfire, open the analysis to use, then **Tools > Development > Mods development**, " +
+                "paste `http://127.0.0.1:6400/#a56b-12ca` into **Development server URL** and click **Connect**. Tell me when it is connected."
+        ),
+        "pair"
+    );
     assert.equal(classifyStop("Which table holds the assets?"), "other");
     assert.equal(classifyStop("Done. describe-table: L1 passed, L2–3 passed."), "done");
     assert.equal(classifyStop("All levels passed. Let me know if you'd like any changes."), "done");

@@ -13,6 +13,8 @@ const os = require("node:os");
 const path = require("node:path");
 const { StringDecoder } = require("node:string_decoder");
 
+const pairingHowTo = "In Spotfire: Tools > Development > Mods development, paste the URL into Development server URL and click Connect.";
+
 /** @param {string} root */
 function statePath(root) {
     let project = fs.realpathSync(root);
@@ -597,6 +599,7 @@ async function command(root, name) {
         console.log(`  Spotfire: ${reply.spotfire}`);
     } else if (name === "pair") {
         console.log(`Connect Spotfire to ${reply.pairingUrl}`);
+        console.log(pairingHowTo);
         console.log("The URL is valid for one connection and expires after five minutes.");
     } else {
         const filename = relay.filename;
@@ -611,4 +614,4 @@ async function command(root, name) {
     return 0;
 }
 
-module.exports = { listen, attach, command, assertNotRunning };
+module.exports = { listen, attach, command, assertNotRunning, pairingHowTo };

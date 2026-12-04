@@ -125,9 +125,9 @@ cancellation, not rollback; check a mutation's outcome before retrying.
 1. Start the development command. Its terminal output contains a fresh
    `http://127.0.0.1:<port>/#<key>` connection URL. Allow the configured MCP server to start if prompted.
 2. In a Spotfire client with the Mods development relay (for example one built
-   from the sf-engr-dxp branch `dev/SPOT-4580-relay-undo`), open Mods development
-   and connect to that URL. Keep the key private. No manifest or AI configuration
-   is required.
+   from the sf-engr-dxp branch `dev/SPOT-4580-relay-undo`), open **Tools > Development > Mods development**,
+   paste the URL into **Development server URL** and click **Connect**. The terminal prints these steps under
+   the URL. Keep the key private. No manifest or AI configuration is required.
 3. The analysis's Spotfire tools appear in the agent's tool list; the server tells
    the MCP client that its tools changed. Call a read-only one, such as
    `get_mod_status`, to check the round trip without modifying the analysis.
