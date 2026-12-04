@@ -5,6 +5,8 @@
 # 8 tasks x 2 arms x 3 trials = 48 runs.
 #   $env:MODS_EVAL_COPILOT_BIN = (Get-Command copilot).Source
 #   pwsh -NoProfile -File scripts/run-unattended.ps1 -Config experiments/copilot-pointer.yaml -Experiment copilot-pointer-<date> -Baseline insight-skills-v6.3-sdk-2026-12-03 -SpotfirePid <pid>
+# copilot-pointer-20261204 was stopped after its first pointer run (the agent withheld the pairing key; wording fixed)
+# and restarted as copilot-pointer-20261204b.
 #
 # Conditions (plan.md, "Evaluation before release"; set before the run). Release the pointer files when:
 #   1. brd-v1 dev: no more than one passed run fewer than v6.3-sdk;

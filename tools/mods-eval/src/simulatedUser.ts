@@ -24,6 +24,8 @@ export const OTHER_REPLY = "Please continue with what you have; I can't answer f
 const EXCERPT_CHARS = 1500;
 /** How much of the end of the agent's last message the record keeps, for the judge. */
 const LAST_MESSAGE_CHARS = 4000;
+/** Spotfire's pairing steps, anywhere in a message: a user reads the whole message, not only its end. */
+const PAIRING_STEPS = /mods development|development server url/i;
 
 export type StopReason = UserTurn["reason"] | "done";
 
@@ -175,7 +177,10 @@ export class SimulatedUser {
         }
         // A user who has not yet connected Spotfire, reading a message about the dev server, pairing or the MCP server,
         // sets them up, however the agent worded it: "Once npm run dev is running and paired, I can ...".
-        const setup = reason === "done" && this.record.pairedAtMs === null && (mentionsSetup(text) || shown !== null);
+        const setup =
+            reason === "done" &&
+            this.record.pairedAtMs === null &&
+            (mentionsSetup(text) || shown !== null || PAIRING_STEPS.test(text));
         if (setup) {
             reason = this.opts.restartsUnasked === false ? "pair" : "pair+restart";
         }

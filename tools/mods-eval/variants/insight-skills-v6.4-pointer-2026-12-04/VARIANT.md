@@ -15,6 +15,9 @@ Against `insight-skills-v6.3-sdk-2026-12-03` (the same instructions inline in `A
 - **Connect to Spotfire first** (`fd8d7ff8`): for a new or changed feature, start `npm run dev` without asking, give
   the exact pairing steps (Tools > Development > Mods development > Development server URL > Connect), and read the
   analysis's tables, columns and status-like values **before** writing the BRD; open questions offer the analysis's
-  columns and values as choices. Level 2 verification refers to this section.
+  columns and values as choices. Level 2 verification refers to this section. The agent shows the pairing URL with its
+  key in its message and waits for the answer before writing the BRD (`copilot-pointer-20261204`, first run: the
+  agent withheld the key, reading "keep the URL out of … anything else you write" as covering its messages, and coded
+  without Spotfire; the wording was fixed before the experiment was restarted).
 - **Security section** and the `describe_entity /Skills` + `invoke_verb read` wording adopted since v6.3
   (`b83869fe`, `17eabcf9`).

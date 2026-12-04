@@ -210,6 +210,25 @@ test("a user who has not connected Spotfire sets it up when the agent's message 
     const other = new SimulatedUser({ pair: async () => {}, restart: async () => {}, elapsed: () => 0 });
     assert.equal(await other.onTurnEnd("Done. The build passes and I updated the README."), null);
 });
+test("pairing steps at the start of a long final message still set up Spotfire", async () => {
+    const paired: string[] = [];
+    const user = new SimulatedUser({
+        pair: async (url) => {
+            paired.push(url);
+        },
+        restart: async () => {},
+        restartsUnasked: false,
+        elapsed: () => 0
+    });
+    // Seen in copilot-pointer: the pairing request came first, followed by a long summary.
+    const text =
+        "To test it, paste `http://127.0.0.1:6200/#ab12-cd34` into Tools > Development > Mods development.\n\n" +
+        "**What it does**\n" +
+        "- The skill computes the review.\n".repeat(80);
+    assert.equal(classifyStop(text), "done");
+    assert.equal(await user.onTurnEnd(text), PAIR_REPLY);
+    assert.deepEqual(paired, ["http://127.0.0.1:6200/#ab12-cd34"]);
+});
 test("the user pairs the pairing line the agent shows, and runs no npm run dev of its own; a redacted key pairs nothing", async () => {
     const paired: string[] = [];
     let starts = 0;
