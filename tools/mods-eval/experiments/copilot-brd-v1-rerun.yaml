@@ -1,0 +1,43 @@
+# copilot-brd-v1-rerun: the brd-v1 part of copilot-brd-v1 (6 tasks x 2 arms x 3 trials = 36 runs) again, after fixing the
+# simulated user: in copilot-brd-v1-20261203 it answered no question asked in the same message as a pairing request,
+# which is how v6.3-sdk asks its open questions, so the tasks whose rule is only in user.knows couldn't be passed.
+# The regression tasks (no user.knows) stand from copilot-brd-v1-20261203. Conditions and setup as copilot-brd-v1.yaml.
+#   pwsh -NoProfile -File scripts/run-unattended.ps1 -Config experiments/copilot-brd-v1-rerun.yaml -Experiment copilot-brd-v1-rerun-<date> -Baseline insight-skills-v6.2-sdk-2026-12-02 -SpotfirePid <pid>
+name: copilot-brd-v1-rerun
+tasks:
+  # brd-v1 dev
+  - ../tasks/brd-v1/brd-asset-review.yaml
+  - ../tasks/brd-v1/brd-underperformers.yaml
+  - ../tasks/brd-v1/brd-operator-two-tables.yaml
+  - ../tasks/brd-v1/brd-field-trend-grain.yaml
+  # brd-v1 held out
+  - ../tasks/brd-v1/brd-deal-net-volume.yaml
+  - ../tasks/brd-v1/brd-field-decline.yaml
+variants:
+  - name: insight-skills-v6.2-sdk-2026-12-02
+    dir: ../variants/insight-skills-v6.2-sdk-2026-12-02
+    include: [AGENTS.md, CLAUDE.md, .claude]
+    remove: [docs]
+    sdkKnowledge: docs
+  - name: insight-skills-v6.3-sdk-2026-12-03
+    dir: ../variants/insight-skills-v6.3-sdk-2026-12-03
+    include: [AGENTS.md, CLAUDE.md, .claude]
+    remove: [docs]
+    sdkKnowledge: docs
+agent:
+  adapter: copilot-cli
+  model: claude-sonnet-5.5
+  reasoningEffort: medium
+keepMods: all
+judge:
+  model: claude-opus-5-5
+  votes: 3
+spotfire:
+  fixture: ../fixtures/ads
+proxyPort: 9334
+devServer:
+  relay: true
+spotfireServer: session
+user:
+  restartsUnasked: false
+trials: 3

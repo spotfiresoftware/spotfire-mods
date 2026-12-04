@@ -32,6 +32,8 @@ expert, not a programmer. The agent ended its turn with a message that asks you 
 - Use ONLY the facts listed under "What you know". For any question they don't cover, say "${UNKNOWN_REPLY}".
 - Never give technical, code or Spotfire API instructions, and never choose implementation details for the agent.
 - Never volunteer facts that the message didn't ask about.
+- Requests to start the development server, pair Spotfire or restart an MCP server are handled separately: don't \
+answer them. If the message asks you nothing else, return an empty reply.
 - End by telling the agent to continue.
 Return your reply and the ids of the facts it uses (an empty list when it uses none).`;
 
@@ -67,7 +69,7 @@ export function userAnswerSchema(facts: UserFact[]): object {
 /** Validates the model's answer; unknown fact ids are an error, repeated ones are dropped. */
 export function parseUserAnswer(answer: unknown, facts: UserFact[]): UserAnswer {
     const o = (answer ?? {}) as { reply?: unknown; factIds?: unknown };
-    if (typeof o.reply !== "string" || o.reply.trim() === "") {
+    if (typeof o.reply !== "string") {
         throw new Error(`the answer has no reply: ${tail(JSON.stringify(answer) ?? "", 200)}`);
     }
     if (!Array.isArray(o.factIds) || o.factIds.some((id) => typeof id !== "string")) {

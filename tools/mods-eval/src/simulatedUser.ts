@@ -211,14 +211,15 @@ export class SimulatedUser {
         if (started) {
             reply = reply === OTHER_REPLY ? `Done: ${started}. Continue.` : `Done: ${started}. ${reply.replace(/^Done: /, "")}`;
         }
-        // A plain question gets an answer from what the user knows; a message about setting up Spotfire before it is
-        // paired keeps the setup behaviour above.
+        // Questions get an answer from what the user knows, also in a message that asks to set up Spotfire as well
+        // (agents ask their open questions and for the pairing in one message); the answer follows the setup reply.
         let factIds: string[] | undefined;
-        if (reason === "other" && !started && this.opts.answer && !(this.record.pairedAtMs === null && mentionsSetup(text))) {
+        const setupReply = reason !== "other" || started !== null;
+        if (this.opts.answer && (!setupReply || text.includes("?"))) {
             try {
                 const answer = await this.opts.answer(text);
-                if (answer) {
-                    reply = answer.reply;
+                if (answer && answer.reply.trim()) {
+                    reply = setupReply ? `${reply}\n\n${answer.reply}` : answer.reply;
                     factIds = answer.factIds;
                     outcomes.push(factIds.length > 0 ? `answered from ${factIds.join(", ")}` : "answered without a fact");
                     for (const id of factIds) {

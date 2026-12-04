@@ -273,11 +273,42 @@ test("a user who knows the business answers the agent's questions from the task'
     assert.equal(user.record.factsKnown, 3);
     assert.equal(user.record.lastAgentMessage, "And which assets count as underperforming over a quarter?");
 
-    // A request to pair is not a question for the answerer.
+    // A request to pair with no question in it is not for the answerer.
     await user.onTurnEnd("Please pair the URL in Spotfire: Connect Spotfire to http://127.0.0.1:6300/#key=beef");
     assert.equal(asked.length, 2);
     assert.equal(pairs, 1);
     assert.equal(user.record.turns[2]!.factIds, undefined);
+});
+
+test("questions asked together with the pairing are answered after the user pairs", async () => {
+    let pairs = 0;
+    const replies: string[] = [];
+    const user = new SimulatedUser({
+        pair: async () => {
+            pairs++;
+        },
+        restart: async () => {},
+        elapsed: () => 10,
+        restartsUnasked: false,
+        factsKnown: 2,
+        answer: async (message) => {
+            replies.push(message);
+            // The answerer returns nothing when only the setup is asked about.
+            return /underperforming/.test(message)
+                ? { reply: "Below 80% of the 12 months before. Continue.", factIds: ["definition"] }
+                : { reply: "", factIds: [] };
+        }
+    });
+    const both = "Two things before I build it. What does \"underperforming\" mean to you?\n\n" +
+        "Then please pair it in Spotfire: Connect Spotfire to http://127.0.0.1:6300/#a56b-12ca";
+    assert.equal(await user.onTurnEnd(both), "Done: I've paired it in Spotfire. Continue.\n\nBelow 80% of the 12 months before. Continue.");
+    assert.equal(pairs, 1);
+    assert.deepEqual(user.record.factsAsked, ["definition"]);
+    assert.equal(user.record.turns[0]!.outcome, "paired; answered from definition");
+
+    // A setup question the answerer has nothing for keeps the plain setup reply.
+    assert.equal(await user.onTurnEnd("Is the MCP server running? Please restart the spotfire MCP server."), RESTART_REPLY);
+    assert.equal(replies.length, 2);
 });
 
 test("without facts, or when the answer fails, the user says it can't answer", async () => {
