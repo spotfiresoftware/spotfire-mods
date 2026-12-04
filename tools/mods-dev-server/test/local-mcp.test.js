@@ -113,7 +113,8 @@ describe("development MCP connection", function () {
         await fs.rm(temp, { recursive: true, force: true });
     });
 
-    async function connect() {
+    /** @param {RegExp} [expected] what a document tool call gets once the adapter has attached */
+    async function connect(expected) {
         const transport = new StdioClientTransport({
             command: process.execPath,
             args: [path.resolve("mcp.js"), "--attach", "--root", root],
@@ -122,20 +123,26 @@ describe("development MCP connection", function () {
         });
         client = new Client({ name: "development-test", version: "1" });
         await client.connect(transport);
-        await waitForTools(["relay_probe"]);
+        await waitForRelay(expected);
     }
 
-    /** The adapter answers at once and lists the relay's tools once it has attached. */
-    async function waitForTools(expected) {
-        let names;
+    const noAnalysis = /No Spotfire analysis is connected/;
+    const noServer = /No development server is running/;
+
+    /**
+     * The adapter answers at once, refusing tool calls itself until it has attached to the development server, which
+     * then refuses them as long as no Spotfire is paired.
+     */
+    async function waitForRelay(expected = noAnalysis) {
+        let message;
         for (let i = 0; i < 100; i++) {
-            names = (await client.listTools()).tools.map(tool => tool.name);
-            if (JSON.stringify(names) === JSON.stringify(expected)) {
+            message = await client.callTool({ name: "read_document" }).then(result => result.content[0].text, error => error.message);
+            if (expected.test(message)) {
                 return;
             }
             await new Promise(resolve => setTimeout(resolve, 50));
         }
-        assert.deepEqual(names, expected);
+        assert.match(message, expected);
     }
 
     async function waitForOutput(pattern) {
@@ -150,23 +157,25 @@ describe("development MCP connection", function () {
 
     it("serves one paired analysis to a reconnecting MCP client", async () => {
         await connect();
-        assert.deepEqual((await client.listTools()).tools.map(tool => tool.name), ["relay_probe"]);
+        assert.deepEqual((await client.listTools()).tools, []);
         browser = new WebSocket(`ws://${url.host}/mcp-relay`);
         await once(browser, "open");
-        const attached = once(browser, "message");
-        browser.send(JSON.stringify({ type: "attach", version: 1, key: url.hash.slice(1) }));
-        await attached;
+        const paired = once(browser, "message");
+        browser.send(JSON.stringify({ type: "attach", version: 2, key: url.hash.slice(1) }));
+        const { generation } = JSON.parse((await paired)[0].toString());
+        const tools = [{
+            name: "read_document", description: "Read this view", inputSchema: { type: "object", properties: {} },
+            annotations: { readOnlyHint: true, destructiveHint: false }
+        }];
+        browser.on("message", data => {
+            const request = JSON.parse(data.toString());
+            const result = request.method === "tools/list" ? { tools }
+                : { content: [{ type: "text", text: "view" }], isError: false };
+            browser.send(JSON.stringify({ type: "result", generation, id: request.id, result }));
+        });
         await client.close();
-        await connect();
-        const incoming = once(browser, "message");
-        const result = client.callTool({ name: "relay_probe" });
-        const request = JSON.parse((await incoming)[0].toString());
-        browser.send(JSON.stringify({
-            type: "result",
-            id: request.id,
-            result: { nonce: request.id, clientType: "test", documentViewId: "view", receivedAt: "now" }
-        }));
-        assert.match((await result).content[0].text, /"documentViewId":"view"/);
+        await connect(/^view$/);
+        assert.deepEqual((await client.listTools()).tools.map(tool => tool.name), ["read_document"]);
     });
 
     it("rejects local connections without the private token", async () => {
@@ -178,7 +187,6 @@ describe("development MCP connection", function () {
         socket.write(`${"0".repeat(64)}\n`);
         await once(socket, "close");
         await connect();
-        assert.deepEqual((await client.listTools()).tools.map(tool => tool.name), ["relay_probe"]);
     });
 
     it("removes its connection state when stopped", async () => {
@@ -193,7 +201,6 @@ describe("development MCP connection", function () {
         const [name] = await fs.readdir(directory);
         await fs.writeFile(path.join(directory, name.replace(/-\d+\.json$/, "-2147483647.json")), "{}");
         await connect();
-        assert.deepEqual((await client.listTools()).tools.map(tool => tool.name), ["relay_probe"]);
     });
 
     it("refuses a second server for the same project, says where the first runs, and exits", async () => {
@@ -247,10 +254,10 @@ describe("development MCP connection", function () {
     it("keeps the MCP client connected while the development server restarts", async () => {
         await connect();
         await stopServer(server);
-        await waitForTools([]);
-        await assert.rejects(client.callTool({ name: "relay_probe" }), /No development server is running/);
+        await waitForRelay(noServer);
+        assert.deepEqual((await client.listTools()).tools, []);
         ({ child: server, url } = await startServer(root));
-        await waitForTools(["relay_probe"]);
+        await waitForRelay();
     });
 
     it("waits for a development server that starts after the MCP client", async () => {
@@ -264,8 +271,9 @@ describe("development MCP connection", function () {
         client = new Client({ name: "development-test", version: "1" });
         await client.connect(transport);
         assert.deepEqual((await client.listTools()).tools, []);
+        await assert.rejects(client.callTool({ name: "read_document" }), noServer);
         ({ child: server, url } = await startServer(root));
-        await waitForTools(["relay_probe"]);
+        await waitForRelay();
     });
 
     it("reports status, pairs and stops from another terminal", async () => {

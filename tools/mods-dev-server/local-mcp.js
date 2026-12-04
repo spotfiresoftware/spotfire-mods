@@ -427,8 +427,6 @@ function attach(root) {
     function answerOffline(message) {
         const empty = {
             "tools/list": { tools: [] },
-            "resources/list": { resources: [] },
-            "resources/templates/list": { resourceTemplates: [] },
             "ping": {}
         };
         if (Object.hasOwn(empty, message.method)) {
@@ -453,8 +451,8 @@ function attach(root) {
             send({
                 jsonrpc: "2.0", id: message.id, result: {
                     protocolVersion: SUPPORTED_PROTOCOL_VERSIONS.includes(requested) ? requested : LATEST_PROTOCOL_VERSION,
-                    capabilities: { resources: {}, tools: { listChanged: true } },
-                    serverInfo: { name: "spotfire-mods-relay", version: "1" }
+                    capabilities: { tools: { listChanged: true } },
+                    serverInfo: { name: "spotfire-mods-dev-server", version: require("./package.json").version }
                 }
             });
             void connect();

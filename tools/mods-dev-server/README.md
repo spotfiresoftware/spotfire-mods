@@ -44,10 +44,9 @@ modsDevServer.start({root: "./dist"});
 The experimental `mods-dev-server-mcp` entrypoint reserves stdout for MCP JSON-RPC
 and sends all server diagnostics to stderr. The existing CLI, HTTP endpoints and
 live-reload protocol are unchanged.
-Startup discovery exposes the diagnostic resource and `relay_probe` tool, with
-no resource templates. After pairing a rebuilt
-Spotfire client using protocol version 2, tool discovery also lists that
-document view's direct C# tools. Version 1 clients remain diagnostic-only.
+Until Spotfire is paired, tool discovery lists no tools. After pairing a
+Spotfire client using relay protocol version 2, tool discovery lists that
+document view's direct C# tools. Version 1 clients get no document tools.
 Direct tools require no AI conversation; existing license and permission gates
 still apply. When the paired view has Ask Spotfire available, `ask_spotfire`
 delegates a `message` to that assistant and waits for its response. The result
@@ -125,12 +124,13 @@ cancellation, not rollback; check a mutation's outcome before retrying.
 
 1. Start the development command. Its terminal output contains a fresh
    `http://127.0.0.1:<port>/#<key>` connection URL. Allow the configured MCP server to start if prompted.
-2. In a **spike-enabled** Spotfire client, open Mods development and connect to
-   that URL. Keep the key private. No manifest or AI configuration is required.
-3. Read the MCP resource `spotfire-relay://spike/probe`. It returns a nonce,
-   client type, opaque document-webview ID and UTC timestamp produced by C#.
-   If the host's resource browser is unavailable, invoke `relay_probe` with no
-   arguments instead; it returns the same receipt without modifying the analysis.
+2. In a Spotfire client with the Mods development relay (for example one built
+   from the sf-engr-dxp branch `dev/SPOT-4580-relay-undo`), open Mods development
+   and connect to that URL. Keep the key private. No manifest or AI configuration
+   is required.
+3. The analysis's Spotfire tools appear in the agent's tool list; the server tells
+   the MCP client that its tools changed. Call a read-only one, such as
+   `get_mod_status`, to check the round trip without modifying the analysis.
 
 The relay binds to loopback and accepts one paired analysis at a time. Requests
 fail explicitly when no analysis is attached, on backend failure, after timeout,
@@ -141,7 +141,7 @@ an expired unused URL.
 
 ### One development connection
 
-Current spike-enabled clients discover the server through `GET /@spotfire/api/info`.
+Spotfire clients with the Mods development relay discover the server through `GET /@spotfire/api/info`.
 Normal mode advertises `capabilities.developmentConnection: 1`; MCP mode also
 advertises `capabilities.mcpRelay: 2`. Older clients continue to use ordinary
 manifest serving, snapshots and literal `reload` messages on `/live-reload`.

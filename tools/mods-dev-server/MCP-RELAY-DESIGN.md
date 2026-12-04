@@ -1,5 +1,7 @@
 # Mods development server and MCP relay
 
+Historical: the spike's diagnostic probe described here was removed on 4 Dec 2026.
+
 Status: transport spike verified on 2026-11-13; direct-tool routing implemented
 and automatically tested; real tools and unified mod development verified in
 rebuilt Analyst and a local native Web Player worker on 2026-11-14.

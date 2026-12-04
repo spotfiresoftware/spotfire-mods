@@ -14,13 +14,13 @@ const fs = require("node:fs");
 const { parseArgs } = require("node:util");
 const { Server } = require("@modelcontextprotocol/sdk/server/index.js");
 const { StdioServerTransport } = require("@modelcontextprotocol/sdk/server/stdio.js");
-const { ListResourcesRequestSchema, ListResourceTemplatesRequestSchema, ListToolsRequestSchema, ListToolsResultSchema, CallToolRequestSchema, CallToolResultSchema, ReadResourceRequestSchema, McpError, ErrorCode } = require("@modelcontextprotocol/sdk/types.js");
+const { ListToolsRequestSchema, ListToolsResultSchema, CallToolRequestSchema, CallToolResultSchema, McpError, ErrorCode } = require("@modelcontextprotocol/sdk/types.js");
 const { WebSocketServer, WebSocket } = require("ws");
 const devServer = require("./server");
 const localMcp = require("./local-mcp");
 const { spawn } = require("node:child_process");
 
-const resourceUri = "spotfire-relay://spike/probe";
+const { version } = require("./package.json");
 const logger = new Console({ stdout: process.stderr, stderr: process.stderr });
 const pairingLifetime = 5 * 60 * 1000;
 
@@ -120,7 +120,7 @@ async function main() {
     let target;
     /** @type {string | undefined} */
     let generation;
-    /** @type {Map<string, {socket: import("ws").WebSocket, generation?: string, method?: string, resolve: (value: unknown) => void, reject: (error: Error) => void, timer: NodeJS.Timeout}>} */
+    /** @type {Map<string, {socket: import("ws").WebSocket, generation?: string, method: string, resolve: (value: unknown) => void, reject: (error: Error) => void, timer: NodeJS.Timeout}>} */
     const pending = new Map();
     /** @type {Set<Server>} */
     const clients = new Set();
@@ -391,15 +391,7 @@ async function main() {
             pending.delete(message.id);
             if (message.type === "error") {
                 call.reject(new Error(typeof message.error === "string" ? message.error : "C# relay request failed."));
-            } else if (call.method && message.type === "result"
-                && message.result && typeof message.result === "object") {
-                call.resolve(message.result);
-            } else if (!call.method && message.type === "result"
-                && message.result?.nonce === message.id
-                && typeof message.result.clientType === "string"
-                && typeof message.result.documentViewId === "string"
-                && typeof message.result.receivedAt === "string") {
-                logger.log("C# probe completed: %s", message.id);
+            } else if (message.type === "result" && message.result && typeof message.result === "object") {
                 call.resolve(message.result);
             } else {
                 call.reject(new Error("Invalid C# relay response."));
@@ -413,8 +405,8 @@ async function main() {
     /** @param {StdioServerTransport} transport */
     async function connectClient(transport) {
         const mcp = new Server(
-            { name: "spotfire-mods-relay-spike", version: "0.1.0" },
-            { capabilities: { resources: {}, tools: { listChanged: true } } }
+            { name: "spotfire-mods-dev-server", version },
+            { capabilities: { tools: { listChanged: true } } }
         );
         mcp.onclose = () => {
             clients.delete(mcp);
@@ -427,51 +419,24 @@ async function main() {
         };
         mcp.onerror = error => logger.error("MCP transport error:", error.message);
         clients.add(mcp);
-        mcp.setRequestHandler(ListResourceTemplatesRequestSchema, async () => ({ resourceTemplates: [] }));
         mcp.setRequestHandler(ListToolsRequestSchema, async (_request, extra) => {
             const listed = generation
                 ? ListToolsResultSchema.parse(await forward("tools/list", {}, extra.signal)).tools : [];
             const documentTools = generation ? offered(listed) : [];
-            if (documentTools.some(tool => tool.name === "relay_probe" || tool.name === endTestTool.name)) {
+            if (documentTools.some(tool => tool.name === endTestTool.name)) {
                 throw new McpError(ErrorCode.InternalError, "Document catalogue uses a name reserved by the relay.");
             }
-            return { tools: [...documentTools, ...(testsAvailable ? [endTestTool] : []), {
-                name: "relay_probe",
-                description: "Diagnostic spike only: send a nonce through the paired Spotfire browser to C# and return its receipt. Does not modify the analysis.",
-                inputSchema: { type: "object", properties: {}, additionalProperties: false },
-                annotations: { readOnlyHint: true, destructiveHint: false }
-            }] };
-        });
-        mcp.setRequestHandler(ListResourcesRequestSchema, async () => ({
-            resources: [{
-                uri: resourceUri, name: "Spotfire relay probe",
-                description: "Spike only: round trip through the browser to the C# backend.",
-                mimeType: "application/json"
-            }]
-        }));
-        mcp.setRequestHandler(ReadResourceRequestSchema, async (request, extra) => {
-            if (request.params.uri !== resourceUri) {
-                throw new McpError(ErrorCode.InvalidParams, "Unknown relay resource.");
-            }
-            const text = await probe(extra.signal);
-            return { contents: [{ uri: resourceUri, mimeType: "application/json", text }] };
+            return { tools: [...documentTools, ...(testsAvailable ? [endTestTool] : [])] };
         });
         mcp.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
             if (request.params.name === endTestTool.name) {
                 return endTestResult(await endTest("the agent ended it"));
             }
-            if (request.params.name !== "relay_probe") {
-                await checkCall(request.params.name, extra.signal);
-                if (request.params.name === undoTools.ask && testsAvailable) {
-                    return await askAsTest(request.params, mcp, extra.signal);
-                }
-                return CallToolResultSchema.parse(await forward("tools/call", request.params, extra.signal));
+            await checkCall(request.params.name, extra.signal);
+            if (request.params.name === undoTools.ask && testsAvailable) {
+                return await askAsTest(request.params, mcp, extra.signal);
             }
-            if (Object.keys(request.params.arguments || {}).length !== 0) {
-                throw new McpError(ErrorCode.InvalidParams, "Expected relay_probe with no arguments.");
-            }
-            const text = await probe(extra.signal);
-            return { content: [{ type: "text", text }] };
+            return CallToolResultSchema.parse(await forward("tools/call", request.params, extra.signal));
         });
         try {
             await mcp.connect(transport);
@@ -479,11 +444,6 @@ async function main() {
             clients.delete(mcp);
             throw error;
         }
-    }
-
-    /** @param {AbortSignal} signal */
-    async function probe(signal) {
-        return JSON.stringify(await forward(undefined, {}, signal));
     }
 
     /**
@@ -671,7 +631,7 @@ async function main() {
     let queued = 0;
 
     /**
-     * @param {string | undefined} method
+     * @param {string} method
      * @param {Record<string, unknown>} params
      * @param {AbortSignal} signal
      * @returns {Promise<unknown>}
@@ -680,7 +640,7 @@ async function main() {
         if (!target || target.readyState !== WebSocket.OPEN) {
             throw new McpError(ErrorCode.InternalError, "No Spotfire analysis is connected.");
         }
-        if (method && !generation) {
+        if (!generation) {
             throw new McpError(ErrorCode.InternalError, "Reconnect Spotfire using relay protocol version 2 for document tools.");
         }
         if (signal.aborted) {
@@ -715,7 +675,7 @@ async function main() {
     }
 
     /**
-     * @param {string | undefined} method
+     * @param {string} method
      * @param {Record<string, unknown>} params
      * @param {AbortSignal} signal
      * @returns {Promise<unknown>}
@@ -725,17 +685,15 @@ async function main() {
         if (!socket || socket.readyState !== WebSocket.OPEN) {
             throw new McpError(ErrorCode.InternalError, "No Spotfire analysis is connected.");
         }
-        if (method && !generation) {
+        if (!generation) {
             throw new McpError(ErrorCode.InternalError, "Reconnect Spotfire using relay protocol version 2 for document tools.");
         }
         if (signal.aborted) {
             throw new McpError(ErrorCode.InternalError, "Relay request already cancelled.");
         }
         const nonce = randomUUID();
-        const attachment = method ? generation : undefined;
-        const message = JSON.stringify(method
-            ? { type: "request", generation: attachment, id: nonce, method, params }
-            : { type: "probe", id: nonce, nonce });
+        const attachment = generation;
+        const message = JSON.stringify({ type: "request", generation: attachment, id: nonce, method, params });
         if (Buffer.byteLength(message) > 64 * 1024) {
             throw new McpError(ErrorCode.InvalidParams, "Relay request exceeds 64 KiB.");
         }
@@ -749,7 +707,7 @@ async function main() {
                 }
                 clearTimeout(pending.get(nonce)?.timer);
                 pending.delete(nonce);
-                if (attachment && socket.readyState === WebSocket.OPEN) {
+                if (socket.readyState === WebSocket.OPEN) {
                     socket.send(JSON.stringify({ type: "cancel", generation: attachment, id: nonce }));
                 }
                 reject(new Error(message));
@@ -758,10 +716,10 @@ async function main() {
             abort = () => finishWithError("Relay request cancelled; mutation outcome must be checked before retrying.");
             pending.set(nonce, { socket, generation: attachment, method, resolve, reject, timer });
             signal.addEventListener("abort", abort, { once: true });
-            logger.log("Relaying %s: %s", method || "probe", nonce);
+            logger.log("Relaying %s: %s", method, nonce);
             socket.send(message, error => {
                 if (error) {
-                    finishWithError("Could not send relay probe.");
+                    finishWithError("Could not send the relay request.");
                 }
             });
         }).finally(() => signal.removeEventListener("abort", abort));
