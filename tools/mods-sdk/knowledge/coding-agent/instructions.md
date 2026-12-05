@@ -41,9 +41,10 @@ client for the relay): its tools change the user's analysis, and the user approv
    If you can't read the line `npm run dev` printed, or it is more than five minutes old, run `npm run dev:pair`: it
    prints a new one and puts it on the user's clipboard. **Show the URL with its key in your message**: that is how the
    user pairs, and it works only on this machine, once, for five minutes. Keep it out of files, commits and scripts.
-   Questions the analysis can't answer (a business rule, a threshold) may go in the same message; keep those about the
-   data for after you've looked. Then **end your turn and wait** for the answer: don't write the BRD, read docs or
-   write code meanwhile.
+   In the same message, ask what only the user can define: each business term or rule in the request that changes a
+   figure or what is built ("underperforming", "the way finance reports it", "our year", a threshold). Keep questions
+   about which tables and columns to use for after you've looked. Then **end your turn and wait** for the answer:
+   don't write the BRD, read docs or write code meanwhile.
 3. **Find the Spotfire tools.** The coding client runs the project's `spotfire` MCP server (`.mcp.json`); it attaches
    to this project's development server by itself whenever that runs, and Spotfire's tools appear once Spotfire is
    paired. They include `connect_mod` and `run_verification`; if you don't see them, search your available tools for
@@ -77,7 +78,10 @@ For **every** request, once connected to Spotfire (above), and before writing co
    what is built or a figure, is a question for the user: ask all of them in one message, end your turn and wait. Don't
    ask what you can find out from the analysis. When the answer is one of the analysis's tables, columns or values,
    offer those as choices and say which you would pick, e.g. "Which column is the asset's status: `Status`
-   (Producing, Shut-in, Sold) or `WellState` (Active, Idle)? I'd use `Status` and count only Producing." Decide
+   (Producing, Shut-in, Sold) or `WellState` (Active, Idle)? I'd use `Status` and count only Producing." **Looking at
+   the data doesn't settle a business term or rule the user used** ("underperforming", "the way finance reports it",
+   "our year"): the data shows the candidates, not which one the business means. If the user hasn't defined it yet,
+   ask, offering the candidates as choices with your pick, and wait; don't record your pick as an assumption. Decide
    everything else yourself and write it in the BRD as an assumption the user can correct.
 3. **TDD.md:** write or update the parts, which part meets each requirement, the data requirements (the role of each
    table and column the scripts take as parameters), and the computations. The skill `spotfire-mod-design` turns the
