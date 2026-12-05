@@ -1,7 +1,7 @@
 # BRD: <what the user wants, in a few words>
 
 The business requirements, in the words of the people who asked. No code, no Spotfire API, no table or column names
-of one analysis: describe the data by what it holds ("monthly production per asset"). Keep it to about a page.
+of one analysis: describe the data by what it holds ("weekly sales per store"). Keep it to about a page.
 
 ## Goal
 
@@ -15,8 +15,9 @@ of one analysis: describe the data by what it holds ("monthly production per ass
 
 ## Requirements
 
-<Numbered, one per line, each one testable: someone could check it is met. Include what the user said in passing:
-"asking again must not add a second chart", "it has to work on our colleagues' data too".>
+<Numbered, one per line, each one testable: someone could check it is met. Include what the user said in passing,
+e.g. a constraint in a side remark ("and keep the old ones"), or that it must also work where the data is named or
+shaped differently.>
 
 - **R1** <…>
 - **R2** <…>

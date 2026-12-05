@@ -1,5 +1,5 @@
-# copilot-pointer-v2: the pointer files with business terms asked even after looking at the data
-# (insight-skills-v6.4b-pointer-2026-12-05), on the brd-v1 dev tasks only, 3 trials = 12 runs. One arm: compared with
+# copilot-pointer-v2: the pointer files with business terms asked even after looking at the data, and no task wording in the
+# knowledge (insight-skills-v6.4b-pointer-2026-12-05, see its VARIANT.md), on the brd-v1 dev tasks only, 3 trials = 12 runs. One arm: compared with
 # the v6.3-sdk results of copilot-pointer-20261204b (asset-review, field-trend-grain, operator-two-tables) and
 # copilot-pointer-rerun-20261204 (underperformers): 5/12. Same snapshots, Spotfire build, agent, judge and simulated user
 # (classifier of a0b73853) as those. The regression set stands from copilot-pointer-20261204b (pointer 11/12): the change

@@ -1,16 +1,19 @@
 # insight-skills-v6.4b-pointer-2026-12-05
 
 `insight-skills-v6.4-pointer-2026-12-04` (the test release's coding-agent files: short `AGENTS.md` pointing to
-`node_modules/@spotfire/mods-sdk/knowledge/coding-agent/instructions.md`, with "Connect to Spotfire first") with one
-change, from FINDINGS-2026-12-05: after looking at the data, the pointer agent settled business terms itself (asked for
-the rule only the user knows in 3 of 12 brd-v1 dev runs, v6.3-sdk 5 of 12).
+`node_modules/@spotfire/mods-sdk/knowledge/coding-agent/instructions.md`, with "Connect to Spotfire first") with two
+changes:
 
-- **Connect to Spotfire first, step 2:** the pairing message asks what only the user can define: each business term or
-  rule in the request that changes a figure or what is built ("underperforming", "the way finance reports it", "our
-  year", a threshold). Questions about which tables and columns to use come after looking.
-- **Open questions:** looking at the data doesn't settle a business term or rule the user used; the data shows the
-  candidates, not which one the business means. Ask, offering the candidates as choices with a pick, and wait; don't
-  record the pick as an assumption.
-- `instructions-visualization.md`: the same in one clause.
+- **Business terms are asked even after looking at the data** (FINDINGS-2026-12-05: the pointer agent settled them
+  itself, asking for the rule only the user knows in 3 of 12 brd-v1 dev runs, v6.3-sdk 5 of 12). The pairing message
+  asks each term or rule whose meaning is the business's own choice and changes a figure, by a test that applies to any
+  wording ("would two analysts at the company, given the same data, compute the same figure from it?"). "Open
+  questions": the data shows the candidates, not which one the business means; ask with choices and a pick, and wait.
+  `instructions-visualization.md`: the same in one clause.
+- **No task wording in the knowledge.** The instructions and templates named no example terms from the evaluation
+  tasks for this, and examples that mirrored the tasks were replaced by other domains' (the column-choice example, the
+  BRD template's data description and in-passing requirements, the requirement report example). These were in
+  v6.3-sdk and in `insight-skills-v6.4-pointer-2026-12-04` too, so the comparison with copilot-pointer's v6.3-sdk
+  results is against a baseline that had them.
 
 `AGENTS.md`, `CLAUDE.md` and `.claude/skills/` are unchanged; `docs/` is `tools/mods-sdk/knowledge` at this change.
