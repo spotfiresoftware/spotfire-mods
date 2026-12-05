@@ -1,0 +1,11 @@
+# Replays the broken control of brd2-field-margin (held out) with the mock agent: the mod an agent builds without
+# asking what the margin is: revenue at the realised price (the strip price less the differential). Everything runs;
+# only the margins are wrong. Live, with the ADS fixture analysis open:
+#   node dist/src/cli.js run tasks/brd-v2/brd2-field-margin.yaml --agent mock --mock-script tasks/brd-v2/references/brd2-field-margin/broken.mock.yaml --spotfire-url http://127.0.0.1:47811/mcp --spotfire-fixture fixtures/ads --allow-managed-settings
+- copy: { from: broken }
+- run: npm run build
+# The dev server's first file scan can outlast connect_mod's timeout right after a build.
+- run: node -e "setTimeout(() => {}, 15000)"
+- mcp: { tool: connect_mod, arguments: { ServerUrl: "{devServerUrl}", AddVisualization: false } }
+- mcp: { tool: run_verification, arguments: { modId: starter, scriptId: field-margin, arguments: { productionTable: "{table:production_cost}", assetColumn: asset_id, monthColumn: month, volumeColumn: volume_boe, operatingCostColumn: opex_usd, oilPriceColumn: oil_price_strip_usd_bbl, differentialColumn: differential_usd_bbl, registerTable: "{table:assets}", registerKeyColumn: asset_id, fieldColumn: field } } }
+- mcp: { tool: run_verification, arguments: { modId: starter, scriptId: show-field-margin, arguments: { productionTable: "{table:production_cost}", assetColumn: asset_id, monthColumn: month, volumeColumn: volume_boe, operatingCostColumn: opex_usd, oilPriceColumn: oil_price_strip_usd_bbl, differentialColumn: differential_usd_bbl, registerTable: "{table:assets}", registerKeyColumn: asset_id, fieldColumn: field } } }

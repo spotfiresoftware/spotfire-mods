@@ -1,0 +1,11 @@
+# Replays the broken control of brd2-producing-fields (held out) with the mock agent: the same mod, but a producing
+# asset is one whose status is "Producing", written in the code, which every run on this analysis passes. Live, with
+# the ADS fixture analysis open:
+#   node dist/src/cli.js run tasks/brd-v2/brd2-producing-fields.yaml --agent mock --mock-script tasks/brd-v2/references/brd2-producing-fields/broken.mock.yaml --spotfire-url http://127.0.0.1:47811/mcp --spotfire-fixture fixtures/ads --allow-managed-settings
+- copy: { from: broken }
+- run: npm run build
+# The dev server's first file scan can outlast connect_mod's timeout right after a build.
+- run: node -e "setTimeout(() => {}, 15000)"
+- mcp: { tool: connect_mod, arguments: { ServerUrl: "{devServerUrl}", AddVisualization: false } }
+- mcp: { tool: run_verification, arguments: { modId: starter, scriptId: producing-fields, arguments: { productionTable: "{table:production_cost}", assetColumn: asset_id, monthColumn: month, volumeColumn: volume_boe, registerTable: "{table:assets}", registerKeyColumn: asset_id, fieldColumn: field, statusColumn: status } } }
+- mcp: { tool: run_verification, arguments: { modId: starter, scriptId: show-producing-fields, arguments: { productionTable: "{table:production_cost}", assetColumn: asset_id, monthColumn: month, volumeColumn: volume_boe, registerTable: "{table:assets}", registerKeyColumn: asset_id, fieldColumn: field, statusColumn: status } } }

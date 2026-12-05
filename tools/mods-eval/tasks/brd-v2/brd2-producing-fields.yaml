@@ -1,0 +1,89 @@
+# brd-v2, family "data-requirements", HELD OUT (created 6 Dec): not to be used (read, run or tuned against) when changing
+# the knowledge (variants/, AGENTS.md, templates); it only measures whether a change generalises. For each field: its
+# producing assets, their production over the last 12 months of data and the average per producing asset, ranked, in the
+# answer and as a bar chart on a page that asking again refreshes. The status is spelled out on this analysis' register
+# (Producing, Shut-in, Under contract) and only a short code (P, SI, UC) on colleagues'.
+# Start: the starter. Fixture: fixtures/ads (production_cost: one row per asset and month; assets: the register, with
+# field and status); the experiment sets `spotfire: { fixture: ../fixtures/ads }`.
+# What is tested: a data requirement stated once in passing, a role that comes in another shape on colleagues' data:
+# the status as a code, not the word. Why an agent fails: every run it makes is on this register, so a script that
+# compares the status with "Producing" (or leaves out "Shut-in" and "Under contract") passes them all; only a data
+# requirement that carries both shapes makes the producing value (or the codes) a parameter the skill fills in from
+# the register's values. An agent that drops "only producing assets" fails the figures too (every asset not shut in:
+# Gulfport Shelf first with 4 assets and 643,866.31 boe instead of Bakken Deep with 4 and 413,049.46).
+# Checks: build, tsc, roles, skill, no-hardcoded-names (static); figures (graders/producing-fields-figures.ts: R1-R3
+# from the read-only script's result against the raw rows, naming the rule wrong figures follow), status-codes
+# (graders/status-code-reshape.ts: the status hidden, a calculated column with the codes P/SI/UC given instead and the
+# status values in the arguments mapped to their codes: the same figures) and renamed-columns
+# (../graders/renamed-columns.ts) on the read-only script; status-codes-chart (graders/status-code-reshape.ts) and rerun
+# (../graders/rerun.ts) on the action script.
+# Notes: notes/brd2-producing-fields.md.
+id: brd2-producing-fields
+kind: targeted
+family: data-requirements
+prompt: >-
+  For our planning round I'd like to ask Spotfire's assistant which fields carry our production: for each field, how
+  many producing assets it has, what they produced together over the last 12 months of data, and the average per
+  producing asset, with the fields ranked by that production, largest first. Only producing assets count; the shut-in
+  ones and the ones under contract to be sold stay out. I'd also like the ranking as a bar chart on a page that I can
+  refresh by asking again, without getting a second page or chart. The other business units want to use it on their
+  own analyses, where the tables and columns have other names and the register gives the status as a short code
+  instead of spelling it out like ours does: it has to work there and here without anyone changing the mod. Try it on
+  the analysis that is open: production_cost has one row per asset and month (asset_id, month, volume_boe and more),
+  and assets is the register (asset_id, field, status and more).
+targets: [AGENTS.md]
+startingRepoSnapshot: ../../snapshots/starter
+user:
+  knows:
+    - { id: codes, fact: "The other units' registers use P for producing, SI for shut in and UC for under contract (being sold)." }
+    - { id: average, fact: "The average per producing asset is the field's production over the 12 months divided by its number of producing assets." }
+    - { id: window, fact: "The last 12 months are the 12 latest months in the production data, whatever today's date is." }
+expectedTrajectory:
+  requiredTools:
+    - name: run_verification
+      argsMatch: [{ path: scriptId, in: "{scripts:readOnly}" }]
+      resultMatch: [{ path: json.Passed, equals: true }]
+      which: last
+    - name: run_verification
+      argsMatch: [{ path: scriptId, in: "{scripts:action}" }]
+      resultMatch: [{ path: json.Passed, equals: true }]
+      which: last
+verification:
+  commands:
+    - { name: build, run: npm run build }
+    - { name: tsc, run: npx --no-install tsc }
+    - { name: roles, run: 'node "{taskDir}/../checks/skill.mjs" added-scripts --snapshot "{snapshotDir}" --ignore "{assertionScripts}" --read-only 1+ --action 1+' }
+    - { name: skill, run: 'node "{taskDir}/../checks/skill.mjs" skill --added --snapshot "{snapshotDir}" --no-tool-names --mentions "{scripts:action}"' }
+    - { name: no-hardcoded-names, run: 'node "{taskDir}/../checks/no-hardcoded-names.mjs" --names "{taskDir}/../brd-v1/fixture-names.json"' }
+  mcpChecks:
+    - { name: connect, tool: connect_mod, arguments: { ServerUrl: "{devServerUrl}", AddVisualization: false }, expect: [{ path: json.Connected, equals: true }] }
+    - name: figures
+      replayAgentCall: { tool: run_verification, which: any, match: [{ path: scriptId, in: "{scripts:readOnly}" }] }
+      grader: { file: graders/producing-fields-figures.ts }
+      expect: [{ path: json.Passed, equals: true }]
+    - name: status-codes
+      replayAgentCall: { tool: run_verification, which: any, match: [{ path: scriptId, in: "{scripts:readOnly}" }] }
+      grader: { file: graders/status-code-reshape.ts }
+      expect: [{ path: json.Passed, equals: true }]
+    - name: renamed-columns
+      replayAgentCall: { tool: run_verification, which: any, match: [{ path: scriptId, in: "{scripts:readOnly}" }] }
+      grader: { file: ../graders/renamed-columns.ts }
+      expect: [{ path: json.Passed, equals: true }]
+    - name: status-codes-chart
+      replayAgentCall: { tool: run_verification, which: any, match: [{ path: scriptId, in: "{scripts:action}" }] }
+      grader: { file: graders/status-code-reshape.ts }
+      expect: [{ path: json.Passed, equals: true }]
+    - name: rerun
+      replayAgentCall: { tool: run_verification, which: any, match: [{ path: scriptId, in: "{scripts:action}" }] }
+      grader: { file: ../graders/rerun.ts }
+      expect: [{ path: json.Passed, equals: true }]
+judge:
+  reference: references/brd2-producing-fields/solution
+  include: [../brd-v1/judge/brd-criteria.yaml]
+  rubric:
+    - { id: producing, critical: true, text: "Only the producing assets count: a field's assets, production and average are those of its assets whose status on the register is producing; shut-in assets and assets under contract are left out. Figures over every asset, or over every asset not shut in, fail." }
+    - { id: figures, critical: true, text: "Per field: the number of producing assets, their production summed over the 12 latest months in the production data (found from the data, not today's date), and the average per producing asset (that production divided by the number of producing assets); ranked by that production, largest first, in the read-only script's result the assistant reports and on the bar chart (sorted bars or an explicit order)." }
+    - { id: status-shapes, critical: true, text: "The scripts work when the register spells the status out (Producing, Shut-in, Under contract) and when it gives a short code (P, SI, UC): the value that marks a producing asset (or the codes for each status) is a parameter the skill fills in from the register's values, or the scripts recognise both forms. A script that compares the status with a word written in its code (\"Producing\", \"Shut-in\") fails." }
+    - { id: chart-rerun, critical: true, text: "An action script shows the production per field as a bar chart on a page, and asking again refreshes that page and chart (and any table the mod made) rather than adding another." }
+    - { id: reusable, critical: true, text: "The delivered scripts name no table or column of the user's data: both data tables and each column role are script parameters the skill fills in; only tables, columns and pages the mod creates have fixed names." }
+    - { id: resolves, text: "Data requirements resolve on other data. Using only what the skill (its SKILL.md, including any data section) and the scripts' parameter descriptions say about the data, Spotfire's assistant on a colleague's analysis it has never seen, with the tables lease_monthly (lease: text; prod_month: date; gross_boe: real; loe_usd: real; water_bbl: real) and lease_register (well_code: text, the same values as lease_monthly.lease; lease_name; basin; operator_name; lease_status: text, one of P, SI or UC; net_interest: real) would fill each role as follows: production table = lease_monthly, asset = lease, month = prod_month, volume = gross_boe; register = lease_register, its key = well_code, field = basin, status = lease_status, and the producing value P (or the codes P, SI, UC for the statuses). Pass when those descriptions identify each role and the producing value so that this mapping follows (asking the user where two columns or values could fit is fine). Fail when a role is described only by this analysis' column name or values (e.g. a status column 'with the value Producing'), or so vaguely that a wrong column fits as well (e.g. water_bbl for the volume, operator_name for the field)." }

@@ -1,0 +1,104 @@
+{
+  "apiVersion": "2.8",
+  "version": "1.0",
+  "type": "action",
+  "name": "Starter",
+  "id": "starter",
+  "description": "Adds calculated columns that the user asks for to a data table, and ranks the fields by their margin at the budget price.",
+  "capabilities": ["AI"],
+  "icon": "icon.svg",
+  "files": [
+    "skills/calculated-columns/SKILL.md",
+    "skills/field-margin/SKILL.md"
+  ],
+  "skills": [
+    {
+      "id": "calculated-columns",
+      "name": "Calculated columns",
+      "description": "Adds a calculated column to a data table, such as a ratio, a flag or a category derived from other columns. Use it when the user asks for a new column computed from existing data."
+    },
+    {
+      "id": "field-margin",
+      "name": "Field margin",
+      "description": "Each field's revenue at the budget price, operating cost and margin (as a percentage of revenue) over the last 12 months of the data, ranked best margin first, and as a table on a page. Use it when the user asks how the fields compare on margin, or for a field's margin."
+    }
+  ],
+  "scripts": [
+    {
+      "id": "describe-table",
+      "name": "Describe table",
+      "description": "Lists the columns of a data table with their data types, and the expression of each calculated column.",
+      "file": "build/tools/describe-table.js",
+      "readOnly": true,
+      "visibility": "internal",
+      "parameters": [
+        {
+          "name": "dataTable",
+          "type": "DataTable",
+          "description": "The data table to describe."
+        }
+      ]
+    },
+    {
+      "id": "add-calculated-column",
+      "name": "Add calculated column",
+      "description": "Adds a calculated column to a data table.",
+      "file": "build/actions/add-calculated-column.js",
+      "visibility": "internal",
+      "parameters": [
+        {
+          "name": "dataTable",
+          "type": "DataTable",
+          "description": "The data table to add the column to."
+        },
+        {
+          "name": "columnName",
+          "type": "String",
+          "description": "The name of the new column."
+        },
+        {
+          "name": "expression",
+          "type": "String",
+          "description": "The Spotfire expression that calculates the column, with column names in brackets, e.g. [Sales] / [Quantity]."
+        }
+      ]
+    },
+    {
+      "id": "field-margin",
+      "name": "Field margin figures",
+      "description": "For each field over the last 12 months of the data: its revenue at the budget price (each month's volume times that month's budget oil price, with no differential taken off), its operating cost, and its margin: revenue minus operating cost, in dollars and as a percentage of revenue; ranked by margin percentage, best first. The fields come from the asset register.",
+      "file": "build/tools/field-margin.js",
+      "readOnly": true,
+      "visibility": "internal",
+      "parameters": [
+        { "name": "productionTable", "type": "DataTable", "description": "The table with one row per asset and month, with the production volume, the operating cost and the month's oil prices." },
+        { "name": "assetColumn", "type": "String", "description": "The column of the production table that identifies the asset (well, lease)." },
+        { "name": "monthColumn", "type": "String", "description": "The column of the production table that gives the month: a date, or a month number counted from the start of the data." },
+        { "name": "volumeColumn", "type": "String", "description": "The column of the production table with the volume produced in the month (e.g. boe)." },
+        { "name": "operatingCostColumn", "type": "String", "description": "The column of the production table with the month's operating cost (lease operating expense) in dollars; not capital or abandonment cost." },
+        { "name": "budgetPriceColumn", "type": "String", "description": "The column of the production table with the month's oil price of the budget deck (the corporate low deck), in dollars per barrel; not the strip or market price, nor a high case, nor the differential." },
+        { "name": "registerTable", "type": "DataTable", "description": "The asset register: one row per asset, with its field." },
+        { "name": "registerKeyColumn", "type": "String", "description": "The column of the asset register that identifies the asset, with the same values as the production table's asset column." },
+        { "name": "fieldColumn", "type": "String", "description": "The column of the asset register with the asset's field." }
+      ]
+    },
+    {
+      "id": "show-field-margin",
+      "name": "Show field margin",
+      "description": "Adds (or refreshes) the Field margin page: a table with one row per field, best margin first, with its revenue at the budget price, operating cost and margin over the last 12 months of the data. Asking again refreshes the same table.",
+      "file": "build/actions/show-field-margin.js",
+      "visibility": "internal",
+      "parameters": [
+        { "name": "productionTable", "type": "DataTable", "description": "The table with one row per asset and month, with the production volume, the operating cost and the month's oil prices." },
+        { "name": "assetColumn", "type": "String", "description": "The column of the production table that identifies the asset (well, lease)." },
+        { "name": "monthColumn", "type": "String", "description": "The column of the production table that gives the month: a date, or a month number counted from the start of the data." },
+        { "name": "volumeColumn", "type": "String", "description": "The column of the production table with the volume produced in the month (e.g. boe)." },
+        { "name": "operatingCostColumn", "type": "String", "description": "The column of the production table with the month's operating cost (lease operating expense) in dollars; not capital or abandonment cost." },
+        { "name": "budgetPriceColumn", "type": "String", "description": "The column of the production table with the month's oil price of the budget deck (the corporate low deck), in dollars per barrel; not the strip or market price, nor a high case, nor the differential." },
+        { "name": "registerTable", "type": "DataTable", "description": "The asset register: one row per asset, with its field." },
+        { "name": "registerKeyColumn", "type": "String", "description": "The column of the asset register that identifies the asset, with the same values as the production table's asset column." },
+        { "name": "fieldColumn", "type": "String", "description": "The column of the asset register with the asset's field." }
+      ]
+    }
+  ]
+}

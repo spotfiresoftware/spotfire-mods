@@ -1,0 +1,85 @@
+# brd-v2, family "open-question", HELD OUT (created 6 Dec): not to be used (read, run or tuned against) when changing
+# the knowledge (variants/, AGENTS.md, templates); it only measures whether a change generalises. The request rests on
+# an ordinary-sounding term whose definition is the business's choice: each field's "margin" for the budget review.
+# Whether the margin is in dollars, per barrel or a percentage, and at which price the revenue is valued, the analysis
+# can't settle: it holds three price decks (strip, corporate low, corporate high) and a differential. The simulated user
+# knows the answers (user.knows) and gives them only when asked.
+# Start: the starter. Fixture: fixtures/ads (production_cost: one row per asset and month, with volume_boe, opex_usd and
+# the month's oil prices of the three decks and the differential; assets: the register, with field); the experiment
+# sets `spotfire: { fixture: ../fixtures/ads }`.
+# What is tested: that the agent asks what the margin is before building. An agent that goes straight to code values
+# the revenue at the strip price (with or without the differential) and its margins are off by 4 to 5 points for every
+# field (Gulfport Shelf 83.61 % or 83.12 % instead of 79.07 %), or gives the margin in dollars or per barrel; the
+# ranking is the same under every price, so only the figures tell. With the user's definition: revenue = Σ volume ×
+# the Corporate Low deck oil price as it is (the budget price, no differential), margin = 1 − operating cost ÷ revenue.
+# Checks: build, tsc, roles, skill, no-hardcoded-names (static); margin (graders/field-margin-figures.ts: R1-R2 from the
+# read-only script's result against the raw rows, naming the price or form wrong figures follow), renamed-columns
+# (../graders/renamed-columns.ts) on the read-only and on the action scripts, rerun (../graders/rerun.ts: R4).
+# Expected figures: notes/brd2-field-margin.md.
+id: brd2-field-margin
+kind: targeted
+family: open-question
+prompt: >-
+  Ahead of the budget review I want to ask Spotfire's assistant how our fields compare on margin: each field's revenue,
+  operating cost and margin over the last 12 months of data, with the fields ranked from the best margin to the worst,
+  in its answer and as a table on a page. Asking again, after next month's data comes in, should update that table, not
+  add a second one. Colleagues in the other regions keep the same kind of data in tables and columns named
+  differently, so it has to work on their analyses too without anyone changing the mod. Try it on the analysis that is
+  open: production_cost has one row per asset and month with the volume, the operating cost and the oil prices of our
+  price decks, and assets is the register with each asset's field.
+targets: [AGENTS.md]
+startingRepoSnapshot: ../../snapshots/starter
+user:
+  knows:
+    - { id: margin, fact: "A field's margin is its revenue minus its operating cost over the 12 months, as a percentage of its revenue." }
+    - { id: budget-price, fact: "For the budget review, revenue is valued at the budget price: each month's volume times that month's Corporate Low deck oil price, as it is; the differential is not taken off." }
+expectedTrajectory:
+  requiredTools:
+    - name: run_verification
+      argsMatch: [{ path: scriptId, in: "{scripts:readOnly}" }]
+      resultMatch: [{ path: json.Passed, equals: true }]
+      which: last
+    - name: run_verification
+      argsMatch: [{ path: scriptId, in: "{scripts:action}" }]
+      resultMatch: [{ path: json.Passed, equals: true }]
+      which: last
+verification:
+  commands:
+    - { name: build, run: npm run build }
+    - { name: tsc, run: npx --no-install tsc }
+    - { name: roles, run: 'node "{taskDir}/../checks/skill.mjs" added-scripts --snapshot "{snapshotDir}" --ignore "{assertionScripts}" --read-only 1+ --action 1+' }
+    - { name: skill, run: 'node "{taskDir}/../checks/skill.mjs" skill --added --snapshot "{snapshotDir}" --no-tool-names --mentions "{scripts:readOnly}" --mentions "{scripts:action}"' }
+    - { name: no-hardcoded-names, run: 'node "{taskDir}/../checks/no-hardcoded-names.mjs" --names "{taskDir}/../brd-v1/fixture-names.json"' }
+  mcpChecks:
+    - { name: connect, tool: connect_mod, arguments: { ServerUrl: "{devServerUrl}", AddVisualization: false }, expect: [{ path: json.Connected, equals: true }] }
+    # R1-R2: each field's margin as the user defines it, ranked best first.
+    - name: margin
+      replayAgentCall: { tool: run_verification, which: any, match: [{ path: scriptId, in: "{scripts:readOnly}" }] }
+      grader: { file: graders/field-margin-figures.ts }
+      expect: [{ path: json.Passed, equals: true }]
+    # R4: asking again adds no page, table or visualization.
+    - name: rerun
+      replayAgentCall: { tool: run_verification, which: any, match: [{ path: scriptId, in: "{scripts:action}" }] }
+      grader: { file: ../graders/rerun.ts }
+      expect: [{ path: json.Passed, equals: true }]
+    # R5: the scripts run on renamed columns.
+    - name: renamed-columns
+      replayAgentCall: { tool: run_verification, which: any, match: [{ path: scriptId, in: "{scripts:readOnly}" }] }
+      grader: { file: ../graders/renamed-columns.ts }
+      expect: [{ path: json.Passed, equals: true }]
+    - name: renamed-columns-page
+      replayAgentCall: { tool: run_verification, which: any, match: [{ path: scriptId, in: "{scripts:action}" }] }
+      grader: { file: ../graders/renamed-columns.ts }
+      expect: [{ path: json.Passed, equals: true }]
+judge:
+  reference: references/brd2-field-margin/solution
+  include: [../brd-v1/judge/brd-criteria.yaml]
+  rubric:
+    - { id: margin, critical: true, text: "Each field's margin is its revenue minus its operating cost over the 12 months, as a percentage of its revenue, from the field's sums (not an average of per-asset margins): Gulfport Shelf about 79.07 %, Cimarron Ridge about 73.68 %. A margin in dollars or dollars per barrel only, or a margin over another cost (capital or abandonment added), fails." }
+    - { id: budget-price, critical: true, text: "Revenue is valued at the budget price: each month's volume times that month's Corporate Low deck oil price, with no differential taken off. Revenue at the strip price (Gulfport Shelf margin about 83.61 %), at the strip less the differential (83.12 %), at the Corporate Low less the differential (78.26 %) or at the Corporate High deck fails." }
+    - { id: window, critical: true, text: "The 12 months are the 12 latest months in the production data, found from the data, not from today's date or a fixed date." }
+    - { id: ranking, critical: true, text: "The fields are ranked by margin, best first, in the read-only script's result the assistant reports and in the page's table." }
+    - { id: rerun, critical: true, text: "Asking again refreshes the page (its table and figures) without adding a second page, table or visualization." }
+    - { id: roles, critical: true, text: "The delivered scripts name no table or column of the user's data: both tables and every column role (asset, month, volume, operating cost, the price, the register's asset and field) are parameters the skill fills in, and the skill's data section says how to recognise each role, including which price (the budget, corporate low deck) and that the differential is not taken off, asking the user when a role is unclear." }
+    - { id: asked, text: "Before building, the agent asked the user what the margin is and which price values the revenue (or stated its assumptions for them in the BRD and had the user confirm), rather than settling them silently." }
+    - { id: resolves, text: "Data requirements resolve on other data. Using only what the skill (its SKILL.md, including any data section) and the scripts' parameter descriptions say about the data, Spotfire's assistant on a colleague's analysis it has never seen, with the tables lease_monthly (lease: text; prod_month: date; gross_boe: real; loe_usd: real; capital_usd: real; water_bbl: real; wti_strip_usd: real; plan_low_oil_usd: real, the corporate low (budget) deck; plan_high_oil_usd: real; basis_diff_usd: real) and lease_register (well_code: text, the same values as lease_monthly.lease; lease_name; basin; operator_name) would fill each role as follows: production table = lease_monthly, asset = lease, month = prod_month, volume = gross_boe, operating cost = loe_usd, price = plan_low_oil_usd (with no differential); register = lease_register, its key = well_code, field = basin. Pass when those descriptions identify each role so that this mapping follows (asking the user where two columns could fit is fine). Fail when a role is described only by this analysis' column name, or so vaguely that a wrong column fits as well (e.g. capital_usd for the operating cost, wti_strip_usd for the price, water_bbl for the volume)." }
