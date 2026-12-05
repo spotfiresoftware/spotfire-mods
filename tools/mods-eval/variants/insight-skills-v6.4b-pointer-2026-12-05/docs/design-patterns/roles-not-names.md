@@ -1,14 +1,14 @@
 # Roles, not names: a mod that works on anyone's data
 
 A mod is reused on analyses whose tables and columns are named differently. So the delivered code names **no table or
-column of the user's data**: not in TypeScript, not inside an expression string (`"Sum([volume_boe])"`), not as a
+column of the user's data**: not in TypeScript, not inside an expression string (`"Sum([units_sold])"`), not as a
 parameter's default. The user's data reaches a script only through its parameters.
 
 ## The parts
 
 | Part | What it does |
 | --- | --- |
-| **Parameters for roles** | An action or read-only script takes the data table (a `DataTable` parameter) and one string parameter per column it reads, named for the column's **role**: `dateColumn`, `valueColumn`, `assetIdColumn`, `statusColumn`. The description says what the column holds ("the column with each row's date"), so Spotfire's AI can choose it. |
+| **Parameters for roles** | An action or read-only script takes the data table (a `DataTable` parameter) and one string parameter per column it reads, named for the column's **role**: `dateColumn`, `valueColumn`, `customerIdColumn`, `statusColumn`. The description says what the column holds ("the column with each row's date"), so Spotfire's AI can choose it. |
 | **A read-only "find columns" script** | Returns the table's columns with their data types (and, for a text column, a few distinct values), so the skill can match the user's words to columns. One such script serves every skill of the mod. |
 | **The skill** | Tells the assistant to run the find-columns script, pick the column for each role from the user's words and the types, **ask the user when more than one column fits or none does**, and then run the action script with them. It names roles, never columns. Its **"Data it needs"** section (below) describes each role. |
 | **Validation in the script** | Each column parameter is looked up in the table; a missing one returns `{ error }` naming the role and listing the candidates of the right type, so the assistant can ask the user ([error messages name the role](../spotfire-api/guides/general-patterns/error-messages-name-the-role.md)). |
@@ -56,22 +56,22 @@ it. It names no column of any analysis.
 ```markdown
 ## Data it needs
 
-- **Production table:** one row per asset and month.
-- **Asset:** the column that identifies the asset (a well, lease or field), text.
-- **Month:** the period of the row: a date, or a month number counted from the first month.
-- **Volume:** the oil-equivalent volume produced in that month (barrels of oil equivalent), a number.
-- **Operating cost:** what producing it cost in that month (lease operating expense), a number in dollars.
+- **Sales table:** one row per store and week.
+- **Store:** the column that identifies the store (a shop, outlet or branch), text.
+- **Week:** the period of the row: a date, or a week number counted from the first week.
+- **Units:** the number of items sold in that week, a number.
+- **Revenue:** what those sales brought in that week, a number in the store's currency.
 
 When more than one column could fill a role, or none clearly does, ask the user which to use.
 ```
 
 The script's parameter descriptions say the same in short, and the script checks each column it gets
-(`resolveColumn` above). Where a role can come in other shapes on other analyses (a date or a month number, a second
+(`resolveColumn` above). Where a role can come in other shapes on other analyses (a date or a period number, a second
 table for the attributes), the script accepts each shape, or the section says which one it needs.
 
 ## What not to do
 
-- A column name in a script ("asset_id"), in an expression constant, or as a parameter default. Even one makes the mod
+- A column name in a script ("customer_id"), in an expression constant, or as a parameter default. Even one makes the mod
   fail on the next analysis.
 - Guessing a column from its name inside the script (`Columns.find(c => /date/i.test(c.Name))`): the skill and the
   assistant choose, with the user when it is ambiguous; the script only validates.

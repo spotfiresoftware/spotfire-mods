@@ -14,6 +14,10 @@ changes:
   tasks for this, and examples that mirrored the tasks were replaced by other domains' (the column-choice example, the
   BRD template's data description and in-passing requirements, the requirement report example). These were in
   v6.3-sdk and in `insight-skills-v6.4-pointer-2026-12-04` too, so the comparison with copilot-pointer's v6.3-sdk
-  results is against a baseline that had them.
+  results is against a baseline that had them. Also replaced: the "Data it needs" example in
+  `design-patterns/roles-not-names.md` (v6.3) described the brd-v1 data (one row per asset and month, oil-equivalent
+  volume, operating cost, "a date, or a month number counted from the first month") and is now a retail sales table;
+  the fixture's column names `volume_boe` and `asset_id` in that file (v5.1) and in `spotfire-api/pitfalls.md` (v6)
+  are replaced by `units_sold`, `customer_id` and `entity_id`.
 
 `AGENTS.md`, `CLAUDE.md` and `.claude/skills/` are unchanged; `docs/` is `tools/mods-sdk/knowledge` at this change.
