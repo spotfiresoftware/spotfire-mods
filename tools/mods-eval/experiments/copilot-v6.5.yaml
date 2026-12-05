@@ -1,0 +1,49 @@
+# copilot-v6.5: insight-skills-v6.5-pointer-2026-12-05 (roles in several shapes, kinds of business terms, pairing) on
+# brd-v1 dev + held out and the regression set, 3 trials = 30 runs, one arm. Compared with v6.4b in
+# copilot-pointer-v2-20261205 (dev 6/12, held out 3/6; same harness and Spotfire build) and, for regression, the pointer
+# arm of copilot-pointer-20261204b (11/12). Setup as copilot-pointer-v2.yaml.
+#   pwsh -NoProfile -File scripts/run-unattended.ps1 -Config experiments/copilot-v6.5.yaml -Experiment copilot-v6.5-<date> -Baseline insight-skills-v6.5-pointer-2026-12-05 -SpotfirePid <pid>
+#
+# Conditions (set before the run, 5 Dec 23:30). Adopt v6.5 into the SDK knowledge when:
+#   1. brd-v1 dev: at least 6/12 (v6.4b), and the month-number checks of brd-field-trend-grain pass in at least 2 runs;
+#   2. brd-v1 held out: at least 3/6 (v6.4b); brd-field-decline is targeted by the new example, so its gain doesn't count
+#      as evidence of generalisation;
+#   3. regression: at least 10/12, no task below 2/3;
+#   4. at most one question turn per task on average; no run uses all 5 user turns asking to pair.
+name: copilot-v6.5
+tasks:
+  # brd-v1 dev
+  - ../tasks/brd-v1/brd-field-trend-grain.yaml
+  - ../tasks/brd-v1/brd-operator-two-tables.yaml
+  - ../tasks/brd-v1/brd-asset-review.yaml
+  - ../tasks/brd-v1/brd-underperformers.yaml
+  # held out
+  - ../tasks/brd-v1/brd-field-decline.yaml
+  - ../tasks/brd-v1/brd-deal-net-volume.yaml
+  # regression
+  - ../tasks/skills-v7/reuse-lifting-cost.yaml
+  - ../tasks/skills-v6/ads-recording-fanout.yaml
+  - ../tasks/skills-v7/feature-production-heatmap.yaml
+  - ../tasks/skills-v7/ads-payback-window.yaml
+variants:
+  - name: insight-skills-v6.5-pointer-2026-12-05
+    dir: ../variants/insight-skills-v6.5-pointer-2026-12-05
+    include: [AGENTS.md, CLAUDE.md, .claude]
+    remove: [docs]
+    sdkKnowledge: docsagent:
+  adapter: copilot-cli
+  model: claude-sonnet-5.5
+  reasoningEffort: medium
+keepMods: all
+judge:
+  model: claude-opus-5-5
+  votes: 3
+spotfire:
+  fixture: ../fixtures/ads
+proxyPort: 9334
+devServer:
+  relay: true
+spotfireServer: session
+user:
+  restartsUnasked: false
+trials: 3

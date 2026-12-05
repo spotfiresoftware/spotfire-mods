@@ -44,6 +44,7 @@ their rules; read further only for the code you need.
 | any skill with scripts | `design-patterns/skill-runbook.md`; `design-patterns/builtin-or-script.md` for which part does each step; `design-patterns/roles-not-names.md` for how scripts get the user's tables and columns, and the skill's "Data it needs" section |
 | figures the skill reports (a read-only script) | `design-patterns/read-only-analysis.md`, `spotfire-api/guides/dataflow/reading-data-values.md` |
 | figures from dates (years, months, periods) | `spotfire-api/guides/dataflow/reading-data-values.md` (dates section) |
+| data that comes in another shape on other analyses (a date or a period number, another scale, a second table) | `design-patterns/roles-not-names.md` (One role, several shapes) |
 | figures from two tables (lookups, targets, joins) | `spotfire-api/guides/dataflow/reading-data-values.md` (two tables), `spotfire-api/guides/dataflow/table-relations.md` when the analysis needs a relation |
 | the same figures in a read-only and an action script | `spotfire-api/guides/dataflow/sharing-a-builder-between-read-only-and-action-scripts.md` |
 | a page with charts | `spotfire-api/guides/action/page-management.md`, `spotfire-api/guides/action/creating-visualizations.md`, `spotfire-api/guides/action/idempotency-checklist.md` |

@@ -39,13 +39,19 @@ client for the relay): its tools change the user's analysis, and the user approv
    > when it is connected, or if you want me to go on without Spotfire.
 
    If you can't read the line `npm run dev` printed, or it is more than five minutes old, run `npm run dev:pair`: it
-   prints a new one and puts it on the user's clipboard. **Show the URL with its key in your message**: that is how the
-   user pairs, and it works only on this machine, once, for five minutes. Keep it out of files, commits and scripts.
+   prints a new one and puts it on the user's clipboard. **Every message that asks the user to pair shows the URL with
+   its key**, also later ones (when you verify, after a failed pairing): that is how the user pairs, and it works only
+   on this machine, once, for five minutes. "The key is in the terminal" is no help if they can't see that terminal:
+   run `npm run dev:pair` and paste what it prints. Keep the URL out of files, commits and scripts. Keep the server
+   running while you wait; if the user says pairing failed, run `npm run dev:pair` (or `npm run dev` if
+   `npm run dev:status` says it stopped) and give the new URL.
    In the same message, ask what only the user can define: each term or rule in the request whose meaning is the
    business's own choice and that changes a figure or what is built. Test every such word or phrase, however ordinary
    it sounds: would two analysts at the company, given the same data, compute the same figure from it? If not, it is
-   the user's to define. Keep questions about which tables and columns to use for after you've looked. Then **end your
-   turn and wait** for the answer: don't write the BRD, read docs or write code meanwhile.
+   the user's to define. Kinds that often hide one: a period (where it starts and ends, whether the latest incomplete
+   one counts), which rows count, how a total or ratio is formed, a threshold, a unit. Keep questions about which
+   tables and columns to use for after you've looked. Then **end your turn and wait** for the answer: don't write the
+   BRD, read docs or write code meanwhile.
 3. **Find the Spotfire tools.** The coding client runs the project's `spotfire` MCP server (`.mcp.json`); it attaches
    to this project's development server by itself whenever that runs, and Spotfire's tools appear once Spotfire is
    paired. They include `connect_mod` and `run_verification`; if you don't see them, search your available tools for
@@ -117,13 +123,20 @@ Rules:
 - **The skill confirms before a change**, unless the user asked for exactly that change.
 - **Scripts that compute the same thing share one builder** in `src/utils/`.
 - **Running a script again changes nothing more.** It finds what it added before (by name or title) and reuses or
-  rebuilds it: no second page, chart, column, table, relation or marking; a value the user edited is kept.
+  rebuilds it: no second page, chart, column, table, relation or marking; a value the user edited is kept. Run again
+  with other arguments (another table, other columns, another shape of a column), it rebuilds what it added from the
+  new ones; it never refuses because an earlier run used other columns.
 - **Roles, not names: the mod works on anyone's data.** No script names a table or column of the user's data, in code
   or in an expression string. A script takes the data table and each column it reads as parameters (the column's role,
   e.g. `dateColumn`, `valueColumn`); the skill has the assistant fill them in from the analysis, asking when more than one
   column fits. The skill's **"Data it needs"** section says what each role holds and how to recognise it, from the
   TDD's data requirements. Only tables and columns the mod creates have fixed names. See
   `node_modules/@spotfire/mods-sdk/knowledge/design-patterns/roles-not-names.md`.
+- **A role in more than one shape.** When the user says the data comes in another shape elsewhere (other analyses,
+  other teams, other systems), it is a requirement like any other: the role keeps **one** parameter, and the script
+  accepts a column of each shape, tells them apart by the column's type (or values), and turns each into one form in a
+  shared helper before computing. Verify with each shape (see Verification). `roles-not-names.md`, "One role, several
+  shapes".
 - **Describe everything.** Spotfire's AI only sees the `description` of each skill, script and parameter.
 - **Default:** one skill, read-only scripts for the calculations and reads, action scripts for the changes.
 - **The starter's example, if the project still has it, read once:** `skills/calculated-columns/SKILL.md` runs
@@ -196,7 +209,10 @@ Verify each script and skill you write or change, level by level; don't go on un
    `npm run dev` builds with an inline source map, so `Script.SourceStack` points to your TypeScript lines; build with
    `npm run build` before publishing. Passed means `"Passed": true`; otherwise read `Script.Error`,
    `Script.SourceStack` and any `Script.SourceMapWarning` or `Script.SourceMapError`. For a **read-only script**, check
-   the figures in `Script.Result` against a total you know or one from querying the data.
+   the figures in `Script.Result` against a total you know or one from querying the data. **A role the BRD says comes in
+   more than one shape:** run each script with a column of each shape; the figures must agree. If the open analysis
+   has no column of a shape, test the shared helper with values of each shape (`npm test`), and say which shapes were
+   run in Spotfire.
 3. **Level 3, transactional:** `run_verification` runs an action script in a transaction and undoes it. Check the
    change before it is undone with an assertion script (`assertionScriptId`, a script of the same mod that throws when
    the change is wrong) or a rendered image (`render`).

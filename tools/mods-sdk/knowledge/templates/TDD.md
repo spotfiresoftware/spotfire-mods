@@ -28,8 +28,9 @@ assistant fills them in from the user's analysis. The skill's "Data it needs" se
 | `<table>` | <rows of what> | data table | <one row per …> | <…> | `<table name>` (for testing only) |
 | `<valueColumn>` | <what the values are, unit> | real | per row | <name hints, value range, unit> | `<column name>` |
 
-Note what the scripts must cope with on other analyses: other names, another unit, a date instead of a period number,
-the attributes on a second table.
+Note what the scripts must cope with on other analyses: other names, another unit or scale, another shape of a column
+(a date in one, a period number in another), the attributes on a second table. Each such shape is a requirement: the
+role still has one parameter, and verification runs each shape.
 
 ## Computations
 
@@ -38,7 +39,8 @@ ratios), periods, rounding, ties, empty and missing values. A figure the BRD def
 
 ## Running again
 
-<What each action script adds, the name or title it finds it by next time, and what it reuses or rebuilds.>
+<What each action script adds, the name or title it finds it by next time, and what it reuses or rebuilds; run with
+other columns or another shape, it rebuilds from those.>
 
 ## Verification
 

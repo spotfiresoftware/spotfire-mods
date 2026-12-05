@@ -66,8 +66,51 @@ When more than one column could fill a role, or none clearly does, ask the user 
 ```
 
 The script's parameter descriptions say the same in short, and the script checks each column it gets
-(`resolveColumn` above). Where a role can come in other shapes on other analyses (a date or a period number, a second
-table for the attributes), the script accepts each shape, or the section says which one it needs.
+(`resolveColumn` above). Where a role can come in other shapes on other analyses, the script accepts each shape (next
+section), or the section says which one it needs.
+
+## One role, several shapes
+
+The same thing can arrive in different forms on different analyses: a period as a date in one and as a period number
+counted from the first period in another; an amount in units in one and in thousands in another; an
+attribute on the same table in one and on a second table, joined by a key, in another. When the request or the user
+says so, it is a requirement (record it in BRD.md and in the TDD's data requirements), and:
+
+- **One parameter per role, whatever its shape.** Spotfire's AI fills in "the column with each row's period"; it
+  shouldn't have to pick between `dateColumn` and `periodNumberColumn`. Describe each accepted shape in the
+  parameter's description and in "Data it needs".
+- **The script tells the shapes apart** by the column's data type, or its values when the type is the same, and turns
+  each into **one form** in a helper in `src/utils/`, before any computation. Everything after the helper sees one
+  shape, so a figure can't differ between shapes.
+- **An unrecognised shape returns `{ error }`** naming the role and the shapes it accepts.
+- **Action scripts too.** A chart, table or calculated column the script builds is built from the converted form (or
+  rebuilt when run with a column of another shape); never refuse because an earlier run used another column.
+- **Verify with each shape:** the same figures from a column of each shape (instructions, Verification).
+
+```ts
+import { DataType, DataValueCursor } from "spotfire/dxp/data";
+
+/** Each row's period as one number, from a date column or a period-number column; null for an empty cell. */
+export function periodReader(column: Spotfire.Dxp.Data.DataColumn):
+    | { cursor: Spotfire.Dxp.Data.DataValueCursor; read: () => number | null }
+    | { error: string } {
+    const type = column.Properties.DataType;
+    if (type === DataType.Date || type === DataType.DateTime) {
+        const cursor = DataValueCursor.CreateTime(column);
+        // Calendar months since year 0: consecutive months differ by 1, as period numbers do.
+        return { cursor, read: () => (cursor.IsCurrentValueValid ? cursor.CurrentValue.Year * 12 + cursor.CurrentValue.Month - 1 : null) };
+    }
+    if (type.IsNumeric) {
+        const cursor = DataValueCursor.CreateNumeric(column);
+        return { cursor, read: () => (cursor.IsCurrentValueValid ? cursor.CurrentValue : null) };
+    }
+    return { error: `The period column "${column.Name}" is ${type.Name}: give a date column or a period-number column.` };
+}
+```
+
+Work out "the last 12 periods" and similar from the converted numbers (the largest number in the data, back), not
+from calendar dates, so both shapes give the same rows. A result that names a period (its first or last) can say it in
+the shape it was given.
 
 ## What not to do
 
