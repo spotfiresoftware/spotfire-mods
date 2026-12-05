@@ -113,11 +113,11 @@ and `BRD.md`/`TDD.md` if it wrote them. Don't include data you can't share.
 
 ## Known limitations
 
-- **Ambiguous business terms:** the agent asks about terms it sees as undefined ("underperforming"), but often takes
-  ordinary-looking ones its own way and records that as an assumption in `BRD.md`, e.g. a calendar year where you meant
-  a fiscal one, or its own idea of "the way finance reports it". Check the assumptions in `BRD.md`.
-- **Data in another shape:** when you say colleagues' data differs (a month number instead of a date), the agent records
-  it but doesn't always make the scripts accept both.
+- **Ambiguous business terms:** the agent now asks about business terms and rules even after looking at your data,
+  offering what it found as choices, but it can still take an ordinary-looking one its own way (e.g. a calendar year
+  where you meant a fiscal one) and record that as an assumption in `BRD.md`. Check the assumptions in `BRD.md`.
+- **Data in another shape:** when you say colleagues' data differs (e.g. a period number instead of a date), the agent
+  records it but often doesn't make the scripts accept both. This is the main gap we know of.
 - **Visualization mods** have little knowledge behind them; the agent works from the API definitions. Action mods (AI
   plugins, actions, skills, insight agents) are the main case.
 - **Spotfire build:** only builds with the relay branch work; Web Player hasn't been tried.

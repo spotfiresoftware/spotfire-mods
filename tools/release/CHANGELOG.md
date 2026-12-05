@@ -1,5 +1,17 @@
 # Changelog: Spotfire mods coding agent test releases
 
+## test4 (December 2026): same package versions as test1
+
+Install into the same `mods-test` folder and upgrade projects as TESTING.md says.
+
+- **Business terms are asked even after the agent has looked at your data.** It asks about each term or rule whose
+  meaning is your business's choice and that changes a figure, offering the candidates the data suggests and its pick,
+  and waits instead of recording its pick as an assumption.
+- **Knowledge cleaned of our evaluation's wording:** examples in the agent's instructions, templates and guides no
+  longer repeat the test tasks' terms, data or demo vocabulary; they use neutral examples from other domains.
+- Evaluated against the previous instructions: more requests built right (6 of 12 and 3 of 6 on unseen requests,
+  against 5 of 12 and 1 of 6); data that comes in another shape is the main gap left (see Known limitations).
+
 ## test3 (December 2026): same package versions as test1
 
 - **Install into a folder, then use the SDK's own commands.** `install.ps1` (`install.sh`) only installs the release

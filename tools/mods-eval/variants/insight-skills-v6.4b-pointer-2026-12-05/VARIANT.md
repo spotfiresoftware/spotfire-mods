@@ -26,3 +26,7 @@ changes:
   `is_flagged`/`daily_gap_units`/`entity_id` (29 files; every point the guides make is kept).
 
 `AGENTS.md`, `CLAUDE.md` and `.claude/skills/` are unchanged; `docs/` is `tools/mods-sdk/knowledge` at this change.
+
+`.claude/skills/` was copied from `insight-skills-v6.4-pointer-2026-12-04` before the vocabulary cleanup: it still says
+"a disposition" in one table row of `spotfire-mod-design`, where the template (`mods-sdk new`) now writes "a decision". It
+was evaluated as it is, and is left so.
