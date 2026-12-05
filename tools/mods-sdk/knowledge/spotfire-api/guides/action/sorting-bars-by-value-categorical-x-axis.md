@@ -15,7 +15,7 @@ When `BarChart.XAxis` is categorical (a `<[col]>` expression via `categoricalAxi
 ```typescript
 const bar = page.Visuals.AddNew(BarChart);
 bar.Data.DataTableReference = metricsTable;
-bar.XAxis.Expression = categoricalAxis("well_id");
+bar.XAxis.Expression = categoricalAxis("entity_id");
 bar.YAxis.Expression = "Sum([gap_pct])";
 bar.SortedBars = true;             // sort bars by the YAxis aggregate
 // bar.SortBy = ...;               // optional — pick a single stacked segment

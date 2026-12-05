@@ -19,5 +19,10 @@ changes:
   volume, operating cost, "a date, or a month number counted from the first month") and is now a retail sales table;
   the fixture's column names `volume_boe` and `asset_id` in that file (v5.1) and in `spotfire-api/pitfalls.md` (v6)
   are replaced by `units_sold`, `customer_id` and `entity_id`.
+- **No prototype vocabulary from the ADS demo** (the tasks were built on the same demo): "disposition" → decision or
+  verdict, "the shortlist" → "the candidates", `asked_price`/`npv` and Bid/Negotiate/Pass → `price`/`value` and
+  Approve/Review/Reject, "underperforming wells" with an Arps decline curve → lagging stores with a growth curve,
+  `is_underperformer`/`is_downtrend`/`is_problem_well`/`daily_gap_bopd`/`well_id` → `is_below_target`/`is_declining`/
+  `is_flagged`/`daily_gap_units`/`entity_id` (29 files; every point the guides make is kept).
 
 `AGENTS.md`, `CLAUDE.md` and `.claude/skills/` are unchanged; `docs/` is `tools/mods-sdk/knowledge` at this change.

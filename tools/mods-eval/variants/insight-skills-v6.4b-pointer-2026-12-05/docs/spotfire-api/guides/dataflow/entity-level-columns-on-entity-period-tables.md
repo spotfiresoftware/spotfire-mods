@@ -38,9 +38,9 @@ const classification = [
     `Case`,
     `    When ${defectiveEntity} = 1 Then "Verify data"`,          // data-quality short-circuit FIRST
     `    When [breakeven] > ${MULTIPLE} * ${threshold} Then "Verify data"`, // [breakeven] is … OVER ([entity_id])
-    `    When [npv] > [asked_price] Then "Bid"`,                    // both OVER ([entity_id])
-    `    When [npv] > 0 Then "Negotiate"`,
-    `    Else "Pass"`,
+    `    When [value] > [price] Then "Approve"`,                  // both OVER ([entity_id])
+    `    When [value] > 0 Then "Review"`,
+    `    Else "Reject"`,
     `End`,
 ].join("\n");
 table.Columns.AddCalculatedColumn("suggested_action", classification);
@@ -50,9 +50,9 @@ Guard clauses are only as good as their scope — a guard that evaluates at a fi
 
 ### 2. Aggregating — a window column summed across rows is multiplied by the group size
 
-A calculated column defined with `OVER ([key])` — `Sum([row_value] / [discount]) OVER ([entity_id])`, `First([flag]) OVER ([well_id])`, `Avg([x]) OVER ([group])` — repeats its value on **every row of the group**. Once such a per-entity value sits on the long table it appears once per period, so aggregating it across entities afterwards double-counts, and nothing looks wrong: the chart renders, the tile shows a plausible number in the right units, and an LLM narrating the card will treat the inflated figure as a finding.
+A calculated column defined with `OVER ([key])` — `Sum([row_value] / [discount]) OVER ([entity_id])`, `First([flag]) OVER ([entity_id])`, `Avg([x]) OVER ([group])` — repeats its value on **every row of the group**. Once such a per-entity value sits on the long table it appears once per period, so aggregating it across entities afterwards double-counts, and nothing looks wrong: the chart renders, the tile shows a plausible number in the right units, and an LLM narrating the card will treat the inflated figure as a finding.
 
-- `Sum([NPV])` returns Σ(value × periods per entity), not Σ(value) — 60× on a 60-period table.
+- `Sum([value])` returns Σ(value × periods per entity), not Σ(value) — 60× on a 60-period table.
 - `Count(If(<cond>, [entity_id]))` counts matching **rows**, not matching entities.
 - A delta mixing the two — `<row-level sum> - Sum([window column])` — is dominated by the inflated term and collapses to ≈ −(group size × real value) for **every** variant, which reads as "all drivers cluster tightly" and gets narrated as a finding.
 
@@ -90,7 +90,7 @@ export function perEntityOnce(columnName: string): string {
 
 One share column serves every per-group value on the table — including columns the analyst supplied — so prefer it to a `_SUM` twin per metric. It re-evaluates against the visible rows, so the weighting survives filtering. Add it to the mod's column allow-list like any other column, and name it for what it holds (a share) rather than for the operation it enables.
 
-**Never mix the two shapes in one expression.** `Sum([asked_price]) - Sum([NPV])` where one operand is row-level and the other is an `OVER` column is the sensitivity-chart failure above; weight both, or neither.
+**Never mix the two shapes in one expression.** `Sum([price]) - Sum([value])` where one operand is row-level and the other is an `OVER` column is the sensitivity-chart failure above; weight both, or neither.
 
 ### Cross-check the headline against the chart
 

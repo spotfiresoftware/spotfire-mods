@@ -28,7 +28,7 @@ Register through the registry; read/write the live value through the value bag. 
 |---|---|
 | owned by the user between runs (a threshold they tune in *Edit → Document Properties*) | `ensureDocumentProperty` only |
 | this run's answer (prompted for via `PromptUser`, or chosen by the agent and reported on the card) | `ensureDocumentProperty` **then** `document.Properties.Set(name, value)` |
-| a decision being recorded (a disposition, a status) | `document.Properties.Set` inside the accepted action, gated by the runbook's confirmation |
+| a decision being recorded (a decision, a status) | `document.Properties.Set` inside the accepted action, gated by the runbook's confirmation |
 
 ```typescript
 // Register the steering properties, then assign the ones the agent prompted

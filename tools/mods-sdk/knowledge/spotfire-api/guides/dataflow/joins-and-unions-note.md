@@ -22,7 +22,7 @@ Notes:
 
 **Design-level pattern:** see [`join-flags-on-source.md`](../../../design-patterns/join-flags-on-source.md) for when to surface per-entity metric columns on the source table and what the TDD records about it.
 
-When the recommendation phase has just materialized a per-entity metrics table (via `addOrReuseXxxTable` + `addPersistentDataFunction`) carrying categorisation flags and headline measures, and the source-bound visualizations need to categorise on those flags (`Color By [is_problem_well]`, `Trellis By [is_downtrend]`, `[gap_pct] > 0.25` filters), the clean answer is `DataTable.AddColumns(...)` with a `LeftOuterJoin` — called once per project, right after `ensureRelation(...)`. The relation alone propagates *marking* across the two tables but does **not** make the metric columns reachable from a source-bound axis: calc-column expressions on the source table are strictly single-table (`Lookup(..., [other_table].[col])` throws `Column 'other_table.col' refers to a non existing table` — the same single-table rule that bites data-function inputs, see datafunctions.md), and per-script `[<flag>_flag]` calc columns backed by `[id] IN (...)` literal sets duplicate state and drift on metrics refresh.
+When the recommendation phase has just materialized a per-entity metrics table (via `addOrReuseXxxTable` + `addPersistentDataFunction`) carrying categorisation flags and headline measures, and the source-bound visualizations need to categorise on those flags (`Color By [is_flagged]`, `Trellis By [is_declining]`, `[gap_pct] > 0.25` filters), the clean answer is `DataTable.AddColumns(...)` with a `LeftOuterJoin` — called once per project, right after `ensureRelation(...)`. The relation alone propagates *marking* across the two tables but does **not** make the metric columns reachable from a source-bound axis: calc-column expressions on the source table are strictly single-table (`Lookup(..., [other_table].[col])` throws `Column 'other_table.col' refers to a non existing table` — the same single-table rule that bites data-function inputs, see datafunctions.md), and per-script `[<flag>_flag]` calc columns backed by `[id] IN (...)` literal sets duplicate state and drift on metrics refresh.
 
 Six API gotchas show up the moment you reach for `AddColumns` from script — `api.d.ts` documents the shapes but not which overload to pick or how to construct the generic containers from ClearScript:
 
@@ -44,15 +44,15 @@ import { ensureRelation } from "../../utils/relations";
 // Domain-specific allow-list lives in the same utility module as the
 // per-entity-table materializer (see design-patterns/join-flags-on-source.md).
 export const METRICS_SOURCE_FLAG_COLUMNS = [
-    "is_underperformer", "is_downtrend", "is_problem_well",
-    "gap_pct", "slope_pct_per_day", "daily_gap_bopd",
+    "is_below_target", "is_declining", "is_flagged",
+    "gap_pct", "slope_pct_per_day", "daily_gap_units",
 ] as const;
 
 // In the recommendation-phase action script, right after the per-entity
 // table has been materialized and the relation registered:
 ensureRelation(
     document, sourceTable, metricsTable,
-    `[${sourceTable.Name}].[${wellIdColumn}] = [${metricsTable.Name}].[well_id]`,
+    `[${sourceTable.Name}].[${wellIdColumn}] = [${metricsTable.Name}].[entity_id]`,
 );
 ensureMetricsJoinedOnSource(sourceTable, metricsTable, wellIdColumn);
 
@@ -60,11 +60,11 @@ ensureMetricsJoinedOnSource(sourceTable, metricsTable, wellIdColumn);
 export function ensureMetricsJoinedOnSource(
     sourceTable: Spotfire.Dxp.Data.DataTable,
     metricsTable: Spotfire.Dxp.Data.DataTable,
-    sourceWellIdColumn: string,
+    sourceEntityIdColumn: string,
 ): boolean {
     return ensureColumnsJoinedOntoTable(
         sourceTable, metricsTable,
-        { destinationKeyColumn: sourceWellIdColumn, rightKeyColumn: "well_id" },
+        { destinationKeyColumn: sourceEntityIdColumn, rightKeyColumn: "entity_id" },
         METRICS_SOURCE_FLAG_COLUMNS,
     );
 }
@@ -74,12 +74,12 @@ The thin domain-scoped wrapper is optional — call sites that already know both
 
 **`LeftOuterJoin` vs `InnerJoin`.** The recommendation phase almost always wants `LeftOuterJoin` so destination rows without a matching right-hand row are preserved with null values in the joined columns. `InnerJoin` is correct only when the destination should hide rows the agent could not analyse — a deliberate design choice that belongs in the TDD, not a default. Picking `InnerJoin` to "clean up" missing rows silently drops them from every visualization bound to the destination table; user-facing visuals will then show different row counts before and after the agent runs, which is rarely what the engineer intends. The helper hard-codes `LeftOuterJoin` for this reason — when `InnerJoin` is the deliberate design, call `DataTable.AddColumns` directly at the call site (re-reading the five gotchas above) and record the choice under Assumptions in BRD.md per [`join-flags-on-source.md`](../../../design-patterns/join-flags-on-source.md).
 
-**Downstream cascade — replace caller-supplied CSV-of-IDs filters with live flag predicates.** Once the per-entity flag columns are joined onto the source table, every consumer of the prior "read-only script computes a CSV of IDs → passes as a `String` script parameter → action script parses to `[<id>] IN (...)`" idiom becomes obsolete. Replace any CSV-of-IDs filter with a single-column boolean predicate against the joined flag column itself: `viz.Data.WhereClauseExpression = "[<flag>] = TRUE"`, or a disjunction like `"[is_underperformer] = TRUE OR [is_downtrend] = TRUE OR [is_problem_well] = TRUE"` when the action script targets the union of several flagged buckets. Three cascading simplifications follow:
+**Downstream cascade — replace caller-supplied CSV-of-IDs filters with live flag predicates.** Once the per-entity flag columns are joined onto the source table, every consumer of the prior "read-only script computes a CSV of IDs → passes as a `String` script parameter → action script parses to `[<id>] IN (...)`" idiom becomes obsolete. Replace any CSV-of-IDs filter with a single-column boolean predicate against the joined flag column itself: `viz.Data.WhereClauseExpression = "[<flag>] = TRUE"`, or a disjunction like `"[is_below_target] = TRUE OR [is_declining] = TRUE OR [is_flagged] = TRUE"` when the action script targets the union of several flagged buckets. Three cascading simplifications follow:
 
 - **Action manifest shrinks.** Every `String` parameter that carried a comma-separated ID list (top-N ids, union ids, accompanying `topN` counts) disappears from `mod-manifest.json`. Re-declare the affected `*Args` types in `src/env.d.ts` and the action's `*Parameters` interface accordingly; `npx mods-sdk build` regenerates the root `env.d.ts`.
-- **Insight phase shrinks.** The CSV-building helpers (typical shape `(ids) => ids.map(q => '"' + q + '"').join(",")`) and the per-bucket `topUnderperformerIds` / `topDowntrendIds` / `allFlaggedIds` computations are no longer passed to any `CreateScriptInvocation(...)` arg map. Keep CSV-shaped values only when the **LLM card text** prompt context needs them (e.g. naming the top wells in the headline) — those stay confined to the insight script and never reach an action script.
+- **Insight phase shrinks.** The CSV-building helpers (typical shape `(ids) => ids.map(q => '"' + q + '"').join(",")`) and the per-bucket `topBelowTargetIds` / `topDecliningIds` / `allFlaggedIds` computations are no longer passed to any `CreateScriptInvocation(...)` arg map. Keep CSV-shaped values only when the **LLM card text** prompt context needs them (e.g. naming the top entities in the headline) — those stay confined to the insight script and never reach an action script.
 - **Visuals become reactive to data-function refreshes.** The prior IN-list filter froze the chart to whichever entities happened to be flagged at the moment of the `CreateScriptInvocation` call. With the live flag-column filter, re-running the persistent data function with different thresholds flows through the registered `AddColumns` transformation node and re-categorises every visual automatically — the engineer does not have to re-invoke the insight agent. This is the primary user-facing benefit of the pattern.
 
 Side-effect: **empty-set short-circuits become unnecessary.** The prior idiom often paired the CSV parameter with a `notifyInfo("No <bucket> detected") + return` early-exit when the IN-list parsed to empty. With the live flag predicate, the visual simply renders empty under the current thresholds — a deterministic signal to the engineer that no rows match — and re-populates when the thresholds widen. Drop the short-circuits unless the visualization being added is expensive enough that creating it without data is a real regression (rare).
 
-Also drop any **single-table calc-column kludges** like `addOrUpdateCalculatedColumn(sourceTable, "is_problem_well_flag", "[well_id] IN (...)")` that existed only to dodge Spotfire's single-table calc-column rule. The joined flag column is a regular column on the source, so single-table axis / filter references just work without the calc-column workaround, and the "Circular reference found" parser rule that forced a different name for the calc column (e.g. `is_problem_well_flag` had to differ from the source-of-truth `is_problem_well`) is no longer triggered.
+Also drop any **single-table calc-column kludges** like `addOrUpdateCalculatedColumn(sourceTable, "is_flagged_flag", "[entity_id] IN (...)")` that existed only to dodge Spotfire's single-table calc-column rule. The joined flag column is a regular column on the source, so single-table axis / filter references just work without the calc-column workaround, and the "Circular reference found" parser rule that forced a different name for the calc column (e.g. `is_flagged_flag` had to differ from the source-of-truth `is_flagged`) is no longer triggered.

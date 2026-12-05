@@ -25,7 +25,7 @@ import { DEFAULT_OIL_PRICE_USD_PER_BBL, OIL_PRICE_DOCUMENT_PROPERTY } from "../.
 // seed default when the property has not yet been registered — correct,
 // not a workaround: an insight that fires before any action script has
 // registered the property still needs to render its headline number.
-const oilPriceUsdPerBbl = readDocumentPropertyNumber(
+const unitPrice = readDocumentPropertyNumber(
     document, OIL_PRICE_DOCUMENT_PROPERTY, DEFAULT_OIL_PRICE_USD_PER_BBL,
 );
 ```

@@ -74,19 +74,19 @@ bar.YAxis.Expression =
 
 ```typescript
 addPivotTransformation(dfb, {
-    identity: [{ name: "well_id", type: DataType.String }],
+    identity: [{ name: "entity_id", type: DataType.String }],
     transfer: [{ name: "barrels", type: DataType.Real, aggregation: "Sum" }],
 });
 ```
 
-The bar chart's `XAxis.Expression` then becomes `categoricalAxis("well_id")` rather than the empty string.
+The bar chart's `XAxis.Expression` then becomes `categoricalAxis("entity_id")` rather than the empty string.
 
 **Cross-tab variant — categories spread into per-value columns.** Add a `category` and override `transferNamingExpression` so output column names include `%C` (otherwise per-category aggregations collide on a single column name):
 
 ```typescript
 addPivotTransformation(dfb, {
     identity: [{ name: "month", type: DataType.Date }],
-    category: [{ name: "well_id", type: DataType.String }],
+    category: [{ name: "entity_id", type: DataType.String }],
     transfer: [{ name: "barrels", type: DataType.Real, aggregation: "Sum" }],
     transferNamingExpression: "%T for %C",
 });

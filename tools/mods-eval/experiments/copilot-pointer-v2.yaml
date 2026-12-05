@@ -1,19 +1,23 @@
 # copilot-pointer-v2: the pointer files with business terms asked even after looking at the data, and no task wording in the
-# knowledge (insight-skills-v6.4b-pointer-2026-12-05, see its VARIANT.md), on the brd-v1 dev tasks only, 3 trials = 12 runs. One arm: compared with
+# knowledge (insight-skills-v6.4b-pointer-2026-12-05, see its VARIANT.md), on the brd-v1 dev and held-out tasks, 3 trials = 18 runs. One arm: compared with
 # the v6.3-sdk results of copilot-pointer-20261204b (asset-review, field-trend-grain, operator-two-tables) and
 # copilot-pointer-rerun-20261204 (underperformers): 5/12. Same snapshots, Spotfire build, agent, judge and simulated user
 # (classifier of a0b73853) as those. The regression set stands from copilot-pointer-20261204b (pointer 11/12): the change
 # only touches asking about business terms.
 #   pwsh -NoProfile -File scripts/run-unattended.ps1 -Config experiments/copilot-pointer-v2.yaml -Experiment copilot-pointer-v2-<date> -Baseline insight-skills-v6.4b-pointer-2026-12-05 -SpotfirePid <pid>
 #
-# Condition (FINDINGS-2026-12-05, set before the run): release the pointer files when this arm passes at least 4 of 12
-# (no more than one fewer than v6.3-sdk's 5/12), with no more than one turn of questions per task on average.
+# Conditions (FINDINGS-2026-12-05, set before the run): release the pointer files when this arm passes at least 4 of 12
+# brd-v1 dev runs (no more than one fewer than v6.3-sdk's 5/12) and no fewer held-out runs than v6.3-sdk in
+# copilot-pointer-v2-heldout-v63 (same day), with no more than one turn of questions per task on average.
 name: copilot-pointer-v2
 tasks:
   - ../tasks/brd-v1/brd-asset-review.yaml
   - ../tasks/brd-v1/brd-underperformers.yaml
   - ../tasks/brd-v1/brd-operator-two-tables.yaml
   - ../tasks/brd-v1/brd-field-trend-grain.yaml
+  # held out
+  - ../tasks/brd-v1/brd-deal-net-volume.yaml
+  - ../tasks/brd-v1/brd-field-decline.yaml
 variants:
   - name: insight-skills-v6.4b-pointer-2026-12-05
     dir: ../variants/insight-skills-v6.4b-pointer-2026-12-05

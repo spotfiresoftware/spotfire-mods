@@ -20,7 +20,7 @@ Design-level only. Runtime API pitfalls (the `api.d.ts` note that a marking pres
 
 Apply this pattern whenever the output of an agent, an action script or a shipped `SKILL.md` runbook is **a set of rows** the analyst is meant to look at — the request says things like:
 
-- "highlight the rows that failed a check" / "the outliers" / "the shortlist"
+- "highlight the rows that failed a check" / "the outliers" / "the candidates"
 - "the analyst reviews a cohort and drills into it"
 - "selecting a category shows the matching records"
 - "the user needs to get back to the flagged set"

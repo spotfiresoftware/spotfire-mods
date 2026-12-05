@@ -18,7 +18,7 @@ Custom document property names MUST be identifier-style: each name segment may c
 > The name segments of a custom property name must be identifier-style names, starting with a letter and containing only letters and digits.
 > Parameter name: propertyName
 
-Use `camelCase` or `PascalCase` (e.g., `oilPriceUsdPerBbl`, NOT `oil_price_usd_per_bbl`). When the BRD names the value in snake_case, the TDD must transcribe it to an identifier-style name and record the mapping under Parts (document properties).
+Use `camelCase` or `PascalCase` (e.g., `unitPrice`, NOT `oil_price_usd_per_bbl`). When the BRD names the value in snake_case, the TDD must transcribe it to an identifier-style name and record the mapping under Parts (document properties).
 
 ### 2. Registration — the register-then-assign idempotent dance
 
@@ -36,7 +36,7 @@ const { DataType } = Spotfire.Dxp.Data;
 // Idempotent register-then-assign. Bails out on subsequent runs so the
 // engineer's edited value is never overwritten by a later script invocation.
 // Returns true on first registration, false on every subsequent call.
-ensureDocumentProperty(document, "oilPriceUsdPerBbl", DataType.Real, 70);
+ensureDocumentProperty(document, "unitPrice", DataType.Real, 70);
 ```
 
 The helper's four internal steps each work around one ClearScript gotcha and are documented in the source comments — read [`utils/documentProperties.ts`](../../utils/documentProperties.ts) before reaching for the raw API. The four gotchas, in summary:

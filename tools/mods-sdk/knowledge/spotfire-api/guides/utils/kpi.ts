@@ -130,7 +130,7 @@ function hasTopLevelComma(expression: string): boolean {
  *
  *  - `tiles.length === 0` — raw API produces an empty KpiChart silently.
  *  - `expression` missing ` as [` — tile label would render as the raw
- *    expression string (e.g., `Sum([Underperformers]) as ...`).
+ *    expression string (e.g., `Sum([Below target]) as ...`).
  *  - `expression` containing a top-level comma (bracket depth zero — see
  *    `hasTopLevelComma`; commas inside `If(...)`, `Case ...`, `Substitute(...)`
  *    or a `[Revenue, net]` column name are legal and pass) — almost certainly

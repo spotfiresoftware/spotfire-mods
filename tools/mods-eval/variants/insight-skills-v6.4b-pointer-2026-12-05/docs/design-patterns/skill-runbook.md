@@ -96,7 +96,7 @@ result.
   user agrees, or when the user's request already asked for exactly that change.
   Explanatory changes the user asked for, such as "and show it in a chart", need
   no second confirmation. Decisions do: filtering out entities, recording a
-  disposition, overwriting a value.
+  verdict, overwriting a value.
 - **Say what happens when changes aren't allowed.** If the AI may not change the
   analysis, give the findings, and tell the user what the change would have been
   and that it needs the assistant to be allowed to edit.

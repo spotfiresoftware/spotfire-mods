@@ -172,7 +172,7 @@ The type and member names are the same as in IronPython. The differences:
   `<[year] NEST [month]>` shows every combination at once and has no hierarchy slider. Bin one date column:
   `<BinByDateTime([d],"Year.Quarter.Month",2)>`, where `2` opens it on Month
   ([drillable time axis](guides/visualizations/drillable-time-axis.md)).
-- **An aggregate inside an aggregate fails on an axis.** `Sum([NPV] / Count() OVER ([entity_id]))` evaluates in a
+- **An aggregate inside an aggregate fails on an axis.** `Sum([value] / Count() OVER ([entity_id]))` evaluates in a
   calculated column, but on a value axis Spotfire draws "The expression is not valid." Put the inner part in a calculated
   column (e.g. a per-row weight `1 / Count() OVER ([entity_id])`), and aggregate that column on the axis:
-  `Sum([NPV] * [Row share])`. Render the chart (`run_verification` with `render`) to see it: `RenderError` stays empty.
+  `Sum([value] * [Row share])`. Render the chart (`run_verification` with `render`) to see it: `RenderError` stays empty.

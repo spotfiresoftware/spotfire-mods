@@ -21,7 +21,7 @@ const { MarkerLayerVisualization, FeatureLayerVisualization } = Spotfire.Dxp.App
  * and the wrapping never regresses:
  *
  *     chart.Trellis.PanelAxis.Expression = categoricalAxis(wellIdColumn);
- *     bar.XAxis.Expression = categoricalAxis("well_id");
+ *     bar.XAxis.Expression = categoricalAxis("entity_id");
  *     heatmap.XAxis.Expression = categoricalAxis("month");
  *
  * For continuous axes (time, numeric Y, map lat/lon, aggregations), keep using bare
@@ -33,8 +33,8 @@ const { MarkerLayerVisualization, FeatureLayerVisualization } = Spotfire.Dxp.App
  * For hierarchical (multi-level) category axes, pass N columns; the helper joins
  * them with NEST inside a single `<…>` wrapper:
  *
- *     heatmap.YAxis.Expression  = categoricalAxis("chronic_pattern", "well_id"); // <[chronic_pattern] NEST [well_id]>
- *     crossTable.RowAxis.Expression = categoricalAxis("cohort", "well_id");
+ *     heatmap.YAxis.Expression  = categoricalAxis("chronic_pattern", "entity_id"); // <[chronic_pattern] NEST [entity_id]>
+ *     crossTable.RowAxis.Expression = categoricalAxis("cohort", "entity_id");
  *
  * NEVER join columns inside a `<…>` wrapper with commas — Spotfire's expression
  * parser raises `expecting "GREATERTHAN", found ','` at runtime when it hits a

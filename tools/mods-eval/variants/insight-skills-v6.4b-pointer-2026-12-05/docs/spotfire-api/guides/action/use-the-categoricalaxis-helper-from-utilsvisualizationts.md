@@ -16,19 +16,19 @@ import { categoricalAxis } from "../../utils/axes";
 
 // Categorical slots — always via the helper.
 chart.Trellis.PanelAxis.Expression = categoricalAxis(wellIdColumn);
-bar.XAxis.Expression               = categoricalAxis("well_id");
+bar.XAxis.Expression               = categoricalAxis("entity_id");
 heatmap.XAxis.Expression           = categoricalAxis("month");
-heatmap.YAxis.Expression           = categoricalAxis("well_id");
+heatmap.YAxis.Expression           = categoricalAxis("entity_id");
 scatter.ShapeAxis.Expression       = categoricalAxis("defect_type");
-marker.MarkerByAxis.Expression     = categoricalAxis("well_id");     // marker-layer entity grouping (required)
+marker.MarkerByAxis.Expression     = categoricalAxis("entity_id");     // marker-layer entity grouping (required)
 feature.GeometryByAxis.Expression  = categoricalAxis("region_id");   // feature-layer entity grouping (required — different property name)
 
 // Hierarchical (multi-level) category axis — pass N columns; the helper joins
 // them with NEST inside a single `<…>` wrapper.
 //   categoricalAxis("a", "b")  →  `<[a] NEST [b]>`
-heatmap.YAxis.Expression           = categoricalAxis("chronic_pattern", "well_id");  // hierarchical Y
-crossTable.RowAxis.Expression      = categoricalAxis("cohort", "well_id");
-trellis.PanelAxis.Expression       = categoricalAxis("region", "well_id");
+heatmap.YAxis.Expression           = categoricalAxis("chronic_pattern", "entity_id");  // hierarchical Y
+crossTable.RowAxis.Expression      = categoricalAxis("cohort", "entity_id");
+trellis.PanelAxis.Expression       = categoricalAxis("region", "entity_id");
 
 // Continuous slots — keep bare brackets / aggregations (the helper does not apply).
 line.XAxis.Expression  = `[${timeColumn}]`;
@@ -51,7 +51,7 @@ const { BarChart, LineChart } = Spotfire.Dxp.Application.Visuals;
 const bar = page.Visuals.AddNew(BarChart);
 bar.Data.DataTableReference = myTable;
 bar.Orientation = BarChartOrientation.Horizontal;
-bar.XAxis.Expression = "<[well_id]>";           // categorical (always XAxis)
+bar.XAxis.Expression = "<[entity_id]>";           // categorical (always XAxis)
 bar.YAxis.Expression = "Avg([forecast_gap])";   // value (always YAxis)
 bar.ColorAxis.Expression = "[status]";
 
@@ -60,12 +60,12 @@ const line = page.Visuals.AddNew(LineChart);
 line.Data.DataTableReference = myTable;
 line.XAxis.Expression = "[date]";
 line.YAxis.Expression = "[rate]";
-line.Trellis.PanelAxis.Expression = "<[well_id]>";
+line.Trellis.PanelAxis.Expression = "<[entity_id]>";
 
 // Filter data shown in any visualization
-bar.Data.WhereClauseExpression = `[well_id] IN ("W1", "W2")`;     // string list
+bar.Data.WhereClauseExpression = `[entity_id] IN ("W1", "W2")`;     // string list
 bar.Data.WhereClauseExpression = `[status] = "active"`;           // string equality
-bar.Data.WhereClauseExpression = `[problem_well_flag] = true`;    // boolean — use true/false, NOT 1/0
+bar.Data.WhereClauseExpression = `[flagged] = true`;    // boolean — use true/false, NOT 1/0
 ```
 
 > **Boolean columns require Boolean literals.** Spotfire's expression language

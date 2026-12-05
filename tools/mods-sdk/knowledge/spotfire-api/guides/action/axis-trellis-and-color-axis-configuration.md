@@ -10,4 +10,4 @@ Configure axis expressions, trellis panels, color axes, and data filters on visu
 
 - Column names are wrapped in square brackets: `[column_name]`
 - Multiple value expressions are comma-separated: `"StdDev([production]), Avg([production])"`
-- Categorical (grouping) expressions are wrapped in `<>` and nested with `NEST`: `"<[country] NEST [well_id]>"`
+- Categorical (grouping) expressions are wrapped in `<>` and nested with `NEST`: `"<[country] NEST [entity_id]>"`

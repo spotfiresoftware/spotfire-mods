@@ -20,7 +20,7 @@ Users describe what they want, not the parts. Read the request like this:
 | --- | --- |
 | something Spotfire's assistant (the AI, Ask Spotfire) should be able to do or answer | a **skill** (`skills/<id>/SKILL.md`) that tells Spotfire's AI what to do, and the scripts it runs |
 | an answer with figures: totals, rankings, comparisons, changes over time, checks against a limit | a **read-only script** that computes them and returns them; the skill quotes them and never does its own arithmetic |
-| a sentence for the user: a summary, a recommendation, a disposition, in a required wording or not | the **assistant**, following the skill: the script returns the figures, the skill's references hold any required wording and the rule for choosing it; never a sentence built by a script, so the user can ask for another tone or language |
+| a sentence for the user: a summary, a recommendation, a decision, in a required wording or not | the **assistant**, following the skill: the script returns the figures, the skill's references hold any required wording and the rule for choosing it; never a sentence built by a script, so the user can ask for another tone or language |
 | something added to or changed in the analysis: a page, charts, a table, columns, a grouping | an **action script**; the skill says what it will add, then runs it |
 | one small change, e.g. a color, a title, one axis | an **action script** too, with parameters for what varies: the same result every run, unlike Spotfire's AI's own edits |
 | something the skill must find or check: a table's columns, a column's values, the marked rows, a chart's settings | a **read-only script** that returns it |

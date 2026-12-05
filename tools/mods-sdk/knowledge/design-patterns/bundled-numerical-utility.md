@@ -33,7 +33,7 @@ Design-level only.
   next Monday. The seed is part of the utility's contract, not a hidden
   constant.
 - **Cite the utility's numeric contract in the card text.** When the
-  agent reports "fitted Arps b = 0.4, Di = 0.02/mo, BIC = 421", the card
+  agent reports "fitted growth k = 0.4, r = 0.02/wk, BIC = 421", the card
   text is the audit trail. The engineer can re-run the utility offline
   and reproduce the numbers. Opaque outputs discredit the whole flow.
 - **Utility APIs should take plain data, not context.** The utility
@@ -53,7 +53,7 @@ must match the answer the action produces byte-for-byte.
 
 Tell-tales:
 
-- "The agent fits an Arps decline curve to spot underperforming wells; the
+- "The agent fits a growth curve to spot lagging stores; the
   accepted card writes those forecast rows into the analysis."
 - "The agent scores a chamber-drift change-point at the decision level;
   the accepted card annotates the chart at exactly that point."

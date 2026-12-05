@@ -64,7 +64,7 @@ const AMBER  = Color.FromArgb(255, 178,  76);
 const ORANGE = Color.FromArgb(255, 120,  40);
 const RED    = Color.FromArgb(200,   0,   0);
 
-const impact = tablePlot.Colorings.AddNew("Daily gap (BOPD)");
+const impact = tablePlot.Colorings.AddNew("Daily gap (units)");
 const rule = impact.AddContinuousColorRule();
 rule.IntervalMode = IntervalMode.Gradient;
 rule.Breakpoints.Clear();
@@ -72,7 +72,7 @@ rule.Breakpoints.Add(ConditionValue.CreatePercentileValue(0),   PALE);
 rule.Breakpoints.Add(ConditionValue.CreatePercentileValue(25),  AMBER);
 rule.Breakpoints.Add(ConditionValue.CreatePercentileValue(75),  ORANGE);
 rule.Breakpoints.Add(ConditionValue.CreatePercentileValue(100), RED);
-tablePlot.Colorings.AddMapping(new CategoryKey("daily_gap_bopd"), impact);
+tablePlot.Colorings.AddMapping(new CategoryKey("daily_gap_units"), impact);
 ```
 
 **Why the raw `AddContinuousColorRule` shape here and not `applyContinuousPalette`?** The helper from [`utils/palette.ts`](../utils/palette.ts) takes `at: number` parameters and forces `ConditionValue.CreateLiteral` — it is the right shape for the HeatMap palette block above (literal anchors pinned to a script parameter) but cannot express percentile anchors. The per-column TablePlot case here usually wants percentile anchors (the colour story is comparative — "worst quartile in *this* run"), which is one of the cases the HeatMap section's *Raw API form* paragraph names as a reason to drop down to the raw API.

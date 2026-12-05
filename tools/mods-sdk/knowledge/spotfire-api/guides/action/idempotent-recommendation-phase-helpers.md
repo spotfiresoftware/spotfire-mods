@@ -20,7 +20,7 @@ const { VisualTypeIdentifiers } = Spotfire.Dxp.Application.Visuals;
 //    appends. Clear before rebuilding, or every re-applied card (and every
 //    accepted ranked sub-card, which re-runs this same script) stacks another
 //    copy of every chart. Lint W039 pairs the two calls.
-const page = addOrFindPage(document, "Top Underperformers");
+const page = addOrFindPage(document, "Top Gaps");
 clearPageVisuals(page);
 //    When another script also writes to this page by design, clear only the
 //    visual types this script owns. The table-plot identifier is
@@ -35,16 +35,16 @@ ensureRelation(
     document,
     sourceTable,
     supportingTable,
-    `[${sourceTable.Name}].[well_id] = [${supportingTable.Name}].[well_id]`
+    `[${sourceTable.Name}].[entity_id] = [${supportingTable.Name}].[entity_id]`
 );
 
 // 3. Calculated column: guarded by Columns.TryGetValue so the AddTransformation
 //    is only applied the first time. Useful for columns derived from a joined
-//    supporting table (e.g. `First([metrics].[is_emerging_downtrend]) OVER ([well_id])`).
+//    supporting table (e.g. `First([metrics].[is_newly_declining]) OVER ([entity_id])`).
 addOrUpdateCalculatedColumn(
     sourceTable,
-    "is_emerging_downtrend",
-    `First([well_outlier_metrics].[is_emerging_downtrend]) OVER ([well_id])`
+    "is_newly_declining",
+    `First([entity_outlier_metrics].[is_newly_declining]) OVER ([entity_id])`
 );
 
 // 4. Supporting table: deterministic name + lazy build. First click materializes

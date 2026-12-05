@@ -34,7 +34,7 @@ const pivotTransformation = new PivotTransformation();
 
 // Identity columns - category columns used to group data in the pivot
 const identityColumns = new List(DataColumnSignature);
-identityColumns.Add(new DataColumnSignature("Well_ID", DataType.String));
+identityColumns.Add(new DataColumnSignature("Entity_ID", DataType.String));
 pivotTransformation.IdentityColumns = identityColumns;
 
 // Category columns - columns that will be pivoted
@@ -44,7 +44,7 @@ pivotTransformation.CategoryColumns = categoryColumns;
 
 // Value columns - measure columns that will be aggregated
 const valueColumns = new List(ColumnAggregation);
-valueColumns.Add(new ColumnAggregation(new DataColumnSignature("Well_ID", DataType.Real), "Count"));
+valueColumns.Add(new ColumnAggregation(new DataColumnSignature("Entity_ID", DataType.Real), "Count"));
 pivotTransformation.ValueColumns = valueColumns;
 
 dfb.AddTransformation(pivotTransformation);

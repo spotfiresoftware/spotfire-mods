@@ -16,13 +16,13 @@ Spotfire has two equivalent ways to reference a document property's value inside
 - **`DocumentProperty("name")`** — expression function. Use directly inside any expression:
 
   ```
-  Sum([daily_gap_bopd]) * DocumentProperty("oilPriceUsdPerBbl") as [Daily Revenue at Risk]
+  Sum([daily_gap_units]) * DocumentProperty("unitPrice") as [Daily Revenue at Risk]
   ```
 
 - **`${name}`** — expression-string substitution (just the bare property name, NOT wrapped in `DocumentProperty(...)`). Resolved at parse time. Equivalent to the function form, just terser:
 
   ```
-  Sum([daily_gap_bopd]) * ${oilPriceUsdPerBbl} as [Daily Revenue at Risk]
+  Sum([daily_gap_units]) * ${unitPrice} as [Daily Revenue at Risk]
   ```
 
 The function form is preferred when authoring the expression inside a TypeScript template literal, because `${...}` collides with JS interpolation and would have to be escaped as `\${...}`. Pick one form per call site; never combine them. The malformed mash-up `${DocumentProperty("name")}` produces a parse error at chart-render time:

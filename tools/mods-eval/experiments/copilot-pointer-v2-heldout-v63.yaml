@@ -1,0 +1,31 @@
+# copilot-pointer-v2-heldout-v63: v6.3-sdk (as adopted, with the task wording FINDINGS-2026-12-05 found in its knowledge)
+# on the two brd-v1 held-out tasks, 3 trials = 6 runs, run after copilot-pointer-v2 on the same day, for a held-out
+# comparison under the same harness. Setup as copilot-pointer-v2.yaml.
+#   pwsh -NoProfile -File scripts/run-unattended.ps1 -Config experiments/copilot-pointer-v2-heldout-v63.yaml -Experiment copilot-pointer-v2-heldout-v63-<date> -Baseline insight-skills-v6.3-sdk-2026-12-03 -SpotfirePid <pid>
+name: copilot-pointer-v2-heldout-v63
+tasks:
+  - ../tasks/brd-v1/brd-deal-net-volume.yaml
+  - ../tasks/brd-v1/brd-field-decline.yaml
+variants:
+  - name: insight-skills-v6.3-sdk-2026-12-03
+    dir: ../variants/insight-skills-v6.3-sdk-2026-12-03
+    include: [AGENTS.md, CLAUDE.md, .claude]
+    remove: [docs]
+    sdkKnowledge: docs
+agent:
+  adapter: copilot-cli
+  model: claude-sonnet-5.5
+  reasoningEffort: medium
+keepMods: all
+judge:
+  model: claude-opus-5-5
+  votes: 3
+spotfire:
+  fixture: ../fixtures/ads
+proxyPort: 9334
+devServer:
+  relay: true
+spotfireServer: session
+user:
+  restartsUnasked: false
+trials: 3

@@ -22,7 +22,7 @@ tbl.Data.DataTableReference = myTable;
 tbl.Data.WhereClauseExpression = `[status] = "active"`;
 
 // Explicit column list from the TDD — list order is the displayed order.
-configureTablePlotColumns(tbl, myTable, ["well_id", "phase", "production_bbl", "gap_pct"]);
+configureTablePlotColumns(tbl, myTable, ["entity_id", "phase", "production_bbl", "gap_pct"]);
 ```
 
 **Raw API form** — what the helper does; use only when a call site needs something the helper does not expose:
@@ -30,7 +30,7 @@ configureTablePlotColumns(tbl, myTable, ["well_id", "phase", "production_bbl", "
 ```typescript
 import { getColumnByName } from "../../utils/tables";
 
-const columnNames = ["well_id", "phase", "production_bbl", "gap_pct"];
+const columnNames = ["entity_id", "phase", "production_bbl", "gap_pct"];
 tbl.TableColumns.Clear();                                 // drop any defaults
 for (const name of columnNames) {
     tbl.TableColumns.Add(getColumnByName(myTable, name)); // throws with available names if missing

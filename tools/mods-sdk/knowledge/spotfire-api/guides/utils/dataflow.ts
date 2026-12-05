@@ -336,14 +336,14 @@ export interface PivotOptions {
  *
  * Per-category aggregation (one output row per category value):
  *   addPivotTransformation(dfb, {
- *       identity: [{ name: "well_id", type: DataType.String }],
+ *       identity: [{ name: "entity_id", type: DataType.String }],
  *       transfer: [{ name: "barrels", type: DataType.Real, aggregation: "Sum" }],
  *   });
  *
  * Cross-tab (categories spread into per-value columns — needs `%C` template):
  *   addPivotTransformation(dfb, {
  *       identity: [{ name: "month", type: DataType.Date }],
- *       category: [{ name: "well_id", type: DataType.String }],
+ *       category: [{ name: "entity_id", type: DataType.String }],
  *       transfer: [{ name: "barrels", type: DataType.Real, aggregation: "Sum" }],
  *       transferNamingExpression: "%T for %C",
  *   });
