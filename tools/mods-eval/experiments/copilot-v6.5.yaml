@@ -30,7 +30,8 @@ variants:
     dir: ../variants/insight-skills-v6.5-pointer-2026-12-05
     include: [AGENTS.md, CLAUDE.md, .claude]
     remove: [docs]
-    sdkKnowledge: docsagent:
+    sdkKnowledge: docs
+agent:
   adapter: copilot-cli
   model: claude-sonnet-5.5
   reasoningEffort: medium
