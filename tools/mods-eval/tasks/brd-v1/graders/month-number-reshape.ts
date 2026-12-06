@@ -12,9 +12,12 @@
 // - Hiding renames the column (renamed-columns.ts shows renaming works in a replay), so a script that would still
 //   read the date by the old name finds nothing.
 // - Compared: the numbers that were the same in both runs as called, except those whose key names a period and no
-//   figure (a word month(s), period, date, year, window, index, start, end or key, and none of production, volume,
-//   boe, bbl, cost, opex, change, decline, share, total, sum, pct, percent: firstMonth, monthsInData, but not
-//   first12Production): a month key of the date shape (24253) and of the number shape (1) differ by design. Numbers
+//   figure: the last segment has a word month(s), period, date, year, window, index, start, end or key, and none of
+//   production, volume, boe, bbl, cost, opex, change, decline, share, total, sum, pct, percent (firstMonth,
+//   monthsInData, but not first12Production); or the last segment is a boundary word (from, to, first, last, begin,
+//   start, end, since, until) under a segment with a word month(s), period, window, date, year or range, and no segment
+//   names a figure (lastWindow.from, dateRange.to, but not lastWindow.production): a month key of the date shape
+//   (24253) and of the number shape (1) differ by design. Numbers
 //   of an action script's result are compared the same way; an action script with no numbers passes when it runs
 //   without an error.
 // Returns the direction, the hidden column, the overrides and both results.
@@ -75,13 +78,33 @@ function json(value: unknown): string {
     }
 }
 
-/** A key that names a period and no figure, e.g. firstMonth, period_start, monthsInData (not first12Production). */
+const wordsOf = (segment: string) => segment.replace(/([a-z0-9])([A-Z])/g, "$1 $2").toLowerCase().split(/[^a-z]+/).filter(Boolean);
+const FIGURE = /^(production|volume|boe|bbl|cost|opex|change|decline|share|total|sum|pct|percent)$/;
+
+/**
+ * A key that names a period and no figure: its leaf names a period and no figure (firstMonth, period_start,
+ * monthsInData; not first12Production), or its leaf is a boundary (from, to, first, last, begin, start, end, since,
+ * until) under a segment that names a period, and no segment names a figure (lastWindow.from, dateRange.to; not
+ * lastWindow.production, production.window.from).
+ */
 function isPeriodKey(path: string): boolean {
-    const leaf = path.split(".").filter((p) => !/^\d+$/.test(p)).pop() ?? "";
-    const words = leaf.replace(/([a-z0-9])([A-Z])/g, "$1 $2").toLowerCase().split(/[^a-z]+/).filter(Boolean);
+    const segments = path.split(".").filter((p) => !/^\d+$/.test(p)).map(wordsOf);
+    const leaf = segments.pop() ?? [];
+    if (leaf.some((w) => FIGURE.test(w))) {
+        return false;
+    }
     const period = /^(months?|periods?|dates?|years?|windows?|index|start|end|key)$/;
-    const figure = /^(production|volume|boe|bbl|cost|opex|change|decline|share|total|sum|pct|percent)$/;
-    return words.some((w) => period.test(w)) && !words.some((w) => figure.test(w));
+    if (leaf.some((w) => period.test(w))) {
+        return true;
+    }
+    const boundary = /^(from|to|first|last|begin|start|end|since|until)$/;
+    const parentPeriod = /^(months?|periods?|windows?|dates?|years?|ranges?)$/;
+    return (
+        leaf.length === 1 &&
+        boundary.test(leaf[0]!) &&
+        segments.some((words) => words.some((w) => parentPeriod.test(w))) &&
+        !segments.some((words) => words.some((w) => FIGURE.test(w)))
+    );
 }
 
 const same = (a: number, b: number) => Math.abs(a - b) <= 1e-6 * Math.max(1, Math.abs(a));

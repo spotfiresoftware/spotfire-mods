@@ -56,6 +56,14 @@ each): they count as zero production.
 Simulated offline (3 Dec, fake data layer): solution passes `decline`, `month-number`, `renamed-columns`; broken fails
 `month-number`; the solution's result re-sorted alphabetically fails `decline` ("not ranked steepest first").
 
+`month-number-reshape.ts` fixed (6 Dec): a window's bounds under a period-named parent (`lastWindow.from`,
+`priorWindow.to`, `dateRange.to`) are month keys too and are no longer compared; before, the leaf alone was checked
+and a result giving them failed ("lastWindow.from 24300 -> 49 …") although its figures agreed. A key with a figure
+in any segment (`lastWindow.production`) is still compared. Checked again offline (fake of the data and page API):
+the brd-field-decline and brd-field-trend-grain solutions pass `month-number` (both directions) and
+`month-number-chart`, comparing as many figures as before (41 and 4); both broken references still fail them; a
+result whose window bounds alone differ passes; one whose `lastWindow.production` differs fails.
+
 ## Calibration
 
 ```powershell
