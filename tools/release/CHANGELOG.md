@@ -1,5 +1,18 @@
 # Changelog: Spotfire mods coding agent test releases
 
+## test5 (December 2026): same package versions as test1
+
+Install into the same `mods-test` folder and upgrade projects as TESTING.md says.
+
+- **Data in another shape:** when you say colleagues' data comes in another shape (e.g. a period number instead of a
+  date, a code instead of a label), the agent keeps one parameter per column role, makes the scripts accept each shape,
+  and checks that each gives the same figures. Running a skill again with other columns rebuilds what it added.
+- **Kinds of terms it asks about:** besides business terms, it now looks for definitions hidden in periods (where a
+  year starts, whether the latest incomplete month counts), which rows count, how a total or ratio is formed,
+  thresholds and units.
+- **Pairing:** every message that asks you to pair shows the full URL with its key, and the agent keeps the
+  development server running while it waits.
+
 ## test4 (December 2026): same package versions as test1
 
 Install into the same `mods-test` folder and upgrade projects as TESTING.md says.

@@ -117,7 +117,7 @@ and `BRD.md`/`TDD.md` if it wrote them. Don't include data you can't share.
   offering what it found as choices, but it can still take an ordinary-looking one its own way (e.g. a calendar year
   where you meant a fiscal one) and record that as an assumption in `BRD.md`. Check the assumptions in `BRD.md`.
 - **Data in another shape:** when you say colleagues' data differs (e.g. a period number instead of a date), the agent
-  records it but often doesn't make the scripts accept both. This is the main gap we know of.
+  now makes the scripts accept each shape in most cases, but not always; check that it says which shapes it tested.
 - **Visualization mods** have little knowledge behind them; the agent works from the API definitions. Action mods (AI
   plugins, actions, skills, insight agents) are the main case.
 - **Spotfire build:** only builds with the relay branch work; Web Player hasn't been tried.
