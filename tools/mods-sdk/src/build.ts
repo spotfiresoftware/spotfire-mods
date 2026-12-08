@@ -6,6 +6,7 @@ import path from "path";
 import {
     Manifest,
     ManifestParameter,
+    allScripts,
     ModType,
     ParameterType,
     QuietOtions,
@@ -156,7 +157,7 @@ export async function generateEnvFile({
     envFileContent +=
         '/// <reference types="@spotfire/mods-api/action-mods/api.d.ts" />\n';
 
-    if (!manifest.scripts && !manifest.agents) {
+    if (!manifest.scripts && !manifest.readOnlyScripts && !manifest.agents) {
         return {
             status: "success",
             result: envFileContent,
@@ -179,6 +180,36 @@ export async function generateEnvFile({
         apiVersionResult.result.supportsFeature("Esm");
 
     for (const script of manifest.scripts ?? []) {
+        if ("readOnly" in script) {
+            error(
+                `Script '${script.name ?? script.id}' declares 'readOnly', which Spotfire does not accept: list a read-only script under 'readOnlyScripts' instead, without 'readOnly'.`
+            );
+        }
+    }
+
+    const ids = new Set<string>();
+    for (const item of [...allScripts(manifest).map(({ script }) => script), ...(manifest.agents ?? [])]) {
+        if (item.id && ids.has(item.id)) {
+            error(`The id '${item.id}' is used more than once: ids must be unique across scripts, readOnlyScripts and agents.`);
+        }
+        if (item.id) {
+            ids.add(item.id);
+        }
+    }
+
+    if (
+        manifest.readOnlyScripts?.length &&
+        apiVersionResult.status === "success" &&
+        !apiVersionResult.result.supportsFeature("ReadOnlyScripts")
+    ) {
+        error(
+            `The mod declares readOnlyScripts but targets an apiVersion earlier than ${formatVersion(
+                features.ReadOnlyScripts
+            )}. Consider targeting a later version to enable this feature.`
+        );
+    }
+
+    for (const { script, readOnly } of allScripts(manifest)) {
         if (!script.name) {
             error("Script has no name.");
         }
@@ -207,21 +238,10 @@ export async function generateEnvFile({
             tsType += `\ninterface ${interfaceName} {`;
         }
 
-        if (script.readOnly) {
-            if (
-                apiVersionResult.status === "success" &&
-                !apiVersionResult.result.supportsFeature("ReadOnlyScripts")
-            ) {
+        if (readOnly) {
+            if ("wrapInTransaction" in script) {
                 error(
-                    `Script '${script.name}' is declared readOnly but the mod targets an apiVersion earlier than ${formatVersion(
-                        features.ReadOnlyScripts
-                    )}. Consider targeting a later version to enable this feature.`
-                );
-            }
-
-            if (script.wrapInTransaction !== undefined) {
-                error(
-                    `Script '${script.name}' is declared readOnly, so it must not declare 'wrapInTransaction'.`
+                    `Read-only script '${script.name}' must not declare 'wrapInTransaction': it runs on a snapshot of the analysis, which takes no transaction.`
                 );
             }
 
@@ -369,7 +389,7 @@ export async function generateEnvFile({
         apiVersionResult.result.supportsFeature("ScriptInvocations")
     ) {
         let defsType = "\ninterface ActionModScriptDefinitions {\n";
-        for (const script of manifest.scripts ?? []) {
+        for (const { script } of allScripts(manifest)) {
             if (!script.id) {
                 continue;
             }

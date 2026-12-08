@@ -9,8 +9,9 @@ example before writing code: copy the pattern, not only the API calls.
   snippets, also published on the Spotfire Mods documentation site.
 - `agents/`: monolithic **insight agents**. Only build these on explicit request.
 
-Each snippet's manifest entry, with its parameters, is in `snippets-manifest.json`. To use a
-snippet, add the entry to `mod-manifest.json` (or create it with `npx mods-sdk add-script`),
+Each snippet's manifest entry, with its parameters, is in `snippets-manifest.json`, the read-only
+ones under `readOnlyScripts`. To use a snippet, add the entry to the same list of `mod-manifest.json`
+(or create it with `npx mods-sdk add-script`, with `--read-only` for a read-only one),
 copy the code to the matching `src/scripts/` folder and add the `capabilities` it needs. The
 official snippets return nothing; when a script is run by the AI, return a result or
 `{ error }` as the read-only snippets do. *API* is the lowest `apiVersion` the snippet needs.

@@ -239,7 +239,8 @@ function addMarginPage({ document, dataTable, entityColumn, salesColumn, costCol
 RegisterEntryPoint<AddMarginPageParameters, AddMarginPageResult>(addMarginPage);
 ```
 
-Both scripts set `"visibility": "internal"` in the manifest and are run by a skill:
+Both scripts are internal and are run by a skill:
 see [`skill-runbook.md`](../../../design-patterns/skill-runbook.md). The
-read-only script sets `"readOnly": true`, and its `thresholdPercent` parameter is
-`Real`.
+read-only script is listed under `readOnlyScripts` (internal by default), the
+action script under `scripts` with `"visibility": "internal"`, and the
+`thresholdPercent` parameter is `Real`.

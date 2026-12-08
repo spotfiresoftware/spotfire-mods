@@ -1,6 +1,7 @@
 import { existsSync } from "fs";
 import path from "path";
 import {
+    allScripts,
     deepCopy,
     features,
     formatVersion,
@@ -83,10 +84,10 @@ export function addParameterToManifest({
         }
     }
 
-    const script = manifest.scripts?.find((s) => s.id === scriptId);
+    const script = allScripts(manifest).find(({ script: s }) => s.id === scriptId)?.script;
     if (!script) {
-        const foundScripts = (manifest.scripts ?? [])
-            .map((s) => s.id)
+        const foundScripts = allScripts(manifest)
+            .map(({ script: s }) => s.id)
             .join(", ");
         throw new Error(
             `No script exists with id '${scriptId}', found: ${foundScripts}`

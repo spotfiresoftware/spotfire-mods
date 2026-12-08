@@ -11,9 +11,9 @@ add-calculated-column|Script|Adds a calculated column to a data table. It change
 ## How an AI plugin works
 
 - **The skill holds the instructions.** It is declared in the `skills` array of `mod-manifest.json`, and its instructions live in `skills/<id>/SKILL.md`. The skill's `description` is what the AI sees when it decides whether the skill applies.
-- **A read-only script lets the AI look at the analysis.** A script declared `"readOnly": true` runs on a snapshot of the analysis: it can read the document but not change it, and it gets no `application`. Whatever it returns is passed to the AI, so the AI can run it whenever it needs to know something.
-- **Any other script changes the analysis.** The AI runs it when the user asks for it or the skill says to. Its result is passed to the AI as well.
-- **The scripts are internal.** With `"visibility": "internal"` the scripts are not offered as actions in the user interface. The AI can use them once it has read a skill of this mod.
+- **A read-only script lets the AI look at the analysis.** A script listed under `readOnlyScripts` runs on a snapshot of the analysis: it can read the document but not change it, and it gets no `application`. Whatever it returns is passed to the AI, so the AI can run it whenever it needs to know something.
+- **A script under `scripts` changes the analysis.** The AI runs it when the user asks for it or the skill says to. Its result is passed to the AI as well.
+- **The scripts are internal.** A read-only script is internal unless it declares `"visibility": "public"`; the script under `scripts` declares `"visibility": "internal"`, so it is not offered as an action in the user interface. The AI can use internal scripts once it has read a skill of this mod. Make a read-only script public only when it serves questions users ask without a skill of the mod: each public one is offered to the AI in every conversation.
 - **A script can always return `{ error: string }`** to tell the AI what to do differently, for example to fix an expression and try again.
 
 Each script states the type of its result with `RegisterEntryPoint<Parameters, Result>(...)`. The parameters type is generated from the manifest by `npm run build`, while the result type is declared in the script itself.

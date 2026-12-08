@@ -27,6 +27,21 @@ describe("add-parameter.test.ts", () => {
         expect(param1?.type).toEqual("DateTime");
     });
 
+    test("can add parameter to a read-only script", () => {
+        const manifest = addParameterToManifest({
+            manifest: {
+                apiVersion: "2.8",
+                readOnlyScripts: [{ id: "look", name: "Look", file: "build/look.js" }],
+            },
+            scriptId: "look",
+            name: "table",
+            type: "DataTable",
+            quiet: true,
+            optional: false,
+        });
+        expect(manifest.readOnlyScripts?.[0].parameters).toEqual([{ name: "table", type: "DataTable" }]);
+    });
+
     test("can add data column parameter if apiVersion is 2.1 or above", () => {
         const manifest = addParameterToManifest({
             manifest: {

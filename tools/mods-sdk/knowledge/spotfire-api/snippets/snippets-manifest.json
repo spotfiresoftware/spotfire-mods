@@ -1,11 +1,9 @@
 {
-    "scripts": [
+    "readOnlyScripts": [
         {
             "id": "summarize-numeric-column",
             "name": "Summarize numeric column",
             "description": "Returns the count, the number of empty values, and the minimum, maximum and mean of a numeric column.",
-            "readOnly": true,
-            "visibility": "internal",
             "parameters": [
                 {
                     "name": "column",
@@ -19,8 +17,6 @@
             "id": "get-marked-rows",
             "name": "Get marked rows",
             "description": "Returns the number of marked rows in a data table, and the formatted values of up to 50 of them.",
-            "readOnly": true,
-            "visibility": "internal",
             "parameters": [
                 {
                     "name": "dataTable",
@@ -34,8 +30,6 @@
             "id": "list-pages-and-visuals",
             "name": "List pages and visualizations",
             "description": "Lists the pages of the analysis, which one is active, and the title and type of each visualization on them.",
-            "readOnly": true,
-            "visibility": "internal",
             "parameters": [],
             "file": "build/tools/list-pages-and-visuals.js"
         },
@@ -43,8 +37,6 @@
             "id": "find-data-table",
             "name": "Find data table",
             "description": "Looks up a data table by name and returns its row and column counts, or the names of the available tables.",
-            "readOnly": true,
-            "visibility": "internal",
             "parameters": [
                 {
                     "name": "tableName",
@@ -53,7 +45,9 @@
                 }
             ],
             "file": "build/tools/find-data-table.js"
-        },
+        }
+    ],
+    "scripts": [
         {
             "id": "add-hierarchy-column",
             "name": "Add a hierarchy column",

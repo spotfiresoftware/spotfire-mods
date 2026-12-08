@@ -1,5 +1,20 @@
 # Changelog: Spotfire mods coding agent test releases
 
+## test6 (December 2026): same package versions as test1
+
+Install into the same `mods-test` folder and upgrade projects as TESTING.md says. Needs a Spotfire build with
+TS-88048 (read-only scripts under `readOnlyScripts`).
+
+- **Read-only scripts have their own list.** `mod-manifest.json` declares them under a top-level `readOnlyScripts`
+  instead of under `scripts` with `"readOnly": true`, which Spotfire no longer accepts. They are internal unless they set
+  `"visibility": "public"`, and ids are unique across `scripts`, `readOnlyScripts` and `agents`.
+  `npx mods-sdk add-script --read-only` adds them there, and `npm run build` reports a script still marked `readOnly`.
+  The new `ai-plugin` template, the agent's instructions, guides and snippets use the new list, and the mods API
+  typings and manifest schema match Spotfire's.
+- **Bug fixes connect to Spotfire too:** for a fix, the agent starts the development server and shows you the pairing
+  URL itself when it first needs Spotfire, instead of asking you to run `npm run dev`. It keeps the definitions the mod
+  already uses and doesn't ask you to define them again.
+
 ## test5 (December 2026): same package versions as test1
 
 Install into the same `mods-test` folder and upgrade projects as TESTING.md says.

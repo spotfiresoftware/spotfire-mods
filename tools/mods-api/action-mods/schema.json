@@ -94,6 +94,428 @@
           "description": "The 'entryPoint' property is ignored from API version 2.6 and should be removed. Scripts and agents must instead declare their entry point by calling 'RegisterEntryPoint' in the script."
         }
       }
+    },
+    "scriptParameters": {
+      "type": "array",
+      "title": "Script parameters",
+      "description": "All parameters of the entry point function.",
+      "items": {
+        "type": "object",
+        "title": "Parameter",
+        "required": ["name", "type"],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "default": "myParam",
+            "description": "The JavaScript identifier for the parameter.",
+            "examples": ["myParam", "table", "visual"],
+            "allOf": [
+              {
+                "not": {
+                  "title": "'document' is a reserved parameter name",
+                  "pattern": "^(D|d)(O|o)(C|c)(U|u)(M|m)(E|e)(N|n)(T|t)$"
+                }
+              },
+              {
+                "not": {
+                  "title": "'application' is a reserved parameter name",
+                  "pattern": "^(A|a)(P|p)(P|p)(L|l)(I|i)(C|c)(A|a)(T|t)(I|i)(O|o)(N|n)$"
+                }
+              },
+              {
+                "not": {
+                  "title": "'resources' is a reserved parameter name",
+                  "pattern": "^(A|a)(P|p)(P|p)(L|l)(I|i)(C|c)(A|a)(T|t)(I|i)(O|o)(N|n)$"
+                }
+              },
+              {
+                "title": "Parameter names can only contain letters, numbers, and underscores",
+                "pattern": "^[0-9A-Za-z_]*$"
+              },
+              {
+                "title": "Parameter names must start with a letter or an underscore",
+                "pattern": "^[A-Za-z_]"
+              }
+            ]
+          },
+          "type": {
+            "type": "string",
+            "title": "Type",
+            "description": "The Spotfire type of the parameter.",
+            "enum": [
+              "Boolean",
+              "Currency",
+              "DataTable",
+              "DataColumn",
+              "Date",
+              "DateTime",
+              "Integer",
+              "LongInteger",
+              "Real",
+              "SingleReal",
+              "String",
+              "Time",
+              "TimeSpan",
+              "Page",
+              "Visualization",
+              "DataViewDefinition"
+            ],
+            "examples": ["String", "DataTable", "Page"]
+          },
+          "displayName": {
+            "type": "string",
+            "title": "Display name",
+            "description": "A description of this parameter.",
+            "default": "Display name of the parameter.",
+            "pattern": "^(.*)$"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description",
+            "description": "A description of this parameter.",
+            "default": "Description of the parameter",
+            "pattern": "^(.*)$"
+          },
+          "optional": {
+            "type": "boolean",
+            "title": "Optional parameter",
+            "description": "If the parameter is optional.",
+            "default": true
+          },
+          "enum": {
+            "type": "array",
+            "title": "Enumerated values",
+            "description": "Array of allowed values for this parameter.",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "minLength": 0
+            }
+          },
+          "allowedDataTypes": {
+            "type": "array",
+            "title": "Enumerated values",
+            "description": "Array of allowed values for this parameter.",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "enum": [
+                "All",
+                "AllNumeric",
+                "Integer",
+                "Real",
+                "SingleReal",
+                "Currency",
+                "String",
+                "Date",
+                "Time",
+                "DateTime",
+                "Boolean",
+                "Binary",
+                "LongInteger",
+                "TimeSpan"
+              ]
+            }
+          },
+          "singleColumn": {
+            "type": "boolean",
+            "title": "Single column data view",
+            "description": "If the data view should only allow single columns.",
+            "default": true
+          },
+          "disableLimitations": {
+            "type": "boolean",
+            "title": "Disable limitations",
+            "description": "If the data view should not allow limitations to be configured.",
+            "default": true
+          },
+          "array": {
+            "type": "boolean",
+            "title": "Array parameter",
+            "description": "If the parameter is an array.",
+            "default": true
+          },
+          "range": {
+            "type": "object",
+            "title": "Range parameter",
+            "description": "The valid range of a numeric parameter.",
+            "additionalProperties": false,
+            "properties": {
+              "min": {
+                "title": "Min value",
+                "description": "The minimum value of the valid parameter range."
+              },
+              "max": {
+                "title": "Max value",
+                "description": "The maximum value of the valid parameter range."
+              },
+              "minExcluded": {
+                "type": "boolean",
+                "title": "Exclude the min value",
+                "description": "If the min value is excluded from the range.",
+                "default": false
+              },
+              "maxExcluded": {
+                "type": "boolean",
+                "title": "Exclude the max value",
+                "description": "If the max value is excluded from the range.",
+                "default": false
+              }
+            }
+          }
+        },
+        "allOf": [
+          {
+            "if": {
+              "title": "String enum",
+              "properties": {
+                "type": {
+                  "enum": ["String"]
+                }
+              },
+              "required": ["type", "enum"]
+            },
+            "then": {
+              "not": {
+                "title": "Enums can't be optional.",
+                "properties": {
+                  "optional": {
+                    "enum": [true]
+                  }
+                },
+                "required": ["optional"]
+              }
+            },
+            "else": {
+              "not": {
+                "title": "Only strings can be enums.",
+                "required": ["enum"]
+              }
+            }
+          },
+          {
+            "not": {
+              "title": "Booleans can't be optional.",
+              "properties": {
+                "type": {
+                  "enum": ["Boolean"]
+                },
+                "optional": {
+                  "enum": [true]
+                }
+              },
+              "required": ["type", "optional"]
+            }
+          },
+          {
+            "if": {
+              "required": ["allowedDataTypes"]
+            },
+            "then": {
+              "title": "Only DataViewDefinition and DataColumn can have allowedDataTypes",
+              "properties": {
+                "type": {
+                  "enum": ["DataViewDefinition", "DataColumn"]
+                }
+              },
+              "required": ["type"]
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "type": {
+                  "enum": ["DataColumn"]
+                }
+              },
+              "required": ["type"]
+            },
+            "then": {},
+            "else": {
+              "not": {
+                "title": "Only data columns can be arrays.",
+                "properties": {
+                  "array": { "enum": [true] }
+                },
+                "required": ["array"]
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "type": {
+                  "enum": ["DataViewDefinition"]
+                }
+              },
+              "required": ["type"]
+            },
+            "then": {
+              "title": "Data views have to define allowed data types.",
+              "required": ["allowedDataTypes"]
+            },
+            "else": {
+              "allOf": [
+                {
+                  "not": {
+                    "title": "Only data views can be single column.",
+                    "properties": {
+                      "singleColumn": { "enum": [true] }
+                    },
+                    "required": ["singleColumn"]
+                  }
+                },
+                {
+                  "not": {
+                    "title": "Only data views can disable limitations.",
+                    "properties": {
+                      "disableLimitations": { "enum": [true] }
+                    },
+                    "required": ["disableLimitations"]
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "if": {
+              "title": "Any numeric",
+              "oneOf": [
+                {
+                  "properties": {
+                    "type": {
+                      "enum": ["Integer"]
+                    }
+                  }
+                },
+                {
+                  "properties": {
+                    "type": {
+                      "enum": ["LongInteger"]
+                    }
+                  }
+                },
+                {
+                  "properties": {
+                    "type": {
+                      "enum": ["SingleReal"]
+                    }
+                  }
+                },
+                {
+                  "properties": {
+                    "type": {
+                      "enum": ["Real"]
+                    }
+                  }
+                },
+                {
+                  "properties": {
+                    "type": {
+                      "enum": ["Currency"]
+                    }
+                  }
+                }
+              ]
+            },
+            "then": {
+              "properties": {}
+            },
+            "else": {
+              "title": "Only numerics can define range.",
+              "not": {
+                "required": ["range"]
+              }
+            }
+          },
+          {
+            "if": {
+              "oneOf": [
+                {
+                  "properties": {
+                    "type": {
+                      "enum": ["Integer"]
+                    }
+                  }
+                },
+                {
+                  "properties": {
+                    "type": {
+                      "enum": ["LongInteger"]
+                    }
+                  }
+                }
+              ]
+            },
+            "then": {
+              "properties": {
+                "range": {
+                  "properties": {
+                    "min": {
+                      "type": "integer"
+                    },
+                    "max": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "oneOf": [
+                {
+                  "properties": {
+                    "type": {
+                      "enum": ["SingleReal"]
+                    }
+                  }
+                },
+                {
+                  "properties": {
+                    "type": {
+                      "enum": ["Real"]
+                    }
+                  }
+                },
+                {
+                  "properties": {
+                    "type": {
+                      "enum": ["Currency"]
+                    }
+                  }
+                }
+              ]
+            },
+            "then": {
+              "properties": {
+                "range": {
+                  "properties": {
+                    "min": {
+                      "type": "number"
+                    },
+                    "max": {
+                      "type": "number"
+                    }
+                  }
+                }
+              }
+            },
+            "else": {
+              "properties": {
+                "range": {
+                  "not": {
+                    "required": ["minExcluded", "maxExcluded"]
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
     }
   },
   "properties": {
@@ -202,441 +624,43 @@
                 "default": true,
                 "pattern": "^(true)(false)$"
               },
-              "readOnly": {
-                "type": "boolean",
-                "title": "Read-only script",
-                "description": "Whether the script only reads the analysis, so that it can run on a snapshot of it. It must not declare 'wrapInTransaction'. Requires apiVersion >= 2.8.",
-                "default": false
+              "visibility": {
+                "type": "string",
+                "title": "Script visibility",
+                "description": "Who outside the mod can use the script. A 'public' script is offered as an action in the user interface and to Ask Spotfire. An 'internal' one is used only within the mod: by its agents and scripts, and by Ask Spotfire once it has read a skill of the mod. Requires apiVersion >= 2.6.",
+                "default": "public",
+                "enum": ["public", "internal"]
+              },
+              "parameters": { "$ref": "#/$defs/scriptParameters" }
+            }
+          }
+        ]
+      }
+    },
+    "readOnlyScripts": {
+      "type": "array",
+      "title": "The read-only scripts stored in the mod",
+      "description": "Scripts that only read the analysis. They act as AI tools: Ask Spotfire calls one while it works out an answer, and uses what it returns. A read-only script runs on a snapshot of the analysis, so it cannot change it, and it is never offered as an action in the user interface. Requires apiVersion >= 2.8.",
+      "items": {
+        "title": "Read-only script",
+        "allOf": [
+          { "$ref": "#/$defs/scriptBase" },
+          {
+            "type": "object",
+            "properties": {
+              "wrapInTransaction": {
+                "not": {},
+                "title": "'wrapInTransaction' is not allowed",
+                "description": "A read-only script runs on a snapshot of the analysis, which takes no transaction."
               },
               "visibility": {
                 "type": "string",
                 "title": "Script visibility",
-                "description": "Who outside the mod can use the script. A 'public' script is offered as an action in the user interface and to the AI. An 'internal' one is used only within the mod: by its agents and scripts, and by the AI once it has read a skill of the mod. Requires apiVersion >= 2.6.",
-                "default": "public",
+                "description": "Who outside the mod can use the script. An 'internal' one is used only within the mod: by its agents and scripts, and by Ask Spotfire once it has read a skill of the mod. A 'public' one is offered to Ask Spotfire in every conversation, alongside the public read-only scripts of every other mod, and each one is another tool to choose among, which makes the answers of Ask Spotfire less predictable. Make a read-only script public only when it serves questions users ask without a skill of the mod.",
+                "default": "internal",
                 "enum": ["public", "internal"]
               },
-              "parameters": {
-                "type": "array",
-                "title": "Script parameters",
-                "description": "All parameters of the entry point function.",
-                "items": {
-                  "type": "object",
-                  "title": "Parameter",
-                  "required": ["name", "type"],
-                  "additionalProperties": false,
-                  "properties": {
-                    "name": {
-                      "type": "string",
-                      "title": "Name",
-                      "default": "myParam",
-                      "description": "The JavaScript identifier for the parameter.",
-                      "examples": ["myParam", "table", "visual"],
-                      "allOf": [
-                        {
-                          "not": {
-                            "title": "'document' is a reserved parameter name",
-                            "pattern": "^(D|d)(O|o)(C|c)(U|u)(M|m)(E|e)(N|n)(T|t)$"
-                          }
-                        },
-                        {
-                          "not": {
-                            "title": "'application' is a reserved parameter name",
-                            "pattern": "^(A|a)(P|p)(P|p)(L|l)(I|i)(C|c)(A|a)(T|t)(I|i)(O|o)(N|n)$"
-                          }
-                        },
-                        {
-                          "not": {
-                            "title": "'resources' is a reserved parameter name",
-                            "pattern": "^(A|a)(P|p)(P|p)(L|l)(I|i)(C|c)(A|a)(T|t)(I|i)(O|o)(N|n)$"
-                          }
-                        },
-                        {
-                          "title": "Parameter names can only contain letters, numbers, and underscores",
-                          "pattern": "^[0-9A-Za-z_]*$"
-                        },
-                        {
-                          "title": "Parameter names must start with a letter or an underscore",
-                          "pattern": "^[A-Za-z_]"
-                        }
-                      ]
-                    },
-                    "type": {
-                      "type": "string",
-                      "title": "Type",
-                      "description": "The Spotfire type of the parameter.",
-                      "enum": [
-                        "Boolean",
-                        "Currency",
-                        "DataTable",
-                        "DataColumn",
-                        "Date",
-                        "DateTime",
-                        "Integer",
-                        "LongInteger",
-                        "Real",
-                        "SingleReal",
-                        "String",
-                        "Time",
-                        "TimeSpan",
-                        "Page",
-                        "Visualization",
-                        "DataViewDefinition"
-                      ],
-                      "examples": ["String", "DataTable", "Page"]
-                    },
-                    "displayName": {
-                      "type": "string",
-                      "title": "Display name",
-                      "description": "A description of this parameter.",
-                      "default": "Display name of the parameter.",
-                      "pattern": "^(.*)$"
-                    },
-                    "description": {
-                      "type": "string",
-                      "title": "Description",
-                      "description": "A description of this parameter.",
-                      "default": "Description of the parameter",
-                      "pattern": "^(.*)$"
-                    },
-                    "optional": {
-                      "type": "boolean",
-                      "title": "Optional parameter",
-                      "description": "If the parameter is optional.",
-                      "default": true
-                    },
-                    "enum": {
-                      "type": "array",
-                      "title": "Enumerated values",
-                      "description": "Array of allowed values for this parameter.",
-                      "minItems": 1,
-                      "items": {
-                        "type": "string",
-                        "minLength": 0
-                      }
-                    },
-                    "allowedDataTypes": {
-                      "type": "array",
-                      "title": "Enumerated values",
-                      "description": "Array of allowed values for this parameter.",
-                      "minItems": 1,
-                      "items": {
-                        "type": "string",
-                        "enum": [
-                          "All",
-                          "AllNumeric",
-                          "Integer",
-                          "Real",
-                          "SingleReal",
-                          "Currency",
-                          "String",
-                          "Date",
-                          "Time",
-                          "DateTime",
-                          "Boolean",
-                          "Binary",
-                          "LongInteger",
-                          "TimeSpan"
-                        ]
-                      }
-                    },
-                    "singleColumn": {
-                      "type": "boolean",
-                      "title": "Single column data view",
-                      "description": "If the data view should only allow single columns.",
-                      "default": true
-                    },
-                    "disableLimitations": {
-                      "type": "boolean",
-                      "title": "Disable limitations",
-                      "description": "If the data view should not allow limitations to be configured.",
-                      "default": true
-                    },
-                    "array": {
-                      "type": "boolean",
-                      "title": "Array parameter",
-                      "description": "If the parameter is an array.",
-                      "default": true
-                    },
-                    "range": {
-                      "type": "object",
-                      "title": "Range parameter",
-                      "description": "The valid range of a numeric parameter.",
-                      "additionalProperties": false,
-                      "properties": {
-                        "min": {
-                          "title": "Min value",
-                          "description": "The minimum value of the valid parameter range."
-                        },
-                        "max": {
-                          "title": "Max value",
-                          "description": "The maximum value of the valid parameter range."
-                        },
-                        "minExcluded": {
-                          "type": "boolean",
-                          "title": "Exclude the min value",
-                          "description": "If the min value is excluded from the range.",
-                          "default": false
-                        },
-                        "maxExcluded": {
-                          "type": "boolean",
-                          "title": "Exclude the max value",
-                          "description": "If the max value is excluded from the range.",
-                          "default": false
-                        }
-                      }
-                    }
-                  },
-                  "allOf": [
-                    {
-                      "if": {
-                        "title": "String enum",
-                        "properties": {
-                          "type": {
-                            "enum": ["String"]
-                          }
-                        },
-                        "required": ["type", "enum"]
-                      },
-                      "then": {
-                        "not": {
-                          "title": "Enums can't be optional.",
-                          "properties": {
-                            "optional": {
-                              "enum": [true]
-                            }
-                          },
-                          "required": ["optional"]
-                        }
-                      },
-                      "else": {
-                        "not": {
-                          "title": "Only strings can be enums.",
-                          "required": ["enum"]
-                        }
-                      }
-                    },
-                    {
-                      "not": {
-                        "title": "Booleans can't be optional.",
-                        "properties": {
-                          "type": {
-                            "enum": ["Boolean"]
-                          },
-                          "optional": {
-                            "enum": [true]
-                          }
-                        },
-                        "required": ["type", "optional"]
-                      }
-                    },
-                    {
-                      "if": {
-                        "required": ["allowedDataTypes"]
-                      },
-                      "then": {
-                        "title": "Only DataViewDefinition and DataColumn can have allowedDataTypes",
-                        "properties": {
-                          "type": {
-                            "enum": ["DataViewDefinition", "DataColumn"]
-                          }
-                        },
-                        "required": ["type"]
-                      }
-                    },
-                    {
-                      "if": {
-                        "properties": {
-                          "type": {
-                            "enum": ["DataColumn"]
-                          }
-                        },
-                        "required": ["type"]
-                      },
-                      "then": {},
-                      "else": {
-                        "not": {
-                          "title": "Only data columns can be arrays.",
-                          "properties": {
-                            "array": { "enum": [true] }
-                          },
-                          "required": ["array"]
-                        }
-                      }
-                    },
-                    {
-                      "if": {
-                        "properties": {
-                          "type": {
-                            "enum": ["DataViewDefinition"]
-                          }
-                        },
-                        "required": ["type"]
-                      },
-                      "then": {
-                        "title": "Data views have to define allowed data types.",
-                        "required": ["allowedDataTypes"]
-                      },
-                      "else": {
-                        "allOf": [
-                          {
-                            "not": {
-                              "title": "Only data views can be single column.",
-                              "properties": {
-                                "singleColumn": { "enum": [true] }
-                              },
-                              "required": ["singleColumn"]
-                            }
-                          },
-                          {
-                            "not": {
-                              "title": "Only data views can disable limitations.",
-                              "properties": {
-                                "disableLimitations": { "enum": [true] }
-                              },
-                              "required": ["disableLimitations"]
-                            }
-                          }
-                        ]
-                      }
-                    },
-                    {
-                      "if": {
-                        "title": "Any numeric",
-                        "oneOf": [
-                          {
-                            "properties": {
-                              "type": {
-                                "enum": ["Integer"]
-                              }
-                            }
-                          },
-                          {
-                            "properties": {
-                              "type": {
-                                "enum": ["LongInteger"]
-                              }
-                            }
-                          },
-                          {
-                            "properties": {
-                              "type": {
-                                "enum": ["SingleReal"]
-                              }
-                            }
-                          },
-                          {
-                            "properties": {
-                              "type": {
-                                "enum": ["Real"]
-                              }
-                            }
-                          },
-                          {
-                            "properties": {
-                              "type": {
-                                "enum": ["Currency"]
-                              }
-                            }
-                          }
-                        ]
-                      },
-                      "then": {
-                        "properties": {}
-                      },
-                      "else": {
-                        "title": "Only numerics can define range.",
-                        "not": {
-                          "required": ["range"]
-                        }
-                      }
-                    },
-                    {
-                      "if": {
-                        "oneOf": [
-                          {
-                            "properties": {
-                              "type": {
-                                "enum": ["Integer"]
-                              }
-                            }
-                          },
-                          {
-                            "properties": {
-                              "type": {
-                                "enum": ["LongInteger"]
-                              }
-                            }
-                          }
-                        ]
-                      },
-                      "then": {
-                        "properties": {
-                          "range": {
-                            "properties": {
-                              "min": {
-                                "type": "integer"
-                              },
-                              "max": {
-                                "type": "integer"
-                              }
-                            }
-                          }
-                        }
-                      }
-                    },
-                    {
-                      "if": {
-                        "oneOf": [
-                          {
-                            "properties": {
-                              "type": {
-                                "enum": ["SingleReal"]
-                              }
-                            }
-                          },
-                          {
-                            "properties": {
-                              "type": {
-                                "enum": ["Real"]
-                              }
-                            }
-                          },
-                          {
-                            "properties": {
-                              "type": {
-                                "enum": ["Currency"]
-                              }
-                            }
-                          }
-                        ]
-                      },
-                      "then": {
-                        "properties": {
-                          "range": {
-                            "properties": {
-                              "min": {
-                                "type": "number"
-                              },
-                              "max": {
-                                "type": "number"
-                              }
-                            }
-                          }
-                        }
-                      },
-                      "else": {
-                        "properties": {
-                          "range": {
-                            "not": {
-                              "required": ["minExcluded", "maxExcluded"]
-                            }
-                          }
-                        }
-                      }
-                    }
-                  ]
-                }
-              }
+              "parameters": { "$ref": "#/$defs/scriptParameters" }
             }
           }
         ]

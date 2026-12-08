@@ -112,7 +112,9 @@ result.
 
 - The skill is in `skills[]`. Its `SKILL.md`, and any `references/` files, are
   listed in `files`.
-- The scripts the skill runs set `"visibility": "internal"`. Spotfire's AI can
+- The scripts the skill runs are internal: read-only scripts, in `readOnlyScripts`,
+  are internal by default, and action scripts, in `scripts`, set
+  `"visibility": "internal"`. Spotfire's AI can
   run a mod's internal scripts once it has read a skill of the same mod, and lists
   them with that skill's instructions. They don't clutter the Actions flyout.
 - Script and parameter `description`s say what each returns and when to use it.
@@ -164,5 +166,5 @@ margin, how margins compare, or where the margin falls short.
 ```
 
 Its manifest has the skill with `skills/margin-review/SKILL.md` in `files`, and three
-internal scripts: `find-margin-columns` and `margin-by-entity` (`readOnly: true`), and
-`add-margin-page`.
+internal scripts: `find-margin-columns` and `margin-by-entity` in `readOnlyScripts`,
+and `add-margin-page` in `scripts`.

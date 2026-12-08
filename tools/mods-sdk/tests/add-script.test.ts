@@ -86,7 +86,7 @@ describe("add-script.test.ts", () => {
         });
     });
 
-    test("read-only script is declared readOnly", async () => {
+    test("read-only script is listed under readOnlyScripts", async () => {
         await setupProject(projectFolder, ModType.Action, "2.8");
 
         await addScript("new-script", {
@@ -97,7 +97,10 @@ describe("add-script.test.ts", () => {
         });
 
         const json = JSON.parse(await readFile(manifest, "utf-8"));
-        expect(json["scripts"][1]["readOnly"]).toBe(true);
+        expect(json["scripts"]).toHaveLength(1);
+        expect(json["readOnlyScripts"]).toEqual([
+            { id: "new-script", name: "new-script", file: "build/new-script.js" },
+        ]);
         const src = await readFile(
             path.join(scriptsFolder, "new-script.ts"),
             "utf-8"
@@ -107,6 +110,34 @@ describe("add-script.test.ts", () => {
             "RegisterEntryPoint<NewScriptParameters, NewScriptResult>(newScript)"
         );
     });
+    test("a script id is unique across scripts, readOnlyScripts and agents", async () => {
+        await setupProject(projectFolder, ModType.Action, "2.8");
+
+        await addScript("new-script", {
+            manifestPath: manifest,
+            scripts: scriptsFolder,
+            readOnly: true,
+            quiet: true,
+        });
+        const id = JSON.parse(await readFile(manifest, "utf-8"))["scripts"][0]["id"];
+
+        await expect(
+            addScript(id, {
+                manifestPath: manifest,
+                scripts: scriptsFolder,
+                readOnly: true,
+                quiet: true,
+            })
+        ).rejects.toThrow(/already contains a script or agent/);
+        await expect(
+            addScript("new-script", {
+                manifestPath: manifest,
+                scripts: path.join(projectFolder, "src", "other"),
+                quiet: true,
+            })
+        ).rejects.toThrow(/already contains a script or agent/);
+    });
+
     test("read-only script requires apiVersion 2.8", async () => {
         await setupProject(projectFolder, ModType.Action, "2.7");
 

@@ -46,10 +46,10 @@ describe("new-template", () => {
 
         // One skill, one read-only script and one script that changes the analysis.
         const [skill] = manifestJson["skills"];
-        const scripts = manifestJson["scripts"];
-        expect(
-            scripts.map((s: { readOnly?: boolean }) => !!s.readOnly)
-        ).toEqual([true, false]);
+        const scripts = [...manifestJson["readOnlyScripts"], ...manifestJson["scripts"]];
+        expect(manifestJson["readOnlyScripts"]).toHaveLength(1);
+        expect(manifestJson["scripts"]).toHaveLength(1);
+        expect(JSON.stringify(manifestJson)).not.toContain('"readOnly"');
         expect(manifestJson["files"]).toEqual([`skills/${skill.id}/SKILL.md`]);
         expect(
             existsSync(path.join(projectFolder, "skills", skill.id, "SKILL.md"))

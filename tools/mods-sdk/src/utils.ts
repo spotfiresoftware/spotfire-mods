@@ -111,10 +111,18 @@ export interface ScriptBase {
     entryPoint?: string;
 }
 
+export type Visibility = "public" | "internal";
+
 export interface ManifestScript extends ScriptBase {
     parameters?: ManifestParameter[];
     wrapInTransaction?: boolean;
-    readOnly?: boolean;
+    visibility?: Visibility;
+}
+
+/** A script under 'readOnlyScripts': it runs on a snapshot of the analysis, takes no transaction and is internal unless declared public. */
+export interface ManifestReadOnlyScript extends ScriptBase {
+    parameters?: ManifestParameter[];
+    visibility?: Visibility;
 }
 
 export type AgentType = "marking" | "visual";
@@ -137,9 +145,25 @@ export interface Manifest {
     name?: string;
     id?: string;
     scripts?: ManifestScript[];
+    readOnlyScripts?: ManifestReadOnlyScript[];
     agents?: ManifestAgent[];
     skills?: ManifestSkill[];
     files?: string[];
+}
+
+/** The mod's scripts, then its read-only scripts, each with whether it is read-only. */
+export function allScripts(manifest: Manifest): { script: ManifestScript | ManifestReadOnlyScript; readOnly: boolean }[] {
+    return [
+        ...(manifest.scripts ?? []).map((script) => ({ script, readOnly: false })),
+        ...(manifest.readOnlyScripts ?? []).map((script) => ({ script, readOnly: true })),
+    ];
+}
+
+/** Whether a script, read-only script or agent of the mod has this id: ids are unique across the three lists. */
+export function hasScriptOrAgentId(manifest: Manifest, id: string): boolean {
+    return [...(manifest.scripts ?? []), ...(manifest.readOnlyScripts ?? []), ...(manifest.agents ?? [])].some(
+        (s) => s.id === id
+    );
 }
 
 export function deepCopy<T>(t: T) {

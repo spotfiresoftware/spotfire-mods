@@ -6,6 +6,7 @@ import {
     QuietOtions,
     features,
     formatVersion,
+    hasScriptOrAgentId,
     mkStdout,
     readApiVersion,
     readManifest,
@@ -113,8 +114,8 @@ export async function addScript(
         );
     }
 
-    if (manifest.scripts?.find((s) => s.id === id)) {
-        throw new Error(`The mod already contains a script with id '${id}'.`);
+    if (hasScriptOrAgentId(manifest, id)) {
+        throw new Error(`The mod already contains a script or agent with id '${id}'.`);
     }
 
     if (existsSync(filePath)) {
@@ -142,7 +143,7 @@ export async function addScript(
         apiVersion.status === "success" &&
         apiVersion.result.supportsFeature("Esm");
 
-    const newScript: NonNullable<Manifest["scripts"]>[number] = {
+    const newScript: NonNullable<Manifest["scripts"]>[number] & NonNullable<Manifest["readOnlyScripts"]>[number] = {
         id: id,
         name: name ?? id,
         file: `build/${id}.js`,
@@ -152,11 +153,12 @@ export async function addScript(
     if (!isEsm) {
         newScript.entryPoint = entryPoint;
     }
+    // A read-only script is listed under 'readOnlyScripts', and is internal unless declared public.
     if (readOnly) {
-        newScript.readOnly = true;
+        manifest.readOnlyScripts = [...(manifest.readOnlyScripts ?? []), newScript];
+    } else {
+        manifest.scripts = [...(manifest.scripts ?? []), newScript];
     }
-
-    manifest.scripts = [...(manifest.scripts ?? []), newScript];
 
     await writeManifest(manifestPath, manifest, false);
 

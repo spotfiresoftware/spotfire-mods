@@ -304,14 +304,13 @@ describe("build.ts", () => {
             const readOnlyScript = {
                 name: "My Script",
                 id: "my-script",
-                readOnly: true,
                 parameters: [{ name: "count", type: "Integer" as const }],
             };
 
             test("gets a document but no application", async () => {
                 const manifest: Manifest = {
                     apiVersion: "2.8",
-                    scripts: [readOnlyScript],
+                    readOnlyScripts: [readOnlyScript],
                 };
 
                 const envFile = await generateEnvFile({ manifest, quiet: true });
@@ -327,7 +326,7 @@ describe("build.ts", () => {
             test("cannot be declared if apiVersion is too low", async () => {
                 const manifest: Manifest = {
                     apiVersion: "2.7",
-                    scripts: [readOnlyScript],
+                    readOnlyScripts: [readOnlyScript],
                 };
 
                 const envFile = await generateEnvFile({ manifest, quiet: true });
@@ -337,11 +336,44 @@ describe("build.ts", () => {
             test("cannot declare wrapInTransaction", async () => {
                 const manifest: Manifest = {
                     apiVersion: "2.8",
-                    scripts: [{ ...readOnlyScript, wrapInTransaction: false }],
+                    readOnlyScripts: [{ ...readOnlyScript, wrapInTransaction: false } as NonNullable<Manifest["readOnlyScripts"]>[number]],
                 };
 
                 const envFile = await generateEnvFile({ manifest, quiet: true });
                 assertError(envFile);
+            });
+
+            test("is not declared with readOnly under scripts", async () => {
+                const manifest: Manifest = {
+                    apiVersion: "2.8",
+                    scripts: [{ ...readOnlyScript, readOnly: true } as NonNullable<Manifest["scripts"]>[number]],
+                };
+
+                const envFile = await generateEnvFile({ manifest, quiet: true });
+                assertError(envFile);
+            });
+
+            test("has an id no script or agent has", async () => {
+                const manifest: Manifest = {
+                    apiVersion: "2.8",
+                    scripts: [{ ...readOnlyScript, name: "Other" }],
+                    readOnlyScripts: [readOnlyScript],
+                };
+
+                const envFile = await generateEnvFile({ manifest, quiet: true });
+                assertError(envFile);
+            });
+
+            test("can be invoked by the mod's scripts and agents", async () => {
+                const manifest: Manifest = {
+                    apiVersion: "2.8",
+                    readOnlyScripts: [readOnlyScript],
+                };
+
+                const envFile = await generateEnvFile({ manifest, quiet: true });
+                assertSuccess(envFile);
+
+                expect(envFile.result).toMatch(/interface ActionModScriptDefinitions \{\s*"my-script": \{\s*count: /);
             });
         });
 

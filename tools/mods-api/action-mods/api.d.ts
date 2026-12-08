@@ -9627,6 +9627,34 @@ declare namespace Spotfire.Dxp {
             }
             
             /**
+             * Controls how categories are laid out in trellis panels with nested per-panel scales: either each panel fits
+             * its own width, or items keep the densest panel's width and the surplus whitespace is placed as chosen.
+             * Near means left/bottom and far means right/top.
+             * 
+             * @since 2.8
+             * 
+             * @group Default capability
+             */
+            class CategoryAlignment extends System.Enum {
+                /**
+                 * @ignore
+                 * @deprecated Do not use, constructor exists for type safety only and will throw at runtime.
+                 */
+                constructor();
+                /** Uniform item width is disabled; each panel fills its own width, so item width varies per panel. */
+                static readonly AutoFit: CategoryAlignment;
+                /** Items are packed and centered; surplus is split equally between both edges. */
+                static readonly Centered: CategoryAlignment;
+                /** Surplus is distributed as gaps between the items, which fill the panel width. */
+                static readonly EvenlySpaced: CategoryAlignment;
+                /** Items are packed to the far (right or top) edge of the panel; surplus is left at the near edge. */
+                static readonly Far: CategoryAlignment;
+                /** Items are packed to the near (left or bottom) edge of the panel; surplus is left at the far edge. */
+                static readonly Near: CategoryAlignment;
+                private __type_2788806388: null;
+            }
+            
+            /**
              * Class representing a category on an axis.
              * @remark This class is primarily used when mapping categories to aestetic attributes like color and shape.
              * 
@@ -17565,6 +17593,16 @@ declare namespace Spotfire.Dxp {
                  */
                 get Categorical(): ScaleAxisBase.CategoricalScaleAxis;
                 /**
+                 * Gets or sets how categories are laid out when this axis renders one scale per trellis
+                 * panel and the panels contain different numbers of categories.
+                 * 
+                 * @since 2.8
+                 * 
+                 * @group Default capability
+                 */
+                get CategoryAlignment(): CategoryAlignment;
+                set CategoryAlignment(value: CategoryAlignment);
+                /**
                  * Gets the continuous axis.
                  * 
                  * @since 2.0
@@ -21361,6 +21399,25 @@ declare namespace Spotfire.Dxp {
              */
             class TrellisAxis extends Axis implements Explicit<System.IServiceProvider>, Explicit<Framework.DocumentModel.ITransactions>, Explicit<Framework.DocumentModel.INodeContext> {
                 /**
+                 * Gets a value indicating whether this axis is a page axis, i.e. {@link Spotfire.Dxp.Application.Visuals.Trellis.PageAxis} or
+                 * {@link Spotfire.Dxp.Application.Visuals.Trellis.PanelPageAxis}.
+                 * 
+                 * @since 2.8
+                 * 
+                 * @group Default capability
+                 */
+                get IsPageAxis(): JsType<System.Boolean>;
+                /**
+                 * Gets or sets a value indicating whether this trellis axis should be nested under the Pages axis.
+                 * When set, each page allocates only the trellis panels that actually have data on that page.
+                 * 
+                 * @since 2.8
+                 * 
+                 * @group Default capability
+                 */
+                get NestUnderPages(): JsType<System.Boolean>;
+                set NestUnderPages(value: JsType<System.Boolean>);
+                /**
                  * @ignore
                  * @deprecated Do not use, constructor exists for type safety only and will throw at runtime.
                  */
@@ -22781,6 +22838,28 @@ declare namespace Spotfire.Dxp {
                  */
                 get SortBlocksByValue(): JsType<System.Boolean>;
                 set SortBlocksByValue(value: JsType<System.Boolean>);
+                /**
+                 * Gets or sets a {@link Spotfire.Dxp.Application.Visuals.CategoryKey} that identifies the segment of the bars to sort the X axis by.
+                 * @remark The default value is an empty category key, which means the bars are sorted by their entire aggregated
+                 * value and not just one of the segments. This property applies only when {@link Spotfire.Dxp.Application.Visuals.WaterfallChart.SortedBars} is
+                 * set to true.
+                 * 
+                 * @since 2.8
+                 * 
+                 * @group Default capability
+                 */
+                get SortBy(): CategoryKey;
+                set SortBy(value: CategoryKey);
+                /**
+                 * Gets or sets a value indicating whether the bars in this plot are sorted by their aggregated value.
+                 * @remark Only categorical axes participate; a continuous axis is left alone.
+                 * 
+                 * @since 2.8
+                 * 
+                 * @group Default capability
+                 */
+                get SortedBars(): JsType<System.Boolean>;
+                set SortedBars(value: JsType<System.Boolean>);
                 /**
                  * Gets or sets the color of the total bars.
                  * 
@@ -25151,7 +25230,18 @@ declare namespace Spotfire.Dxp {
                      */
                     get BParameter(): CurveFitParameter;
                     /**
-                     * Gets the {@link Spotfire.Dxp.Application.Visuals.FittingModels.CurveFitParameter} for the initial nominal decline rate Di.
+                     * Gets or sets the rule that decides where the decline starts. Points before that are left out of the fit,
+                     * which also moves the time origin of the fitted curve. A new curve uses {@link Spotfire.Dxp.Data.Computations.CurveFit.ArpsDeclineStart.WidestRiseSpan}.
+                     * 
+                     * @since 2.7
+                     * 
+                     * @group Default capability
+                     */
+                    get DeclineStart(): Data.Computations.CurveFit.ArpsDeclineStart;
+                    set DeclineStart(value: Data.Computations.CurveFit.ArpsDeclineStart);
+                    /**
+                     * Gets the {@link Spotfire.Dxp.Application.Visuals.FittingModels.CurveFitParameter} for the initial decline Di, as a tangent effective annual decline.
+                     * @remark In legacy mode (analyses loaded from 15.0/15.1), the unit of this parameter is the {@link Spotfire.Dxp.Application.Visuals.FittingModels.ArpsDeclineCurveFittingModel.TimeUnit}.
                      * 
                      * @since 2.5
                      * 
@@ -25167,9 +25257,10 @@ declare namespace Spotfire.Dxp {
                      */
                     get DLim(): (JsType<System.Double> | null);
                     /**
-                     * Gets or sets the preprocessor expression for the decline limit.
+                     * Gets or sets the preprocessor expression for the decline limit, as a tangent effective annual decline.
                      * 
                      *  The model switches from hyperbolic to exponential decline after reaching this limiting value.
+                     * @remark In legacy mode (analyses loaded from 15.0/15.1), the unit of this parameter is the {@link Spotfire.Dxp.Application.Visuals.FittingModels.ArpsDeclineCurveFittingModel.TimeUnit}.
                      * 
                      * @since 2.5
                      * 
@@ -25185,6 +25276,15 @@ declare namespace Spotfire.Dxp {
                      * @group Default capability
                      */
                     get FittedCurve(): ReferenceCurve;
+                    /**
+                     * Gets or sets the error measure the fit minimizes. A new curve uses {@link Spotfire.Dxp.Data.Computations.CurveFit.CurveFittingMethod.LogSpaceOutlierResistant}.
+                     * 
+                     * @since 2.7
+                     * 
+                     * @group Default capability
+                     */
+                    get FittingMethod(): Data.Computations.CurveFit.CurveFittingMethod;
+                    set FittingMethod(value: Data.Computations.CurveFit.CurveFittingMethod);
                     /**
                      * Gets the forecast curve.
                      * 
@@ -25202,7 +25302,8 @@ declare namespace Spotfire.Dxp {
                      */
                     get ForecastTime(): (JsType<System.Double> | null);
                     /**
-                     * Gets or sets the preprocessor expression for the forecast time value.
+                     * Gets or sets the preprocessor expression for the forecast time, in years.
+                     * @remark In legacy mode (analyses loaded from 15.0/15.1), the unit of this parameter is the {@link Spotfire.Dxp.Application.Visuals.FittingModels.ArpsDeclineCurveFittingModel.TimeUnit}.
                      * 
                      * @since 2.5
                      * 
@@ -25219,7 +25320,8 @@ declare namespace Spotfire.Dxp {
                      */
                     get QEcl(): (JsType<System.Double> | null);
                     /**
-                     * Gets or sets the preprocessor expression for the economic limit of production used to determine the end of the forecast.
+                     * Gets or sets the preprocessor expression for the economic limit of production, as a daily rate, used to determine the end of the forecast.
+                     * @remark In legacy mode (analyses loaded from 15.0/15.1), the unit of this parameter is the {@link Spotfire.Dxp.Application.Visuals.FittingModels.ArpsDeclineCurveFittingModel.TimeUnit}.
                      * 
                      * @since 2.5
                      * 
@@ -25228,7 +25330,8 @@ declare namespace Spotfire.Dxp {
                     get QEclExpression(): JsType<System.String>;
                     set QEclExpression(value: JsType<System.String>);
                     /**
-                     * Gets the {@link Spotfire.Dxp.Application.Visuals.FittingModels.CurveFitParameter} for the initial production rate qi.
+                     * Gets the {@link Spotfire.Dxp.Application.Visuals.FittingModels.CurveFitParameter} for the initial production rate qi, as a daily rate.
+                     * @remark In legacy mode (analyses loaded from 15.0/15.1), the unit of this parameter is the {@link Spotfire.Dxp.Application.Visuals.FittingModels.ArpsDeclineCurveFittingModel.TimeUnit}.
                      * 
                      * @since 2.5
                      * 
@@ -25237,6 +25340,8 @@ declare namespace Spotfire.Dxp {
                     get QiParameter(): CurveFitParameter;
                     /**
                      * Gets or sets a value indicating whether the fit starts at the last break in production. A break is a time when the production rate is reported as zero.
+                     * Setting it to false starts the fit at the first data point.
+                     * @deprecated Use DeclineStart instead.
                      * 
                      * @since 2.5
                      * 
@@ -25245,7 +25350,8 @@ declare namespace Spotfire.Dxp {
                     get StartAtLastBreak(): JsType<System.Boolean>;
                     set StartAtLastBreak(value: JsType<System.Boolean>);
                     /**
-                     * Gets or sets the time unit. Used to convert datetime to a suitable scaled time value for fitting the model. Only applicable if the X axis expression results in an DateTime.
+                     * Gets or sets the production unit: the time unit of the rates on the Y axis, and of the X axis
+                     * when it is numeric.
                      * 
                      * @since 2.5
                      * 
@@ -27554,7 +27660,7 @@ declare namespace Spotfire.Dxp {
                         constructor();
                         /** Forecast ends when the production reaches the economic limit qEcl. */
                         static readonly EconomicLimit: ForecastEndMode;
-                        /** Forecast ends after a specified time (in the given unit of time). */
+                        /** Forecast ends after a specified time, in years. */
                         static readonly Time: ForecastEndMode;
                         private __type_1285757358: null;
                     }
@@ -36036,12 +36142,25 @@ declare namespace Spotfire.Dxp {
             /**
              * Gets the join condition between columns in the original data (keys) and columns in the added data (values).
              * @remark The dictionary is read-only.
+             * <em>Since C# API v15.2.0 and Action Mods API v2.7:</em> If the join type {@link Spotfire.Dxp.Data.JoinType.LeftAsOfJoin} is used,
+             * the {@link Spotfire.Dxp.Data.AddColumnsSettings.MatchCondition} property must specify the match condition for the join.
+             * The columns that condition compares cannot also be part of this map, either as a key or a value.
              * 
              * @since 2.0
              * 
              * @group Default capability
              */
             get Map(): System.Collections.Generic.IDictionary<DataColumnSignature, DataColumnSignature>;
+            /**
+             * Gets the condition deciding which added row each original row is matched with.
+             * @remark Required for a {@link Spotfire.Dxp.Data.JoinType.LeftAsOfJoin}, and null for every other join type.
+             * Neither column it compares can also be joined on equality in the {@link Spotfire.Dxp.Data.AddColumnsSettings.Map}.
+             * 
+             * @since 2.7
+             * 
+             * @group Default capability
+             */
+            get MatchCondition(): (MatchCondition | null);
             /**
              * Gets a value indicating whether empty values should be treated as equal when performing the join.
              * 
@@ -36112,6 +36231,29 @@ declare namespace Spotfire.Dxp {
              */
             constructor(table: DataTable, dataSource: DataSource, joinType: JoinType, treatEmptyValuesAsEqual: (JsType<System.Boolean> | System.Boolean));
             /**
+             * Initializes a new instance of the {@link Spotfire.Dxp.Data.AddColumnsSettings} class.
+             * Settings for adding columns to a {@link Spotfire.Dxp.Data.DataTable} using
+             * the {@link Spotfire.Dxp.Data.DataTable.AddColumns|AddColumns(dataSource, settings)} method.
+             * @remark A match condition requires {@link Spotfire.Dxp.Data.JoinType.LeftAsOfJoin}, and that join type
+             * requires a match condition. Settings that break this, or that join the compared pair on equality
+             * under other column signatures, are reported as an error when the data is loaded rather than rejected here.
+             * @param map A map defining the join condition columns from the original data to columns
+             * in the added data. May be empty for a {@link Spotfire.Dxp.Data.JoinType.LeftAsOfJoin}, in which case the
+             * match condition alone decides which rows are joined.
+             * @param joinType The type of join to perform.
+             * @param ignoredColumns Columns from the added data that are not included in the
+             * mapping and should be ignored, i.e. not part of the resulting columns.
+             * @param treatEmptyValuesAsEqual true if empty values should be treated as equal when performing the join.
+             * @param matchCondition The condition deciding which added row each original row is matched with,
+             * or null for any join type other than {@link Spotfire.Dxp.Data.JoinType.LeftAsOfJoin}. Neither column it
+             * compares can also be joined on equality in map.
+             * 
+             * @since 2.7
+             * 
+             * @group Default capability
+             */
+            constructor(map: OrExplicit<System.Collections.Generic.IDictionary<DataColumnSignature, DataColumnSignature>>, joinType: JoinType, ignoredColumns: OrExplicit<System.Collections.Generic.IEnumerable<DataColumnSignature>>, treatEmptyValuesAsEqual: (JsType<System.Boolean> | System.Boolean), matchCondition: (MatchCondition | null));
+            /**
              * Creates a copy of this {@link Spotfire.Dxp.Data.AddColumnsSettings} instance, with new {@link Spotfire.Dxp.Data.AddColumnsSettings.IgnoredColumns}.
              * @param ignoredColumns A list of columns in the added data that should not be included in the result.
              * @returns A new instance of {@link Spotfire.Dxp.Data.AddColumnsSettings}.
@@ -36123,6 +36265,9 @@ declare namespace Spotfire.Dxp {
             WithIgnoredColumns(ignoredColumns: OrExplicit<System.Collections.Generic.IEnumerable<DataColumnSignature>>): AddColumnsSettings;
             /**
              * Creates a copy of this {@link Spotfire.Dxp.Data.AddColumnsSettings} instance, with a new {@link Spotfire.Dxp.Data.AddColumnsSettings.JoinType}.
+             * @remark Since C# API 15.2 and Action Mods 2.7: JoinType.LeftAsOfJoin requires a MatchCondition,
+             * and no other join type allows one. Settings that break this are reported as an error when the
+             * data is loaded rather than rejected here.
              * @param joinType The type of join to perform.
              * @returns A new instance of {@link Spotfire.Dxp.Data.AddColumnsSettings}.
              * 
@@ -36141,6 +36286,21 @@ declare namespace Spotfire.Dxp {
              * @group Default capability
              */
             WithMap(map: OrExplicit<System.Collections.Generic.IDictionary<DataColumnSignature, DataColumnSignature>>): AddColumnsSettings;
+            /**
+             * Creates a copy of this {@link Spotfire.Dxp.Data.AddColumnsSettings} instance, with a new {@link Spotfire.Dxp.Data.AddColumnsSettings.MatchCondition}.
+             * @remark A match condition requires {@link Spotfire.Dxp.Data.JoinType.LeftAsOfJoin}, and that join type
+             * requires a match condition. Settings that break this are reported as an error when the
+             * data is loaded rather than rejected here.
+             * @param matchCondition The condition deciding which added row each original row is
+             * matched with, or null to remove it. This replaces any existing match condition, if present.
+             * Neither column it compares can also be joined on equality in {@link Spotfire.Dxp.Data.AddColumnsSettings.Map}.
+             * @returns A new instance of {@link Spotfire.Dxp.Data.AddColumnsSettings} with the given matchCondition.
+             * 
+             * @since 2.7
+             * 
+             * @group Default capability
+             */
+            WithMatchCondition(matchCondition: (MatchCondition | null)): AddColumnsSettings;
             /**
              * Creates a copy of this {@link Spotfire.Dxp.Data.AddColumnsSettings} instance, with a new {@link Spotfire.Dxp.Data.AddColumnsSettings.TreatEmptyValuesAsEqual} setting.
              * @param treatEmptyValuesAsEqual True if empty values should be treated as equal when performing the join.
@@ -42902,6 +43062,14 @@ declare namespace Spotfire.Dxp {
              */
             static readonly InnerJoin: JoinType;
             /**
+             * Similar to a left single match join, but instead of requiring the rows to be equal, each
+             * left row is matched with the single closest right row satisfying the
+             * {@link Spotfire.Dxp.Data.AddColumnsSettings.MatchCondition}. Requires a match condition to be set.
+             * 
+             * @since 2.7
+             */
+            static readonly LeftAsOfJoin: JoinType;
+            /**
              * A left outer join will preserve all rows from the left
              * view and filter out all non matching rows from the right view.
              */
@@ -42944,6 +43112,137 @@ declare namespace Spotfire.Dxp {
             /** Visualization of empty selection should result in an empty plot with a message. */
             static readonly ShowMessage: LimitingMarkingsEmptyBehavior;
             private __type_1646040560: null;
+        }
+        
+        /**
+         * The condition that decides which row of the added data an original row is matched against in a
+         * {@link Spotfire.Dxp.Data.JoinType.LeftAsOfJoin}. Each original row is matched with the single closest added row
+         * satisfying the comparison, typically the most recent one at or before the original row's time.
+         * @remark Used together with {@link Spotfire.Dxp.Data.AddColumnsSettings.Map}, which restricts matching to added rows
+         * that also agree on the mapped columns. The compared columns are matched by this condition rather than
+         * on equality, so neither can also be in the map.
+         * 
+         * 
+         * When several added rows share the compared value, the first of them in the added data's row
+         * order is the one matched. A row whose compared value is empty never matches, on either side and
+         * regardless of {@link Spotfire.Dxp.Data.AddColumnsSettings.TreatEmptyValuesAsEqual}, which applies only to the
+         * columns in the map.
+         * 
+         * @since 2.7
+         * 
+         * @group Default capability
+         */
+        class MatchCondition extends Object {
+            /**
+             * Gets the column in the original data that is compared.
+             * 
+             * @since 2.7
+             * 
+             * @group Default capability
+             */
+            get LeftColumn(): DataColumnSignature;
+            /**
+             * Gets the comparison used to match the two columns.
+             * 
+             * @since 2.7
+             * 
+             * @group Default capability
+             */
+            get MatchOperator(): MatchConditionOperator;
+            /**
+             * Gets the column in the added data that is compared.
+             * 
+             * @since 2.7
+             * 
+             * @group Default capability
+             */
+            get RightColumn(): DataColumnSignature;
+            /**
+             * Initializes a new instance of the {@link Spotfire.Dxp.Data.MatchCondition} class.
+             * @param leftColumn The column in the original data to compare.
+             * @param matchOperator How the two columns are compared.
+             * @param rightColumn The column in the added data to compare.
+             * 
+             * @since 2.7
+             * 
+             * @group Default capability
+             */
+            constructor(leftColumn: DataColumnSignature, matchOperator: MatchConditionOperator, rightColumn: DataColumnSignature);
+            /**
+             * Determines whether the specified object is equal to the current object.
+             * @param obj The object to compare with the current object.
+             * @returns true if the specified object  is equal to the current object; otherwise, false.
+             */
+            Equals(obj: any): JsType<System.Boolean>;
+            /**
+             * Determines whether this match condition compares the same columns in the same way as another.
+             * @param other The match condition to compare with.
+             * @returns True if the two conditions are equal.
+             * 
+             * @since 2.7
+             * 
+             * @group Default capability
+             */
+            Equals(other: MatchCondition): JsType<System.Boolean>;
+            /**
+             * Returns a new {@link Spotfire.Dxp.Data.MatchCondition} with the specified left and right column signatures while preserving the existing
+             * match operator.
+             * @param newLeftColumn The left column signature to use in the new match condition.
+             * @param newRightColumn The right column signature to use in the new match condition.
+             * @returns A new {@link Spotfire.Dxp.Data.MatchCondition} instance that uses the provided column signatures and the current match
+             * operator.
+             * 
+             * @since 2.7
+             * 
+             * @group Default capability
+             */
+            WithColumns(newLeftColumn: DataColumnSignature, newRightColumn: DataColumnSignature): MatchCondition;
+            /**
+             * Returns a new {@link Spotfire.Dxp.Data.MatchCondition} with the same columns but a different operator.
+             * @param newOperator The new operator to use in the returned match condition.
+             * @returns A new {@link Spotfire.Dxp.Data.MatchCondition} with the same columns but the new operator.
+             * 
+             * @since 2.7
+             * 
+             * @group Default capability
+             */
+            WithOperator(newOperator: MatchConditionOperator): MatchCondition;
+            /**
+             * @ignore
+             * @deprecated Do not use, exists for type safety only and will be undefined at runtime.
+             */
+            _interfaces: {
+            };
+            private __type_2441555346: null;
+        }
+        
+        /**
+         * The comparison used by a {@link Spotfire.Dxp.Data.MatchCondition} to decide which row of the added data an
+         * original row is matched against.
+         * 
+         * @since 2.7
+         * 
+         * @group Default capability
+         */
+        class MatchConditionOperator extends System.Enum {
+            /**
+             * @ignore
+             * @deprecated Do not use, constructor exists for type safety only and will throw at runtime.
+             */
+            constructor();
+            /** Matches the added row with the largest value that is still smaller than the original value. */
+            static readonly GreaterThan: MatchConditionOperator;
+            /**
+             * Matches the added row with the largest value that does not exceed the original value. This is
+             * the usual choice for a time series, where each original row is matched with the most recent
+             * added row at or before its own time.
+             */
+            static readonly GreaterThanOrEqual: MatchConditionOperator;
+            /** Matches the added row with the smallest value that is still larger than the original value. */
+            static readonly LessThan: MatchConditionOperator;
+            /** Matches the added row with the smallest value that is at least the original value. */
+            static readonly LessThanOrEqual: MatchConditionOperator;
+            private __type_71295578: null;
         }
         
         /**
@@ -44182,6 +44481,124 @@ declare namespace Spotfire.Dxp {
                     _interfaces: {
                     };
                     private __type_3815924364: null;
+                }
+            }
+            
+            namespace CurveFit {
+                /**
+                 * Specifies where the decline starts in an Arps decline curve fit.
+                 * 
+                 * @since 2.7
+                 * 
+                 * @group Default capability
+                 */
+                class ArpsDeclineStart extends System.Enum {
+                    /**
+                     * @ignore
+                     * @deprecated Do not use, constructor exists for type safety only and will throw at runtime.
+                     */
+                    constructor();
+                    /**
+                     * The decline starts at the first producing data point.
+                     * 
+                     * @since 2.7
+                     */
+                    static readonly FirstDataPoint: ArpsDeclineStart;
+                    /**
+                     * The decline starts at the highest rate in the history.
+                     * 
+                     * @since 2.7
+                     */
+                    static readonly GlobalPeak: ArpsDeclineStart;
+                    /**
+                     * The decline starts after the last break in production.
+                     * 
+                     * @since 2.7
+                     */
+                    static readonly LastBreak: ArpsDeclineStart;
+                    /**
+                     * The decline starts at the peak of the widest rise and fall in production, or a higher rate after it, but never near the end of the history.
+                     * 
+                     * @since 2.7
+                     */
+                    static readonly WidestRiseSpan: ArpsDeclineStart;
+                    private __type_4206580798: null;
+                }
+                
+                /**
+                 * Specifies the error measure that a curve fit minimizes.
+                 * 
+                 * @since 2.7
+                 * 
+                 * @group Default capability
+                 */
+                class CurveFittingMethod extends System.Enum {
+                    /**
+                     * @ignore
+                     * @deprecated Do not use, constructor exists for type safety only and will throw at runtime.
+                     */
+                    constructor();
+                    /**
+                     * Minimizes the squared error on the values themselves.
+                     * 
+                     * @since 2.7
+                     */
+                    static readonly LeastSquares: CurveFittingMethod;
+                    /**
+                     * Minimizes the squared error on the logarithm of the values, so that a proportional miss counts
+                     * the same at every value rather than the largest values dominating the fit.
+                     * 
+                     * @since 2.7
+                     */
+                    static readonly LogSpace: CurveFittingMethod;
+                    /**
+                     * Fits the logarithm of the values as {@link Spotfire.Dxp.Data.Computations.CurveFit.CurveFittingMethod.LogSpace} does, but limits how far a single
+                     * unusual point can pull the fit.
+                     * 
+                     * @since 2.7
+                     */
+                    static readonly LogSpaceOutlierResistant: CurveFittingMethod;
+                    private __type_1387336395: null;
+                }
+                
+                /**
+                 * A unit of time for a curve parameter, a production rate, or a representation of the values on a numeric axis.
+                 * 
+                 * @since 2.7
+                 * 
+                 * @group Default capability
+                 */
+                class CurveTimeUnit extends System.Enum {
+                    /**
+                     * @ignore
+                     * @deprecated Do not use, constructor exists for type safety only and will throw at runtime.
+                     */
+                    constructor();
+                    /**
+                     * One day.
+                     * 
+                     * @since 2.7
+                     */
+                    static readonly Day: CurveTimeUnit;
+                    /**
+                     * A twelfth of a year.
+                     * 
+                     * @since 2.7
+                     */
+                    static readonly Month: CurveTimeUnit;
+                    /**
+                     * No unit has been set.
+                     * 
+                     * @since 2.7
+                     */
+                    static readonly Unknown: CurveTimeUnit;
+                    /**
+                     * 365.25 days.
+                     * 
+                     * @since 2.7
+                     */
+                    static readonly Year: CurveTimeUnit;
+                    private __type_3745342282: null;
                 }
             }
         }
@@ -46540,6 +46957,15 @@ declare namespace Spotfire.Dxp {
                  */
                 get Map(): System.Collections.Generic.IDictionary<DataColumnSignature, DataColumnSignature>;
                 /**
+                 * Gets the condition deciding which result row each table row is matched with,
+                 * or null when the join is not an as-of join.
+                 * 
+                 * @since 2.7
+                 * 
+                 * @group Default capability
+                 */
+                get MatchCondition(): (MatchCondition | null);
+                /**
                  * @ignore
                  * @deprecated Do not use, constructor exists for type safety only and will throw at runtime.
                  */
@@ -46600,6 +47026,17 @@ declare namespace Spotfire.Dxp {
                  * @group Default capability
                  */
                 get Map(): System.Collections.Generic.IDictionary<DataColumnSignature, DataColumnSignature>;
+                /**
+                 * Gets or sets the condition deciding which result row each table row is matched with.
+                 * @remark Required for a {@link Spotfire.Dxp.Data.JoinType.LeftAsOfJoin} and not allowed for any other join
+                 * type. Neither column it compares can also be in the {@link Spotfire.Dxp.Data.DataFunctions.JoinOutputBuilder.Map}.
+                 * 
+                 * @since 2.7
+                 * 
+                 * @group Default capability
+                 */
+                get MatchCondition(): (MatchCondition | null);
+                set MatchCondition(value: (MatchCondition | null));
                 /**
                  * Initializes a new instance of the {@link Spotfire.Dxp.Data.DataFunctions.JoinOutputBuilder} class.
                  * @param dataTable The table to add rows to.
@@ -52044,6 +52481,138 @@ declare namespace Spotfire.Dxp {
             }
             
             /**
+             * Fits an Arps decline curve over {@link Spotfire.Dxp.Data.Transformations.ArpsDeclineCurveFitTransformation.XColumn} and {@link Spotfire.Dxp.Data.Transformations.ArpsDeclineCurveFitTransformation.YColumn}, emitting an
+             * output row holding the solved parameters and the min/max x actually used by the fit.
+             * @remark When {@link Spotfire.Dxp.Data.Transformations.ArpsDeclineCurveFitTransformation.GroupByColumns} is non-empty, the x/y values are bucketed by distinct
+             * combination of those columns' values and fitted separately, emitting one output row per
+             * distinct group. The grouping columns are added to the output of the transformation.
+             * 
+             * @since 2.7
+             * 
+             * @group Default capability
+             */
+            class ArpsDeclineCurveFitTransformation extends DataTransformation {
+                /**
+                 * Gets or sets how b is constrained during the fit. Defaults to {@link Spotfire.Dxp.Data.Transformations.CurveFitParameter.Bounded|Bounded(lowerBound, upperBound)} to [0, 2].
+                 * 
+                 * @since 2.7
+                 * 
+                 * @group Default capability
+                 */
+                get BParameter(): CurveFitParameter;
+                set BParameter(value: CurveFitParameter);
+                /**
+                 * Gets or sets the decline limit, as a tangent effective annual decline, beyond which the curve
+                 * transitions from hyperbolic to exponential, or null for no limit. Must be finite and less than 1.
+                 * 
+                 * @since 2.7
+                 * 
+                 * @group Default capability
+                 */
+                get DeclineLimit(): (JsType<System.Double> | null);
+                set DeclineLimit(value: (JsType<System.Double> | null));
+                /**
+                 * Gets or sets the rule that decides which data point the decline starts at. Defaults to
+                 * {@link Spotfire.Dxp.Data.Computations.CurveFit.ArpsDeclineStart.WidestRiseSpan}.
+                 * 
+                 * @since 2.7
+                 * 
+                 * @group Default capability
+                 */
+                get DeclineStart(): Computations.CurveFit.ArpsDeclineStart;
+                set DeclineStart(value: Computations.CurveFit.ArpsDeclineStart);
+                /**
+                 * Gets or sets how D_i, the initial decline as a tangent effective annual decline, is constrained during
+                 * the fit. Its values must be finite and less than 1. Defaults to {@link Spotfire.Dxp.Data.Transformations.CurveFitParameter.Bounded|Bounded(lowerBound, upperBound)} below at 0.
+                 * 
+                 * @since 2.7
+                 * 
+                 * @group Default capability
+                 */
+                get DiParameter(): CurveFitParameter;
+                set DiParameter(value: CurveFitParameter);
+                /**
+                 * Gets or sets the error measure the fit minimizes. Defaults to
+                 * {@link Spotfire.Dxp.Data.Computations.CurveFit.CurveFittingMethod.LogSpaceOutlierResistant}.
+                 * 
+                 * @since 2.7
+                 * 
+                 * @group Default capability
+                 */
+                get FittingMethod(): Computations.CurveFit.CurveFittingMethod;
+                set FittingMethod(value: Computations.CurveFit.CurveFittingMethod);
+                /**
+                 * Gets or sets the columns whose distinct value combinations define the fit groups. Getting
+                 * returns a copy. An empty collection (the default) fits {@link Spotfire.Dxp.Data.Transformations.ArpsDeclineCurveFitTransformation.XColumn}/{@link Spotfire.Dxp.Data.Transformations.ArpsDeclineCurveFitTransformation.YColumn}
+                 * once over all input rows.
+                 * 
+                 * @since 2.7
+                 * 
+                 * @group Default capability
+                 */
+                get GroupByColumns(): System.Collections.Generic.IEnumerable<DataColumnSignature>;
+                set GroupByColumns(value: OrExplicit<System.Collections.Generic.IEnumerable<DataColumnSignature>>);
+                /**
+                 * Gets or sets how q_i, the initial daily rate, is constrained during the fit. Defaults to
+                 * {@link Spotfire.Dxp.Data.Transformations.CurveFitParameter.Automatic}.
+                 * 
+                 * @since 2.7
+                 * 
+                 * @group Default capability
+                 */
+                get QiParameter(): CurveFitParameter;
+                set QiParameter(value: CurveFitParameter);
+                /**
+                 * Gets or sets the production unit: the time unit of the rates in {@link Spotfire.Dxp.Data.Transformations.ArpsDeclineCurveFitTransformation.YColumn}, and of
+                 * {@link Spotfire.Dxp.Data.Transformations.ArpsDeclineCurveFitTransformation.XColumn} when it is numeric. Defaults to {@link Spotfire.Dxp.Data.Computations.CurveFit.CurveTimeUnit.Month}.
+                 * 
+                 * @since 2.7
+                 * 
+                 * @group Default capability
+                 */
+                get TimeUnit(): Computations.CurveFit.CurveTimeUnit;
+                set TimeUnit(value: Computations.CurveFit.CurveTimeUnit);
+                /**
+                 * Gets or sets the numeric, date, or date/time column to use as x.
+                 * 
+                 * @since 2.7
+                 * 
+                 * @group Default capability
+                 */
+                get XColumn(): DataColumnSignature;
+                set XColumn(value: DataColumnSignature);
+                /**
+                 * Gets or sets the numeric column to use as y.
+                 * 
+                 * @since 2.7
+                 * 
+                 * @group Default capability
+                 */
+                get YColumn(): DataColumnSignature;
+                set YColumn(value: DataColumnSignature);
+                /**
+                 * Initializes a new instance of the {@link Spotfire.Dxp.Data.Transformations.ArpsDeclineCurveFitTransformation} class,
+                 * fitting the given x and y columns once per distinct combination of groupByColumns values.
+                 * @param xColumn The numeric, date, or date/time column to use as x.
+                 * @param yColumn The numeric column to use as y.
+                 * @param groupByColumns The columns whose distinct value combinations define the fit groups. Empty fits once over all input rows.
+                 * @param timeUnit The production unit: the time unit of the rates in yColumn, and of xColumn when it is numeric. Must be day, month or year.
+                 * 
+                 * @since 2.7
+                 * 
+                 * @group Default capability
+                 */
+                constructor(xColumn: DataColumnSignature, yColumn: DataColumnSignature, groupByColumns: OrExplicit<System.Collections.Generic.IEnumerable<DataColumnSignature>>, timeUnit: Computations.CurveFit.CurveTimeUnit);
+                /**
+                 * @ignore
+                 * @deprecated Do not use, exists for type safety only and will be undefined at runtime.
+                 */
+                _interfaces: {
+                };
+                private __type_3876673899: null;
+            }
+            
+            /**
              * Represents a {@link Spotfire.Dxp.Data.DataTransformation} that uses an {@link Spotfire.Dxp.Data.Transformations.ExpressionTransformation}
              * to change the {@link Spotfire.Dxp.Data.DataType} of one or more columns.
              * 
@@ -52878,6 +53447,126 @@ declare namespace Spotfire.Dxp {
                 _interfaces: {
                 };
                 private __type_3316311592: null;
+            }
+            
+            /**
+             * Configures how a single parameter of a curve fit transformation, such as
+             * {@link Spotfire.Dxp.Data.Transformations.ArpsDeclineCurveFitTransformation}, is constrained: solved automatically, fixed to a
+             * value, or bounded between a lower and/or upper limit.
+             * 
+             * @since 2.7
+             * 
+             * @group Default capability
+             */
+            class CurveFitParameter extends Object {
+                /**
+                 * Gets the fixed value when {@link Spotfire.Dxp.Data.Transformations.CurveFitParameter.Mode} is {@link Spotfire.Dxp.Data.Transformations.CurveFitParameterMode.Fixed}; otherwise null.
+                 * 
+                 * @since 2.7
+                 * 
+                 * @group Default capability
+                 */
+                get FixedValue(): JsType<System.Double>;
+                /**
+                 * Gets the lower bound when {@link Spotfire.Dxp.Data.Transformations.CurveFitParameter.Mode} is {@link Spotfire.Dxp.Data.Transformations.CurveFitParameterMode.Bounded}, or null for no lower bound.
+                 * 
+                 * @since 2.7
+                 * 
+                 * @group Default capability
+                 */
+                get LowerBound(): (JsType<System.Double> | null);
+                /**
+                 * Gets the currently selected mode.
+                 * 
+                 * @since 2.7
+                 * 
+                 * @group Default capability
+                 */
+                get Mode(): CurveFitParameterMode;
+                /**
+                 * Gets the upper bound when {@link Spotfire.Dxp.Data.Transformations.CurveFitParameter.Mode} is {@link Spotfire.Dxp.Data.Transformations.CurveFitParameterMode.Bounded}, or null for no upper bound.
+                 * 
+                 * @since 2.7
+                 * 
+                 * @group Default capability
+                 */
+                get UpperBound(): (JsType<System.Double> | null);
+                /**
+                 * @ignore
+                 * @deprecated Do not use, constructor exists for type safety only and will throw at runtime.
+                 */
+                constructor();
+                /**
+                 * Creates a parameter that is solved freely by the fit.
+                 * @returns An {@link Spotfire.Dxp.Data.Transformations.CurveFitParameterMode.Automatic} parameter.
+                 * 
+                 * @since 2.7
+                 * 
+                 * @group Default capability
+                 */
+                static Automatic(): CurveFitParameter;
+                /**
+                 * Creates a parameter constrained between lowerBound and upperBound.
+                 * @param lowerBound The lower bound, or null for no lower bound.
+                 * @param upperBound The upper bound, or null for no upper bound.
+                 * @returns An {@link Spotfire.Dxp.Data.Transformations.CurveFitParameterMode.Bounded} parameter.
+                 * 
+                 * @since 2.7
+                 * 
+                 * @group Default capability
+                 */
+                static Bounded(lowerBound?: ((JsType<System.Double> | System.Double) | null), upperBound?: ((JsType<System.Double> | System.Double) | null)): CurveFitParameter;
+                /**
+                 * Creates a parameter fixed to value.
+                 * @param value The fixed value. Must not be NaN.
+                 * @returns An {@link Spotfire.Dxp.Data.Transformations.CurveFitParameterMode.Fixed} parameter.
+                 * 
+                 * @since 2.7
+                 * 
+                 * @group Default capability
+                 */
+                static Fixed(value: (JsType<System.Double> | System.Double)): CurveFitParameter;
+                /**
+                 * @ignore
+                 * @deprecated Do not use, exists for type safety only and will be undefined at runtime.
+                 */
+                _interfaces: {
+                };
+                private __type_3773073531: null;
+            }
+            
+            /**
+             * How a single {@link Spotfire.Dxp.Data.Transformations.CurveFitParameter} is constrained during the fit of a curve fit transformation.
+             * 
+             * @since 2.7
+             * 
+             * @group Default capability
+             */
+            class CurveFitParameterMode extends System.Enum {
+                /**
+                 * @ignore
+                 * @deprecated Do not use, constructor exists for type safety only and will throw at runtime.
+                 */
+                constructor();
+                /**
+                 * Solved freely by the fit.
+                 * 
+                 * @since 2.7
+                 */
+                static readonly Automatic: CurveFitParameterMode;
+                /**
+                 * Constrained between {@link Spotfire.Dxp.Data.Transformations.CurveFitParameter.LowerBound} and {@link Spotfire.Dxp.Data.Transformations.CurveFitParameter.UpperBound}.
+                 * 
+                 * @since 2.7
+                 */
+                static readonly Bounded: CurveFitParameterMode;
+                /**
+                 * Held fixed to {@link Spotfire.Dxp.Data.Transformations.CurveFitParameter.FixedValue}.
+                 * 
+                 * @since 2.7
+                 */
+                static readonly Fixed: CurveFitParameterMode;
+                private __type_803881954: null;
             }
             
             /**
@@ -54237,7 +54926,7 @@ declare namespace Spotfire.Dxp {
                 }
                 
                 /**
-                 * How a {@link Spotfire.Dxp.Framework.Ai.A2A.A2aEndpoint.GetTool} call ended.
+                 * Describes how a {@link Spotfire.Dxp.Framework.Ai.A2A.A2aEndpoint.GetTool} call ended.
                  * 
                  * @since 2.7
                  * 
@@ -61004,6 +61693,7 @@ declare module "spotfire/dxp/application/visuals" {
     export import Camera = Spotfire.Dxp.Application.Visuals.Camera;
     export import CategoricalAxis = Spotfire.Dxp.Application.Visuals.CategoricalAxis;
     export import CategoricalAxisBase = Spotfire.Dxp.Application.Visuals.CategoricalAxisBase;
+    export import CategoryAlignment = Spotfire.Dxp.Application.Visuals.CategoryAlignment;
     export import CategoryKey = Spotfire.Dxp.Application.Visuals.CategoryKey;
     export import CategoryMode = Spotfire.Dxp.Application.Visuals.CategoryMode;
     export import CellRange = Spotfire.Dxp.Application.Visuals.CellRange;
@@ -61489,6 +62179,8 @@ declare module "spotfire/dxp/data" {
     export import IndexSet = Spotfire.Dxp.Data.IndexSet;
     export import JoinType = Spotfire.Dxp.Data.JoinType;
     export import LimitingMarkingsEmptyBehavior = Spotfire.Dxp.Data.LimitingMarkingsEmptyBehavior;
+    export import MatchCondition = Spotfire.Dxp.Data.MatchCondition;
+    export import MatchConditionOperator = Spotfire.Dxp.Data.MatchConditionOperator;
     export import NameString = Spotfire.Dxp.Data.NameString;
     export import NodeToRowIndexMap = Spotfire.Dxp.Data.NodeToRowIndexMap;
     export import PersistentDataView = Spotfire.Dxp.Data.PersistentDataView;
@@ -61513,6 +62205,12 @@ declare module "spotfire/dxp/data/computations" {
 
 declare module "spotfire/dxp/data/computations/clustering" {
     export import HierarchicalClusteringSettings = Spotfire.Dxp.Data.Computations.Clustering.HierarchicalClusteringSettings;
+}
+
+declare module "spotfire/dxp/data/computations/curvefit" {
+    export import ArpsDeclineStart = Spotfire.Dxp.Data.Computations.CurveFit.ArpsDeclineStart;
+    export import CurveFittingMethod = Spotfire.Dxp.Data.Computations.CurveFit.CurveFittingMethod;
+    export import CurveTimeUnit = Spotfire.Dxp.Data.Computations.CurveFit.CurveTimeUnit;
 }
 
 declare module "spotfire/dxp/data/datafunctions" {
@@ -61635,6 +62333,7 @@ declare module "spotfire/dxp/data/informationmodel" {
 
 declare module "spotfire/dxp/data/transformations" {
     export import AddCalculatedColumnTransformation = Spotfire.Dxp.Data.Transformations.AddCalculatedColumnTransformation;
+    export import ArpsDeclineCurveFitTransformation = Spotfire.Dxp.Data.Transformations.ArpsDeclineCurveFitTransformation;
     export import ChangeDataTypeTransformation = Spotfire.Dxp.Data.Transformations.ChangeDataTypeTransformation;
     export import ChangeNameTransformation = Spotfire.Dxp.Data.Transformations.ChangeNameTransformation;
     export import ColumnAddition = Spotfire.Dxp.Data.Transformations.ColumnAddition;
@@ -61645,6 +62344,8 @@ declare module "spotfire/dxp/data/transformations" {
     export import ColumnReplacement = Spotfire.Dxp.Data.Transformations.ColumnReplacement;
     export import ColumnReplacementCollection = Spotfire.Dxp.Data.Transformations.ColumnReplacementCollection;
     export import ColumnSelection = Spotfire.Dxp.Data.Transformations.ColumnSelection;
+    export import CurveFitParameter = Spotfire.Dxp.Data.Transformations.CurveFitParameter;
+    export import CurveFitParameterMode = Spotfire.Dxp.Data.Transformations.CurveFitParameterMode;
     export import DataFunctionTransformation = Spotfire.Dxp.Data.Transformations.DataFunctionTransformation;
     export import DataTransformationTypeIdentifiers = Spotfire.Dxp.Data.Transformations.DataTransformationTypeIdentifiers;
     export import ExcludeColumnsTransformation = Spotfire.Dxp.Data.Transformations.ExcludeColumnsTransformation;

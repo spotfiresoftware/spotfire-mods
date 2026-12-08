@@ -5,6 +5,7 @@ import {
     AgentType,
     Manifest,
     QuietOtions,
+    hasScriptOrAgentId,
     mkStdout,
     readManifest,
     toAlphaNumWithSeparators,
@@ -84,9 +85,9 @@ export async function addAgent(
         );
     }
 
-    if (manifest.agents?.find((i) => i.id === id)) {
+    if (hasScriptOrAgentId(manifest, id)) {
         throw new Error(
-            `The mod already contains an insight with id '${id}'.`
+            `The mod already contains a script or agent with id '${id}'.`
         );
     }
 

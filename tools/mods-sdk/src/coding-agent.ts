@@ -94,9 +94,9 @@ export async function detectKind(dir: string): Promise<ProjectKind> {
     if (Array.isArray(manifest.agents) && manifest.agents.length > 0) {
         return "agent";
     }
-    const scripts: { readOnly?: boolean }[] = manifest.scripts ?? [];
+    const scripts = (manifest.scripts?.length ?? 0) + (manifest.readOnlyScripts?.length ?? 0);
     if (Array.isArray(manifest.skills) && manifest.skills.length > 0) {
-        return scripts.length === 0 ? "skill" : "ai-plugin";
+        return scripts === 0 ? "skill" : "ai-plugin";
     }
     return "action";
 }
