@@ -1,0 +1,70 @@
+---
+name: heatmap-pattern-discovery
+title: Heat Map for Two-Dimensional Pattern Discovery
+---
+# Pattern: Heat Map for Two-Dimensional Pattern Discovery
+
+## Rules
+
+The key considerations of this pattern; the sections below explain them.
+
+Design-level only.
+
+- **Normalisation is the difference between "readable" and "useless".**
+  A heat map without normalisation on data whose row magnitudes vary
+  by 10× reduces to "the big rows are dark, the small ones are
+  light" — a truism, not a pattern. Per-row normalisation reveals
+  per-entity shape; per-column normalisation reveals per-metric
+  distribution; global normalisation compares absolute values.
+  Pick one and record why in the TDD.
+- **Clustering re-order is analytical output, not decoration.** If
+  clustering is on, the row / column order the user sees IS the
+  answer — blocks of similar-coloured cells reveal cohorts. The
+  linkage method and distance measure shape that order, but an action
+  script cannot set them (the API's `HierarchicalClusteringSettings`
+  has no members); normalisation is the knob a script controls.
+- **Cell coloring is the primary readability knob.** Gradient
+  coloring shows continuous variation (good for correlation
+  matrices); segmented / thresholded coloring shows regimes
+  (traffic-light thresholds, spec-limit bands). Categorical / discrete
+  data forces segmented; continuous data can go either way. Match
+  the coloring to what the BRD wants the reader to *do* with the
+  chart.
+- **Cardinality bounds.** Heat maps stay legible up to roughly
+  200 rows × 200 columns (40,000 cells). Above that, either
+  aggregate (bin the axis, top-N + others), split into trellis
+  panels along a third dimension, or switch to a scatter-plot
+  density variant. Record the bound under Assumptions in BRD.md so a data-scale
+  change flags the redesign trigger.
+- **Cross-tables with a coloring rule are a different tool.** When
+  the reader needs to *read numbers* per cell, use a cross-table
+  visualisation with a
+  coloring rule on the cell-values axis — the numbers stay, the
+  colour adds a heat map-like overlay. Heat maps are for
+  pattern-only reading where the numbers themselves aren't needed.
+
+## When to use
+
+Apply this pattern when the request mentions:
+
+- "Correlation matrix" (columns vs columns, cell = correlation)
+- "Activity / occupancy heat map" (row = entity, column = time slot,
+  cell = activity level)
+- "Which categories co-occur" / "co-expression pattern"
+- "Reorder rows / columns by similarity" (clustering-driven layout)
+- "Two-dimensional pattern across many entities" (row × column ≥ ~50
+  cells where individual bar-per-cell doesn't fit)
+- "Weekly / hourly schedule occupancy" (day-of-week × hour-of-day)
+
+The symptom that should make you reach for this pattern: an
+attempted cross-table with a numeric measure per cell that
+overwhelms the reader with digits, or a scatter-plot / bar-chart
+matrix that can't render the row × column density without
+crushing the smaller cells.
+
+## API touch-points
+
+- Heat map construction (`Visuals.AddNew<HeatMap>()` + measure-axis + coloring) → [snippets/visualizations.md § HeatMap — cell measure (Z) and palette](../spotfire-api/guides/visualizations/heatmap--cell-measure-z-and-palette.md)
+- Row / column dendrograms and their normalisation → [snippets/visualizations.md § HeatMap dendrograms and clustering](../spotfire-api/guides/visualizations/heatmap--cell-measure-z-and-palette.md#heatmap-dendrograms-and-clustering)
+- Generic visualisation-add scaffolding → [snippets/action.md § Creating Visualizations](../spotfire-api/guides/action/creating-visualizations.md)
+- Coloring-rule design (gradient vs thresholded, palette choice) → [HeatMap — cell measure (Z) and palette](../spotfire-api/guides/visualizations/heatmap--cell-measure-z-and-palette.md)

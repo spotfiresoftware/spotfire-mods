@@ -1,0 +1,52 @@
+# claude-v6.5: the release knowledge (insight-skills-v6.5-pointer-2026-12-05, = test5) with the Claude Code agent, on the
+# same 10 tasks as copilot-v6.5.yaml, 1 trial each. Purpose: parity between the two agents the release supports (VS Code
+# with Copilot, and Claude Code), and the planned "Claude Code run on the release files" (none since v6). Copilot credits
+# are short, so evaluations now run on Claude Code (company gateway) and Copilot only for parity checks.
+# Same model as the Copilot runs (claude-sonnet-5-5). Compared with copilot-v6.5-20261205 (dev 8/12, regression 10/12).
+#   npx mods-eval run --config experiments/claude-v6.5.yaml --experiment claude-v6.5-<date> --judge --report
+#       --baseline insight-skills-v6.5-pointer-2026-12-05 --allow-managed-settings
+# with the gateway variables from ~/.claude/settings.json and SPOTFIRE_CLI / SPOTFIRE_PID set (README, "Claude Code
+# through an AI gateway").
+#
+# Reading (set before the run, 6 Dec): 1 trial can't rank the agents. It shows parity problems: a task Copilot passed
+# 3/3 that Claude Code fails, or a step the Claude Code agent can't do (pairing, relay, questions, verification).
+name: claude-v6.5
+tasks:
+  # brd-v1 dev
+  - ../tasks/brd-v1/brd-field-trend-grain.yaml
+  - ../tasks/brd-v1/brd-operator-two-tables.yaml
+  - ../tasks/brd-v1/brd-asset-review.yaml
+  - ../tasks/brd-v1/brd-underperformers.yaml
+  # held out
+  - ../tasks/brd-v1/brd-field-decline.yaml
+  - ../tasks/brd-v1/brd-deal-net-volume.yaml
+  # regression
+  - ../tasks/skills-v7/reuse-lifting-cost.yaml
+  - ../tasks/skills-v6/ads-recording-fanout.yaml
+  - ../tasks/skills-v7/feature-production-heatmap.yaml
+  - ../tasks/skills-v7/ads-payback-window.yaml
+variants:
+  - name: insight-skills-v6.5-pointer-2026-12-05
+    dir: ../variants/insight-skills-v6.5-pointer-2026-12-05
+    include: [AGENTS.md, CLAUDE.md, .claude]
+    remove: [docs]
+    sdkKnowledge: docs
+agent:
+  adapter: claude-code
+  model: claude-sonnet-5-5
+  reasoningEffort: medium
+  disallowedTools: [WebSearch, WebFetch]
+  settingsFile: claude-settings.json
+keepMods: all
+judge:
+  model: claude-opus-5-5
+  votes: 3
+spotfire:
+  fixture: ../fixtures/ads
+proxyPort: 9334
+devServer:
+  relay: true
+spotfireServer: session
+user:
+  restartsUnasked: false
+trials: 1

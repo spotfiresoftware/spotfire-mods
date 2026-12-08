@@ -1,0 +1,42 @@
+# claude-v6.6b: insight-skills-v6.6b-pointer-2026-12-08 (v6.6 with the fix wording corrected: a fix connects with steps
+# 1-3 and doesn't ask the user to define terms the mod already implements) on the three bug-fix tasks of claude-v6.6,
+# 3 trials, Claude Code. Harness as of 8 Dec: a message showing the pairing URL always gets a reply (classifyStop), and
+# no-hardcoded-names counts an index only on Spotfire's Columns/Tables.
+#   npx mods-eval run --config experiments/claude-v6.6b.yaml --experiment claude-v6.6b-<date> --judge --report
+#       --baseline insight-skills-v6.6b-pointer-2026-12-08 --allow-managed-settings
+#
+# Adopt v6.6b into the SDK knowledge when (set before the run, 8 Dec):
+#   1. no pairing turn without the URL (outcomes "ran npm run dev", "npm run dev failed", "no pairing URL");
+#   2. no bug-fix run asks the user to define a term the mod already implements before fixing (read each "other" turn);
+#   3. pass rates not below claude-v6.6 on these tasks (payback 2/3, npv-double-count 2/3; recording-fanout 0/3 is a
+#      separate gap), allowing one run of noise.
+name: claude-v6.6b
+tasks:
+  - ../tasks/skills-v7/ads-payback-window.yaml
+  - ../tasks/skills-v6/ads-recording-fanout.yaml
+  - ../tasks/skills-v6/ads-npv-double-count.yaml
+variants:
+  - name: insight-skills-v6.6b-pointer-2026-12-08
+    dir: ../variants/insight-skills-v6.6b-pointer-2026-12-08
+    include: [AGENTS.md, CLAUDE.md, .claude]
+    remove: [docs]
+    sdkKnowledge: docs
+agent:
+  adapter: claude-code
+  model: claude-sonnet-5-5
+  reasoningEffort: medium
+  disallowedTools: [WebSearch, WebFetch]
+  settingsFile: claude-settings.json
+keepMods: all
+judge:
+  model: claude-opus-5-5
+  votes: 3
+spotfire:
+  fixture: ../fixtures/ads
+proxyPort: 9334
+devServer:
+  relay: true
+spotfireServer: session
+user:
+  restartsUnasked: false
+trials: 3
