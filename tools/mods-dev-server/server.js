@@ -116,8 +116,8 @@ function start(settings = {}) {
         if (e.code === "EADDRINUSE" && settings.retryPort !== false) {
             let serverUrl = "http://" + settings.host + ":" + settings.port;
             logger.log(colors.yellow("%s is already in use. Trying another port."), serverUrl);
+            // Not server.close(): it emits "close", which stops the live-reload sockets and the file watcher.
             setTimeout(function pickNewPort() {
-                server.close();
                 server.listen(0, settings.host);
             }, 500);
         } else {
