@@ -105,6 +105,7 @@ function start(settings = {}) {
     app.use(checkIfPartOfManifest);
     app.use(onlyWhenOriginIsSet(injectWebSocketSnippet(settings), logger));
     app.use(serveStaticFiles);
+    app.use(modList);
 
     const server = http.createServer(app);
     const wss = new ws.WebSocketServer({ noServer: true });
@@ -265,6 +266,35 @@ function start(settings = {}) {
         for (const folder of folders) {
             logger.log(colors.green("  %s%s"), serverUrl, folder);
         }
+    }
+
+    /**
+     * Middleware that, when the root has no manifest of its own, answers its URL and its manifest URL with the
+     * manifest URLs of the mods below it, so that Spotfire can connect to the server's URL.
+     *
+     * @param {connect.IncomingMessage} req
+     * @param {http.ServerResponse} res
+     * @param {connect.NextFunction} next
+     */
+    function modList(req, res, next) {
+        const url = (req.url ?? "").split("?")[0];
+        if (
+            req.method !== "GET" ||
+            (url !== "/" && url !== "/" + manifestName) ||
+            fs.existsSync(path.join(rootDirectoryAbsolutePath, manifestName))
+        ) {
+            next();
+            return;
+        }
+
+        const mods = findModFolders(rootDirectoryAbsolutePath, 3).map((folder) => folder + manifestName);
+        if (!mods.length) {
+            next();
+            return;
+        }
+
+        res.setHeader("Content-Type", applicationJson);
+        res.end(JSON.stringify({ mods }));
     }
 
     /**

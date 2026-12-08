@@ -28,7 +28,7 @@ One server can serve several mods, each in a folder of its own:
 mods-dev-server ./mods
 ```
 
-On startup, the server lists the URL of each mod it finds up to three folders down, such as `http://127.0.0.1:8090/my-mod/`. In Spotfire, connect to that URL. Each file is served with the content security policy of the nearest `mod-manifest.json` above it, and the snapshot and project root endpoints answer per mod folder. Live reload is shared: a change to any mod reloads every connected mod.
+On startup, the server lists the URL of each mod it finds up to three folders down, such as `http://127.0.0.1:8090/my-mod/`. In Spotfire, connect to that URL, or to the server's own URL: when the served folder has no `mod-manifest.json` of its own, `GET /` and `GET /mod-manifest.json` answer with the manifest URLs of the mods, such as `{ "mods": ["/my-mod/mod-manifest.json"] }`. With no mods they answer 404. Each file is served with the content security policy of the nearest `mod-manifest.json` above it, and the snapshot and project root endpoints answer per mod folder. Live reload is shared: a change to any mod reloads every connected mod.
 
 ## Node.js API
 

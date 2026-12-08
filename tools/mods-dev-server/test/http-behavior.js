@@ -222,6 +222,21 @@ describe("several mods in one server", function () {
             .expect(200, done);
     });
 
+    for (const url of ["/", "/mod-manifest.json"]) {
+        it(`lists the manifests of the mods at ${url}`, function (done) {
+            test(multiModServer)
+                .get(url)
+                .expect("Content-Type", "application/json; charset=utf-8")
+                .expect((res) => {
+                    const mods = [...res.body.mods].sort();
+                    if (JSON.stringify(mods) !== JSON.stringify(["/a/mod-manifest.json", "/b/mod-manifest.json"])) {
+                        throw new Error(`Unexpected mod list: ${JSON.stringify(res.body)}`);
+                    }
+                })
+                .expect(200, done);
+        });
+    }
+
     it("refuses mod endpoints outside the served root", function (done) {
         test(multiModServer).get("/%2e%2e/modProjectRoot").expect(404, done);
     });
