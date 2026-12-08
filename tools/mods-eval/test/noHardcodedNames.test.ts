@@ -110,7 +110,9 @@ test("no-hardcoded-names.mjs counts a plain word only where it names a column or
             `const h = options.title || "month";`,
             `const problem = checkColumns(input.assetsTable, "assets", [[input.assetIdColumn, "asset id"]]);`,
             `const list: Result["assets"] = [];`,
-            `type Rows = Result["assets"];`
+            `type Rows = Result["assets"];`,
+            `const byRole = columns["month"];`,
+            `const s = found["status"];`
         ].join("\n"),
         "src/scripts/hits.ts": [
             `table.Columns.TryGetValue("status", out);`,

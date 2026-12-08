@@ -33,6 +33,25 @@ test("the reason the agent ended its turn is read from the end of its message", 
         ),
         "pair"
     );
+    // Seen in claude-v6.6 (ads-payback-window t2): messages asking to pair with the URL shown. The second has no request
+    // word the patterns know, and the URL's dots end the instruction pattern; it was read as "done" and ended the run
+    // although the agent waited for the user.
+    assert.equal(
+        classifyStop(
+            "The earlier development server had stopped, so your pairing didn't hold. I've started a new one on a new port. " +
+                "Please pair again:\n\nIn Spotfire, go to **Tools > Development > Mods development**, paste " +
+                "`http://127.0.0.1:64152/#bc59-225f` into **Development server URL** and click **Connect**. The key works once, " +
+                'for about 5 minutes.\n\nTell me if any of those is wrong. Otherwise say "go with your picks" when Spotfire is connected.'
+        ),
+        "pair"
+    );
+    assert.equal(
+        classifyStop(
+            "1. **Pairing.** Spotfire isn't connected yet. Otherwise, in Spotfire go to Tools > Development > Mods development, " +
+                "paste `http://127.0.0.1:64925/#dd3f-324e` into the box and click Connect.\n\nI haven't changed any code."
+        ),
+        "pair"
+    );
     assert.equal(classifyStop("Which table holds the assets?"), "other");
     // Seen in copilot-pointer: questions, then a closing line that isn't one.
     assert.equal(

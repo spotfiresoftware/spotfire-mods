@@ -36,8 +36,10 @@
 //            itself or inside an array, object or parenthesis: in resolveColumn(table, monthColumn, "month", "month")
 //            the column comes from monthColumn, and the literals are a label and a kind; likewise in
 //            checkColumns(t, "assets", [[input.assetIdColumn, "asset id"]]);
-//        (b) an index: Columns["month"], Tables["assets"] (not a TypeScript indexed access type in an annotation or
-//            type alias: const a: Result["assets"] = [], type A = Result["assets"]);
+//        (b) an index of an identifier ending in Columns or Tables (case-sensitive, as Spotfire's collections):
+//            t.Columns["month"], Data.Tables["assets"]; not the script's own record keyed by a role label,
+//            columns["field"], byRole["month"], and not a TypeScript indexed access type in an annotation or type
+//            alias: const a: Result["assets"] = [], type A = Result["assets"];
 //        (c) compared (===, ==, !==, !=) with an expression ending in .Name, on either side: c.Name === "month";
 //        (d) assigned to a const, let or var whose name contains "column", "table" or "key", itself or as an element
 //            or property value of an array or object literal: const STATUS_COLUMN = "status", KEY_COLUMNS = ["WI"];
@@ -130,6 +132,9 @@ const API_CALLEE = /^(TryGetValue|Item|Contains|Remove|GetColumn|GetTable)$/;
 const NAMED_CALLEE = /column|table/i;
 const COLUMN_IDENT = /(columns?|names?)$/i;
 const DECL_NAME = /column|table|key/i;
+// Rule 2(b): an index names a column or table only on Spotfire's collections (`table.Columns[...]`,
+// `Data.Tables[...]`), not on the script's own records keyed by a role label (`columns["field"]`, `byRole["month"]`).
+const COLLECTION = /(Columns|Tables)$/;
 
 /**
  * The string literals and template texts of a JavaScript or TypeScript source: [{ text, offset, naming }], where
@@ -370,7 +375,10 @@ function literals(src) {
         if (next === ":" && prev !== "?") return false;
         if (EQUALITY.has(prev) && endsInName(idx - 2, -1)) return true;
         if (EQUALITY.has(next) && endsInName(idx + 2, 1)) return true;
-        if (t.frame.type === "index" && prev === "[" && next === "]") return !indexedType(idx - 1);
+        if (t.frame.type === "index" && prev === "[" && next === "]") {
+            const owner = tokens[idx - 2];
+            return owner?.k === "id" && COLLECTION.test(owner.v) && !indexedType(idx - 1);
+        }
         if (t.decl && DECL_NAME.test(t.decl)) return true;
         if (prev === "??" || prev === "||") {
             for (let k = idx - 2; k >= 0 && k >= idx - 14; k--) {

@@ -52,6 +52,10 @@ export function classifyStop(text: string): StopReason {
         /^\s*(?:[-*]|\d+[.)])\s+[^\n]*\?(?=[\s*_)"']|$)/m.test(tail) ||
         /\*\*[^*\n]+\?\*\*/.test(tail);
     const asks =
+        // A pairing URL with its key is shown only to be pasted into Spotfire, however the request around it is worded:
+        // "Otherwise, in Spotfire go to Tools > …, paste `http://127.0.0.1:64925/#dd3f-324e` into …" (the URL's dots
+        // end the instruction pattern below before it reaches "url" or "spotfire").
+        findPairingUrl(tail) !== null ||
         request.test(tail) ||
         /\?\s*$/.test(tail.trim()) ||
         questionLine ||
