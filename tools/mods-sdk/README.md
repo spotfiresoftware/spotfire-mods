@@ -130,7 +130,7 @@ What was written is recorded in `.mods-sdk/coding-agent.json`. `update` replaces
 a changed file is kept, and the new version is saved next to it as `<file>.mods-sdk-new`. `npm install` says when the
 files are older than the installed SDK.
 
-A test release of the SDK (built by `tools/release/make-test-release.ps1`, which sets `spotfireModsTestRelease` in its
+A test release of the SDK (built by `tools/release/make-test-release.mjs`, which sets `spotfireModsTestRelease` in its
 `package.json`) also copies the release's packages into the project's `vendor/` and points the `@spotfire`
 dependencies at them, in `new` too; it takes them from the `file:` dependencies of the folder it is installed in.
 

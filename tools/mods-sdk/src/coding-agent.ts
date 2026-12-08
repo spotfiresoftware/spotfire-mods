@@ -29,7 +29,7 @@ const SCRIPTS: Record<string, string> = {
 const DEV_SERVER_RANGE = "^1.5.0";
 /** The packages a project gets from a test release's tarballs instead of the registry. */
 const RELEASE_PACKAGES = ["@spotfire/mods-sdk", "@spotfire/mods-api", "@spotfire/mods-dev-server"];
-/** Set in the SDK's package.json by tools/release/make-test-release.ps1, to the release's label; absent in a real release. */
+/** Set in the SDK's package.json by tools/release/make-test-release.mjs, to the release's label; absent in a real release. */
 const TEST_RELEASE_FIELD = "spotfireModsTestRelease";
 
 /** Where a test release's packages are: the tarball of each of RELEASE_PACKAGES, by package name. */
