@@ -22,10 +22,10 @@ index f17ce32..288ae7d 100644
  action-mix chart beside it; click an action bar to narrow the ranking to it. Your own columns are untouched.
  
 diff --git a/mod-manifest.json b/mod-manifest.json
-index b2dc1b0..d2db9ac 100644
+index 81047e7..13b338b 100644
 --- a/mod-manifest.json
 +++ b/mod-manifest.json
-@@ -280,7 +280,7 @@
+@@ -278,7 +278,7 @@
          {
              "id": "apply-valuation",
              "name": "Apply valuation",

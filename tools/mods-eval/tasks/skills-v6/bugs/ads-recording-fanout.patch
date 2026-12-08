@@ -40,10 +40,10 @@ index f17ce32..207f996 100644
  
  ## How to use
 diff --git a/mod-manifest.json b/mod-manifest.json
-index b2dc1b0..9d6d6c1 100644
+index 81047e7..b96710d 100644
 --- a/mod-manifest.json
 +++ b/mod-manifest.json
-@@ -438,7 +438,7 @@
+@@ -436,7 +436,7 @@
          {
              "id": "apply-shortlist",
              "name": "Apply shortlist",
@@ -52,7 +52,7 @@ index b2dc1b0..9d6d6c1 100644
              "file": "build/actions/apply-shortlist.js",
              "visibility": "internal",
              "parameters": [
-@@ -636,7 +636,7 @@
+@@ -634,7 +634,7 @@
          {
              "id": "record-disposition",
              "name": "Record disposition",

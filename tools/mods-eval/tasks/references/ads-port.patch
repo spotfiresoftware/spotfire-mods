@@ -773,10 +773,10 @@ index 24e4bb8..f17ce32 100644
 +2. Ask *"what's the NPV of the Permian bolt-on package at 8 %?"* for the 14 assets of deal D-101.
 +3. Re-run and answer **divestiture**: **Retain 27 · Divest 9 · Verify data 6** at a portfolio NPV near **$357M**.
 diff --git a/mod-manifest.json b/mod-manifest.json
-index cb6de39..b2dc1b0 100644
+index cb6de39..81047e7 100644
 --- a/mod-manifest.json
 +++ b/mod-manifest.json
-@@ -1,426 +1,747 @@
+@@ -1,426 +1,745 @@
 -{
 -    "apiVersion": "2.6",
 -    "version": "1.0.0",
@@ -1214,13 +1214,12 @@ index cb6de39..b2dc1b0 100644
 +        "AI"
 +    ],
 +    "icon": "resources/icons/mod.svg",
-+    "scripts": [
++    "readOnlyScripts": [
 +        {
 +            "id": "find-screening-data",
 +            "name": "Find screening data",
 +            "description": "Find the asset-months table, the asset register, the price decks and the deals in the analysis, the column that fills each role, the deals with their asset ids, and whether the valuation is already applied. Run it first.",
 +            "file": "build/tools/find-screening-data.js",
-+            "readOnly": true,
 +            "visibility": "internal",
 +            "parameters": []
 +        },
@@ -1229,7 +1228,6 @@ index cb6de39..b2dc1b0 100644
 +            "name": "Check data quality",
 +            "description": "Count the asset-months with a missing volume or a non-positive working interest, by cause and by asset, before any valuation. Changes nothing.",
 +            "file": "build/tools/check-data-quality.js",
-+            "readOnly": true,
 +            "visibility": "internal",
 +            "parameters": [
 +                {
@@ -1263,7 +1261,6 @@ index cb6de39..b2dc1b0 100644
 +            "name": "Value portfolio",
 +            "description": "Value every asset, or a package of assets, at a price deck, a discount rate and a screen mode, and rank them: NPV, asked price, value gap, counts per recommended action, the ranking and the actionable cohort. Changes nothing.",
 +            "file": "build/tools/value-portfolio.js",
-+            "readOnly": true,
 +            "visibility": "internal",
 +            "parameters": [
 +                {
@@ -1390,7 +1387,6 @@ index cb6de39..b2dc1b0 100644
 +            "name": "Read disposition evidence",
 +            "description": "Read the deal scope (the marked assets, else the actionable cohort), the six sensitivity readings, the dominant driver and the disposition entry the evidence supports. Needs the valuation applied. Changes nothing.",
 +            "file": "build/tools/read-disposition-evidence.js",
-+            "readOnly": true,
 +            "visibility": "internal",
 +            "parameters": [
 +                {
@@ -1448,7 +1444,9 @@ index cb6de39..b2dc1b0 100644
 +                    "description": "The asked price of the asset share of its package, in $M. Pass an empty string when the table has none: the bid test then degrades to NPV above zero."
 +                }
 +            ]
-+        },
++        }
++    ],
++    "scripts": [
 +        {
 +            "id": "add-data-quality-evidence",
 +            "name": "Add data quality evidence",

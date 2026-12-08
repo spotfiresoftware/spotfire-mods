@@ -64,7 +64,9 @@ mkdirSync(snapshot, { recursive: true });
 const tar = path.join(os.tmpdir(), `ads-${commit.slice(0, 7)}-${process.pid}.tar`);
 try {
     run(`git archive --format=tar -o "${tar}" ${commit}:${ADS_PATH}`, repo);
-    run(`tar -xf "${tar}" -C "${snapshot}"`, harness);
+    // Windows' own tar: Git Bash's GNU tar reads "C:\..." as a remote host.
+    const tarExe = process.platform === "win32" ? `"${path.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "tar.exe")}"` : "tar";
+    run(`${tarExe} -xf "${tar}" -C "${snapshot}"`, harness);
 } finally {
     rmSync(tar, { force: true });
 }
