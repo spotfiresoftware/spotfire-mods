@@ -24,8 +24,10 @@ action mod, so you can see the user's data before you ask about it:
    run dev:pair` prints a new one) with these steps: in Spotfire, open the analysis to use, then **Tools > Development >
    Mods development**, paste the URL into **Development server URL** and click **Connect**; tell me when it's
    connected, or to go on without Spotfire. Show the URL with its key in every message that asks the user to pair (that
-   is how they pair), but keep it out of files and commits; keep the server running while you wait. End your turn and
-   wait; don't write the BRD or code meanwhile.
+   is how they pair), but keep it out of files and commits; keep the server running while you wait. Run `npm run dev`
+   and `npm run dev:pair` yourself; never ask the user to run them when you can. End your turn and wait; don't write
+   the BRD or code meanwhile. A fix that verifies in Spotfire connects the same way: start the server again if it
+   stopped, and give the URL with its key, never just the commands.
 3. Spotfire's tools come from the project's `spotfire` MCP server (`.mcp.json`) once paired; if they are missing
    although `npm run dev:status` says Spotfire is connected, ask the user to restart the `spotfire` MCP server (VS
    Code: Command Palette → *MCP: List Servers* → `spotfire` → *Restart*) and wait.

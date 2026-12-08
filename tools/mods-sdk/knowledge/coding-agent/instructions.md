@@ -27,7 +27,8 @@ client for the relay): its tools change the user's analysis, and the user approv
 1. **Start the development server yourself.** Run `npm run dev:status` in the project folder: it says whether this
    project's server runs, at which URL, and whether Spotfire is connected. If it doesn't run, start `npm run dev` from
    the project folder **without asking**, as a background command whose output you can read (in VS Code, a background
-   terminal); it keeps running. Don't start a second one; `npm run dev:stop` stops it. Only if you can't run commands,
+   terminal); it keeps running. Don't start a second one; `npm run dev:stop` stops it. If `npm run dev` says this
+   project's server already runs, that server is yours: use it (`npm run dev:status`). Only if you can't run commands,
    ask the user to run `npm run dev` in a terminal in the project folder, and to paste the `Connect Spotfire to …` line
    it prints.
 2. **Have the user pair it,** unless `npm run dev:status` says Spotfire is connected. Give the user the whole
@@ -42,11 +43,13 @@ client for the relay): its tools change the user's analysis, and the user approv
    prints a new one and puts it on the user's clipboard. **Every message that asks the user to pair shows the URL with
    its key**, also later ones (when you verify, after a failed pairing): that is how the user pairs, and it works only
    on this machine, once, for five minutes. "The key is in the terminal" is no help if they can't see that terminal:
-   run `npm run dev:pair` and paste what it prints. Keep the URL out of files, commits and scripts. Keep the server
+   run `npm run dev:pair` and paste what it prints. You run these commands, not the user: never ask the user to run
+   `npm run dev` or `npm run dev:pair` when you can run them yourself. Keep the URL out of files, commits and scripts. Keep the server
    running while you wait; if the user says pairing failed, run `npm run dev:pair` (or `npm run dev` if
    `npm run dev:status` says it stopped) and give the new URL.
-   In the same message, ask what only the user can define: each term or rule in the request whose meaning is the
-   business's own choice and that changes a figure or what is built. Test every such word or phrase, however ordinary
+   For a new request or a change to what the mod computes or builds, ask in the same message what only the user can
+   define: each term or rule in the request whose meaning is the business's own choice and that changes a figure or
+   what is built. Test every such word or phrase, however ordinary
    it sounds: would two analysts at the company, given the same data, compute the same figure from it? If not, it is
    the user's to define. Kinds that often hide one: a period (where it starts and ends, whether the latest incomplete
    one counts), which rows count, how a total or ratio is formed, a threshold, a unit. Keep questions about which
@@ -64,7 +67,10 @@ client for the relay): its tools change the user's analysis, and the user approv
    rule may depend on (a status, a category, a type). Read only that (see Security).
 
 If the user can't pair now, or the tools are still missing after a restart, go on from what the user told you, and
-verify later (see Verification). Small fixes (a typo, a build error) don't need Spotfire until verification.
+verify later (see Verification). **A fix** (a bug, a typo, a build error) connects with steps 1–3 when it first needs
+Spotfire, to look at the data or to verify (see Verification, Level 2). It keeps the definitions the mod and its
+documents already use, so it asks the user only what the report and those documents leave open, if anything: don't ask
+the user to define terms the mod already implements. Then fix the bug.
 
 ## Requirements and design: `BRD.md` and `TDD.md`
 
@@ -202,7 +208,10 @@ Verify each script and skill you write or change, level by level; don't go on un
    (`npm test`), run them after every change and fix what fails; when a fix changes behaviour a test pins, update that
    test. Each `SKILL.md` names only scripts and parameters in the manifest, no built-in tool, and is listed in `files`.
 2. **Level 2, load and run (Spotfire MCP server):** connect as in "Connect to Spotfire first" if you haven't: the
-   development server running, Spotfire paired, the `spotfire` tools there. Then call `connect_mod` with the server
+   development server running, Spotfire paired, the `spotfire` tools there. This holds for fixes too: run
+   `npm run dev:status`; if the server stopped, start it again yourself; if Spotfire isn't connected, run
+   `npm run dev:pair` and ask the user to pair with the URL it prints (key included) and the steps, then end your turn
+   and wait. Don't end with "to verify, run `npm run dev` …" for the user to do: pair first, then verify. Then call `connect_mod` with the server
    URL from `npm run dev:status` (`http://127.0.0.1:<port>/`, never with the key after the `#`), again after every
    manifest change. Then `run_verification` with the mod's `id`, the script id and its arguments; pass a data table as
    its address (`/Analysis/Data/Tables[...]`, from `search_entities` with `Type: "DataTable"`), never its name.
