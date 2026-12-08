@@ -20,7 +20,7 @@ insights: {}
 # Action scripts (action phase — mutate the active document)
 # ---------------------------------------------------------------------------
 action_scripts:
-  # Read-only scripts ("readOnly": true): the figures and reads the skill quotes.
+  # Read-only scripts (readOnlyScripts): the figures and reads the skill quotes.
   find_screening_data:
     manifest_id: find-screening-data
     script: src/scripts/tools/find-screening-data.ts

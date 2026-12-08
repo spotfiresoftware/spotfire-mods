@@ -18,20 +18,14 @@ import type { AgentRunResult, EvalTask, TrajectoryEntry, TrajectoryLog } from ".
 import { tempDir } from "./helpers.js";
 
 const START = {
-    scripts: [
-        { id: "describe-table", readOnly: true },
-        { id: "add-calculated-column" }
-    ],
+    scripts: [{ id: "add-calculated-column" }] as { id: string; description?: string }[],
+    readOnlyScripts: [{ id: "describe-table" }],
     skills: [{ id: "calculated-columns" }]
 };
 
 const FINAL = {
-    scripts: [
-        ...START.scripts,
-        { id: "margin-check", readOnly: true },
-        { id: "z-add-page", readOnly: false },
-        { id: "a-add-chart" }
-    ],
+    scripts: [...START.scripts, { id: "z-add-page" }, { id: "a-add-chart" }],
+    readOnlyScripts: [...START.readOnlyScripts, { id: "margin-check" }],
     skills: [...START.skills, { id: "margins" }]
 };
 
@@ -41,13 +35,22 @@ test("roles are the scripts and skills the agent added, by kind and sorted by id
         action: ["a-add-chart", "z-add-page"],
         skills: ["margins"],
         assertion: [],
-        scripts: ["describe-table", "add-calculated-column", "margin-check", "z-add-page", "a-add-chart"],
+        scripts: ["add-calculated-column", "z-add-page", "a-add-chart", "describe-table", "margin-check"],
         verificationOnly: []
     });
     assert.equal(
         describeRoles(rolesOf(FINAL, START)),
         "read-only scripts: margin-check; action scripts: a-add-chart, z-add-page; skills: margins"
     );
+});
+
+test("a run from before readOnlyScripts, with readOnly: true under scripts, has the same roles", () => {
+    const legacy = (m: typeof FINAL) => ({
+        scripts: [...m.readOnlyScripts.map((s) => ({ ...s, readOnly: true })), ...m.scripts],
+        skills: m.skills
+    });
+    const roles = rolesOf(legacy(FINAL), legacy(START));
+    assert.deepEqual([roles.readOnly, roles.action], [["margin-check"], ["a-add-chart", "z-add-page"]]);
 });
 
 test("scripts whose description keeps them from users are marked verification-only", () => {

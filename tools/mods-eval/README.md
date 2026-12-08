@@ -870,7 +870,9 @@ Matchers are used by `argsMatch`, `resultMatch` and `expect`. A `path` is a dot 
 
 **Role placeholders** name the agent's scripts and skill without the prompt giving ids. The harness compares the agent's final `mod-manifest.json` with the starting project's when it grades, records the result in `roles.json`, and resolves, in `expectedTrajectory`, `mcpChecks` and Tier 2 `commands`:
 
-- `{script:readOnly}`, `{script:action}`: the single read-only or action script the agent added;
+- `{script:readOnly}`, `{script:action}`: the single read-only or action script the agent added. A read-only script is
+  one under `readOnlyScripts`, or, in the manifests of runs from before TS-88048 (8 Dec 2026), one with `"readOnly": true`
+  under `scripts`, so those runs can still be regraded; the same holds for `manifest.mjs` and `skill.mjs`;
 - `{script:readOnly:<n>}`, `{script:action:<n>}`: the n-th of them (from 1), sorted by id;
 - `{scripts:readOnly}`, `{scripts:action}`: all of them, comma-separated (at least one), for the `in` matcher and `skill.mjs --mentions`, when an agent may reasonably add more than one, e.g. a read-only script that finds the columns besides the one that computes the figures;
 - `{skill}`, `{skill:<n>}`: the single skill the agent added, or the n-th.

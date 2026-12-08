@@ -25,13 +25,12 @@
       "description": "Tags the assets the user has marked with a label such as \"Follow-up\", in a tag column of the table the user can filter and color by. Tags add up: assets tagged earlier keep their tag. Use it when the user asks to tag, flag or label the marked assets."
     }
   ],
-  "scripts": [
+  "readOnlyScripts": [
     {
       "id": "describe-table",
       "name": "Describe table",
       "description": "Lists the columns of a data table with their data types, and the expression of each calculated column.",
       "file": "build/tools/describe-table.js",
-      "readOnly": true,
       "visibility": "internal",
       "parameters": [
         {
@@ -40,7 +39,9 @@
           "description": "The data table to describe."
         }
       ]
-    },
+    }
+  ],
+  "scripts": [
     {
       "id": "add-calculated-column",
       "name": "Add calculated column",

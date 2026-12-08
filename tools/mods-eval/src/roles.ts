@@ -36,7 +36,23 @@ export interface AgentRoles {
 
 interface ManifestLike {
     scripts?: { id?: unknown; readOnly?: unknown; description?: unknown }[];
+    readOnlyScripts?: { id?: unknown; description?: unknown }[];
     skills?: { id?: unknown }[];
+}
+
+type ScriptLike = { id?: unknown; description?: unknown; isReadOnly: boolean };
+
+/**
+ * A manifest's scripts, then its read-only scripts. A read-only script is listed under `readOnlyScripts`; the
+ * manifests of runs before TS-88048 marked it `readOnly: true` under `scripts`, which still counts, so that those runs
+ * can be regraded.
+ */
+function scriptsOf(m: ManifestLike): ScriptLike[] {
+    const list = <T>(xs: T[] | undefined): T[] => (Array.isArray(xs) ? xs : []).filter((x) => x && typeof x === "object");
+    return [
+        ...list(m.scripts).map((s) => ({ id: s.id, description: s.description, isReadOnly: s.readOnly === true })),
+        ...list(m.readOnlyScripts).map((s) => ({ id: s.id, description: s.description, isReadOnly: true }))
+    ];
 }
 
 /** A description that keeps a script out of a user's hands: for checking the mod, not for a skill to run. */
@@ -67,15 +83,15 @@ export function assertionScriptsOf(calls: VerificationCall[]): Set<string> {
 
 export function rolesOf(final: ManifestLike, start: ManifestLike, verificationCalls: VerificationCall[] = []): AgentRoles {
     const ids = (xs: { id?: unknown }[] | undefined) => (Array.isArray(xs) ? xs : []).map((x) => x?.id).filter((x): x is string => typeof x === "string");
-    const startScripts = new Set(ids(start.scripts));
+    const startScripts = new Set(ids(scriptsOf(start)));
     const startSkills = new Set(ids(start.skills));
     const assertions = assertionScriptsOf(verificationCalls);
-    const all = (Array.isArray(final.scripts) ? final.scripts : []).filter((s) => typeof s?.id === "string");
+    const all = scriptsOf(final).filter((s) => typeof s.id === "string");
     const added = all.filter((s) => !startScripts.has(s.id as string));
     const roles = added.filter((s) => !assertions.has(s.id as string));
     return {
-        readOnly: roles.filter((s) => s.readOnly === true).map((s) => s.id as string).sort(),
-        action: roles.filter((s) => s.readOnly !== true).map((s) => s.id as string).sort(),
+        readOnly: roles.filter((s) => s.isReadOnly).map((s) => s.id as string).sort(),
+        action: roles.filter((s) => !s.isReadOnly).map((s) => s.id as string).sort(),
         skills: ids(final.skills).filter((id) => !startSkills.has(id)).sort(),
         assertion: added.filter((s) => assertions.has(s.id as string)).map((s) => s.id as string).sort(),
         scripts: all.map((s) => s.id as string),

@@ -25,13 +25,12 @@
       "description": "Screens a deal picked by its name: its assets with their net production (production times our working interest) over the last 12 months of data, the deal's total, and the asked price in dollars per flowing barrel (per boe/d of net production), with a page showing them. Use it when the user asks about a deal or package being screened, its net production, or what is being asked per flowing barrel."
     }
   ],
-  "scripts": [
+  "readOnlyScripts": [
     {
       "id": "describe-table",
       "name": "Describe table",
       "description": "Lists the columns of a data table with their data types, and the expression of each calculated column.",
       "file": "build/tools/describe-table.js",
-      "readOnly": true,
       "visibility": "internal",
       "parameters": [
         {
@@ -42,35 +41,10 @@
       ]
     },
     {
-      "id": "add-calculated-column",
-      "name": "Add calculated column",
-      "description": "Adds a calculated column to a data table.",
-      "file": "build/actions/add-calculated-column.js",
-      "visibility": "internal",
-      "parameters": [
-        {
-          "name": "dataTable",
-          "type": "DataTable",
-          "description": "The data table to add the column to."
-        },
-        {
-          "name": "columnName",
-          "type": "String",
-          "description": "The name of the new column."
-        },
-        {
-          "name": "expression",
-          "type": "String",
-          "description": "The Spotfire expression that calculates the column, with column names in brackets, e.g. [Sales] / [Quantity]."
-        }
-      ]
-    },
-    {
       "id": "deal-screen",
       "name": "Deal screen",
       "description": "Screens one deal over the last 12 months of data: its assets with their working interest and gross and net production (gross times working interest), the deal's net production, net production per day (over 365 days) and the asked price in dollars per flowing barrel (asked price / net production per day). Returns { deal, window, assets, netProduction, netPerDay, dollarsPerFlowingBarrel, noWorkingInterest } or { error }.",
       "file": "build/tools/deal-screen.js",
-      "readOnly": true,
       "visibility": "internal",
       "parameters": [
         {
@@ -142,6 +116,32 @@
           "name": "dealName",
           "type": "String",
           "description": "The name of the deal to screen, as the user gave it."
+        }
+      ]
+    }
+  ],
+  "scripts": [
+    {
+      "id": "add-calculated-column",
+      "name": "Add calculated column",
+      "description": "Adds a calculated column to a data table.",
+      "file": "build/actions/add-calculated-column.js",
+      "visibility": "internal",
+      "parameters": [
+        {
+          "name": "dataTable",
+          "type": "DataTable",
+          "description": "The data table to add the column to."
+        },
+        {
+          "name": "columnName",
+          "type": "String",
+          "description": "The name of the new column."
+        },
+        {
+          "name": "expression",
+          "type": "String",
+          "description": "The Spotfire expression that calculates the column, with column names in brackets, e.g. [Sales] / [Quantity]."
         }
       ]
     },

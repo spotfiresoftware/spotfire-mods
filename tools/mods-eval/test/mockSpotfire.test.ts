@@ -21,13 +21,14 @@ const MANIFEST = {
     id: "starter",
     name: "Starter",
     type: "action",
-    scripts: [
+    readOnlyScripts: [
         {
             id: "describe-table",
             file: "build/tools/describe-table.js",
-            readOnly: true,
             parameters: [{ name: "dataTable", type: "DataTable" }]
-        },
+        }
+    ],
+    scripts: [
         {
             id: "add-column",
             name: "Add column",
@@ -126,9 +127,10 @@ test("run_verification refuses a mod that is not connected, then passes once it 
     const connected = json(await client.callTool("connect_mod", { ServerUrl: devServerUrl, AddVisualization: false }));
     assert.equal(connected.Id, "starter");
     assert.deepEqual(connected.Scripts, [
-        { Id: "describe-table", Name: "describe-table", ReadOnly: true, Internal: null, Undoable: null },
         { Id: "add-column", Name: "Add column", ReadOnly: null, Internal: null, Undoable: null },
-        { Id: "unsafe", Name: "unsafe", ReadOnly: null, Internal: null, Undoable: null }
+        { Id: "unsafe", Name: "unsafe", ReadOnly: null, Internal: null, Undoable: null },
+        // A read-only script is internal unless it declares visibility public.
+        { Id: "describe-table", Name: "describe-table", ReadOnly: true, Internal: true, Undoable: null }
     ]);
     const result = await client.callTool("run_verification", args);
     assert.equal((result as { isError: boolean }).isError, false);
@@ -153,7 +155,7 @@ test("run_verification refuses a mod that is not connected, then passes once it 
 test("run_verification refuses what live Spotfire refuses, with its error codes", async () => {
     await client.callTool("connect_mod", { ServerUrl: devServerUrl, AddVisualization: false });
     const cases: [Record<string, unknown>, string, RegExp][] = [
-        [{ modId: "starter", scriptId: "nope" }, "no_script", /Its scripts are: describe-table, add-column, unsafe/],
+        [{ modId: "starter", scriptId: "nope" }, "no_script", /Its scripts are: add-column, unsafe, describe-table/],
         [{ modId: "starter", scriptId: "unsafe" }, "unverifiable", /could not be undone/],
         [
             { modId: "starter", scriptId: "add-column", arguments: { dataTable: "Sales", expression: "1" } },
@@ -210,6 +212,20 @@ test("a changed manifest must be connected again; connect_mod refuses servers it
         assert.match(String(notBuilt.Detail), /does not serve build\/actions\/add-column\.js/);
     } finally {
         files["/build/actions/add-column.js"] = "// built";
+    }
+    // Spotfire refuses a read-only script flagged under scripts (TS-88048), and one that declares a transaction.
+    for (const [manifest, key] of [
+        [{ ...MANIFEST, readOnlyScripts: [], scripts: [...MANIFEST.scripts, { ...MANIFEST.readOnlyScripts[0], readOnly: true }] }, "readOnly"],
+        [{ ...MANIFEST, readOnlyScripts: [{ ...MANIFEST.readOnlyScripts[0], wrapInTransaction: false }] }, "wrapInTransaction"]
+    ] as const) {
+        files["/mod-manifest.json"] = JSON.stringify(manifest);
+        try {
+            const refused = json(await client.callTool("connect_mod", { ServerUrl: devServerUrl }));
+            assert.equal(refused.Error, "not_read");
+            assert.match(String(refused.Detail), new RegExp(`'${key}' is declared as a script property where it is not allowed`));
+        } finally {
+            files["/mod-manifest.json"] = JSON.stringify(MANIFEST);
+        }
     }
 });
 

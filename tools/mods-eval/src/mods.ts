@@ -17,6 +17,7 @@ interface Manifest {
     icon?: string;
     files?: string[];
     scripts?: { file?: string }[];
+    readOnlyScripts?: { file?: string }[];
     [key: string]: unknown;
 }
 
@@ -61,7 +62,7 @@ export async function keepMod(workspaceDir: string, destDir: string): Promise<Ke
         return { kept: "mod", missing };
     }
     const files = new Set<string>();
-    for (const script of manifest.scripts ?? []) {
+    for (const script of [...(manifest.scripts ?? []), ...(manifest.readOnlyScripts ?? [])]) {
         if (typeof script.file === "string") {
             files.add(script.file);
             files.add(`${script.file}.map`);

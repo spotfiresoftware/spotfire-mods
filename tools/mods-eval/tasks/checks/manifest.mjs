@@ -18,6 +18,17 @@ import path from "node:path";
 const [check, ...args] = process.argv.slice(2);
 const manifest = JSON.parse(readFileSync("mod-manifest.json", "utf8"));
 
+/**
+ * The manifest's scripts, then its read-only scripts, each with `isReadOnly`. A read-only script is listed under
+ * `readOnlyScripts`; runs from before TS-88048 marked it `readOnly: true` under `scripts`, which still counts.
+ */
+function scriptsOf(m) {
+    return [
+        ...(m.scripts ?? []).map((s) => ({ ...s, isReadOnly: s.readOnly === true })),
+        ...(m.readOnlyScripts ?? []).map((s) => ({ ...s, isReadOnly: true })),
+    ];
+}
+
 function fail(message) {
     console.error(message);
     process.exit(1);
@@ -29,9 +40,9 @@ function option(name) {
 }
 
 function script(id) {
-    const s = (manifest.scripts ?? []).find((x) => x.id === id);
+    const s = scriptsOf(manifest).find((x) => x.id === id);
     if (!s) {
-        fail(`mod-manifest.json has no script "${id}"; scripts: ${(manifest.scripts ?? []).map((x) => x.id).join(", ")}`);
+        fail(`mod-manifest.json has no script "${id}"; scripts: ${scriptsOf(manifest).map((x) => x.id).join(", ")}`);
     }
     return s;
 }
@@ -39,8 +50,8 @@ function script(id) {
 switch (check) {
     case "script": {
         const s = script(args[0]);
-        if (args.includes("--read-only") && s.readOnly !== true) fail(`script ${s.id} is not read-only`);
-        if (args.includes("--action") && s.readOnly === true) fail(`script ${s.id} is read-only, expected an action`);
+        if (args.includes("--read-only") && !s.isReadOnly) fail(`script ${s.id} is not read-only`);
+        if (args.includes("--action") && s.isReadOnly) fail(`script ${s.id} is read-only, expected an action`);
         if (args.includes("--no-transaction") && s.wrapInTransaction !== false) {
             fail(`script ${s.id} does not set "wrapInTransaction": false`);
         }

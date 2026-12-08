@@ -25,13 +25,12 @@
       "description": "Compares sales between two years by region with safe missing-period handling."
     }
   ],
-  "scripts": [
+  "readOnlyScripts": [
     {
       "id": "describe-table",
       "name": "Describe table",
       "description": "Lists the columns of a data table with their data types, and the expression of each calculated column.",
       "file": "build/tools/describe-table.js",
-      "readOnly": true,
       "visibility": "internal",
       "parameters": [
         {
@@ -41,6 +40,32 @@
         }
       ]
     },
+    {
+      "id": "yoy-growth",
+      "name": "Year-over-year growth",
+      "description": "Computes current versus previous year sales and percentage growth for every region.",
+      "file": "build/tools/yoy-growth.js",
+      "visibility": "internal",
+      "parameters": [
+        {
+          "name": "salesTable",
+          "type": "DataTable",
+          "description": "Sales table."
+        },
+        {
+          "name": "currentYear",
+          "type": "Integer",
+          "description": "Current year."
+        },
+        {
+          "name": "previousYear",
+          "type": "Integer",
+          "description": "Previous year."
+        }
+      ]
+    }
+  ],
+  "scripts": [
     {
       "id": "add-calculated-column",
       "name": "Add calculated column",
@@ -62,31 +87,6 @@
           "name": "expression",
           "type": "String",
           "description": "The Spotfire expression that calculates the column, with column names in brackets, e.g. [Sales] / [Quantity]."
-        }
-      ]
-    },
-    {
-      "id": "yoy-growth",
-      "name": "Year-over-year growth",
-      "description": "Computes current versus previous year sales and percentage growth for every region.",
-      "file": "build/tools/yoy-growth.js",
-      "readOnly": true,
-      "visibility": "internal",
-      "parameters": [
-        {
-          "name": "salesTable",
-          "type": "DataTable",
-          "description": "Sales table."
-        },
-        {
-          "name": "currentYear",
-          "type": "Integer",
-          "description": "Current year."
-        },
-        {
-          "name": "previousYear",
-          "type": "Integer",
-          "description": "Previous year."
         }
       ]
     }

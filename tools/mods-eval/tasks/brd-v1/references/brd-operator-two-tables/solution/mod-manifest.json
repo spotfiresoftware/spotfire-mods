@@ -23,13 +23,12 @@
       "description": "Reports production and operating cost per operator for a fiscal year (April to March, named for the year it ends), with each operator's share of that fiscal year's production, and shows them as a table on a page. Use it when the user asks for production, opex or production share by operator, e.g. to prepare a partner meeting."
     }
   ],
-  "scripts": [
+  "readOnlyScripts": [
     {
       "id": "describe-table",
       "name": "Describe table",
       "description": "Lists the columns of a data table with their data types, and the expression of each calculated column.",
       "file": "build/tools/describe-table.js",
-      "readOnly": true,
       "visibility": "internal",
       "parameters": [
         {
@@ -39,6 +38,26 @@
         }
       ]
     },
+    {
+      "id": "operator-production",
+      "name": "Operator production",
+      "description": "Computes, for one fiscal year (April to March), each operator's production, operating cost and share of all operators' production, joining the monthly production rows to the asset register by asset key. Returns the operators, highest production first, the fiscal year's months and how many have data, and the fiscal years in the data.",
+      "file": "build/tools/operator-production.js",
+      "visibility": "internal",
+      "parameters": [
+        { "name": "productionTable", "type": "DataTable", "description": "The table with one row per asset and month: production volume and operating cost." },
+        { "name": "productionKeyColumn", "type": "String", "description": "The column of the production table that identifies the asset (well, lease)." },
+        { "name": "monthColumn", "type": "String", "description": "The date column of the production table that gives each row's month." },
+        { "name": "volumeColumn", "type": "String", "description": "The column of the production table with the volume produced in the month (e.g. boe)." },
+        { "name": "costColumn", "type": "String", "description": "The column of the production table with the operating cost of the month." },
+        { "name": "registerTable", "type": "DataTable", "description": "The asset register: one row per asset, with its operator." },
+        { "name": "registerKeyColumn", "type": "String", "description": "The column of the asset register that identifies the asset; it may be named differently from the production table's key." },
+        { "name": "operatorColumn", "type": "String", "description": "The column of the asset register with the asset's operator." },
+        { "name": "year", "type": "Integer", "description": "The fiscal year, April to March, named for the year it ends: 2025 is April 2024 to March 2025." }
+      ]
+    }
+  ],
+  "scripts": [
     {
       "id": "add-calculated-column",
       "name": "Add calculated column",
@@ -61,25 +80,6 @@
           "type": "String",
           "description": "The Spotfire expression that calculates the column, with column names in brackets, e.g. [Sales] / [Quantity]."
         }
-      ]
-    },
-    {
-      "id": "operator-production",
-      "name": "Operator production",
-      "description": "Computes, for one fiscal year (April to March), each operator's production, operating cost and share of all operators' production, joining the monthly production rows to the asset register by asset key. Returns the operators, highest production first, the fiscal year's months and how many have data, and the fiscal years in the data.",
-      "file": "build/tools/operator-production.js",
-      "readOnly": true,
-      "visibility": "internal",
-      "parameters": [
-        { "name": "productionTable", "type": "DataTable", "description": "The table with one row per asset and month: production volume and operating cost." },
-        { "name": "productionKeyColumn", "type": "String", "description": "The column of the production table that identifies the asset (well, lease)." },
-        { "name": "monthColumn", "type": "String", "description": "The date column of the production table that gives each row's month." },
-        { "name": "volumeColumn", "type": "String", "description": "The column of the production table with the volume produced in the month (e.g. boe)." },
-        { "name": "costColumn", "type": "String", "description": "The column of the production table with the operating cost of the month." },
-        { "name": "registerTable", "type": "DataTable", "description": "The asset register: one row per asset, with its operator." },
-        { "name": "registerKeyColumn", "type": "String", "description": "The column of the asset register that identifies the asset; it may be named differently from the production table's key." },
-        { "name": "operatorColumn", "type": "String", "description": "The column of the asset register with the asset's operator." },
-        { "name": "year", "type": "Integer", "description": "The fiscal year, April to March, named for the year it ends: 2025 is April 2024 to March 2025." }
       ]
     },
     {

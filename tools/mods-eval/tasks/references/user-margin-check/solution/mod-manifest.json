@@ -25,13 +25,12 @@
       "description": "Computes trusted product margins and identifies products below a user threshold."
     }
   ],
-  "scripts": [
+  "readOnlyScripts": [
     {
       "id": "describe-table",
       "name": "Describe table",
       "description": "Lists the columns of a data table with their data types, and the expression of each calculated column.",
       "file": "build/tools/describe-table.js",
-      "readOnly": true,
       "visibility": "internal",
       "parameters": [
         {
@@ -41,6 +40,27 @@
         }
       ]
     },
+    {
+      "id": "margin-check",
+      "name": "Margin check",
+      "description": "Computes product margins and reports products below a requested percentage threshold.",
+      "file": "build/tools/margin-check.js",
+      "visibility": "internal",
+      "parameters": [
+        {
+          "name": "salesTable",
+          "type": "DataTable",
+          "description": "Sales table with Product, Sales and Cost."
+        },
+        {
+          "name": "threshold",
+          "type": "Real",
+          "description": "Margin percentage threshold, such as 38."
+        }
+      ]
+    }
+  ],
+  "scripts": [
     {
       "id": "add-calculated-column",
       "name": "Add calculated column",
@@ -62,26 +82,6 @@
           "name": "expression",
           "type": "String",
           "description": "The Spotfire expression that calculates the column, with column names in brackets, e.g. [Sales] / [Quantity]."
-        }
-      ]
-    },
-    {
-      "id": "margin-check",
-      "name": "Margin check",
-      "description": "Computes product margins and reports products below a requested percentage threshold.",
-      "file": "build/tools/margin-check.js",
-      "readOnly": true,
-      "visibility": "internal",
-      "parameters": [
-        {
-          "name": "salesTable",
-          "type": "DataTable",
-          "description": "Sales table with Product, Sales and Cost."
-        },
-        {
-          "name": "threshold",
-          "type": "Real",
-          "description": "Margin percentage threshold, such as 38."
         }
       ]
     }

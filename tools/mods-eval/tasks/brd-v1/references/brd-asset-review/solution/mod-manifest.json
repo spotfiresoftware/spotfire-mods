@@ -23,13 +23,12 @@
       "description": "The monthly asset review: each asset's production and lifting cost (operating cost per barrel of oil equivalent) over the last 12 months of data, ranked most expensive first, the portfolio's lifting cost the way finance reports it (net to our working interest, producing assets only), the shut-in assets on their own, and a page with the ranking as a bar chart. Use it when the user asks for the asset review, lifting cost per asset or the most expensive assets to operate."
     }
   ],
-  "scripts": [
+  "readOnlyScripts": [
     {
       "id": "describe-table",
       "name": "Describe table",
       "description": "Lists the columns of a data table with their data types, and the expression of each calculated column.",
       "file": "build/tools/describe-table.js",
-      "readOnly": true,
       "visibility": "internal",
       "parameters": [
         {
@@ -39,6 +38,28 @@
         }
       ]
     },
+    {
+      "id": "asset-review",
+      "name": "Asset review",
+      "description": "Computes the asset review over the last 12 months of data: per asset its production, operating cost and lifting cost (operating cost over production), ranked highest lifting cost first; the portfolio's lifting cost the way finance reports it, net to our working interest (cost and production times each asset's working interest) over the producing assets only (shut-in, under contract and other statuses left out); and the shut-in assets on their own. Returns { window, ranking, portfolio, shutIn, withoutProduction, notInRegister } or { error }.",
+      "file": "build/tools/asset-review.js",
+      "visibility": "internal",
+      "parameters": [
+        { "name": "productionTable", "type": "DataTable", "description": "The production table: one row per asset and month." },
+        { "name": "assetColumn", "type": "String", "description": "The column of the production table that identifies the asset (well, lease, field)." },
+        { "name": "periodColumn", "type": "String", "description": "The column of the production table with the row's month: a date, or a month number counted from the first month." },
+        { "name": "volumeColumn", "type": "String", "description": "The column of the production table with the month's production volume, in barrels of oil equivalent." },
+        { "name": "costColumn", "type": "String", "description": "The column of the production table with the month's operating cost (lease operating expense), in dollars." },
+        { "name": "registerTable", "type": "DataTable", "description": "The asset register: one row per asset, with its status." },
+        { "name": "registerAssetColumn", "type": "String", "description": "The column of the register that identifies the asset, with the same values as the production table's asset column." },
+        { "name": "statusColumn", "type": "String", "description": "The column of the register with the asset's status (producing, shut-in, ...)." },
+        { "name": "shutInStatus", "type": "String", "description": "The status value that means the asset is shut in, as written in the status column, e.g. Shut-in." },
+        { "name": "producingStatus", "type": "String", "description": "The status value of the producing assets, as written in the status column, e.g. Producing: the portfolio figure covers only these (finance leaves out shut-in assets and assets under contract)." },
+        { "name": "workingInterestColumn", "type": "String", "description": "The column of the register with our working interest in the asset (our share, WI, net interest), a number between 0 and 1: the portfolio figure is net to it." }
+      ]
+    }
+  ],
+  "scripts": [
     {
       "id": "add-calculated-column",
       "name": "Add calculated column",
@@ -61,27 +82,6 @@
           "type": "String",
           "description": "The Spotfire expression that calculates the column, with column names in brackets, e.g. [Sales] / [Quantity]."
         }
-      ]
-    },
-    {
-      "id": "asset-review",
-      "name": "Asset review",
-      "description": "Computes the asset review over the last 12 months of data: per asset its production, operating cost and lifting cost (operating cost over production), ranked highest lifting cost first; the portfolio's lifting cost the way finance reports it, net to our working interest (cost and production times each asset's working interest) over the producing assets only (shut-in, under contract and other statuses left out); and the shut-in assets on their own. Returns { window, ranking, portfolio, shutIn, withoutProduction, notInRegister } or { error }.",
-      "file": "build/tools/asset-review.js",
-      "readOnly": true,
-      "visibility": "internal",
-      "parameters": [
-        { "name": "productionTable", "type": "DataTable", "description": "The production table: one row per asset and month." },
-        { "name": "assetColumn", "type": "String", "description": "The column of the production table that identifies the asset (well, lease, field)." },
-        { "name": "periodColumn", "type": "String", "description": "The column of the production table with the row's month: a date, or a month number counted from the first month." },
-        { "name": "volumeColumn", "type": "String", "description": "The column of the production table with the month's production volume, in barrels of oil equivalent." },
-        { "name": "costColumn", "type": "String", "description": "The column of the production table with the month's operating cost (lease operating expense), in dollars." },
-        { "name": "registerTable", "type": "DataTable", "description": "The asset register: one row per asset, with its status." },
-        { "name": "registerAssetColumn", "type": "String", "description": "The column of the register that identifies the asset, with the same values as the production table's asset column." },
-        { "name": "statusColumn", "type": "String", "description": "The column of the register with the asset's status (producing, shut-in, ...)." },
-        { "name": "shutInStatus", "type": "String", "description": "The status value that means the asset is shut in, as written in the status column, e.g. Shut-in." },
-        { "name": "producingStatus", "type": "String", "description": "The status value of the producing assets, as written in the status column, e.g. Producing: the portfolio figure covers only these (finance leaves out shut-in assets and assets under contract)." },
-        { "name": "workingInterestColumn", "type": "String", "description": "The column of the register with our working interest in the asset (our share, WI, net interest), a number between 0 and 1: the portfolio figure is net to it." }
       ]
     },
     {

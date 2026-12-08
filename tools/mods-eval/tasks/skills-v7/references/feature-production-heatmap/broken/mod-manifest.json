@@ -25,13 +25,12 @@
       "description": "Adds a page with a heat map of production: one row per well, lease or asset, one column per month, each cell the production of that month. Use it when the user asks for a production heat map or wants to spot shut-ins and gaps month by month."
     }
   ],
-  "scripts": [
+  "readOnlyScripts": [
     {
       "id": "describe-table",
       "name": "Describe table",
       "description": "Lists the columns of a data table with their data types, and the expression of each calculated column.",
       "file": "build/tools/describe-table.js",
-      "readOnly": true,
       "visibility": "internal",
       "parameters": [
         {
@@ -40,7 +39,9 @@
           "description": "The data table to describe."
         }
       ]
-    },
+    }
+  ],
+  "scripts": [
     {
       "id": "add-calculated-column",
       "name": "Add calculated column",

@@ -25,13 +25,12 @@
             "description": "Finds each product's best month of a year by sales, with its sales and share of the year. Use it when the user asks when products sell best, peak months, or seasonality per product."
         }
     ],
-    "scripts": [
+    "readOnlyScripts": [
         {
             "id": "check-completeness",
             "name": "Check completeness",
             "description": "Counts the empty values of each column of a data table, in the rows the active filtering lets through. Returns the number of rows checked, the columns whose share of empty values is above the limit, most empty first, with the number and percentage of empty values, and the number of rows with an empty value in any of those columns.",
             "file": "build/tools/check-completeness.js",
-            "readOnly": true,
             "visibility": "internal",
             "parameters": [
                 {
@@ -46,6 +45,27 @@
                 }
             ]
         },
+        {
+            "id": "best-month",
+            "name": "Best month per product",
+            "description": "For one year, finds each product's best month by sales. Returns, per product, the month (1-12 and its name), the sales in that month, the product's sales in the year and the month's share of them in percent; months tied for best are all listed.",
+            "file": "build/tools/best-month.js",
+            "visibility": "internal",
+            "parameters": [
+                {
+                    "name": "salesTable",
+                    "type": "DataTable",
+                    "description": "The table with one row per order: Product, OrderDate and Sales."
+                },
+                {
+                    "name": "year",
+                    "type": "Integer",
+                    "description": "The year to look at, e.g. 2026."
+                }
+            ]
+        }
+    ],
+    "scripts": [
         {
             "id": "add-incomplete-rows-page",
             "name": "Add incomplete rows page",
@@ -62,26 +82,6 @@
                     "name": "limit",
                     "type": "Real",
                     "description": "The same limit as for Check completeness: the percentage of empty values above which a column counts as incomplete."
-                }
-            ]
-        },
-        {
-            "id": "best-month",
-            "name": "Best month per product",
-            "description": "For one year, finds each product's best month by sales. Returns, per product, the month (1-12 and its name), the sales in that month, the product's sales in the year and the month's share of them in percent; months tied for best are all listed.",
-            "file": "build/tools/best-month.js",
-            "readOnly": true,
-            "visibility": "internal",
-            "parameters": [
-                {
-                    "name": "salesTable",
-                    "type": "DataTable",
-                    "description": "The table with one row per order: Product, OrderDate and Sales."
-                },
-                {
-                    "name": "year",
-                    "type": "Integer",
-                    "description": "The year to look at, e.g. 2026."
                 }
             ]
         }

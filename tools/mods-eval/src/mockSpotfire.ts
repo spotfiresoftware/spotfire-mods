@@ -141,7 +141,6 @@ interface ManifestScript {
     id: string;
     name?: string;
     file?: string;
-    readOnly?: boolean;
     visibility?: string;
     wrapInTransaction?: boolean;
     parameters?: ManifestParameter[];
@@ -162,6 +161,16 @@ interface Manifest {
     version?: string;
     apiVersion?: string;
     scripts?: ManifestScript[];
+    /** Scripts that run on a snapshot (TS-88048); internal unless they declare visibility public. */
+    readOnlyScripts?: ManifestScript[];
+}
+
+/** The mod's scripts, then its read-only scripts, as Spotfire lists them. */
+function scriptsOf(manifest: Manifest): (ManifestScript & { isReadOnly: boolean })[] {
+    return [
+        ...(manifest.scripts ?? []).map((s) => ({ ...s, isReadOnly: false })),
+        ...(manifest.readOnlyScripts ?? []).map((s) => ({ ...s, isReadOnly: true }))
+    ];
 }
 
 /** A mod loaded with connect_mod, as Spotfire keeps it in the analysis. */
@@ -335,8 +344,9 @@ async function callTool(
         return rule.result;
     }
     if (tool.handler === "run-verification") {
-        const scripts = state.mods.get(String(args.modId ?? ""))?.manifest.scripts ?? [];
-        const readOnly = (scriptId: unknown) => scripts.find((s) => s.id === scriptId)?.readOnly === true;
+        const mod = state.mods.get(String(args.modId ?? ""));
+        const scripts = mod ? scriptsOf(mod.manifest) : [];
+        const readOnly = (scriptId: unknown) => scripts.find((s) => s.id === scriptId)?.isReadOnly === true;
         const run = (scriptId: unknown) => ({
             ScriptId: scriptId,
             ReadOnly: readOnly(scriptId) ? true : null,
@@ -408,7 +418,22 @@ async function connectMod(state: MockState, args: Record<string, unknown>): Prom
     if (!manifest.id) {
         return refusal("not_read", "The manifest is not valid: The required property 'id' is missing.");
     }
+    // Spotfire's manifest check: a read-only script is listed under readOnlyScripts, never flagged under scripts, and
+    // takes no transaction.
     for (const script of manifest.scripts ?? []) {
+        if ("readOnly" in script) {
+            return refusal("not_read", "The manifest is not valid: 'readOnly' is declared as a script property where it is not allowed.");
+        }
+    }
+    for (const script of manifest.readOnlyScripts ?? []) {
+        if ("wrapInTransaction" in script) {
+            return refusal(
+                "not_read",
+                "The manifest is not valid: 'wrapInTransaction' is declared as a script property where it is not allowed."
+            );
+        }
+    }
+    for (const script of scriptsOf(manifest)) {
         if (!script.file) {
             return refusal("not_read", `The manifest is not valid: script '${script.id}' has no file.`);
         }
@@ -445,11 +470,12 @@ function describeMod(mod: ConnectedMod): unknown {
         UsedInAnalysis: true,
         VisualizationId: null,
         ResultsUnavailable: null,
-        Scripts: (mod.manifest.scripts ?? []).map((s) => ({
+        Scripts: scriptsOf(mod.manifest).map((s) => ({
             Id: s.id,
             Name: s.name ?? s.id,
-            ReadOnly: s.readOnly === true ? true : null,
-            Internal: s.visibility === "internal" ? true : null,
+            ReadOnly: s.isReadOnly ? true : null,
+            // A read-only script is internal unless it declares visibility public.
+            Internal: (s.visibility ?? (s.isReadOnly ? "internal" : "public")) === "internal" ? true : null,
             Undoable: null
         }))
     };
@@ -537,7 +563,7 @@ function checkScript(
     scriptId: string,
     values: Record<string, unknown>
 ): unknown | null {
-    const scripts = manifest.scripts ?? [];
+    const scripts = scriptsOf(manifest);
     const script = scripts.find((s) => s.id === scriptId);
     if (!script) {
         return refusal(
@@ -546,7 +572,7 @@ function checkScript(
         );
     }
     // Read-only scripts run on a snapshot (Spotfire 74.0 dev/AnalystMCP from 8d95543); other scripts need a transaction.
-    if (script.wrapInTransaction === false && script.readOnly !== true) {
+    if (script.wrapInTransaction === false && !script.isReadOnly) {
         return refusal(
             "unverifiable",
             `'${script.id}' runs with wrapInTransaction false, so its changes could not be undone.`

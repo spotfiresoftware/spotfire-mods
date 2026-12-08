@@ -25,13 +25,12 @@
       "description": "Lists the products with the most orders in each region, with their number of orders; products with as many orders share a place. Use it when the user asks for the best-selling products by number of orders."
     }
   ],
-  "scripts": [
+  "readOnlyScripts": [
     {
       "id": "describe-table",
       "name": "Describe table",
       "description": "Lists the columns of a data table with their data types, and the expression of each calculated column.",
       "file": "build/tools/describe-table.js",
-      "readOnly": true,
       "visibility": "internal",
       "parameters": [
         {
@@ -41,6 +40,27 @@
         }
       ]
     },
+    {
+      "id": "top-products",
+      "name": "Top products",
+      "description": "Counts the orders (rows) per region and product and returns, for each region, the products in the top places with their number of orders and place. Products with the same number of orders share a place (1, 1, 3), so a region can list more products than places.",
+      "file": "build/tools/top-products.js",
+      "visibility": "internal",
+      "parameters": [
+        {
+          "name": "salesTable",
+          "type": "DataTable",
+          "description": "The table with one row per order, with Region and Product."
+        },
+        {
+          "name": "places",
+          "type": "Integer",
+          "description": "How many places to list, e.g. 3."
+        }
+      ]
+    }
+  ],
+  "scripts": [
     {
       "id": "add-calculated-column",
       "name": "Add calculated column",
@@ -62,26 +82,6 @@
           "name": "expression",
           "type": "String",
           "description": "The Spotfire expression that calculates the column, with column names in brackets, e.g. [Sales] / [Quantity]."
-        }
-      ]
-    },
-    {
-      "id": "top-products",
-      "name": "Top products",
-      "description": "Counts the orders (rows) per region and product and returns, for each region, the products in the top places with their number of orders and place. Products with the same number of orders share a place (1, 1, 3), so a region can list more products than places.",
-      "file": "build/tools/top-products.js",
-      "readOnly": true,
-      "visibility": "internal",
-      "parameters": [
-        {
-          "name": "salesTable",
-          "type": "DataTable",
-          "description": "The table with one row per order, with Region and Product."
-        },
-        {
-          "name": "places",
-          "type": "Integer",
-          "description": "How many places to list, e.g. 3."
         }
       ]
     }

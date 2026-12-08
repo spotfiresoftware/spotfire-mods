@@ -25,13 +25,12 @@
       "description": "Shows the portfolio as a tree map: fields, then the assets in each field, each asset sized by its total production and colored by its status. Use it when the user asks for a tree map or an overview of the portfolio by field and asset."
     }
   ],
-  "scripts": [
+  "readOnlyScripts": [
     {
       "id": "describe-table",
       "name": "Describe table",
       "description": "Lists the columns of a data table with their data types, and the expression of each calculated column.",
       "file": "build/tools/describe-table.js",
-      "readOnly": true,
       "visibility": "internal",
       "parameters": [
         {
@@ -40,7 +39,9 @@
           "description": "The data table to describe."
         }
       ]
-    },
+    }
+  ],
+  "scripts": [
     {
       "id": "add-calculated-column",
       "name": "Add calculated column",

@@ -25,13 +25,12 @@
       "description": "Shows only some values of a column on the page the user is on, by setting that column's list-box filter in the page's filtering scheme, and resets it. Use it when the user asks for \"only the shut-in assets\", \"only these fields\" or to get everything back."
     }
   ],
-  "scripts": [
+  "readOnlyScripts": [
     {
       "id": "describe-table",
       "name": "Describe table",
       "description": "Lists the columns of a data table with their data types, and the expression of each calculated column.",
       "file": "build/tools/describe-table.js",
-      "readOnly": true,
       "visibility": "internal",
       "parameters": [
         {
@@ -40,7 +39,9 @@
           "description": "The data table to describe."
         }
       ]
-    },
+    }
+  ],
+  "scripts": [
     {
       "id": "add-calculated-column",
       "name": "Add calculated column",

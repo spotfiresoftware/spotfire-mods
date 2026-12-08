@@ -23,13 +23,12 @@
       "description": "Adds a page with one bar per well, lease or asset showing its lifting cost over the months it produced: operating cost over production, months without production left out, highest first. Use it when the user asks for lifting cost, opex per barrel or per BOE, or the most expensive assets to operate."
     }
   ],
-  "scripts": [
+  "readOnlyScripts": [
     {
       "id": "describe-table",
       "name": "Describe table",
       "description": "Lists the columns of a data table with their data types, and the expression of each calculated column.",
       "file": "build/tools/describe-table.js",
-      "readOnly": true,
       "visibility": "internal",
       "parameters": [
         {
@@ -38,7 +37,9 @@
           "description": "The data table to describe."
         }
       ]
-    },
+    }
+  ],
+  "scripts": [
     {
       "id": "add-calculated-column",
       "name": "Add calculated column",

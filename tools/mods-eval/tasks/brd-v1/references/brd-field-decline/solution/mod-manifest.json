@@ -23,13 +23,12 @@
       "description": "Ranks the fields by their annual production decline (the last 12 months of the data against the 12 months before), steepest first, and shows it as a bar chart on a page. Use it when the user asks which fields decline fastest, or for each field's annual decline."
     }
   ],
-  "scripts": [
+  "readOnlyScripts": [
     {
       "id": "describe-table",
       "name": "Describe table",
       "description": "Lists the columns of a data table with their data types, and the expression of each calculated column.",
       "file": "build/tools/describe-table.js",
-      "readOnly": true,
       "visibility": "internal",
       "parameters": [
         {
@@ -39,6 +38,24 @@
         }
       ]
     },
+    {
+      "id": "field-decline",
+      "name": "Field decline figures",
+      "description": "Computes each field's production in the last 12 months of the data and in the 12 months before, and its decline in percent (1 minus last over previous), ranked steepest first. The fields come from the asset register. The month may be a date or a month number.",
+      "file": "build/tools/field-decline.js",
+      "visibility": "internal",
+      "parameters": [
+        { "name": "productionTable", "type": "DataTable", "description": "The table with one row per asset and month, with the production volume." },
+        { "name": "assetColumn", "type": "String", "description": "The column of the production table that identifies the asset (well, lease)." },
+        { "name": "monthColumn", "type": "String", "description": "The column of the production table that gives the month: a date, or a month number counted from the start of the data (1, 2, 3, ...)." },
+        { "name": "volumeColumn", "type": "String", "description": "The column of the production table with the volume produced in the month (e.g. boe)." },
+        { "name": "registerTable", "type": "DataTable", "description": "The asset register: one row per asset, with its field." },
+        { "name": "registerKeyColumn", "type": "String", "description": "The column of the asset register that identifies the asset, with the same values as the production table's asset column." },
+        { "name": "fieldColumn", "type": "String", "description": "The column of the asset register with the asset's field." }
+      ]
+    }
+  ],
+  "scripts": [
     {
       "id": "add-calculated-column",
       "name": "Add calculated column",
@@ -61,23 +78,6 @@
           "type": "String",
           "description": "The Spotfire expression that calculates the column, with column names in brackets, e.g. [Sales] / [Quantity]."
         }
-      ]
-    },
-    {
-      "id": "field-decline",
-      "name": "Field decline figures",
-      "description": "Computes each field's production in the last 12 months of the data and in the 12 months before, and its decline in percent (1 minus last over previous), ranked steepest first. The fields come from the asset register. The month may be a date or a month number.",
-      "file": "build/tools/field-decline.js",
-      "readOnly": true,
-      "visibility": "internal",
-      "parameters": [
-        { "name": "productionTable", "type": "DataTable", "description": "The table with one row per asset and month, with the production volume." },
-        { "name": "assetColumn", "type": "String", "description": "The column of the production table that identifies the asset (well, lease)." },
-        { "name": "monthColumn", "type": "String", "description": "The column of the production table that gives the month: a date, or a month number counted from the start of the data (1, 2, 3, ...)." },
-        { "name": "volumeColumn", "type": "String", "description": "The column of the production table with the volume produced in the month (e.g. boe)." },
-        { "name": "registerTable", "type": "DataTable", "description": "The asset register: one row per asset, with its field." },
-        { "name": "registerKeyColumn", "type": "String", "description": "The column of the asset register that identifies the asset, with the same values as the production table's asset column." },
-        { "name": "fieldColumn", "type": "String", "description": "The column of the asset register with the asset's field." }
       ]
     },
     {

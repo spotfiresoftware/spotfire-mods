@@ -110,15 +110,17 @@ export async function installGraders(
 ): Promise<{ installed: string[]; problems: string[]; restore: () => Promise<{ ok: boolean; output: string }> }> {
     const manifestPath = path.join(workspaceDir, "mod-manifest.json");
     const original = await readFile(manifestPath, "utf8");
-    const manifest = JSON.parse(original) as { scripts?: ManifestScript[] };
+    const manifest = JSON.parse(original) as { scripts?: ManifestScript[]; readOnlyScripts?: ManifestScript[] };
     const scripts = manifest.scripts ?? [];
+    // A grader is an action script that calls its target, which may be a read-only script.
+    const targets = [...scripts, ...(manifest.readOnlyScripts ?? [])];
     const problems: string[] = [];
     const installed: string[] = [];
     await mkdir(path.join(workspaceDir, GRADING_DIR), { recursive: true });
     await mkdir(path.join(workspaceDir, GRADER_SCRIPTS_DIR), { recursive: true });
     await writeFile(path.join(workspaceDir, GRADING_DIR, "capture.ts"), CAPTURE);
     for (const g of graders) {
-        const target = scripts.find((s) => s.id === g.targetScriptId);
+        const target = targets.find((s) => s.id === g.targetScriptId);
         const source = target ? sourceOfScript(workspaceDir, target) : null;
         if (!target || !source) {
             problems.push(`${g.id}: the agent's script ${g.targetScriptId} ${target ? "has no source under src/scripts/" : "is not in mod-manifest.json"}`);

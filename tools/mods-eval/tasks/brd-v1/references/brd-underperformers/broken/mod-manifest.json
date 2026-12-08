@@ -25,13 +25,12 @@
       "description": "Finds the assets whose recent production has dropped well below their usual level, with how far below they are, and puts them in a table on a page for the production meeting. Use it when the user asks which assets are underperforming, falling behind or should be on the production meeting's agenda."
     }
   ],
-  "scripts": [
+  "readOnlyScripts": [
     {
       "id": "describe-table",
       "name": "Describe table",
       "description": "Lists the columns of a data table with their data types, and the expression of each calculated column.",
       "file": "build/tools/describe-table.js",
-      "readOnly": true,
       "visibility": "internal",
       "parameters": [
         {
@@ -42,35 +41,10 @@
       ]
     },
     {
-      "id": "add-calculated-column",
-      "name": "Add calculated column",
-      "description": "Adds a calculated column to a data table.",
-      "file": "build/actions/add-calculated-column.js",
-      "visibility": "internal",
-      "parameters": [
-        {
-          "name": "dataTable",
-          "type": "DataTable",
-          "description": "The data table to add the column to."
-        },
-        {
-          "name": "columnName",
-          "type": "String",
-          "description": "The name of the new column."
-        },
-        {
-          "name": "expression",
-          "type": "String",
-          "description": "The Spotfire expression that calculates the column, with column names in brackets, e.g. [Sales] / [Quantity]."
-        }
-      ]
-    },
-    {
       "id": "underperforming-assets",
       "name": "Underperforming assets",
       "description": "Finds the underperforming assets: average monthly production over the latest recentMonths months of data below thresholdPercent % of the average over the baselineMonths months before. Returns { recent, baseline, thresholdPercent, assetsChecked, underperforming: [{ asset, recentAverage, baselineAverage, shortfallPercent }], noBaseline } or { error }.",
       "file": "build/tools/underperforming-assets.js",
-      "readOnly": true,
       "visibility": "internal",
       "parameters": [
         {
@@ -107,6 +81,32 @@
           "name": "thresholdPercent",
           "type": "Real",
           "description": "An asset is underperforming when its recent average is below this percentage of its baseline average."
+        }
+      ]
+    }
+  ],
+  "scripts": [
+    {
+      "id": "add-calculated-column",
+      "name": "Add calculated column",
+      "description": "Adds a calculated column to a data table.",
+      "file": "build/actions/add-calculated-column.js",
+      "visibility": "internal",
+      "parameters": [
+        {
+          "name": "dataTable",
+          "type": "DataTable",
+          "description": "The data table to add the column to."
+        },
+        {
+          "name": "columnName",
+          "type": "String",
+          "description": "The name of the new column."
+        },
+        {
+          "name": "expression",
+          "type": "String",
+          "description": "The Spotfire expression that calculates the column, with column names in brackets, e.g. [Sales] / [Quantity]."
         }
       ]
     },

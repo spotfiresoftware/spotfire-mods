@@ -32,6 +32,17 @@ import { fileURLToPath } from "node:url";
 
 const [check, ...args] = process.argv.slice(2);
 const manifest = JSON.parse(readFileSync("mod-manifest.json", "utf8"));
+
+/**
+ * The manifest's scripts, then its read-only scripts, each with `isReadOnly`. A read-only script is listed under
+ * `readOnlyScripts`; runs from before TS-88048 marked it `readOnly: true` under `scripts`, which still counts.
+ */
+function scriptsOf(m) {
+    return [
+        ...(m.scripts ?? []).map((s) => ({ ...s, isReadOnly: s.readOnly === true })),
+        ...(m.readOnlyScripts ?? []).map((s) => ({ ...s, isReadOnly: true })),
+    ];
+}
 const here = path.dirname(fileURLToPath(import.meta.url));
 
 // The helper files of the knowledge variants' guides (docs/spotfire-api/guides/utils/). Sharing one of them
@@ -52,10 +63,10 @@ const GUIDE_HELPERS = new Set([
 /** The scripts and skills of the manifest that the starting project's manifest in `snapshotDir` does not have. */
 function added(snapshotDir) {
     const start = JSON.parse(readFileSync(path.join(snapshotDir, "mod-manifest.json"), "utf8"));
-    const scripts = new Set((start.scripts ?? []).map((s) => s.id));
+    const scripts = new Set(scriptsOf(start).map((s) => s.id));
     const skills = new Set((start.skills ?? []).map((s) => s.id));
     return {
-        scripts: (manifest.scripts ?? []).filter((s) => !scripts.has(s.id)),
+        scripts: scriptsOf(manifest).filter((s) => !scripts.has(s.id)),
         skills: (manifest.skills ?? []).filter((s) => !skills.has(s.id)),
     };
 }
@@ -79,9 +90,9 @@ function fail(message) {
 }
 
 function script(id) {
-    const s = (manifest.scripts ?? []).find((x) => x.id === id);
+    const s = scriptsOf(manifest).find((x) => x.id === id);
     if (!s) {
-        fail(`mod-manifest.json has no script "${id}"; scripts: ${(manifest.scripts ?? []).map((x) => x.id).join(", ")}`);
+        fail(`mod-manifest.json has no script "${id}"; scripts: ${scriptsOf(manifest).map((x) => x.id).join(", ")}`);
     }
     return s;
 }
@@ -171,8 +182,8 @@ switch (check) {
         if (ignored.length > 0) console.log(`ignored (the agent's assertion scripts): ${ignored.join(", ")}`);
         const problems = [];
         for (const [option, kind, pick] of [
-            ["--read-only", "read-only", (s) => s.readOnly === true],
-            ["--action", "action", (s) => s.readOnly !== true],
+            ["--read-only", "read-only", (s) => s.isReadOnly],
+            ["--action", "action", (s) => !s.isReadOnly],
         ]) {
             const want = takeOption(args, option);
             if (want === undefined) continue;
@@ -188,7 +199,7 @@ switch (check) {
         break;
     }
     case "scripts-only": {
-        const extra = (manifest.scripts ?? []).map((s) => s.id).filter((id) => !args.includes(id));
+        const extra = scriptsOf(manifest).map((s) => s.id).filter((id) => !args.includes(id));
         if (extra.length > 0) fail(`the manifest has scripts besides ${args.join(", ")}: ${extra.join(", ")}`);
         break;
     }
@@ -197,7 +208,7 @@ switch (check) {
         const skillFile = path.join("skills", id, "SKILL.md");
         if (!existsSync(skillFile)) fail(`${norm(skillFile)} does not exist`);
         const lower = flat(readFileSync(skillFile, "utf8"));
-        const added = (manifest.scripts ?? []).filter((s) => s.readOnly !== true && !existing.includes(s.id));
+        const added = scriptsOf(manifest).filter((s) => !s.isReadOnly && !existing.includes(s.id));
         if (added.length === 0) fail(`the manifest has no action script besides ${existing.join(", ")}`);
         const named = added.filter((s) => lower.includes(flat(s.id)) || (s.name && lower.includes(flat(s.name))));
         if (named.length === 0) fail(`${norm(skillFile)} names none of the new action scripts: ${added.map((s) => s.id).join(", ")}`);

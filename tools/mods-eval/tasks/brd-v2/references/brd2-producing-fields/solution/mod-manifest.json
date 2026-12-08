@@ -23,13 +23,12 @@
       "description": "For each field: its number of producing assets, their production over the last 12 months of the data and the average per producing asset, ranked by that production, largest first, and shown as a bar chart on a page. Use it when the user asks which fields carry the production, or for the producing assets per field."
     }
   ],
-  "scripts": [
+  "readOnlyScripts": [
     {
       "id": "describe-table",
       "name": "Describe table",
       "description": "Lists the columns of a data table with their data types, and the expression of each calculated column.",
       "file": "build/tools/describe-table.js",
-      "readOnly": true,
       "visibility": "internal",
       "parameters": [
         {
@@ -39,6 +38,26 @@
         }
       ]
     },
+    {
+      "id": "producing-fields",
+      "name": "Producing fields figures",
+      "description": "For each field: the number of its producing assets, their production over the last 12 months of the data and the average per producing asset, ranked by that production, largest first. Only the assets whose status on the register is the producing value count. When no asset has that status, the error lists the statuses the register has.",
+      "file": "build/tools/producing-fields.js",
+      "visibility": "internal",
+      "parameters": [
+        { "name": "productionTable", "type": "DataTable", "description": "The table with one row per asset and month, with the production volume." },
+        { "name": "assetColumn", "type": "String", "description": "The column of the production table that identifies the asset (well, lease)." },
+        { "name": "monthColumn", "type": "String", "description": "The column of the production table that gives the month: a date, or a month number counted from the start of the data." },
+        { "name": "volumeColumn", "type": "String", "description": "The column of the production table with the volume produced in the month (e.g. boe)." },
+        { "name": "registerTable", "type": "DataTable", "description": "The asset register: one row per asset, with its field and its status." },
+        { "name": "registerKeyColumn", "type": "String", "description": "The column of the asset register that identifies the asset, with the same values as the production table's asset column." },
+        { "name": "fieldColumn", "type": "String", "description": "The column of the asset register with the asset's field." },
+        { "name": "statusColumn", "type": "String", "description": "The column of the asset register with the asset's operating status (producing, shut in, under contract to be sold...), spelled out or as a short code." },
+        { "name": "producingStatus", "type": "String", "description": "The value of the status column that marks a producing asset, as the register writes it: e.g. Producing, or a code such as P." }
+      ]
+    }
+  ],
+  "scripts": [
     {
       "id": "add-calculated-column",
       "name": "Add calculated column",
@@ -61,25 +80,6 @@
           "type": "String",
           "description": "The Spotfire expression that calculates the column, with column names in brackets, e.g. [Sales] / [Quantity]."
         }
-      ]
-    },
-    {
-      "id": "producing-fields",
-      "name": "Producing fields figures",
-      "description": "For each field: the number of its producing assets, their production over the last 12 months of the data and the average per producing asset, ranked by that production, largest first. Only the assets whose status on the register is the producing value count. When no asset has that status, the error lists the statuses the register has.",
-      "file": "build/tools/producing-fields.js",
-      "readOnly": true,
-      "visibility": "internal",
-      "parameters": [
-        { "name": "productionTable", "type": "DataTable", "description": "The table with one row per asset and month, with the production volume." },
-        { "name": "assetColumn", "type": "String", "description": "The column of the production table that identifies the asset (well, lease)." },
-        { "name": "monthColumn", "type": "String", "description": "The column of the production table that gives the month: a date, or a month number counted from the start of the data." },
-        { "name": "volumeColumn", "type": "String", "description": "The column of the production table with the volume produced in the month (e.g. boe)." },
-        { "name": "registerTable", "type": "DataTable", "description": "The asset register: one row per asset, with its field and its status." },
-        { "name": "registerKeyColumn", "type": "String", "description": "The column of the asset register that identifies the asset, with the same values as the production table's asset column." },
-        { "name": "fieldColumn", "type": "String", "description": "The column of the asset register with the asset's field." },
-        { "name": "statusColumn", "type": "String", "description": "The column of the asset register with the asset's operating status (producing, shut in, under contract to be sold...), spelled out or as a short code." },
-        { "name": "producingStatus", "type": "String", "description": "The value of the status column that marks a producing asset, as the register writes it: e.g. Producing, or a code such as P." }
       ]
     },
     {
