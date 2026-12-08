@@ -14,6 +14,11 @@ TS-88048 (read-only scripts under `readOnlyScripts`).
 - **Bug fixes connect to Spotfire too:** for a fix, the agent starts the development server and shows you the pairing
   URL itself when it first needs Spotfire, instead of asking you to run `npm run dev`. It keeps the definitions the mod
   already uses and doesn't ask you to define them again.
+- **Development server fixes:**
+  - When its preferred port is taken and it moves to another one, live reload and file watching keep working
+    (TS-89218). Before, the move stopped them, so Spotfire disconnected from the mod.
+  - A server whose folder holds several mods, and no `mod-manifest.json` at its root, lists the mods' manifest paths
+    at its root URL, so Spotfire can find them.
 
 ## test5 (December 2026): same package versions as test1
 
