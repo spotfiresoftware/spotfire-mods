@@ -155,10 +155,25 @@ function start(settings = {}) {
         });
     });
 
+    // A client that connects, or reconnects after missing a change, is told the mods as they are now.
+    wss.on("connection", (socket) => {
+        const mods = listMods();
+        if (mods) {
+            socket.send(modListMessage(mods));
+        }
+    });
+
     server.listen(settings.port, settings.host);
+
+    /** The manifest URLs of the mods the server lists, as of the last file change, to tell when they change. */
+    let listedMods = listMods();
 
     const reloadInstances = _.debounce(() => {
         manifests.clear();
+        const mods = listMods();
+        const modsChanged = logModChanges(listedMods ?? [], mods ?? []);
+        listedMods = mods;
+
         let openConnections = [...wss.clients].filter((client) => client.readyState == ws.OPEN);
 
         if (!openConnections.length) {
@@ -168,6 +183,11 @@ function start(settings = {}) {
 
         logger.log(`Reloading ${openConnections.length} connected instance${openConnections.length > 1 ? "s" : ""}.`);
         for (const client of openConnections) {
+            // Sent before "reload", so that Spotfire learns of the mods without waiting for the mods to reload.
+            if (modsChanged && mods) {
+                client.send(modListMessage(mods));
+            }
+
             client.send("reload");
         }
     }, 500);
@@ -287,14 +307,48 @@ function start(settings = {}) {
             return;
         }
 
-        const mods = findModFolders(rootDirectoryAbsolutePath, 3).map((folder) => folder + manifestName);
-        if (!mods.length) {
+        const mods = listMods();
+        if (!mods?.length) {
             next();
             return;
         }
 
         res.setHeader("Content-Type", applicationJson);
-        res.end(JSON.stringify({ mods }));
+        res.end(modListMessage(mods));
+    }
+
+    /**
+     * Lists the manifest URLs of the mods below the root, or returns null when the root has a manifest of its own.
+     *
+     * @returns {string[] | null}
+     */
+    function listMods() {
+        if (fs.existsSync(path.join(rootDirectoryAbsolutePath, manifestName))) {
+            return null;
+        }
+
+        return findModFolders(rootDirectoryAbsolutePath, 3).map((folder) => folder + manifestName);
+    }
+
+    /**
+     * Logs the mods that were added to or removed from the list of mods.
+     *
+     * @param {string[]} before
+     * @param {string[]} after
+     * @returns {boolean} Whether the list changed.
+     */
+    function logModChanges(before, after) {
+        const added = _.difference(after, before);
+        const removed = _.difference(before, after);
+        for (const mod of added) {
+            logger.log(colors.green("Mod added: %s%s"), serverUrl, mod.slice(0, -manifestName.length));
+        }
+
+        for (const mod of removed) {
+            logger.log(colors.yellow("Mod removed: %s%s"), serverUrl, mod.slice(0, -manifestName.length));
+        }
+
+        return added.length > 0 || removed.length > 0;
     }
 
     /**
@@ -530,6 +584,7 @@ function start(settings = {}) {
                 allowProjectRoot: settings.allowProjectRoot,
                 capabilities: {
                     developmentConnection: 1,
+                    modsChanged: 1,
                     ...(settings.mcpRelay ? { mcpRelay: 2 } : {})
                 }
             })
@@ -620,6 +675,14 @@ function cleanUrl(url = "") {
 function cacheHeaders(req, res, next) {
     res.setHeader("Cache-Control", "no-store");
     next();
+}
+
+/**
+ * The list of mods, as answered at the root URL and sent on the live reload socket.
+ * @param {string[]} mods The manifest URLs of the mods.
+ */
+function modListMessage(mods) {
+    return JSON.stringify({ mods });
 }
 
 /**
