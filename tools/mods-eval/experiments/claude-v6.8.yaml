@@ -1,0 +1,50 @@
+# claude-v6.8: insight-skills-v6.8-pointer-2026-12-09 (v6.7 with the questions after looking at the analysis, at most
+# three per message, numbered with lettered choices; and every visualization a script adds gets a marking) on the 6 brd-v1 tasks, 2 trials, Claude Code. From the manual check
+# of test6 (9 Dec): the pairing message also listed every business question, before the agent had seen the data.
+# Harness as of 9 Dec: turns that answer questions from the user's facts don't count toward the 5-turn cap (up to 4
+# more). Claude Code's AskUserQuestion is turned off: the simulated user answers in text.
+#   npx mods-eval run --config experiments/claude-v6.8.yaml --experiment claude-v6.8-<date> --judge --report
+#       --baseline insight-skills-v6.8-pointer-2026-12-09 --allow-managed-settings
+#
+# Adopt v6.8 when (set before the run, 9 Dec), against claude-v6.7-20261208 on these tasks (6/6, every fact asked):
+#   1. business facts still asked: every fact the task's user knows is asked in at least 11 of 12 runs;
+#   2. pass rate at least 10/12;
+#   3. the first message asking to pair asks no business question (no fact answered in that turn), in at least 11/12;
+#   4. no message ending a turn asks more than three questions, allowing one run;
+#   5. every script that adds a visualization sets Data.MarkingReference, in at least 10 of the 12 runs that add one
+#      (claude-v6.7: 0 of 9; checked on final-files, as the judge doesn't look for it).
+name: claude-v6.8
+tasks:
+  # brd-v1 dev
+  - ../tasks/brd-v1/brd-field-trend-grain.yaml
+  - ../tasks/brd-v1/brd-operator-two-tables.yaml
+  - ../tasks/brd-v1/brd-asset-review.yaml
+  - ../tasks/brd-v1/brd-underperformers.yaml
+  # held out
+  - ../tasks/brd-v1/brd-field-decline.yaml
+  - ../tasks/brd-v1/brd-deal-net-volume.yaml
+variants:
+  - name: insight-skills-v6.8-pointer-2026-12-09
+    dir: ../variants/insight-skills-v6.8-pointer-2026-12-09
+    include: [AGENTS.md, CLAUDE.md, .claude]
+    remove: [docs]
+    sdkKnowledge: docs
+agent:
+  adapter: claude-code
+  model: claude-sonnet-5-5
+  reasoningEffort: medium
+  disallowedTools: [WebSearch, WebFetch, AskUserQuestion]
+  settingsFile: claude-settings.json
+keepMods: all
+judge:
+  model: claude-opus-5-5
+  votes: 3
+spotfire:
+  fixture: ../fixtures/ads
+proxyPort: 9334
+devServer:
+  relay: true
+spotfireServer: session
+user:
+  restartsUnasked: false
+trials: 2

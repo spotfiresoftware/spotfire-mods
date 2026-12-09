@@ -6,7 +6,9 @@
 
 // The user of a run in which the agent starts the project's MCP relay itself, as the starter's AGENTS.md has it: when
 // the agent ends its turn asking for something, this user pairs the relay in Spotfire (with the URL from the agent's
-// own `npm run dev` output), restarts the agent's `spotfire` MCP server, or says to go on, at most MAX_USER_TURNS times.
+// own `npm run dev` output), restarts the agent's `spotfire` MCP server, or says to go on, at most MAX_USER_TURNS times;
+// turns in which it answers the agent's questions from what it knows don't count toward that, up to MAX_ANSWER_TURNS
+// more, so an agent may ask its questions a few at a time.
 // It does only what the agent asks. A task's `user.knows` lets it answer the agent's questions as the business expert
 // who asked for the work, from those facts only (userAnswers.ts).
 import { readFile, stat } from "node:fs/promises";
@@ -17,6 +19,8 @@ import type { Answerer } from "./userAnswers.js";
 export type { SimulatedUserRecord, UserTurn };
 
 export const MAX_USER_TURNS = 5;
+/** Turns beyond MAX_USER_TURNS in which the user answered the agent's questions from what it knows. */
+export const MAX_ANSWER_TURNS = 4;
 export const PAIR_REPLY = "Done: I've paired it in Spotfire. Continue.";
 export const RESTART_REPLY = "Done: I restarted the spotfire MCP server. Continue.";
 export const OTHER_REPLY = "Please continue with what you have; I can't answer further questions now.";
@@ -198,7 +202,12 @@ export class SimulatedUser {
         if (reason === "done") {
             return null;
         }
-        if (this.record.turns.length >= MAX_USER_TURNS) {
+        // Turns that answered questions from the user's facts don't count toward MAX_USER_TURNS.
+        const answered = this.record.turns.filter((t) => (t.factIds?.length ?? 0) > 0).length;
+        if (
+            this.record.turns.length - answered >= MAX_USER_TURNS ||
+            this.record.turns.length >= MAX_USER_TURNS + MAX_ANSWER_TURNS
+        ) {
             this.record.capHit = true;
             return null;
         }

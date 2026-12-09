@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { writeFile } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
-import { asksToRunDev, classifyStop, MAX_USER_TURNS, OTHER_REPLY, PAIR_REPLY, RESTART_REPLY, SimulatedUser } from "../src/simulatedUser.js";
+import { asksToRunDev, classifyStop, MAX_ANSWER_TURNS, MAX_USER_TURNS, OTHER_REPLY, PAIR_REPLY, RESTART_REPLY, SimulatedUser } from "../src/simulatedUser.js";
 import type { JudgeRequest } from "../src/judge.js";
 import { factAnswerer } from "../src/userAnswers.js";
 import { tempDir } from "./helpers.js";
@@ -424,4 +424,42 @@ test("factAnswerer asks the backend with the facts and the agent's message, and 
     answer = { reply: "x", factIds: ["made-up"] };
     await assert.rejects(answerer("?"), /unknown facts: made-up/);
     await assert.rejects(factAnswerer({ facts, taskPrompt: "", backend: async () => assert.fail(), model: null, workRoot: "" })("?"), /no model/);
+});
+
+test("turns that answer questions from the user's facts don't count toward the turn cap, up to MAX_ANSWER_TURNS more", async () => {
+    let factual = true;
+    const user = new SimulatedUser({
+        pair: async () => {},
+        restart: async () => {},
+        elapsed: () => 10,
+        factsKnown: 2,
+        answer: async () => (factual ? { reply: "1a, 2b. Continue.", factIds: ["year"] } : { reply: "Use your pick.", factIds: [] })
+    });
+    // Questions asked a few at a time, each round answered from a fact: none of them uses up MAX_USER_TURNS.
+    for (let i = 0; i < MAX_ANSWER_TURNS; i++) {
+        assert.equal(await user.onTurnEnd(`${i + 1}. Where does the period start? a) first b) second. I'd pick a.`), "1a, 2b. Continue.");
+    }
+    // The other turns still have their MAX_USER_TURNS: questions the user can't answer from a fact use them.
+    factual = false;
+    for (let i = 0; i < MAX_USER_TURNS; i++) {
+        assert.notEqual(await user.onTurnEnd("Which layout do you prefer?"), null, `turn ${i + 1} of the cap`);
+    }
+    assert.equal(await user.onTurnEnd("Which layout do you prefer?"), null);
+    assert.equal(user.record.capHit, true);
+    assert.equal(user.record.turns.length, MAX_USER_TURNS + MAX_ANSWER_TURNS);
+});
+
+test("the turns are capped at MAX_USER_TURNS + MAX_ANSWER_TURNS even when every turn answers from a fact", async () => {
+    const user = new SimulatedUser({
+        pair: async () => {},
+        restart: async () => {},
+        elapsed: () => 10,
+        factsKnown: 1,
+        answer: async () => ({ reply: "1a. Continue.", factIds: ["year"] })
+    });
+    for (let i = 0; i < MAX_USER_TURNS + MAX_ANSWER_TURNS; i++) {
+        assert.notEqual(await user.onTurnEnd("1. Where does the period start? a) first b) second?"), null);
+    }
+    assert.equal(await user.onTurnEnd("1. Where does the period start? a) first b) second?"), null);
+    assert.equal(user.record.capHit, true);
 });
