@@ -4,9 +4,11 @@
  * in the license file that is distributed with this file.
  */
 
-// Counts, for each trial of an experiment, the agent's scripts that add a visualization (`Visuals.AddNew`) without
-// assigning `Data.MarkingReference`: a chart without a marking can't be selected in. Reads final-files/src of each
-// trial, leaving out tests and the harness's graders.
+// Counts, for each trial of an experiment, the agent's files that add a visualization (`Visuals.AddNew`, text areas
+// left out: they have no marking) without giving it a marking: neither assigning `Data.MarkingReference` nor calling
+// `AutoConfigure()`, which sets the analysis's default marking (checked in Spotfire, 9 Dec 2026). A chart without a
+// marking can't be selected in. Reads final-files/src of each trial without comments, leaving out tests and the
+// harness's graders. A file-level check: a visual added in one file and configured in another counts by its file.
 //   node scripts/check-marking.mjs runs/claude-v6.8-20261209
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
@@ -37,10 +39,11 @@ for (const variant of dirs(root).filter((d) => !["inputs", "report"].includes(d)
             const adders = [];
             const missing = [];
             for (const f of files(src)) {
-                const text = readFileSync(f, "utf8");
-                if (!/Visuals\.AddNew\s*\(/.test(text)) continue;
+                const text = readFileSync(f, "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
+                const added = [...text.matchAll(/Visuals\.AddNew\s*\(\s*([\w.]+)/g)].map((m) => m[1]);
+                if (added.every((t) => /TextArea$/.test(t))) continue;
                 adders.push(path.basename(f));
-                if (!/MarkingReference\s*=/.test(text)) missing.push(path.basename(f));
+                if (!/MarkingReference\s*=(?!=)|\.AutoConfigure\s*\(\s*\)/.test(text)) missing.push(path.basename(f));
             }
             if (adders.length === 0) continue;
             adding++;

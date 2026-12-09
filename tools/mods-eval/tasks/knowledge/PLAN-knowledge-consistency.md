@@ -8,9 +8,11 @@ doing the review, at the end of each step, so the work can be picked up from thi
 
 ## Why
 
-A chart the agent's mod added had no marking, so nothing could be selected in it (manual check of test6, 9 Dec). In
-`claude-v6.7-20261208`, 0 of the 9 runs that added a chart set `Data.MarkingReference`, and the judge passed them all;
-37 of the 43 knowledge files that call `Visuals.AddNew` don't set it. v6.8 adds the rule where agents read it; the
+A chart the agent's mod added had no marking, so nothing could be selected in it (manual check of test6, 9 Dec).
+`Visuals.AddNew` leaves `Data.MarkingReference` unset; `AutoConfigure()` sets the default marking (checked in Spotfire),
+but scripts that configure the chart themselves skip it. In `claude-v6.7-20261208`, 6 of the 8 runs that added a chart
+or table left it without a marking, and the judge passed them all; 19 of the 36 knowledge files whose examples add a
+chart or table give it none. v6.8 adds the rule where agents read it; the
 examples are not fixed. The knowledge grew guide by guide and was never checked as a whole for rules every script must
 follow, or against the API.
 

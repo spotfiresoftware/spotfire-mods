@@ -11,8 +11,9 @@
 #   2. pass rate at least 10/12;
 #   3. the first message asking to pair asks no business question (no fact answered in that turn), in at least 11/12;
 #   4. no message ending a turn asks more than three questions, allowing one run;
-#   5. every script that adds a visualization sets Data.MarkingReference, in at least 10 of the 12 runs that add one
-#      (claude-v6.7: 0 of 9; checked on final-files, as the judge doesn't look for it).
+#   5. every visualization a script adds gets a marking (Data.MarkingReference, or AutoConfigure(), which sets the
+#      default marking), in at least 10 of the 12 runs that add one: node scripts/check-marking.mjs runs/<experiment>
+#      (claude-v6.7: 2 of 8, both through AutoConfigure(); the judge doesn't look for it).
 name: claude-v6.8
 tasks:
   # brd-v1 dev

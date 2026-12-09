@@ -21,15 +21,17 @@ runs; FINDINGS-2026-12-05); v6.4b moved them into the pairing message together w
 Which of the two did it is not known.
 
 **Marking on every visualization** (also from the manual check of test6: the chart the mod added had no marking, so
-nothing could be selected in it; in claude-v6.7, 0 of the 9 runs that added a chart set one, and the judge passed them
-all). `Visuals.AddNew` leaves `Data.MarkingReference` unset; set it to `document.Data.Markings.DefaultMarkingReference`
-unless the design gives the chart another marking:
+nothing could be selected in it; in claude-v6.7, 6 of the 8 runs that added a chart or table left it without one, and
+the judge passed them all). `Visuals.AddNew` leaves `Data.MarkingReference` unset; `AutoConfigure()` sets the default
+marking (checked in Spotfire, 9 Dec), but scripts that set the axes or columns themselves don't call it. Set it to
+`document.Data.Markings.DefaultMarkingReference` unless the design gives the chart another marking:
 - `.claude/skills/spotfire-pages-and-charts/SKILL.md` (and `docs/coding-agent/skills/…`): a first rule, "Every chart
   gets a marking";
 - `docs/coding-agent/instructions.md`, Project rules: the same in one bullet;
 - `docs/spotfire-api/guides/action/creating-visualizations.md`: a rule and the example sets it;
 - `docs/spotfire-api/guides/general/common-pitfalls.md`: a row; `docs/spotfire-api/guides/utils/page.ts`: the example.
-The other 37 guides that add visualizations without a marking are left for the knowledge consistency review
+The other 19 knowledge files whose examples add a chart or table with no marking (neither `MarkingReference` nor
+`AutoConfigure()`) are left for the knowledge consistency review
 (tasks/knowledge/PLAN-knowledge-consistency.md).
 
 Two changes in one variant: if a condition fails, find which part caused it before adopting either.
