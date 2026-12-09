@@ -96,7 +96,7 @@ describe("MCP relay", function () {
 
     it("discovers capabilities and attaches with a generation", async () => {
         const info = await (await fetch(new URL("/@spotfire/api/info", connection))).json();
-        assert.deepEqual(info.capabilities, { developmentConnection: 1, mcpRelay: 2 });
+        assert.deepEqual(info.capabilities, { developmentConnection: 1, modsChanged: 1, mcpRelay: 2 });
         const { socket, reply } = await attach(undefined, 2);
         const attached = JSON.parse((await reply)[0].toString());
         assert.deepEqual(Object.keys(attached).sort(), ["generation", "type", "version"]);

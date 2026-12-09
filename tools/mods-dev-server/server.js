@@ -192,25 +192,25 @@ function start(settings = {}) {
         }
     }, 500);
 
-    const watcher = chokidar
-        .watch(settings.root, {
-            ignored: settings.ignoreNodeModules ? /(^|[\\/])node_modules([\\/]|$)/ : /node_modules.*\.d\.ts/,
-            persistent: true
-        })
-        .on("add", reloadInstances)
-        .on("change", reloadInstances)
-        .on("unlink", reloadInstances)
-        .on("addDir", reloadInstances)
-        .on("addDir", reloadInstances)
-        .on("unlinkDir", reloadInstances)
-        .on("error", (error) => logger.error(colors.red(`File watcher error: ${error}`)))
-        .on("ready", () => {
-            return logger.log("Initial file scan is complete. Ready for changes");
-        });
+    const ignored = settings.ignoreNodeModules ? /(^|[\\/])node_modules([\\/]|$)/ : /node_modules.*\.d\.ts$/;
+    const logWatchError = (error) => logger.error(colors.red(`File watcher error: ${error}`));
+
+    // A watch of each folder stops Windows from renaming or deleting the mod folders, so watch the root recursively.
+    // On Linux, a recursive watch adds a watch for each folder anyway, and chokidar can skip the ignored ones.
+    const watcher =
+        process.platform === "linux"
+            ? chokidar.watch(rootDirectoryAbsolutePath, { ignored }).on("all", reloadInstances).on("error", logWatchError)
+            : fs
+                  .watch(rootDirectoryAbsolutePath, { recursive: true }, (_event, file) => {
+                      if (!file || !ignored.test(file)) {
+                          reloadInstances();
+                      }
+                  })
+                  .on("error", logWatchError);
 
     server.on("close", () => {
         reloadInstances.cancel();
-        watcher.close().catch(error => logger.error("Could not close file watcher.", error));
+        Promise.resolve(watcher.close()).catch((error) => logger.error("Could not close file watcher.", error));
         for (const client of wss.clients) {
             client.terminate();
         }

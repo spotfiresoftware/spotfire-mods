@@ -23,6 +23,8 @@ describe("Live reload of a server of several mods", function () {
     beforeEach(async function () {
         root = fs.mkdtempSync(path.join(os.tmpdir(), "mods-dev-server-"));
         fs.cpSync(path.join(__dirname, "multi-mod"), root, { recursive: true });
+        fs.mkdirSync(path.join(root, "a", "src"));
+        fs.writeFileSync(path.join(root, "a", "src", "main.ts"), "");
         const silent = { log() {}, error() {}, warn() {}, info() {} };
         server = devServer.start({ root, host: "127.0.0.1", port: 0, open: false, logger: silent });
         await once(server, "listening");
@@ -61,6 +63,14 @@ describe("Live reload of a server of several mods", function () {
 
         await waitFor(() => messages.includes("reload"));
         assert.deepEqual(messages, [modList("a"), "reload"]);
+    });
+
+    it("lets a mod folder be renamed, and tells the mods", async function () {
+        messages = [];
+        fs.renameSync(path.join(root, "a"), path.join(root, "a2"));
+
+        await waitFor(() => messages.includes("reload"));
+        assert.deepEqual(messages, [modList("a2", "b"), "reload"]);
     });
 
     it("only reloads when a file of a mod changes", async function () {
