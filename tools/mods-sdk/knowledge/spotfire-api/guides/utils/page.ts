@@ -87,6 +87,9 @@ export function addOrFindPage(
  *
  *     const page = addOrFindPage(document, "Overview");
  *     clearPageVisuals(page);                                   // page owned by this script
+ *     const chart = page.Visuals.AddNew(BarChart);
+ *     chart.Data.DataTableReference = table;
+ *     chart.Data.MarkingReference = document.Data.Markings.DefaultMarkingReference; // selectable
  *     clearPageVisuals(memoPage, [VisualTypeIdentifiers.Table]); // page shared with another script
  *
  * Returns the number of visuals removed.

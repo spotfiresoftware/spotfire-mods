@@ -47,14 +47,9 @@ client for the relay): its tools change the user's analysis, and the user approv
    `npm run dev` or `npm run dev:pair` when you can run them yourself. Keep the URL out of files, commits and scripts. Keep the server
    running while you wait; if the user says pairing failed, run `npm run dev:pair` (or `npm run dev` if
    `npm run dev:status` says it stopped) and give the new URL.
-   For a new request or a change to what the mod computes or builds, ask in the same message what only the user can
-   define: each term or rule in the request whose meaning is the business's own choice and that changes a figure or
-   what is built. Test every such word or phrase, however ordinary
-   it sounds: would two analysts at the company, given the same data, compute the same figure from it? If not, it is
-   the user's to define. Kinds that often hide one: a period (where it starts and ends, whether the latest incomplete
-   one counts), which rows count, how a total or ratio is formed, a threshold, a unit. Keep questions about which
-   tables and columns to use for after you've looked. Then **end your turn and wait** for the answer: don't write the
-   BRD, read docs or write code meanwhile.
+   This message asks only to pair: your questions come once you've looked at the analysis (step 5), so they can offer
+   its tables, columns and values as choices. Then **end your turn and wait** for the user: don't write the BRD, read
+   docs or write code meanwhile.
 3. **Find the Spotfire tools.** The coding client runs the project's `spotfire` MCP server (`.mcp.json`); it attaches
    to this project's development server by itself whenever that runs, and Spotfire's tools appear once Spotfire is
    paired. They include `connect_mod` and `run_verification`; if you don't see them, search your available tools for
@@ -65,12 +60,36 @@ client for the relay): its tools change the user's analysis, and the user approv
    `search_entities` with `Type: "DataTable"`, `describe_entity` for a table's columns and types, `run_sql` for
    values): the tables, the columns that could fill each role, and the distinct values of a short text column that a
    rule may depend on (a status, a category, a type). Read only that (see Security).
+5. **Ask what only the user can define.** For a new request or a change to what the mod computes or builds, find each
+   term or rule in the request whose meaning is the business's own choice and that changes a figure or what is built.
+   Test every such word or phrase, however ordinary it sounds: would two analysts at the company, given the same data,
+   compute the same figure from it? If not, it is the user's to define. Kinds that often hide one: a period (where it
+   starts and ends, whether the latest incomplete one counts), which rows count, how a total or ratio is formed, a
+   threshold, a unit. **What you just read doesn't settle these:** the data shows the candidates, not which one the
+   business means. Ask about each such term even when the data suggests an obvious answer, offering the candidates
+   you found as choices with your pick; don't record your pick as an assumption instead. Ask, too, which tables and
+   columns to use where the analysis leaves it open. Ask as described in "Asking the user" below, then **end your turn
+   and wait** for the answers: don't write the BRD or code meanwhile.
 
-If the user can't pair now, or the tools are still missing after a restart, go on from what the user told you, and
-verify later (see Verification). **A fix** (a bug, a typo, a build error) connects with steps 1–3 when it first needs
-Spotfire, to look at the data or to verify (see Verification, Level 2). It keeps the definitions the mod and its
+If the user can't pair now, or the tools are still missing after a restart, ask step 5's questions without the
+analysis's choices, go on from what the user told you, and verify later (see Verification). **A fix** (a bug, a typo,
+a build error) connects with steps 1–3 when it first needs Spotfire, to look at the data or to verify (see
+Verification, Level 2). It keeps the definitions the mod and its
 documents already use, so it asks the user only what the report and those documents leave open, if anything: don't ask
 the user to define terms the mod already implements. Then fix the bug.
+
+### Asking the user
+
+Make questions quick to answer:
+
+- **At most three questions in a message,** those that change the most first. If there are more, ask the rest once
+  the user has answered.
+- **Number each question and give lettered choices** with your pick, so the user can answer "1b, 2a" or "use your
+  picks", e.g. "1. Which orders count as sold? a) Shipped b) Shipped and Open c) all but Returned. I'd pick a." Take the
+  choices from the analysis where you can: tables, columns, values, the periods the data covers.
+- **If your coding client has a tool that asks the user a question with options to pick from,** use it for these
+  questions instead of writing them in your message.
+- One short line of context per question at most; no preamble.
 
 ## Requirements and design: `BRD.md` and `TDD.md`
 
@@ -88,7 +107,8 @@ For **every** request, once connected to Spotfire (above), and before writing co
    asked for as a numbered requirement, including what they said in passing (a constraint in a side remark, such as
    "and keep the old ones").
 2. **Open questions:** a term, threshold or rule that neither the request nor the analysis settles, and that changes
-   what is built or a figure, is a question for the user: ask all of them in one message, end your turn and wait. Don't
+   what is built or a figure, is a question for the user: ask them as in "Asking the user" (at most three at a time),
+   end your turn and wait. Don't
    ask what you can find out from the analysis. When the answer is one of the analysis's tables, columns or values,
    offer those as choices and say which you would pick, e.g. "Which column is the order's state: `Status` (Open,
    Shipped, Returned) or `StageCode` (1–5)? I'd use `Status`." **Looking at the data doesn't settle a term or rule
@@ -160,6 +180,11 @@ Rules:
   `npx mods-sdk add-script <id> --name "<name>" [--read-only]`, `npx mods-sdk add-parameter <script-id> <name> <type>`,
   `npx mods-sdk add-skill <id> --name "<name>" --description "<description>"`.
 - `env.d.ts` is generated by `npm run build`; never edit it. List every runtime file (each `SKILL.md`) in `files`.
+- **Every visualization a script adds gets a marking:** `Data.MarkingReference` is unset after `Visuals.AddNew` (only
+  `AutoConfigure()` sets it), and without it the user can't select anything in the chart. Set it to the analysis's
+  default marking
+  (`document.Data.Markings.DefaultMarkingReference`) unless the design gives the chart another; see the
+  `spotfire-pages-and-charts` skill.
 - A read-only script goes in `readOnlyScripts`, never in `scripts` with a `readOnly` flag (Spotfire rejects that
   manifest). It is internal unless it sets `"visibility": "public"`; leave it internal. Action scripts in `scripts` set
   `"visibility": "internal"` unless the user should also run them from the Actions flyout. Ids are unique across

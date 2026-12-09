@@ -40,10 +40,12 @@ If the user can't pair now, go on from what they told you, and verify later.
 
 Keep what the user wants in `BRD.md` and how it is built in `TDD.md`, at the project root, from
 `node_modules/@spotfire/mods-sdk/knowledge/templates/`, about a page each. For every request, before writing code:
-update the BRD where the request changes it (numbered requirements, rules, definitions, assumptions); ask the user, in
-one message, only the open questions that change what is drawn or a figure and that the analysis doesn't answer
-(offer its columns and values as choices; a business term the user used is theirs to define, even when the data
-suggests candidates); record the rest as assumptions; then
+update the BRD where the request changes it (numbered requirements, rules, definitions, assumptions); ask the user,
+after looking at the analysis, only the open questions that change what is drawn or a figure and that the analysis
+doesn't answer (offer its columns and values as choices; a business term the user used is theirs to define, even when
+the data suggests candidates): at most three per message, numbered, with lettered choices and your pick, so the user
+can answer "1b, 2a" (or use your client's tool for asking with options, if it has one); record the rest as
+assumptions; then
 update the TDD: the axes and properties in the manifest (each axis is a **role** the user maps a column to: what it
 holds, categorical or continuous, and how many columns), the model (what is drawn for each data row or group, in the
 visualization's own terms), interaction (marking on click, tooltips), and the test cases. Report each requirement at

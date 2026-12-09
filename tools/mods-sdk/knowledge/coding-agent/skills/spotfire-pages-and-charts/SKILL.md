@@ -7,6 +7,13 @@ description: Use when a script adds or changes pages, charts, tables of rows, ma
 
 Rules that agents broke:
 
+- **Every chart gets a marking.** `Visuals.AddNew` leaves `Data.MarkingReference` unset; `AutoConfigure()` sets the
+  analysis's default marking, but a script that sets the axes or columns itself usually doesn't call it. A chart
+  without a marking can't be selected in: the user can't mark its bars or points, and nothing can be driven from it.
+  (A chart the user adds in Spotfire gets the default marking.) Right after `Data.DataTableReference`, set
+  `chart.Data.MarkingReference = document.Data.Markings.DefaultMarkingReference`, unless the design gives the chart
+  another marking (a drill-down detail marks in its own, below). Tables of rows too; text areas have no marking. Check
+  it in the assertion script.
 - **Running it again must not duplicate anything.** Users ask twice. Find the page by title
   and rebuild it, or reuse it after clearing its visuals (`addOrFindPage` and
   `clearPageVisuals` in `node_modules/@spotfire/mods-sdk/knowledge/spotfire-api/guides/utils/page.ts`); look markings up before

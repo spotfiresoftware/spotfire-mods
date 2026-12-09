@@ -15,6 +15,7 @@ version: "1.0.0"
 | `visual.As(ScatterPlot)` after `AddNew` | `AddNew(ScatterPlot)` returns the concrete type directly |
 | `visual instanceof BarChart` (any `Spotfire.Dxp.*` class) | Throws `TypeError: Function has non-object prototype 'undefined' in instanceof check` — API classes are type tokens. Use `visual.TypeId === VisualTypeIdentifiers.BarChart` + `visual.As(BarChart)`. See [document-nodes-are-wrappers.md](document-nodes-are-wrappers.md). |
 | `viz.Data.DataTableReference !== sourceTable` (reference compare of a document node) | Silently wrong — accessors hand back a fresh wrapper per access. Compare a stable key: `isBoundToTable(viz, table)` from `utils/visualContext.ts` or `a.Name === b.Name`. |
+| `page.Visuals.AddNew(BarChart)` with the axes set by hand and no `AutoConfigure()` | The chart has no marking: the user can't select in it (only `AutoConfigure()` sets the default marking). Also set `Data.MarkingReference = document.Data.Markings.DefaultMarkingReference` (or the marking the design gives it) |
 | `ActivePageReference.Visuals...` without null check | `ActivePageReference` is nullable — always check |
 | `MapChart` from `Spotfire.Dxp.Application.Visuals` | `Spotfire.Dxp.Application.Visuals.Maps.MapChart` |
 | `page.Visuals.AddNew(VisualTypeIdentifiers.MapChart)` | `page.Visuals.AddNew(VisualTypeIdentifiers.MapChart2)` — identifier has a `2` suffix |

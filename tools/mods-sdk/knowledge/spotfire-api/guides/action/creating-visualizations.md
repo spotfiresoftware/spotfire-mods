@@ -10,6 +10,11 @@ version: "1.0.0"
 
 - `page.Visuals.AddNew(BarChart)` (the class, imported from `spotfire/dxp/application/visuals`) returns the typed chart.
 - Set `Data.DataTableReference` before `AutoConfigure()` and before the axes.
+- **Set `Data.MarkingReference`** on every visualization you add: `Visuals.AddNew` leaves it unset (`AutoConfigure()`
+  sets the default marking, but not when you configure the axes yourself without it), and a chart without a marking
+  can't be selected in. Use the analysis's default marking
+  (`document.Data.Markings.DefaultMarkingReference`), as Spotfire does for a chart the user adds, unless the design
+  gives the chart another marking (a drill-down detail: its own).
 - Axes are `XAxis`, `YAxis`, `ColorAxis`: categorical `<[Column]>`, continuous `[Column]` or an aggregation.
 - Bar colors and layout: `../visualizations/bar-chart-colors-and-layout.md`.
 
@@ -54,6 +59,7 @@ function add_visualization({ document, application, resources, tableName, vizTyp
     // Configure the visualization
     if (visual != null) {
         visual.Data.DataTableReference = dataTable;
+        visual.Data.MarkingReference = document.Data.Markings.DefaultMarkingReference; // selectable, as a user's chart
         visual.AutoConfigure(); // immediately after the data table — before any explicit config
         console.log(`Created ${vizType} visualization for ${tableName}`);
     }
