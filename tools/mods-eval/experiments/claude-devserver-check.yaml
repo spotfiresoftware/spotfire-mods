@@ -1,0 +1,40 @@
+# claude-devserver-check: Erik's mods-dev-server changes of 9 Dec (773e4b2c: the client is told when the mod list
+# changes, capability modsChanged; 69ddf3be: on Windows one recursive fs.watch of the root instead of chokidar) before
+# they go into test7. Snapshots rebuilt with them; v6.8 knowledge; one trial each of a new request on the starter, a
+# bug fix on the ADS mod and a reuse task, all passed by claude-v6.7.
+#   SPOTFIRE_PID=<pid> scripts/run-claude.sh experiments/claude-devserver-check.yaml claude-devserver-check-<date> #       insight-skills-v6.8-pointer-2026-12-09
+#
+# Pass (set before the run, 9 Dec):
+#   1. no infra error, and no "File watcher error" in the dev servers' output;
+#   2. every connect_mod after a build serves the new files (no run stuck on a stale build or a missing build file);
+#   3. every run pairs, and at least 2 of the 3 pass.
+name: claude-devserver-check
+tasks:
+  - ../tasks/brd-v1/brd-field-trend-grain.yaml
+  - ../tasks/skills-v7/ads-payback-window.yaml
+  - ../tasks/skills-v7/reuse-lifting-cost.yaml
+variants:
+  - name: insight-skills-v6.8-pointer-2026-12-09
+    dir: ../variants/insight-skills-v6.8-pointer-2026-12-09
+    include: [AGENTS.md, CLAUDE.md, .claude]
+    remove: [docs]
+    sdkKnowledge: docs
+agent:
+  adapter: claude-code
+  model: claude-sonnet-5-5
+  reasoningEffort: medium
+  disallowedTools: [WebSearch, WebFetch, AskUserQuestion]
+  settingsFile: claude-settings.json
+keepMods: all
+judge:
+  model: claude-opus-5-5
+  votes: 3
+spotfire:
+  fixture: ../fixtures/ads
+proxyPort: 9334
+devServer:
+  relay: true
+spotfireServer: session
+user:
+  restartsUnasked: false
+trials: 1

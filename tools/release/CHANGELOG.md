@@ -1,5 +1,24 @@
 # Changelog: Spotfire mods coding agent test releases
 
+## test7 (December 2026): same package versions as test1
+
+Install into the same `mods-test` folder and upgrade projects as TESTING.md says. Needs a Spotfire build with
+TS-88048, as test6.
+
+- **Questions after the agent has looked, a few at a time.** The message that asks you to pair now asks only that.
+  Once connected, the agent looks at your analysis and then asks what only you can define, at most three questions at
+  a time, each with lettered choices taken from your data and its pick, so you can answer "1b, 2a" or "use your
+  picks". If your client has a question picker with options (e.g. Claude Code), the agent is told to use it.
+- **Every chart the mod adds has a marking.** The agent sets each new visualization's marking to the analysis's default
+  marking (or the one the design calls for, such as a drill-down's own), so you can select in it. Before, a chart set
+  up without `AutoConfigure()` had none.
+- **Visualization mods:** the agent structures a new visualization mod so its drawing can be tested without Spotfire
+  (a read loop, a reader, a model and a renderer), and tests the drawing locally in a headless browser before checking
+  it in Spotfire. Existing mods keep their structure.
+- **Development server:**
+  - On Windows, mod folders can be renamed, moved or deleted while the server runs.
+  - When the server's folder holds several mods, Spotfire is told when the list of mods changes.
+
 ## test6 (December 2026): same package versions as test1
 
 Install into the same `mods-test` folder and upgrade projects as TESTING.md says. Needs a Spotfire build with
