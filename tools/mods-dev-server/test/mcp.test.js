@@ -5,6 +5,7 @@
  */
 
 const assert = require("node:assert/strict");
+const crypto = require("node:crypto");
 const { once } = require("node:events");
 const fs = require("node:fs/promises");
 const os = require("node:os");
@@ -45,7 +46,8 @@ describe("MCP relay", function () {
                 "--port", "0", "--timeout", "300", ...args
             ],
             // Every relay prints a pairing URL; don't overwrite the clipboard of whoever runs the tests.
-            env: { ...getDefaultEnvironment(), SPOTFIRE_MODS_NO_CLIPBOARD: "1" },
+            // The relay keeps the clients it remembers under the home directory.
+            env: { ...getDefaultEnvironment(), HOME: root, USERPROFILE: root, SPOTFIRE_MODS_NO_CLIPBOARD: "1" },
             stderr: "pipe"
         });
         const address = new Promise(resolve => {
@@ -143,7 +145,8 @@ describe("MCP relay", function () {
 
     it("discovers capabilities and attaches with a generation", async () => {
         const info = await (await fetch(new URL("/@spotfire/api/info", connection))).json();
-        assert.deepEqual(info.capabilities, { developmentConnection: 1, modsChanged: 1, mcpRelay: 2, mcpPairingRequest: 1 });
+        assert.deepEqual(info.capabilities,
+            { developmentConnection: 1, modsChanged: 1, mcpRelay: 2, mcpPairingRequest: 1, mcpPairingRemember: 1 });
         const { socket, reply } = await attach(undefined, 2);
         const attached = JSON.parse((await reply)[0].toString());
         assert.deepEqual(Object.keys(attached).sort(), ["generation", "type", "version"]);
@@ -448,6 +451,68 @@ describe("MCP relay", function () {
         assert.equal((await closed)[0], 1013);
         await waitFor(() => withdrawn.length);
         assert.deepEqual(withdrawn, [2], "the other request's prompt is withdrawn");
+    });
+
+    /** Opens a relay socket that resumes a remembered pairing, and returns the server's challenge. */
+    async function resume() {
+        const socket = new WebSocket(`ws://${connection.host}/mcp-relay`);
+        sockets.push(socket);
+        await once(socket, "open");
+        const reply = once(socket, "message");
+        socket.send(JSON.stringify({ type: "resume", version: 2 }));
+        const challenge = JSON.parse((await reply)[0].toString());
+        assert.equal(challenge.type, "challenge");
+        return { socket, challenge };
+    }
+
+    /** Sends a proof signed with `privateKey`, and returns the relay's reply. */
+    async function prove(socket, challenge, keyId, privateKey, origin = `http://${connection.host}`) {
+        const text = `spotfire-mods-relay-resume\n${challenge.serverId}\n${challenge.nonce}\n${origin}`;
+        const signature = crypto.sign("sha256", Buffer.from(text), { key: privateKey, dsaEncoding: "ieee-p1363" });
+        const reply = once(socket, "message");
+        socket.send(JSON.stringify({ type: "proof", keyId, origin, signature: signature.toString("base64url") }));
+        return JSON.parse((await reply)[0].toString());
+    }
+
+    it("pairs again without asking with a key it remembered, also after a restart, and only on its own address", async () => {
+        const { privateKey, publicKey } = crypto.generateKeyPairSync("ec", { namedCurve: "P-256" });
+        const keyId = "spotfire-key-1";
+        const first = await requestPairing();
+        const { generation } = await sendKey(first.socket, first.key);
+        const reply = once(first.socket, "message");
+        first.socket.send(JSON.stringify({
+            type: "remember", generation, keyId, publicKey: publicKey.export({ format: "jwk" }), label: "Spotfire Analyst"
+        }));
+        assert.deepEqual(JSON.parse((await reply)[0].toString()), { type: "remembered", generation, keyId });
+        first.socket.close();
+        await waitFor(() => /Spotfire relay disconnected/.test(diagnostics));
+
+        const strange = await resume();
+        const other = crypto.generateKeyPairSync("ec", { namedCurve: "P-256" });
+        assert.deepEqual(await prove(strange.socket, strange.challenge, keyId, other.privateKey), { type: "proofRefused" });
+        const elsewhere = await resume();
+        assert.deepEqual(await prove(elsewhere.socket, elsewhere.challenge, keyId, privateKey, "http://127.0.0.1:1"),
+            { type: "proofRefused" }, "a signature for another address doesn't pair");
+
+        await client.close();
+        await start();
+        const again = await resume();
+        assert.equal(again.challenge.serverId, strange.challenge.serverId, "the server keeps its ID");
+        assert.equal((await prove(again.socket, again.challenge, keyId, privateKey)).type, "attached");
+        assert.match(diagnostics, /paired with the key it was remembered with \(Spotfire Analyst\)/);
+    });
+
+    it("lets a socket whose proof was refused ask for a key instead", async () => {
+        const { socket, challenge } = await resume();
+        const { privateKey } = crypto.generateKeyPairSync("ec", { namedCurve: "P-256" });
+        assert.deepEqual(await prove(socket, challenge, "unknown-key", privateKey), { type: "proofRefused" });
+        const shown = diagnostics.length;
+        const requested = once(socket, "message");
+        socket.send(JSON.stringify({ type: "requestPairing", version: 2 }));
+        assert.equal(JSON.parse((await requested)[0].toString()).type, "pairingRequested");
+        await waitFor(() => /Enter this pairing key in Spotfire: ([a-f0-9]{4}-[a-f0-9]{4})/.test(diagnostics.slice(shown)));
+        const key = /Enter this pairing key in Spotfire: ([a-f0-9]{4}-[a-f0-9]{4})/.exec(diagnostics.slice(shown))[1];
+        assert.equal((await sendKey(socket, key)).type, "attached");
     });
 
     it("keeps three requests waiting, closes the oldest for a newer one, and closes the rest when one pairs", async () => {
