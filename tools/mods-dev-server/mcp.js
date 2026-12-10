@@ -9,7 +9,7 @@
 //@ts-check
 
 const { Console } = require("node:console");
-const { randomBytes, randomUUID, timingSafeEqual } = require("node:crypto");
+const { randomBytes, randomInt, randomUUID, timingSafeEqual } = require("node:crypto");
 const fs = require("node:fs");
 const { parseArgs } = require("node:util");
 const { Server } = require("@modelcontextprotocol/sdk/server/index.js");
@@ -28,6 +28,13 @@ const pairingLifetime = 5 * 60 * 1000;
 const maxKeyTries = 3;
 /** Keys that sockets may ask for each minute, so that a web page cannot flood the terminal and the clipboard. */
 const maxKeyRequestsPerMinute = 5;
+/** Pairing requests that may wait for the user at a time; a new one closes the oldest. */
+const maxPendingRequests = 3;
+/**
+ * How long a prompt in an agent host waits for the user. A request waits as long as Spotfire keeps it open, but the
+ * MCP SDK needs a timeout: this is the longest a timer allows, about 24 days.
+ */
+const promptTimeout = 2 ** 31 - 1;
 
 /** A pairing key that is short enough to read out or type: 32 bits, and a few wrong tries end it. */
 function newPairingKey() {
@@ -338,6 +345,11 @@ async function main() {
     });
     /** When sockets asked for their own pairing keys in the last minute. */
     let keyRequests = [];
+    /**
+     * The pairing requests that wait for the user, oldest first, and how to ask an agent host to confirm each.
+     * @type {Map<import("ws").WebSocket, (host: Server) => void>}
+     */
+    const pairingRequests = new Map();
 
     sockets.on("connection", socket => {
         let authenticated = false;
@@ -346,8 +358,76 @@ async function main() {
         /** @type {string | undefined} */
         let socketKey;
         let socketKeyTries = 0;
+        /** Ends the prompts in the agents' hosts that ask the user to confirm this socket's pairing. */
+        const confirmation = new AbortController();
+        /** @type {string | undefined} The code the user compares, once an agent host has been asked to confirm. */
+        let code;
+
+        /** @param {number} version */
+        function pair(version) {
+            if (target) {
+                socket.close(1013, "Another analysis is connected.");
+                return;
+            }
+            key = undefined;
+            socketKey = undefined;
+            clearTimeout(keyTimer);
+            authenticated = true;
+            clearTimeout(authenticationTimer);
+            confirmation.abort();
+            pairingRequests.delete(socket);
+            for (const other of pairingRequests.keys()) {
+                other.close(1013, "Another analysis is connected.");
+            }
+            pairingRequests.clear();
+            target = socket;
+            generation = version === 2 ? randomUUID() : undefined;
+            changingTools = undefined;
+            socket.send(JSON.stringify({ type: "attached", version, generation }));
+            toolsChanged();
+            logger.log("Spotfire relay connected.");
+        }
+
+        /**
+         * Asks the user, in an agent host that supports elicitation, to accept this socket's pairing. The first time,
+         * sends Spotfire the code that the prompt shows, for the user to compare. The code only identifies the request:
+         * it is never accepted as a key, and only the user's answer in the agent host pairs.
+         * @param {Server} host
+         */
+        function askToConfirm(host) {
+            if (!code) {
+                code = String(randomInt(10000)).padStart(4, "0");
+                logger.log("Or accept the pairing in your coding agent: it shows the code %s, as Spotfire does.", code);
+                socket.send(JSON.stringify({ type: "pairingCode", code }));
+            }
+            const address = http.address();
+            const server = address && typeof address !== "string" ? ` at http://127.0.0.1:${address.port}/` : "";
+            host.elicitInput({
+                message: `Spotfire asks to connect to this coding agent through the mods development server${server}. `
+                    + `The agent can then use the analysis that is open in Spotfire. Accept only if Spotfire shows the code ${code}.`,
+                requestedSchema: { type: "object", properties: {} }
+            }, { signal: confirmation.signal, timeout: promptTimeout }).then(result => {
+                if (authenticated || socket.readyState !== WebSocket.OPEN) {
+                    return;
+                }
+                if (result.action === "accept") {
+                    logger.log("Pairing accepted in the coding agent.");
+                    pair(2);
+                } else if (result.action === "decline") {
+                    // Some hosts decline without asking anyone, so the request keeps waiting for the key.
+                    logger.log("Pairing declined in the coding agent. The pairing key still works.");
+                }
+            }, error => {
+                if (!confirmation.signal.aborted) {
+                    logger.error("Could not ask the coding agent to confirm the pairing:", error.message);
+                }
+            });
+        }
+
         socket.on("error", error => logger.error("Relay socket error:", error.message));
         socket.on("close", () => {
+            confirmation.abort();
+            pairingRequests.delete(socket);
             clearTimeout(authenticationTimer);
             if (target === socket) {
                 target = undefined;
@@ -387,11 +467,22 @@ async function main() {
                 }
                 keyRequests.push(now);
                 socketKey = newPairingKey();
+                // The request waits until the user answers it, or Spotfire closes it.
                 clearTimeout(authenticationTimer);
-                authenticationTimer = setTimeout(() => socket.close(1008, "Pairing timed out."), pairingLifetime);
                 logger.log("Spotfire asks to pair. Enter this pairing key in Spotfire: %s", socketKey);
                 void copyToClipboard(socketKey).then(copied => copied && logger.log("The pairing key is on the clipboard."));
-                socket.send(JSON.stringify({ type: "pairingRequested", expiresIn: pairingLifetime }));
+                socket.send(JSON.stringify({ type: "pairingRequested" }));
+                pairingRequests.set(socket, askToConfirm);
+                if (pairingRequests.size > maxPendingRequests) {
+                    const [oldest] = pairingRequests.keys();
+                    pairingRequests.delete(oldest);
+                    oldest.close(1008, "A newer pairing request replaced this one.");
+                }
+                for (const host of clients) {
+                    if (host.getClientCapabilities()?.elicitation) {
+                        askToConfirm(host);
+                    }
+                }
                 return;
             }
             if (!authenticated && socketKey && message.type === "attach" && message.version === 2
@@ -418,21 +509,7 @@ async function main() {
                     }
                     return;
                 }
-                if (target) {
-                    socket.close(1013, "Another analysis is connected.");
-                    return;
-                }
-                key = undefined;
-                socketKey = undefined;
-                clearTimeout(keyTimer);
-                authenticated = true;
-                clearTimeout(authenticationTimer);
-                target = socket;
-                generation = message.version === 2 ? randomUUID() : undefined;
-                changingTools = undefined;
-                socket.send(JSON.stringify({ type: "attached", version: message.version, generation }));
-                toolsChanged();
-                logger.log("Spotfire relay connected.");
+                pair(message.version);
                 return;
             }
             if (message.type === "toolsChanged" && generation && message.generation === generation) {
@@ -478,6 +555,14 @@ async function main() {
             }
         };
         mcp.onerror = error => logger.error("MCP transport error:", error.message);
+        mcp.oninitialized = () => {
+            // An agent that connects while Spotfire waits can still confirm the pairing.
+            if (mcp.getClientCapabilities()?.elicitation) {
+                for (const askToConfirm of pairingRequests.values()) {
+                    askToConfirm(mcp);
+                }
+            }
+        };
         clients.add(mcp);
         mcp.setRequestHandler(ListToolsRequestSchema, async (_request, extra) => {
             const listed = generation

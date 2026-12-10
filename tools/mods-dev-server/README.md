@@ -156,11 +156,21 @@ pairing.
 Spotfire can also pair without the key in the URL. When `/@spotfire/api/info` has `capabilities.mcpPairingRequest: 1`,
 connect Spotfire to the server's plain address, for example `http://127.0.0.1:8090/`. Spotfire opens `/mcp-relay`
 and sends `{ "type": "requestPairing", "version": 2 }`. The server then creates a key for that socket only, shows it in
-the terminal (and copies it to the clipboard), and answers `{ "type": "pairingRequested", "expiresIn": <ms> }`.
+the terminal (and copies it to the clipboard), and answers `{ "type": "pairingRequested" }`.
 Spotfire asks for the key and sends it as `{ "type": "attach", "version": 2, "key": "<key>" }` on the same socket.
 A wrong key gets `{ "type": "pairingRefused", "remaining": <n> }`, and the socket is closed after three. The key
 never leaves the server other than through the terminal, so a web page that asks for one cannot use it. The server
 issues at most five such keys a minute, and none while an analysis is connected (close code 1013).
+
+When an attached MCP client supports elicitation, the server also asks the user to accept the pairing in the coding
+agent, and sends Spotfire `{ "type": "pairingCode", "code": "<four digits>" }`; the agent host's prompt names the same
+code. An agent that attaches while Spotfire waits is asked too, and Spotfire gets the code then. If the user accepts,
+the server answers `attached` without a key. A decline only ends that prompt, since some hosts decline without asking
+the user: the key still works. Pairing either way withdraws the other prompts. The code only tells the user which request
+they accept, so the server never accepts it as a key.
+
+A request waits until the user answers it or Spotfire closes the socket. At most three wait at a time: a new one closes
+the oldest (close code 1008), and pairing closes the rest (close code 1013).
 
 No manifest is required to pair. When there is none, or after the manifest
 changes, load the mod with `connect_mod` or the existing manual reload.

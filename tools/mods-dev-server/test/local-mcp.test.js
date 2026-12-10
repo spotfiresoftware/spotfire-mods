@@ -14,6 +14,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { Client } = require("@modelcontextprotocol/sdk/client/index.js");
 const { StdioClientTransport } = require("@modelcontextprotocol/sdk/client/stdio.js");
+const { ElicitRequestSchema } = require("@modelcontextprotocol/sdk/types.js");
 const { WebSocket } = require("ws");
 
 describe("development MCP connection", function () {
@@ -154,6 +155,34 @@ describe("development MCP connection", function () {
         }
         throw new Error("Expected relay output was not received.");
     }
+
+    it("asks an agent that connects while Spotfire waits to confirm the pairing", async () => {
+        browser = new WebSocket(`ws://${url.host}/mcp-relay`);
+        const messages = [];
+        browser.on("message", data => messages.push(JSON.parse(data.toString())));
+        await once(browser, "open");
+        browser.send(JSON.stringify({ type: "requestPairing", version: 2 }));
+        await waitForOutput(/Enter this pairing key in Spotfire/);
+
+        const prompts = [];
+        client = new Client({ name: "development-test", version: "1" }, { capabilities: { elicitation: {} } });
+        client.setRequestHandler(ElicitRequestSchema, request => {
+            prompts.push(request.params.message);
+            return { action: "accept", content: {} };
+        });
+        await client.connect(new StdioClientTransport({
+            command: process.execPath,
+            args: [path.resolve("mcp.js"), "--attach", "--root", root],
+            env,
+            stderr: "pipe"
+        }));
+        for (let i = 0; i < 100 && messages.length < 3; i++) {
+            await new Promise(resolve => setTimeout(resolve, 50));
+        }
+        assert.deepEqual(messages.map(message => message.type), ["pairingRequested", "pairingCode", "attached"]);
+        assert.equal(prompts.length, 1);
+        assert.match(prompts[0], new RegExp(`shows the code ${messages[1].code}\\.`));
+    });
 
     it("serves one paired analysis to a reconnecting MCP client", async () => {
         await connect();

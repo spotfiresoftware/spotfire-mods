@@ -14,7 +14,8 @@ const path = require("node:path");
 const { StringDecoder } = require("node:string_decoder");
 
 const pairingHowTo = "In Spotfire: Tools > Development > Mods development, paste the URL into Development server URL and click Connect. "
-    + "Or connect to the server's address without the key: Spotfire asks for a pairing key, which appears here.";
+    + "Or connect to the server's address without the key: Spotfire asks for a pairing key, which appears here, "
+    + "or you accept the pairing in your coding agent, if it can ask you.";
 
 /** @param {string} root */
 function statePath(root) {

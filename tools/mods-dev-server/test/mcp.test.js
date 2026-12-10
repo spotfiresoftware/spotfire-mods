@@ -11,7 +11,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { Client } = require("@modelcontextprotocol/sdk/client/index.js");
 const { StdioClientTransport, getDefaultEnvironment } = require("@modelcontextprotocol/sdk/client/stdio.js");
-const { ToolListChangedNotificationSchema } = require("@modelcontextprotocol/sdk/types.js");
+const { ElicitRequestSchema, ToolListChangedNotificationSchema } = require("@modelcontextprotocol/sdk/types.js");
 const { WebSocket } = require("ws");
 
 describe("MCP relay", function () {
@@ -23,6 +23,8 @@ describe("MCP relay", function () {
     let diagnostics;
     let protocolErrors;
     let sockets;
+    /** Answers the relay's elicitation requests, for a client started with the elicitation capability. */
+    let elicit;
 
     beforeEach(async () => {
         root = await fs.mkdtemp(path.join(os.tmpdir(), "spotfire-relay-test-"));
@@ -34,7 +36,7 @@ describe("MCP relay", function () {
     });
 
     // The relay mechanics tests offer every tool; "offers only reading and mod tools by default" checks the default.
-    async function start(args = ["--allow-changes"]) {
+    async function start(args = ["--allow-changes"], capabilities = {}) {
         diagnostics = "";
         transport = new StdioClientTransport({
             command: process.execPath,
@@ -55,7 +57,10 @@ describe("MCP relay", function () {
                 }
             });
         });
-        client = new Client({ name: "relay-test", version: "1" });
+        client = new Client({ name: "relay-test", version: "1" }, { capabilities });
+        if (capabilities.elicitation) {
+            client.setRequestHandler(ElicitRequestSchema, (request, extra) => elicit(request, extra));
+        }
         client.onerror = error => protocolErrors.push(error);
         await client.connect(transport);
         connection = await address;
@@ -81,10 +86,15 @@ describe("MCP relay", function () {
         return { socket, reply };
     }
 
-    /** Opens a relay socket that asks for its own pairing key, and returns the key the terminal shows. */
+    /**
+     * Opens a relay socket that asks for its own pairing key, and returns the key the terminal shows and the messages
+     * the socket receives.
+     */
     async function requestPairing() {
         const socket = new WebSocket(`ws://${connection.host}/mcp-relay`);
         sockets.push(socket);
+        const messages = [];
+        socket.on("message", data => messages.push(JSON.parse(data.toString())));
         await once(socket, "open");
         const reply = once(socket, "message");
         const shown = diagnostics.length;
@@ -93,11 +103,19 @@ describe("MCP relay", function () {
         for (let i = 0; i < 100; i++) {
             const match = /Enter this pairing key in Spotfire: ([a-f0-9]{4}-[a-f0-9]{4})/.exec(diagnostics.slice(shown));
             if (match) {
-                return { socket, key: match[1] };
+                return { socket, key: match[1], messages };
             }
             await new Promise(resolve => setTimeout(resolve, 10));
         }
         throw new Error("Relay did not show a pairing key.");
+    }
+
+    /** Waits for a condition that the relay meets asynchronously. */
+    async function waitFor(condition) {
+        for (let i = 0; i < 100 && !condition(); i++) {
+            await new Promise(resolve => setTimeout(resolve, 10));
+        }
+        assert.ok(condition());
     }
 
     /** Sends a key on a socket and returns the relay's reply, or the close code. */
@@ -363,7 +381,7 @@ describe("MCP relay", function () {
     });
 
     it("pairs with a key that a socket asks for, and only that socket", async () => {
-        const { socket, key } = await requestPairing();
+        const { socket, key, messages } = await requestPairing();
         assert.notEqual(key, connection.hash.slice(1));
         const other = new WebSocket(`ws://${connection.host}/mcp-relay`);
         sockets.push(other);
@@ -372,6 +390,8 @@ describe("MCP relay", function () {
         const attached = await sendKey(socket, key);
         assert.equal(attached.type, "attached");
         assert.equal(typeof attached.generation, "string");
+        assert.deepEqual(messages.map(message => message.type), ["pairingRequested", "attached"],
+            "an agent host without elicitation gets no prompt, so Spotfire gets no code");
     });
 
     it("lets a socket that asked for a key try again after a wrong key, and closes it after three", async () => {
@@ -382,6 +402,64 @@ describe("MCP relay", function () {
         assert.deepEqual(await sendKey(socket, wrongKey), { closed: 1008 });
         const next = await requestPairing();
         assert.equal((await sendKey(next.socket, next.key)).type, "attached");
+    });
+
+    it("pairs when the user accepts in the coding agent after comparing a code, which never works as a key", async () => {
+        await client.close();
+        const prompts = [];
+        let answer;
+        elicit = request => new Promise(resolve => {
+            prompts.push(request.params.message);
+            answer = resolve;
+        });
+        await start(["--allow-changes"], { elicitation: {} });
+        const { socket, key, messages } = await requestPairing();
+        await waitFor(() => prompts.length && messages.length === 2);
+        const { type, code } = messages[1];
+        assert.equal(type, "pairingCode");
+        assert.match(code, /^\d{4}$/);
+        assert.notEqual(code, key);
+        assert.equal(prompts.length, 1);
+        assert.match(prompts[0], new RegExp(`shows the code ${code}\\.`));
+        assert.deepEqual(await sendKey(socket, code), { type: "pairingRefused", remaining: 2 });
+        const attached = once(socket, "message");
+        answer({ action: "accept", content: {} });
+        assert.equal(JSON.parse((await attached)[0].toString()).type, "attached");
+    });
+
+    it("keeps a declined request waiting for the key, and withdraws the other prompts when it pairs", async () => {
+        await client.close();
+        const answers = [];
+        const withdrawn = [];
+        elicit = (_request, extra) => new Promise(resolve => {
+            answers.push(resolve);
+            extra.signal.addEventListener("abort", () => withdrawn.push(answers.length));
+        });
+        await start(["--allow-changes"], { elicitation: {} });
+        const declined = await requestPairing();
+        await waitFor(() => answers.length === 1 && declined.messages.length === 2);
+        answers[0]({ action: "decline" });
+        await waitFor(() => /Pairing declined in the coding agent/.test(diagnostics));
+
+        const other = await requestPairing();
+        await waitFor(() => answers.length === 2);
+        const closed = once(other.socket, "close");
+        assert.equal((await sendKey(declined.socket, declined.key)).type, "attached");
+        assert.equal((await closed)[0], 1013);
+        await waitFor(() => withdrawn.length);
+        assert.deepEqual(withdrawn, [2], "the other request's prompt is withdrawn");
+    });
+
+    it("keeps three requests waiting, closes the oldest for a newer one, and closes the rest when one pairs", async () => {
+        const oldest = await requestPairing();
+        const replaced = once(oldest.socket, "close");
+        const waiting = [await requestPairing(), await requestPairing(), await requestPairing()];
+        assert.equal((await replaced)[0], 1008);
+        assert.ok(waiting.every(request => request.socket.readyState === WebSocket.OPEN));
+
+        const closed = waiting.slice(0, 2).map(request => once(request.socket, "close"));
+        assert.equal((await sendKey(waiting[2].socket, waiting[2].key)).type, "attached");
+        assert.deepEqual((await Promise.all(closed)).map(([code]) => code), [1013, 1013]);
     });
 
     it("refuses to issue a key while an analysis is connected, or more than five a minute", async () => {
