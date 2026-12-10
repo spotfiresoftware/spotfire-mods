@@ -24,6 +24,30 @@ const { spawn } = require("node:child_process");
 const { version } = require("./package.json");
 const logger = new Console({ stdout: process.stderr, stderr: process.stderr });
 const pairingLifetime = 5 * 60 * 1000;
+/** Wrong keys a socket may try after asking for its own key, before it is closed. */
+const maxKeyTries = 3;
+/** Keys that sockets may ask for each minute, so that a web page cannot flood the terminal and the clipboard. */
+const maxKeyRequestsPerMinute = 5;
+
+/** A pairing key that is short enough to read out or type: 32 bits, and a few wrong tries end it. */
+function newPairingKey() {
+    const random = randomBytes(4).toString("hex");
+    return `${random.slice(0, 4)}-${random.slice(4)}`;
+}
+
+/**
+ * Whether a supplied pairing key is the expected one.
+ * @param {unknown} supplied
+ * @param {string | undefined} expected
+ */
+function isKey(supplied, expected) {
+    if (typeof supplied !== "string" || !expected) {
+        return false;
+    }
+    const a = Buffer.from(supplied);
+    const b = Buffer.from(expected);
+    return a.length === b.length && timingSafeEqual(a, b);
+}
 
 /** Spotfire's tools for an end-to-end test: the assistant's turn, and undoing what came through this connection. */
 const undoTools = { ask: "ask_spotfire", get: "get_undo_state", undo: "undo_to_state" };
@@ -164,9 +188,7 @@ async function main() {
             throw new Error("No TCP address for relay.");
         }
         clearTimeout(keyTimer);
-        // Short enough to read out or type: 32 bits, and a few wrong tries end it (see refusedPairings).
-        const random = randomBytes(4).toString("hex");
-        key = `${random.slice(0, 4)}-${random.slice(4)}`;
+        key = newPairingKey();
         refusedPairings = 0;
         keyExpiresAt = Date.now() + pairingLifetime;
         keyTimer = setTimeout(() => {
@@ -314,9 +336,16 @@ async function main() {
         }
         sockets.handleUpgrade(request, socket, head, client => sockets.emit("connection", client));
     });
+    /** When sockets asked for their own pairing keys in the last minute. */
+    let keyRequests = [];
+
     sockets.on("connection", socket => {
         let authenticated = false;
-        const authenticationTimer = setTimeout(() => socket.close(1008, "Pairing timed out."), 5000);
+        let authenticationTimer = setTimeout(() => socket.close(1008, "Pairing timed out."), 5000);
+        // The key this socket asked for: it pairs only this socket, and is shown only in the terminal.
+        /** @type {string | undefined} */
+        let socketKey;
+        let socketKeyTries = 0;
         socket.on("error", error => logger.error("Relay socket error:", error.message));
         socket.on("close", () => {
             clearTimeout(authenticationTimer);
@@ -345,13 +374,41 @@ async function main() {
                 socket.close(1008, "Invalid relay message.");
                 return;
             }
-            if (!authenticated) {
-                const supplied = typeof message.key === "string" ? Buffer.from(message.key) : Buffer.alloc(0);
-                const expected = key && Date.now() < keyExpiresAt ? Buffer.from(key) : Buffer.alloc(0);
-                if (message.type !== "attach" || ![1, 2].includes(message.version)
-                    || !expected.length || supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) {
+            if (!authenticated && message.type === "requestPairing" && message.version === 2 && !socketKey) {
+                if (target) {
+                    socket.close(1013, "Another analysis is connected.");
+                    return;
+                }
+                const now = Date.now();
+                keyRequests = keyRequests.filter(time => now - time < 60000);
+                if (keyRequests.length >= maxKeyRequestsPerMinute) {
+                    socket.close(1008, "Too many pairing requests. Try again in a minute.");
+                    return;
+                }
+                keyRequests.push(now);
+                socketKey = newPairingKey();
+                clearTimeout(authenticationTimer);
+                authenticationTimer = setTimeout(() => socket.close(1008, "Pairing timed out."), pairingLifetime);
+                logger.log("Spotfire asks to pair. Enter this pairing key in Spotfire: %s", socketKey);
+                void copyToClipboard(socketKey).then(copied => copied && logger.log("The pairing key is on the clipboard."));
+                socket.send(JSON.stringify({ type: "pairingRequested", expiresIn: pairingLifetime }));
+                return;
+            }
+            if (!authenticated && socketKey && message.type === "attach" && message.version === 2
+                && !isKey(message.key, socketKey)) {
+                const remaining = maxKeyTries - ++socketKeyTries;
+                if (remaining > 0) {
+                    socket.send(JSON.stringify({ type: "pairingRefused", remaining }));
+                } else {
                     socket.close(1008, "Pairing refused.");
-                    if (expected.length && ++refusedPairings >= maxRefusedPairings) {
+                }
+                return;
+            }
+            if (!authenticated) {
+                if (message.type !== "attach" || ![1, 2].includes(message.version)
+                    || !(isKey(message.key, socketKey) || isKey(message.key, Date.now() < keyExpiresAt ? key : undefined))) {
+                    socket.close(1008, "Pairing refused.");
+                    if (key && Date.now() < keyExpiresAt && ++refusedPairings >= maxRefusedPairings) {
                         key = undefined;
                         clearTimeout(keyTimer);
                         logger.log("Pairing was refused %d times: this pairing URL no longer works. %s", refusedPairings,
@@ -366,6 +423,7 @@ async function main() {
                     return;
                 }
                 key = undefined;
+                socketKey = undefined;
                 clearTimeout(keyTimer);
                 authenticated = true;
                 clearTimeout(authenticationTimer);

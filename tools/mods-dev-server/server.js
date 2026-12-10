@@ -585,7 +585,7 @@ function start(settings = {}) {
                 capabilities: {
                     developmentConnection: 1,
                     modsChanged: 1,
-                    ...(settings.mcpRelay ? { mcpRelay: 2 } : {})
+                    ...(settings.mcpRelay ? { mcpRelay: 2, mcpPairingRequest: 1 } : {})
                 }
             })
         );

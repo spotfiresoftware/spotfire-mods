@@ -153,6 +153,15 @@ the fragment on that manifest's URL, for example
 an HTTP request. A URL without the key connects the mod as before, without
 pairing.
 
+Spotfire can also pair without the key in the URL. When `/@spotfire/api/info` has `capabilities.mcpPairingRequest: 1`,
+connect Spotfire to the server's plain address, for example `http://127.0.0.1:8090/`. Spotfire opens `/mcp-relay`
+and sends `{ "type": "requestPairing", "version": 2 }`. The server then creates a key for that socket only, shows it in
+the terminal (and copies it to the clipboard), and answers `{ "type": "pairingRequested", "expiresIn": <ms> }`.
+Spotfire asks for the key and sends it as `{ "type": "attach", "version": 2, "key": "<key>" }` on the same socket.
+A wrong key gets `{ "type": "pairingRefused", "remaining": <n> }`, and the socket is closed after three. The key
+never leaves the server other than through the terminal, so a web page that asks for one cannot use it. The server
+issues at most five such keys a minute, and none while an analysis is connected (close code 1013).
+
 No manifest is required to pair. When there is none, or after the manifest
 changes, load the mod with `connect_mod` or the existing manual reload.
 Disconnecting an individual mod leaves MCP connected.

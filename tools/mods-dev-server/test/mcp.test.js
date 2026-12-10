@@ -81,6 +81,35 @@ describe("MCP relay", function () {
         return { socket, reply };
     }
 
+    /** Opens a relay socket that asks for its own pairing key, and returns the key the terminal shows. */
+    async function requestPairing() {
+        const socket = new WebSocket(`ws://${connection.host}/mcp-relay`);
+        sockets.push(socket);
+        await once(socket, "open");
+        const reply = once(socket, "message");
+        const shown = diagnostics.length;
+        socket.send(JSON.stringify({ type: "requestPairing", version: 2 }));
+        assert.equal(JSON.parse((await reply)[0].toString()).type, "pairingRequested");
+        for (let i = 0; i < 100; i++) {
+            const match = /Enter this pairing key in Spotfire: ([a-f0-9]{4}-[a-f0-9]{4})/.exec(diagnostics.slice(shown));
+            if (match) {
+                return { socket, key: match[1] };
+            }
+            await new Promise(resolve => setTimeout(resolve, 10));
+        }
+        throw new Error("Relay did not show a pairing key.");
+    }
+
+    /** Sends a key on a socket and returns the relay's reply, or the close code. */
+    async function sendKey(socket, key) {
+        const reply = Promise.race([
+            once(socket, "message").then(([data]) => JSON.parse(data.toString())),
+            once(socket, "close").then(([code]) => ({ closed: code }))
+        ]);
+        socket.send(JSON.stringify({ type: "attach", version: 2, key }));
+        return reply;
+    }
+
     async function nextPairingUrl(previous) {
         for (let i = 0; i < 100; i++) {
             const matches = [...diagnostics.matchAll(/Connect Spotfire to (http:\/\/127\.0\.0\.1:\d+\/#[a-f0-9]{4}-[a-f0-9]{4})/g)];
@@ -96,7 +125,7 @@ describe("MCP relay", function () {
 
     it("discovers capabilities and attaches with a generation", async () => {
         const info = await (await fetch(new URL("/@spotfire/api/info", connection))).json();
-        assert.deepEqual(info.capabilities, { developmentConnection: 1, modsChanged: 1, mcpRelay: 2 });
+        assert.deepEqual(info.capabilities, { developmentConnection: 1, modsChanged: 1, mcpRelay: 2, mcpPairingRequest: 1 });
         const { socket, reply } = await attach(undefined, 2);
         const attached = JSON.parse((await reply)[0].toString());
         assert.deepEqual(Object.keys(attached).sort(), ["generation", "type", "version"]);
@@ -320,6 +349,10 @@ describe("MCP relay", function () {
             socket.send(JSON.stringify({ type: "attach", version: 1, key: wrongKey }));
             assert.equal((await closed)[0], 1008);
         }
+        // The relay logs this after it has closed the socket.
+        for (let i = 0; i < 100 && !/refused 5 times/.test(diagnostics); i++) {
+            await new Promise(resolve => setTimeout(resolve, 10));
+        }
         assert.match(diagnostics, /refused 5 times: this pairing URL no longer works/);
         const socket = new WebSocket(`ws://${connection.host}/mcp-relay`);
         sockets.push(socket);
@@ -327,6 +360,49 @@ describe("MCP relay", function () {
         const closed = once(socket, "close");
         socket.send(JSON.stringify({ type: "attach", version: 1, key }));
         assert.equal((await closed)[0], 1008, "the right key no longer pairs");
+    });
+
+    it("pairs with a key that a socket asks for, and only that socket", async () => {
+        const { socket, key } = await requestPairing();
+        assert.notEqual(key, connection.hash.slice(1));
+        const other = new WebSocket(`ws://${connection.host}/mcp-relay`);
+        sockets.push(other);
+        await once(other, "open");
+        assert.deepEqual(await sendKey(other, key), { closed: 1008 });
+        const attached = await sendKey(socket, key);
+        assert.equal(attached.type, "attached");
+        assert.equal(typeof attached.generation, "string");
+    });
+
+    it("lets a socket that asked for a key try again after a wrong key, and closes it after three", async () => {
+        const { socket, key } = await requestPairing();
+        const wrongKey = (key[0] === "0" ? "1" : "0") + key.slice(1);
+        assert.deepEqual(await sendKey(socket, wrongKey), { type: "pairingRefused", remaining: 2 });
+        assert.deepEqual(await sendKey(socket, wrongKey), { type: "pairingRefused", remaining: 1 });
+        assert.deepEqual(await sendKey(socket, wrongKey), { closed: 1008 });
+        const next = await requestPairing();
+        assert.equal((await sendKey(next.socket, next.key)).type, "attached");
+    });
+
+    it("refuses to issue a key while an analysis is connected, or more than five a minute", async () => {
+        for (let i = 0; i < 5; i++) {
+            await requestPairing();
+        }
+        const flooding = new WebSocket(`ws://${connection.host}/mcp-relay`);
+        sockets.push(flooding);
+        await once(flooding, "open");
+        const refused = once(flooding, "close");
+        flooding.send(JSON.stringify({ type: "requestPairing", version: 2 }));
+        assert.equal((await refused)[0], 1008);
+
+        const { reply } = await attach(undefined, 2);
+        assert.equal(JSON.parse((await reply)[0].toString()).type, "attached");
+        const second = new WebSocket(`ws://${connection.host}/mcp-relay`);
+        sockets.push(second);
+        await once(second, "open");
+        const busy = once(second, "close");
+        second.send(JSON.stringify({ type: "requestPairing", version: 2 }));
+        assert.equal((await busy)[0], 1013);
     });
 
     it("pairs with the URL key from changing browser origins without origin configuration", async () => {
