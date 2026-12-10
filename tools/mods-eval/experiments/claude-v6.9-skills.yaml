@@ -1,0 +1,60 @@
+# claude-v6.9-skills: can the four project skills live only in the installed SDK, so they update with it without
+# `npx mods-sdk coding-agent update`? Two variants of v6.8 on the 6 brd-v1 tasks, 2 trials each, Claude Code:
+# - insight-skills-v6.9a-skill-pointers-2026-12-10: each skill in .claude/skills keeps its name and description and
+#   points to its full text in node_modules/@spotfire/mods-sdk/knowledge/coding-agent/skills/;
+# - insight-skills-v6.9b-no-local-skills-2026-12-10: no .claude/skills at all; the instructions name each skill's file
+#   in the SDK and when to read it.
+# Baseline: claude-v6.8-20261209 (same tasks and settings, skills copied into the project; snapshots since rebuilt with
+# the v6.8 SDK and Erik's dev server, checked in claude-devserver-check-20261209).
+#   SPOTFIRE_PID=<pid> scripts/run-claude.sh experiments/claude-v6.9-skills.yaml claude-v6.9-skills-<date> #       insight-skills-v6.9a-skill-pointers-2026-12-10
+#
+# A variant supports keeping the skills' text only in the SDK when (set before the run, 10 Dec), against v6.8
+# (11/12 passed; spotfire-mod-design read in 12/12 runs, spotfire-pages-and-charts in 9/12; marking 12/12; facts 11/12):
+#   1. pass rate at least 10/12;
+#   2. the full text of spotfire-mod-design (the SDK's SKILL.md, not a pointer) read in at least 11/12 runs, and of
+#      spotfire-pages-and-charts in at least 7/12;
+#   3. every visualization added gets a marking in at least 10/12 (node scripts/check-marking.mjs);
+#   4. every business fact asked in at least 11/12;
+#   5. cost and API lookups per run within 20 % of v6.8 ($0.98 agent, 3.8 lookups).
+# Reading: 6.9b meeting all five supports moving the skills out of the project entirely; only 6.9a, pointer skills;
+# neither, keep the copies.
+name: claude-v6.9-skills
+tasks:
+  # brd-v1 dev
+  - ../tasks/brd-v1/brd-field-trend-grain.yaml
+  - ../tasks/brd-v1/brd-operator-two-tables.yaml
+  - ../tasks/brd-v1/brd-asset-review.yaml
+  - ../tasks/brd-v1/brd-underperformers.yaml
+  # held out
+  - ../tasks/brd-v1/brd-field-decline.yaml
+  - ../tasks/brd-v1/brd-deal-net-volume.yaml
+variants:
+  - name: insight-skills-v6.9a-skill-pointers-2026-12-10
+    dir: ../variants/insight-skills-v6.9a-skill-pointers-2026-12-10
+    include: [AGENTS.md, CLAUDE.md, .claude]
+    remove: [docs]
+    sdkKnowledge: docs
+  - name: insight-skills-v6.9b-no-local-skills-2026-12-10
+    dir: ../variants/insight-skills-v6.9b-no-local-skills-2026-12-10
+    include: [AGENTS.md, CLAUDE.md]
+    remove: [docs, .claude/skills]
+    sdkKnowledge: docs
+agent:
+  adapter: claude-code
+  model: claude-sonnet-5-5
+  reasoningEffort: medium
+  disallowedTools: [WebSearch, WebFetch, AskUserQuestion]
+  settingsFile: claude-settings.json
+keepMods: all
+judge:
+  model: claude-opus-5-5
+  votes: 3
+spotfire:
+  fixture: ../fixtures/ads
+proxyPort: 9334
+devServer:
+  relay: true
+spotfireServer: session
+user:
+  restartsUnasked: false
+trials: 2
