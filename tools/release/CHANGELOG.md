@@ -1,5 +1,14 @@
 # Changelog: Spotfire mods coding agent test releases
 
+## test9 (December 2026): same package versions as test1
+
+test8 with two development-server changes:
+
+- **Port 8090 by default** (in a rebuilt test8 too): `npm run dev` serves on `http://127.0.0.1:8090/` when it is free.
+- **Which coding agents can confirm a pairing:** `npm run dev:status` lists the attached coding agents and whether
+  each can confirm a pairing with a code (MCP elicitation). The terminal says it when an agent attaches, and when
+  Spotfire asks to pair and no attached agent can confirm, so you know to type the key instead.
+
 ## test8 (December 2026): same package versions as test1
 
 Install into the same `mods-test` folder and upgrade projects as TESTING.md says. The agent's knowledge is v6.8, as in
