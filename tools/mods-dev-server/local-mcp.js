@@ -610,6 +610,11 @@ async function command(root, name) {
         console.log(`  Process:  ${reply.devPid}`);
         console.log(`  Server:   ${reply.url}`);
         console.log(`  Spotfire: ${reply.spotfire}`);
+        if (Array.isArray(reply.agents)) {
+            console.log(`  Coding agents: ${reply.agents.length === 0 ? "none attached"
+                : reply.agents.map(agent => `${agent.name} (${agent.confirmsPairing
+                    ? "can confirm a pairing with a code" : "can't confirm a pairing: type the key from this terminal"})`).join("; ")}`);
+        }
     } else if (name === "pair") {
         console.log(`Connect Spotfire to ${reply.pairingUrl}`);
         console.log(pairingHowTo);

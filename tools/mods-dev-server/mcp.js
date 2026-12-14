@@ -297,7 +297,14 @@ async function main() {
                 ...base, spotfire: target ? "connected"
                     : key && Date.now() < keyExpiresAt
                         ? `not connected; pairing URL valid for ${minutes} more minute${minutes === 1 ? "" : "s"}`
-                        : "not connected; pairing URL expired (run `npm run dev:pair` for a new one)"
+                        : "not connected; pairing URL expired (run `npm run dev:pair` for a new one)",
+                agents: [...clients].map(client => {
+                    const info = client.getClientVersion();
+                    return {
+                        name: info ? `${info.name} ${info.version}` : "(not initialized)",
+                        confirmsPairing: Boolean(client.getClientCapabilities()?.elicitation)
+                    };
+                })
             };
         }
         if (command === "pair") {
@@ -534,6 +541,9 @@ async function main() {
                         askToConfirm(host);
                     }
                 }
+                if (![...clients].some(host => host.getClientCapabilities()?.elicitation)) {
+                    logger.log("No attached coding agent can confirm a pairing with a code (MCP elicitation): enter the key in Spotfire.");
+                }
                 return;
             }
             if (!authenticated && socketKey && message.type === "attach" && message.version === 2
@@ -618,8 +628,12 @@ async function main() {
         };
         mcp.onerror = error => logger.error("MCP transport error:", error.message);
         mcp.oninitialized = () => {
+            const info = mcp.getClientVersion();
+            const confirms = Boolean(mcp.getClientCapabilities()?.elicitation);
+            logger.log("MCP client %s: %s.", info ? `${info.name} ${info.version}` : "(unnamed)",
+                confirms ? "it can confirm a pairing with a code" : "it can't confirm a pairing (no MCP elicitation)");
             // An agent that connects while Spotfire waits can still confirm the pairing.
-            if (mcp.getClientCapabilities()?.elicitation) {
+            if (confirms) {
                 for (const askToConfirm of pairingRequests.values()) {
                     askToConfirm(mcp);
                 }
