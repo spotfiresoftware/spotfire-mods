@@ -247,6 +247,43 @@ describe("development MCP connection", function () {
         await connect();
     });
 
+    it("serves on the preferred port when it is free, and on another when it is taken", async () => {
+        const probe = net.createServer();
+        await new Promise(resolve => probe.listen(0, "127.0.0.1", resolve));
+        const preferred = probe.address().port;
+        await new Promise(resolve => probe.close(resolve));
+        const serve = async project => {
+            await fs.mkdir(project, { recursive: true });
+            const child = spawn(process.execPath, [path.resolve("mcp.js"), "--dev", "--root", project], {
+                env: { ...env, SPOTFIRE_MODS_DEV_PORT: String(preferred) }, stdio: ["ignore", "ignore", "pipe", "ipc"]
+            });
+            let output = "";
+            const url = await new Promise((resolve, reject) => {
+                child.stderr.on("data", chunk => {
+                    output += chunk;
+                    const match = /Connect Spotfire to (http:\/\/127\.0\.0\.1:\d+\/)#/.exec(output);
+                    if (match) {
+                        resolve(new URL(match[1]));
+                    }
+                });
+                child.once("exit", code => reject(new Error(`Development server exited ${code}: ${output}`)));
+            });
+            return { child, url };
+        };
+        const first = await serve(path.join(temp, "preferred-a"));
+        try {
+            assert.equal(Number(first.url.port), preferred);
+            const second = await serve(path.join(temp, "preferred-b"));
+            try {
+                assert.notEqual(Number(second.url.port), preferred);
+            } finally {
+                await stopServer(second.child);
+            }
+        } finally {
+            await stopServer(first.child);
+        }
+    });
+
     it("treats state whose PID now belongs to another process as stale", async () => {
         const project = path.join(temp, "reused-pid");
         await fs.mkdir(project);

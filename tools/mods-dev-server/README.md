@@ -65,7 +65,7 @@ For an AI-plugin starter project, run `npm run dev`. It starts the watchers and 
 
 **End-to-end tests with `ask_spotfire`.** When Spotfire can undo what came through the relay (its `get_undo_state` and `undo_to_state` tools), `ask_spotfire`, which sends a request to Spotfire's assistant, is offered by default as a test. The server notes the analysis's undo state, runs the assistant's turn and leaves its changes for the agent to inspect with the read-only tools. The test ends when the agent calls the server's `end_test` tool, when the next `ask_spotfire` starts, after `--test-minutes` (10 by default), when the agent's MCP client disconnects or when the server stops; then the changes are undone. While a test is open the terminal reminds you that the analysis has test changes: if you edit the analysis meanwhile, Spotfire refuses to undo them, so your edits are never lost, and the terminal says so. Press K in the terminal to keep the changes of the open test. What undo can't take back, such as a saved skill or reloaded data, is listed to the agent and in the terminal. With `--allow-changes`, `ask_spotfire` keeps its changes and isn't a test. A Spotfire without the undo tools offers `ask_spotfire` only with `--allow-changes`.
 
-Each project has its own development server, on a free port. To find it from any terminal in the project:
+Each project has its own development server, on port 8090 when it's free and on a free port otherwise. To find it from any terminal in the project:
 
 | Command | Does |
 | --- | --- |
@@ -109,7 +109,9 @@ Start the server and paste its private pairing URL into Spotfire; no Spotfire
 browser origin or Analyst port configuration is required. The fresh URL key
 is required to attach, and Spotfire still checks document permissions.
 
-With `--dev`, the operating system selects a free port by default and the terminal prints it.
+With `--dev`, the server uses port 8090, the address Spotfire's connect page offers, when it is free; when another
+project's server has it, the operating system selects a free port. The terminal prints the port either way.
+`SPOTFIRE_MODS_DEV_PORT` sets another preferred port.
 The original stdio server defaults to port 8090. An explicit `--port` fails if busy;
 `--timeout` defaults to 120000 milliseconds. For an
 additional restriction, `--origin <exact Spotfire browser origin>` remains

@@ -2,8 +2,8 @@
 
 ## test8 (December 2026): same package versions as test1
 
-Install into the same `mods-test` folder and upgrade projects as TESTING.md says. The agent's instructions and
-knowledge are unchanged from test7 (v6.8). New pairing needs Spotfire built from `dev/TS-89218-connect-several-mods`;
+Install into the same `mods-test` folder and upgrade projects as TESTING.md says. The agent's knowledge is v6.8, as in
+test7, apart from the port line. New pairing needs Spotfire built from `dev/TS-89218-connect-several-mods`;
 with an older build everything works as in test7.
 
 - **Pair without typing the key** (development server, Erik Brandin): connect Spotfire to the server's plain address.
@@ -15,6 +15,9 @@ with an older build everything works as in test7.
   development server's menu in Spotfire.
 - The server issues at most five requested keys a minute, none while an analysis is connected; at most three pairing
   requests wait at a time, and a wrong key is refused after three tries.
+- **Port 8090 by default:** `npm run dev` serves on `http://127.0.0.1:8090/`, the address Spotfire's connect page
+  offers, when it is free, and on another free port when another project's server has it (before: always a random
+  port).
 - Spotfire (same branch): connects several mods from one server and follows its mod list; reconnecting replaces mods
   without the "Confirm new version" prompt; the relay status bar is gone (pair and unpair from the server's menu).
 

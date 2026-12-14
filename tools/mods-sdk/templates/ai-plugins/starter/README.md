@@ -36,7 +36,7 @@ The project is set up for an AI coding agent, such as GitHub Copilot in agent mo
 
 The agent always verifies its code with `tsc` and `npm run build` (Level 1). To see your analysis and to run the code in Spotfire (Level 2–3), it uses the Spotfire MCP server:
 
-The development server and its MCP relay are local to this project: each project runs its own, on a free port it picks itself. Development servers or relays already running for other projects, on any port, don't count; this project needs its own.
+The development server and its MCP relay are local to this project: each project runs its own, on port 8090 when it is free and on another free port otherwise. Development servers or relays already running for other projects, on any port, don't count; this project needs its own.
 
 1. The agent starts `npm run dev` from the project folder when it needs Spotfire, in a background terminal; you can also run it yourself in a terminal in the project folder. `npm run dev:status` tells you whether it is running.
 2. In Spotfire, with the analysis open: **Tools > Development > Mods development**, paste the private connection URL printed in that terminal into **Development server URL** and click **Connect**; `npm run dev` also puts it on the clipboard. Keep the URL and its key private. If it has expired or you can't find the terminal, `npm run dev:pair` prints a new one.

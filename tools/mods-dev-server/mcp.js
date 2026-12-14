@@ -129,7 +129,10 @@ async function main() {
         localMcp.attach(values.root);
         return;
     }
-    const port = Number(values.port ?? (values.dev ? "0" : "8090"));
+    // npm run dev prefers 8090, the address Spotfire's connect page offers, and takes a free port when another
+    // project's server has it. An explicit --port fails if busy. SPOTFIRE_MODS_DEV_PORT changes the preferred port.
+    const port = Number(values.port ?? (values.dev ? process.env.SPOTFIRE_MODS_DEV_PORT || "8090" : "8090"));
+    const retryPort = values.dev === true && values.port === undefined;
     const timeout = Number(values.timeout);
     if (!Number.isInteger(port) || port < 0 || port > 65535
         || !Number.isInteger(timeout) || timeout < 1 || timeout > 600000) {
@@ -146,7 +149,7 @@ async function main() {
     }
     const http = devServer.start({
         root: values.root, port, host: "127.0.0.1", open: false,
-        retryPort: false, logger, mcpRelay: true, ignoreNodeModules: values.dev
+        retryPort, logger, mcpRelay: true, ignoreNodeModules: values.dev
     });
     const sockets = new WebSocketServer({ noServer: true, maxPayload: 8 * 1024 * 1024 });
     /** @type {import("ws").WebSocket | undefined} */
@@ -932,7 +935,15 @@ async function main() {
     try {
         await new Promise((resolve, reject) => {
             http.once("listening", resolve);
-            http.once("error", reject);
+            // With retryPort, the server moves to a free port when its port is taken; that error isn't the end.
+            const failed = (/** @type {NodeJS.ErrnoException} */ error) => {
+                if (retryPort && error.code === "EADDRINUSE") {
+                    http.once("error", failed);
+                } else {
+                    reject(error);
+                }
+            };
+            http.once("error", failed);
         });
         if (values.dev) {
             const address = http.address();

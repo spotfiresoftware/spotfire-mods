@@ -19,7 +19,8 @@ parts to build and say which docs to read. Load the one for the topic before wri
 
 The user's data is in the analysis they have open in Spotfire: look at it before you ask about it. At the start of a
 request that builds or changes what the mod does, **before the BRD**, connect to Spotfire. The development server and
-its MCP relay are local to this project; each project runs its own, on a free port it picks itself. Other Spotfire
+its MCP relay are local to this project; each project runs its own, on port 8090 when it is free and on another free
+port otherwise (`npm run dev:status` says which). Other Spotfire
 development servers or relays on the machine, on any port, belong to other projects: never reuse, stop or connect to
 them. Reach Spotfire only through the `spotfire` MCP server, never from a shell (don't run `mcp.js --attach` or write a
 client for the relay): its tools change the user's analysis, and the user approves them in the coding client.

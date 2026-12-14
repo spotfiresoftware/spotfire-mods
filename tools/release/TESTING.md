@@ -62,7 +62,8 @@ A mod project made without this release: from `mods-test`, `npx mods-sdk coding-
    Spotfire: **Tools > Development > Mods development**, paste the URL into **Development server URL**, click
    **Connect**, and tell the agent it's connected.
    - **Or pair without the key** (Spotfire from `dev/TS-89218-connect-several-mods`): put only the address,
-     `http://127.0.0.1:<port>/`, into **Development server URL** and click **Connect**. Spotfire asks the development
+     `http://127.0.0.1:8090/` (the server uses 8090 unless another project's server has it; `npm run dev:status`
+     says), into **Development server URL** and click **Connect**. Spotfire asks the development
      server to pair and shows a four-digit code. If your coding client supports MCP elicitation (VS Code does), it
      asks you to accept the pairing and shows the same code: compare them and accept. Otherwise, or if you decline,
      click **Manual pairing** in Spotfire and type the key the `npm run dev` terminal shows.
