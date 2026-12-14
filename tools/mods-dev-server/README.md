@@ -173,15 +173,19 @@ they accept, so the server never accepts it as a key.
 
 Some agent hosts, such as VS Code's agent sessions, show an elicitation only while one of the server's tool calls runs,
 and decline one that arrives between calls without showing it. So until Spotfire is paired, the server offers
-`wait_for_spotfire` (`seconds`, default 300, at most 600). If no pairing request is waiting, the first call returns at
-once with the pairing steps for the agent to show the user, since agents don't always give them and a prompt is the
-wrong place for them. They name the plain address, and a URL with a key in case Spotfire shows no code (an older
-Spotfire); for an agent whose client has no elicitation, only the URL with a key.
-A call within ten minutes of that, or while a request is waiting, waits. While it waits, the server asks for the
+`wait_for_spotfire` (`seconds`, default 300, at most 600). If no pairing request is waiting, the call first shows the
+user the pairing steps in a prompt, since agents don't always give them: tested agents put steps meant for the user in
+their hidden reasoning right before calling it. The prompt names the plain address, and a URL with a key in case
+Spotfire shows no code (an older Spotfire). Its message says what the host's buttons do: accepting keeps waiting,
+declining ends the call. A pairing request withdraws it; the server pings each agent that can confirm pairings when it
+connects, so that no prompt is request id 0, whose cancellation the MCP SDK ignores. An agent whose client has no
+elicitation gets the steps, with the URL with a key, as the result of its first call instead, and is told to write them
+in its message and call again; a call within ten minutes of that, or while a request is waiting, waits.
+While it waits, the server asks for the
 confirmation inside that call instead of unprompted, also after an earlier prompt was declined, and withdraws an
 unanswered unprompted prompt so the user is asked once. The time limit stops while that prompt is open, so the user can
 take their time to compare the codes; it runs on with the time left if Spotfire withdraws the request. The call
-returns when Spotfire pairs by any means, when the user declines that prompt, or when the time is up. An agent that
+returns when Spotfire pairs by any means, when the user declines a prompt, or when the time is up. An agent that
 doesn't call it is asked as before.
 
 A request waits until the user answers it or Spotfire closes the socket. At most three wait at a time: a new one closes

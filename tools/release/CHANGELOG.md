@@ -1,5 +1,13 @@
 # Changelog: Spotfire mods coding agent test releases
 
+## test14 (December 2026): same package versions as test1
+
+test13 with one change: in tests of test12 and test13 the agent put the pairing steps only in its hidden reasoning, so
+`wait_for_spotfire` shows them again in a prompt while it waits, as test11 did. The prompt says that **Accept** keeps
+waiting and **Decline** stops, and it is withdrawn when Spotfire asks to pair, which now works: the server pings the
+agent first, since a withdrawn first request stayed on screen. The agent calls `wait_for_spotfire` instead of giving
+the URL; a coding client that can't show prompts still gets the steps, with the URL and its key, as text.
+
 ## test13 (December 2026): same package versions as test1
 
 test12 with one change: `wait_for_spotfire` and the agent's instructions tell the agent to write the pairing steps in

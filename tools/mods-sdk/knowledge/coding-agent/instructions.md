@@ -53,11 +53,11 @@ client for the relay): its tools change the user's analysis, and the user approv
    docs or write code meanwhile.
 
    **If the `spotfire` server offers `wait_for_spotfire`** (it does before Spotfire is paired), call it instead of
-   giving the URL yourself. It returns the pairing steps: write them word for word in the text of your next message
-   (the user sees neither tool results nor your reasoning), and call it again in that same message instead of ending
-   your turn. While it waits, your coding client can ask the user to accept the pairing when the code matches
-   the one Spotfire shows. When it returns that Spotfire is connected, go on with step 3. When it returns anything
-   else, end your turn and wait for the user.
+   giving the URL yourself and instead of ending your turn. While it waits, your coding client shows the user the
+   pairing steps and then asks them to accept the pairing when the code matches the one Spotfire shows. If it returns
+   pairing steps instead, write them word for word in the text of your next message (the user sees neither tool
+   results nor your reasoning), and call it again in that same message. When it returns that Spotfire is connected, go
+   on with step 3. When it returns anything else, end your turn and wait for the user.
 3. **Find the Spotfire tools.** The coding client runs the project's `spotfire` MCP server (`.mcp.json`); it attaches
    to this project's development server by itself whenever that runs, and Spotfire's tools appear once Spotfire is
    paired. They include `connect_mod` and `run_verification`; if you don't see them, search your available tools for

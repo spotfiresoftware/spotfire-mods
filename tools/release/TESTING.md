@@ -65,7 +65,8 @@ A mod project made without this release: from `mods-test`, `npx mods-sdk coding-
      `http://127.0.0.1:8090/` (the server uses 8090 unless another project's server has it; `npm run dev:status`
      says), into **Development server URL** and click **Connect**. Spotfire asks the development
      server to pair and shows a four-digit code. While the agent waits for the pairing (it calls `wait_for_spotfire`,
-     which first gives it these steps to show you), your coding client asks you to accept it and shows the same code:
+     which shows you these steps in a prompt; **Accept** there keeps waiting), your coding client asks you to accept
+     the pairing and shows the same code:
      compare them and
      accept, and the agent carries on. Otherwise, or if you decline,
      click **Manual pairing** in Spotfire and type the key the `npm run dev` terminal shows.

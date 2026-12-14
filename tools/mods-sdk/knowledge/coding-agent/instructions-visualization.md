@@ -26,10 +26,10 @@ action mod, so you can see the user's data before you ask about it:
    connected, or to go on without Spotfire. Show the URL with its key in every message that asks the user to pair (that
    is how they pair), but keep it out of files and commits; keep the server running while you wait. Run `npm run dev`
    and `npm run dev:pair` yourself; never ask the user to run them when you can. End your turn and wait; don't write
-   the BRD or code meanwhile. If the `spotfire` server offers `wait_for_spotfire`, call it instead of giving the URL:
-   write the pairing steps it returns word for word in your message text (the user sees neither tool results nor your
-   reasoning) and call it again in that message instead of ending your turn (your coding client may
-   then ask the user to accept the code Spotfire shows); go on when it returns that Spotfire is connected, else end your
+   the BRD or code meanwhile. If the `spotfire` server offers `wait_for_spotfire`, call it instead of giving the URL and
+   instead of ending your turn: your coding client then shows the user the pairing steps and the code to accept. If it
+   returns pairing steps instead, write them word for word in your message text (the user sees neither tool results
+   nor your reasoning) and call it again in that message; go on when it returns that Spotfire is connected, else end your
    turn. A fix that verifies in Spotfire connects the same way: start the server again if it
    stopped, and give the URL with its key, never just the commands.
 3. Spotfire's tools come from the project's `spotfire` MCP server (`.mcp.json`) once paired; if they are missing

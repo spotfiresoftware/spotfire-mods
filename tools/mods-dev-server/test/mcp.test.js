@@ -453,11 +453,17 @@ describe("MCP relay", function () {
         assert.deepEqual(withdrawn, [2], "the other request's prompt is withdrawn");
     });
 
-    /** A host like VS Code's agent sessions: it shows a prompt only while one of the server's tool calls runs. */
+    /**
+     * A host like VS Code's agent sessions: it shows a prompt only while one of the server's tool calls runs. The user
+     * leaves the pairing steps open and accepts the code.
+     */
     function promptsOnlyInCalls() {
-        const state = { inCall: false, prompts: [], unpromptedWithdrawn: 0, answerUnprompted: undefined };
+        const state = { inCall: false, prompts: [], unpromptedWithdrawn: 0, stepsWithdrawn: 0, answerUnprompted: undefined };
         elicit = (request, extra) => {
             state.prompts.push({ inCall: state.inCall, message: request.params.message });
+            if (state.inCall && isSteps(request)) {
+                return new Promise(() => extra.signal.addEventListener("abort", () => state.stepsWithdrawn++));
+            }
             if (state.inCall) {
                 return Promise.resolve({ action: "accept", content: {} });
             }
@@ -467,6 +473,10 @@ describe("MCP relay", function () {
             return new Promise(() => extra.signal.addEventListener("abort", () => state.unpromptedWithdrawn++));
         };
         return state;
+    }
+
+    function isSteps(request) {
+        return /Tools > Development > Mods development/.test(request.params.message);
     }
 
     /** @param {number} [seconds] */
@@ -498,21 +508,37 @@ describe("MCP relay", function () {
         assert.match(await waitForSpotfire(state), /Spotfire is connected/, "answers at once once paired");
     });
 
-    it("gives the pairing steps without a prompt, then waits and asks for the code inside the call", async () => {
+    it("shows the pairing steps in a waiting call, then replaces them with the code when Spotfire asks to pair", async () => {
         await client.close();
         const state = promptsOnlyInCalls();
         await start(["--allow-changes"], { elicitation: {} });
-        const steps = await waitForSpotfire(state);
-        assert.match(steps, /Write these steps to the user as they are, in the text of your next message.*call wait_for_spotfire again/);
-        assert.ok(steps.includes(`\`http://${connection.host}/\` into **Development server URL**`), steps);
-        assert.match(steps, /accept it if the codes match\. If Spotfire shows no code, connect to `http:\/\/[^`]+\/#[a-f0-9]{4}-[a-f0-9]{4}` instead\./);
         const waiting = waitForSpotfire(state);
-        await new Promise(resolve => setTimeout(resolve, 100));
+        await waitFor(() => state.prompts.length === 1);
+        const steps = state.prompts[0].message;
+        assert.ok(steps.includes(`put http://${connection.host}/ into Development server URL`), steps);
+        assert.match(steps, /If Spotfire shows no code, connect to http:\/\/[^ ]+\/#[a-f0-9]{4}-[a-f0-9]{4} instead\./);
+        assert.match(steps, /Accept keeps waiting for Spotfire; Decline stops waiting\.$/);
         const { messages } = await requestPairing();
         assert.match(await waiting, /Spotfire is connected/);
-        assert.deepEqual(state.prompts.map(prompt => prompt.inCall), [true], "only the code is a prompt");
-        assert.match(state.prompts[0].message, /shows the code \d{4}\./);
+        assert.deepEqual(state.prompts.map(prompt => prompt.inCall), [true, true], "asked only inside the call");
+        assert.match(state.prompts[1].message, /shows the code \d{4}\./);
+        // The relay pings first, so the steps are not request id 0, whose cancellation the MCP SDK ignores.
+        assert.equal(state.stepsWithdrawn, 1, "the code prompt replaces the steps");
         assert.equal(messages.at(-1).type, "attached");
+    });
+
+    it("ends wait_for_spotfire when the user declines the pairing steps", async () => {
+        await client.close();
+        const prompts = [];
+        elicit = request => {
+            prompts.push(request.params.message);
+            return Promise.resolve({ action: "decline" });
+        };
+        await start(["--allow-changes"], { elicitation: {} });
+        const result = await client.callTool({ name: "wait_for_spotfire", arguments: { seconds: 30 } });
+        assert.match(result.content[0].text, /stopped waiting in the pairing steps/);
+        assert.equal(prompts.length, 1);
+        assert.ok(isSteps({ params: { message: prompts[0] } }));
     });
 
     it("gives an agent that can't confirm a pairing steps with a URL whose key pairs", async () => {
@@ -531,14 +557,10 @@ describe("MCP relay", function () {
         await client.close();
         const state = promptsOnlyInCalls();
         await start(["--allow-changes"], { elicitation: {} });
-        // The MCP SDK ignores a cancellation of request id 0, so the first prompt is not the one checked.
-        const first = await requestPairing();
-        await waitFor(() => state.prompts.length === 1);
-        first.socket.close();
         await requestPairing();
-        await waitFor(() => state.prompts.length === 2);
+        await waitFor(() => state.prompts.length === 1);
         assert.match(await waitForSpotfire(state), /Spotfire is connected/);
-        assert.deepEqual(state.prompts.map(prompt => prompt.inCall), [false, false, true]);
+        assert.deepEqual(state.prompts.map(prompt => prompt.inCall), [false, true]);
         await waitFor(() => state.unpromptedWithdrawn === 1);
     });
 
@@ -599,10 +621,8 @@ describe("MCP relay", function () {
 
     it("tells an agent waiting in wait_for_spotfire when the user declines its prompt", async () => {
         await client.close();
-        elicit = () => Promise.resolve({ action: "decline" });
+        elicit = request => isSteps(request) ? new Promise(() => {}) : Promise.resolve({ action: "decline" });
         await start(["--allow-changes"], { elicitation: {} });
-        assert.match((await client.callTool({ name: "wait_for_spotfire", arguments: { seconds: 30 } })).content[0].text,
-            /these steps/);
         const waiting = client.callTool({ name: "wait_for_spotfire", arguments: { seconds: 30 } });
         await new Promise(resolve => setTimeout(resolve, 100));
         await requestPairing();
