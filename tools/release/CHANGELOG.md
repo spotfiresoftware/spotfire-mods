@@ -1,10 +1,17 @@
 # Changelog: Spotfire mods coding agent test releases
 
-## test11 (December 2026): same package versions as test1
+## test12 (December 2026): same package versions as test1
 
-test10 with one change: while the agent waits in `wait_for_spotfire`, your coding client shows the pairing steps with
-the server's address in a prompt, since an agent may call it without giving them. When Spotfire asks to pair, that
-prompt becomes the one that asks you to accept the code. Closing the steps prompt ends the wait.
+test10 with these changes (test11 was an intermediate build):
+
+- **The agent gets the pairing steps from the development server.** When the `spotfire` server offers
+  `wait_for_spotfire`, the agent calls it instead of giving the URL itself. The first call returns the steps with the
+  plain address `http://127.0.0.1:8090/`, and the agent shows them in its message. The next call waits, and the only
+  prompt in your coding client is the one that asks you to accept the code Spotfire shows. If Spotfire shows no code
+  (an older build), the steps also give the URL with its key. A coding client that can't show that prompt gets steps
+  with only the URL and its key.
+- **No time limit while you compare the codes:** the wait's time limit stops while that prompt is open, so the call no
+  longer ends, withdrawing the prompt, before you answer.
 
 ## test10 (December 2026): same package versions as test1
 

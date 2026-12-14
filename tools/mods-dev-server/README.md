@@ -173,13 +173,16 @@ they accept, so the server never accepts it as a key.
 
 Some agent hosts, such as VS Code's agent sessions, show an elicitation only while one of the server's tool calls runs,
 and decline one that arrives between calls without showing it. So until Spotfire is paired, the server offers
-`wait_for_spotfire` (`seconds`, default 300, at most 600): the agent calls it after giving the user the pairing steps.
-While it runs, the server asks for the confirmation inside that call instead of unprompted, also after an earlier
-prompt was declined, and withdraws an unanswered unprompted prompt so the user is asked once. If no pairing request is
-waiting when the call starts, the server first shows the pairing steps with its address in a prompt, since agents
-don't always give them; a pairing request replaces that prompt with the confirmation. Accepting the steps prompt keeps
-waiting. The call returns when Spotfire pairs by any means, when the user declines the confirmation or closes the steps,
-or when the time is up. An agent that doesn't call it is asked as before.
+`wait_for_spotfire` (`seconds`, default 300, at most 600). If no pairing request is waiting, the first call returns at
+once with the pairing steps for the agent to show the user, since agents don't always give them and a prompt is the
+wrong place for them. They name the plain address, and a URL with a key in case Spotfire shows no code (an older
+Spotfire); for an agent whose client has no elicitation, only the URL with a key.
+A call within ten minutes of that, or while a request is waiting, waits. While it waits, the server asks for the
+confirmation inside that call instead of unprompted, also after an earlier prompt was declined, and withdraws an
+unanswered unprompted prompt so the user is asked once. The time limit stops while that prompt is open, so the user can
+take their time to compare the codes; it runs on with the time left if Spotfire withdraws the request. The call
+returns when Spotfire pairs by any means, when the user declines that prompt, or when the time is up. An agent that
+doesn't call it is asked as before.
 
 A request waits until the user answers it or Spotfire closes the socket. At most three wait at a time: a new one closes
 the oldest (close code 1008), and pairing closes the rest (close code 1013).
