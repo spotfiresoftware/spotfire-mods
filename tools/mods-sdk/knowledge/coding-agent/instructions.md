@@ -40,11 +40,6 @@ client for the relay): its tools change the user's analysis, and the user approv
    > development**, paste `http://127.0.0.1:<port>/#…` into **Development server URL** and click **Connect**. Tell me
    > when it is connected, or if you want me to go on without Spotfire.
 
-   If `npm run dev:status` says a coding agent attached to the server **can confirm a pairing with a code**, add that
-   the user can instead connect Spotfire to the address alone (`http://127.0.0.1:<port>/`): Spotfire then shows a
-   code, and the coding client asks them to accept the same code. Offer this as a second way; the URL with its key
-   always works.
-
    If you can't read the line `npm run dev` printed, or it is more than five minutes old, run `npm run dev:pair`: it
    prints a new one and puts it on the user's clipboard. **Every message that asks the user to pair shows the URL with
    its key**, also later ones (when you verify, after a failed pairing): that is how the user pairs, and it works only

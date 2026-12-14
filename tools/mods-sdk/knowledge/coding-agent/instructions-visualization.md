@@ -23,9 +23,7 @@ action mod, so you can see the user's data before you ask about it:
 2. Unless Spotfire is connected, give the user the whole `Connect Spotfire to http://127.0.0.1:<port>/#…` URL (`npm
    run dev:pair` prints a new one) with these steps: in Spotfire, open the analysis to use, then **Tools > Development >
    Mods development**, paste the URL into **Development server URL** and click **Connect**; tell me when it's
-   connected, or to go on without Spotfire. If `npm run dev:status` says an attached coding agent can confirm a pairing
-   with a code, add that they can instead connect to the address alone and accept the code their coding client shows.
-   Show the URL with its key in every message that asks the user to pair (that
+   connected, or to go on without Spotfire. Show the URL with its key in every message that asks the user to pair (that
    is how they pair), but keep it out of files and commits; keep the server running while you wait. Run `npm run dev`
    and `npm run dev:pair` yourself; never ask the user to run them when you can. End your turn and wait; don't write
    the BRD or code meanwhile. A fix that verifies in Spotfire connects the same way: start the server again if it

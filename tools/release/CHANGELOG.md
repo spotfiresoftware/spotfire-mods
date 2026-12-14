@@ -5,12 +5,10 @@
 test8 with these changes:
 
 - **Port 8090 by default** (in a rebuilt test8 too): `npm run dev` serves on `http://127.0.0.1:8090/` when it is free.
-- **Which coding agents can confirm a pairing:** `npm run dev:status` lists the attached coding agents and whether
-  each can confirm a pairing with a code (MCP elicitation). The terminal says it when an agent attaches, and when
-  Spotfire asks to pair and no attached agent can confirm, so you know to type the key instead.
-- **The agent mentions code pairing:** when `npm run dev:status` says the attached coding agent can confirm a code,
-  its pairing message adds that you can connect Spotfire to the address alone and accept the code. The URL with its
-  key is still given first and always works.
+- **Which coding agents can be asked to confirm a pairing:** `npm run dev:status` lists the attached coding agents and
+  whether each declares MCP elicitation, and the terminal says it when an agent attaches and when Spotfire asks to pair
+  and none does. VS Code's agent sessions (`vscode-agent-host`) declare it but don't show the dev server's prompt, so
+  in VS Code pair with the URL and key, or type the key from the terminal (Manual pairing).
 
 ## test8 (December 2026): same package versions as test1
 

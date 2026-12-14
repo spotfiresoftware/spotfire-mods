@@ -631,7 +631,8 @@ async function main() {
             const info = mcp.getClientVersion();
             const confirms = Boolean(mcp.getClientCapabilities()?.elicitation);
             logger.log("MCP client %s: %s.", info ? `${info.name} ${info.version}` : "(unnamed)",
-                confirms ? "it can confirm a pairing with a code" : "it can't confirm a pairing (no MCP elicitation)");
+                confirms ? "it declares MCP elicitation, so it is asked to confirm pairings (not every client shows the prompt)"
+                    : "no MCP elicitation, so pairing needs the key");
             // An agent that connects while Spotfire waits can still confirm the pairing.
             if (confirms) {
                 for (const askToConfirm of pairingRequests.values()) {

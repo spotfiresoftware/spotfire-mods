@@ -613,7 +613,8 @@ async function command(root, name) {
         if (Array.isArray(reply.agents)) {
             console.log(`  Coding agents: ${reply.agents.length === 0 ? "none attached"
                 : reply.agents.map(agent => `${agent.name} (${agent.confirmsPairing
-                    ? "can confirm a pairing with a code" : "can't confirm a pairing: type the key from this terminal"})`).join("; ")}`);
+                    ? "declares MCP elicitation, so it is asked to confirm a pairing; not every client shows the prompt"
+                    : "no MCP elicitation: type the key from this terminal"})`).join("; ")}`);
         }
     } else if (name === "pair") {
         console.log(`Connect Spotfire to ${reply.pairingUrl}`);
