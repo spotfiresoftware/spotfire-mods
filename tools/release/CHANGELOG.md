@@ -1,5 +1,23 @@
 # Changelog: Spotfire mods coding agent test releases
 
+## test8 (December 2026): same package versions as test1
+
+Install into the same `mods-test` folder and upgrade projects as TESTING.md says. The agent's instructions and
+knowledge are unchanged from test7 (v6.8). New pairing needs Spotfire built from `dev/TS-89218-connect-several-mods`;
+with an older build everything works as in test7.
+
+- **Pair without typing the key** (development server, Erik Brandin): connect Spotfire to the server's plain address.
+  Spotfire asks the server to pair and shows a code; a coding client that supports MCP elicitation asks you to accept
+  the pairing and shows the same code. Without that, or after declining, type the key the server's terminal shows
+  (**Manual pairing**). A URL with the key still pairs directly, as before.
+- **Remember the coding agent:** Spotfire can remember a paired coding agent with a key pair (only the public key goes
+  to the server), and pairs without asking next time, also after the server restarts. Forget them from the
+  development server's menu in Spotfire.
+- The server issues at most five requested keys a minute, none while an analysis is connected; at most three pairing
+  requests wait at a time, and a wrong key is refused after three tries.
+- Spotfire (same branch): connects several mods from one server and follows its mod list; reconnecting replaces mods
+  without the "Confirm new version" prompt; the relay status bar is gone (pair and unpair from the server's menu).
+
 ## test7 (December 2026): same package versions as test1
 
 Install into the same `mods-test` folder and upgrade projects as TESTING.md says. Needs a Spotfire build with

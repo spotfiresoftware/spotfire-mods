@@ -6,8 +6,9 @@ analysis, and keeps short requirement and design documents. It isn't finished; w
 
 ## What you need
 
-- **Spotfire Analyst** built from sf-engr-dxp `dev/SPOT-4580-relay-undo` (or the branch it was merged into). Older
-  builds can't pair with this development server.
+- **Spotfire Analyst** built from sf-engr-dxp `dev/TS-89218-connect-several-mods` (the SPOT-4580 stack plus the new
+  pairing dialog) or `dev/SPOT-4580-relay-undo` (pairing with the URL and key only). Older builds can't pair with this
+  development server.
 - **Node.js 22.12** or later.
 - **VS Code** with GitHub Copilot (agent mode), or **Claude Code**.
 - The release folder (unzipped): `install.ps1` / `install.sh`, three `spotfire-mods-*.tgz` packages, this file and
@@ -60,6 +61,14 @@ A mod project made without this release: from `mods-test`, `npx mods-sdk coding-
    background terminal) and gives you a URL `http://127.0.0.1:<port>/#xxxx-xxxx` (also on the clipboard). In
    Spotfire: **Tools > Development > Mods development**, paste the URL into **Development server URL**, click
    **Connect**, and tell the agent it's connected.
+   - **Or pair without the key** (Spotfire from `dev/TS-89218-connect-several-mods`): put only the address,
+     `http://127.0.0.1:<port>/`, into **Development server URL** and click **Connect**. Spotfire asks the development
+     server to pair and shows a four-digit code. If your coding client supports MCP elicitation (VS Code does), it
+     asks you to accept the pairing and shows the same code: compare them and accept. Otherwise, or if you decline,
+     click **Manual pairing** in Spotfire and type the key the `npm run dev` terminal shows.
+   - **Remember the coding agent:** the pairing dialog can remember it. Next time Spotfire connects to the same
+     project's server, it pairs without asking, also after the server restarts. The development server's menu in
+     Spotfire forgets remembered agents.
    - If the agent asks you to start the server instead: open a terminal in the project folder (VS Code: *Terminal →
      New Terminal*), run `npm run dev`, and pair with the `Connect Spotfire to …` URL it prints.
    - The URL works once and for five minutes; `npm run dev:pair` prints a new one. `npm run dev:status` says whether
