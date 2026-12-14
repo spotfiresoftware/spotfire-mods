@@ -186,7 +186,7 @@ describe("development MCP connection", function () {
 
     it("serves one paired analysis to a reconnecting MCP client", async () => {
         await connect();
-        assert.deepEqual((await client.listTools()).tools, []);
+        assert.deepEqual((await client.listTools()).tools.map(tool => tool.name), ["wait_for_spotfire"]);
         browser = new WebSocket(`ws://${url.host}/mcp-relay`);
         await once(browser, "open");
         const paired = once(browser, "message");

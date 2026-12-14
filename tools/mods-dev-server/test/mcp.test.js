@@ -153,10 +153,10 @@ describe("MCP relay", function () {
         assert.equal(socket.readyState, WebSocket.OPEN);
     });
 
-    it("initializes without a manifest, offers no tools or resources and refuses calls until Spotfire is connected", async () => {
+    it("initializes without a manifest, offers only wait_for_spotfire and no resources, and refuses calls until Spotfire is connected", async () => {
         assert.deepEqual(client.getServerVersion(), { name: "spotfire-mods-dev-server", version: require("../package.json").version });
         assert.equal(client.getServerCapabilities().resources, undefined);
-        assert.deepEqual((await client.listTools()).tools, []);
+        assert.deepEqual((await client.listTools()).tools.map(tool => tool.name), ["wait_for_spotfire"]);
         await assert.rejects(client.callTool({ name: "read_document" }), /No Spotfire analysis is connected/);
         await assert.rejects(client.callTool({ name: "unknown" }), /No Spotfire analysis is connected/);
         assert.match(diagnostics, /Could not find a mod-manifest/);
@@ -218,7 +218,7 @@ describe("MCP relay", function () {
         assert.equal(new Set(requests.map(request => request.id)).size, 2);
         socket.close();
         await once(socket, "close");
-        assert.deepEqual((await client.listTools()).tools, []);
+        assert.deepEqual((await client.listTools()).tools.map(tool => tool.name), ["wait_for_spotfire"]);
         assert.ok(changes.length >= 3, "Pairing, catalogue invalidation and calls must notify MCP discovery.");
     });
 
@@ -451,6 +451,99 @@ describe("MCP relay", function () {
         assert.equal((await closed)[0], 1013);
         await waitFor(() => withdrawn.length);
         assert.deepEqual(withdrawn, [2], "the other request's prompt is withdrawn");
+    });
+
+    /** A host like VS Code's agent sessions: it shows a prompt only while one of the server's tool calls runs. */
+    function promptsOnlyInCalls() {
+        const state = { inCall: false, prompts: [], unpromptedWithdrawn: 0, answerUnprompted: undefined };
+        elicit = (request, extra) => {
+            state.prompts.push({ inCall: state.inCall, message: request.params.message });
+            if (state.inCall) {
+                return Promise.resolve({ action: "accept", content: {} });
+            }
+            if (state.answerUnprompted) {
+                return Promise.resolve(state.answerUnprompted);
+            }
+            return new Promise(() => extra.signal.addEventListener("abort", () => state.unpromptedWithdrawn++));
+        };
+        return state;
+    }
+
+    /** @param {number} [seconds] */
+    async function waitForSpotfire(state, seconds = 30) {
+        state.inCall = true;
+        try {
+            const result = await client.callTool({ name: "wait_for_spotfire", arguments: { seconds } });
+            return result.content[0].text;
+        } finally {
+            state.inCall = false;
+        }
+    }
+
+    it("asks inside wait_for_spotfire, where a host that declines unprompted prompts shows it, and returns once paired", async () => {
+        await client.close();
+        const state = promptsOnlyInCalls();
+        state.answerUnprompted = { action: "decline" };
+        await start(["--allow-changes"], { elicitation: {} });
+        assert.ok((await client.listTools()).tools.some(tool => tool.name === "wait_for_spotfire"));
+        const { socket, messages } = await requestPairing();
+        await waitFor(() => /Pairing declined in the coding agent/.test(diagnostics));
+
+        const answer = await waitForSpotfire(state);
+        assert.match(answer, /Spotfire is connected/);
+        assert.deepEqual(state.prompts.map(prompt => prompt.inCall), [false, true], "asked again inside the call after the decline");
+        assert.deepEqual(messages.map(message => message.type), ["pairingRequested", "pairingCode", "attached"],
+            "Spotfire gets the code once");
+        assert.equal(socket.readyState, WebSocket.OPEN);
+        assert.match(await waitForSpotfire(state), /Spotfire is connected/, "answers at once once paired");
+    });
+
+    it("asks inside a waiting call when Spotfire asks to pair, instead of unprompted", async () => {
+        await client.close();
+        const state = promptsOnlyInCalls();
+        await start(["--allow-changes"], { elicitation: {} });
+        const waiting = waitForSpotfire(state);
+        await new Promise(resolve => setTimeout(resolve, 100));
+        const { messages } = await requestPairing();
+        assert.match(await waiting, /Spotfire is connected/);
+        assert.deepEqual(state.prompts.map(prompt => prompt.inCall), [true], "asked only inside the call");
+        assert.equal(messages.at(-1).type, "attached");
+    });
+
+    it("withdraws an unanswered unprompted prompt when an agent asks inside its call, so the user is asked once", async () => {
+        await client.close();
+        const state = promptsOnlyInCalls();
+        await start(["--allow-changes"], { elicitation: {} });
+        // The MCP SDK ignores a cancellation of request id 0, so the first prompt is not the one checked.
+        const first = await requestPairing();
+        await waitFor(() => state.prompts.length === 1);
+        first.socket.close();
+        await requestPairing();
+        await waitFor(() => state.prompts.length === 2);
+        assert.match(await waitForSpotfire(state), /Spotfire is connected/);
+        assert.deepEqual(state.prompts.map(prompt => prompt.inCall), [false, false, true]);
+        await waitFor(() => state.unpromptedWithdrawn === 1);
+    });
+
+    it("returns from wait_for_spotfire when Spotfire pairs with a key, and when the time is up", async () => {
+        const { socket, key } = await requestPairing();
+        const timedOut = await client.callTool({ name: "wait_for_spotfire", arguments: { seconds: 1 } });
+        assert.match(timedOut.content[0].text, /not paired in 1 second\. A pairing request from Spotfire is still waiting/);
+
+        const waiting = client.callTool({ name: "wait_for_spotfire", arguments: { seconds: 30 } });
+        await new Promise(resolve => setTimeout(resolve, 100));
+        assert.equal((await sendKey(socket, key)).type, "attached");
+        assert.match((await waiting).content[0].text, /Spotfire is connected/);
+    });
+
+    it("tells an agent waiting in wait_for_spotfire when the user declines its prompt", async () => {
+        await client.close();
+        elicit = () => Promise.resolve({ action: "decline" });
+        await start(["--allow-changes"], { elicitation: {} });
+        const waiting = client.callTool({ name: "wait_for_spotfire", arguments: { seconds: 30 } });
+        await new Promise(resolve => setTimeout(resolve, 100));
+        await requestPairing();
+        assert.match((await waiting).content[0].text, /did not accept the pairing.*key in the development server's terminal/);
     });
 
     /** Opens a relay socket that resumes a remembered pairing, and returns the server's challenge. */

@@ -1,14 +1,19 @@
 # Changelog: Spotfire mods coding agent test releases
 
-## test9 (December 2026): same package versions as test1
+## test10 (December 2026): same package versions as test1
 
-test8 with these changes:
+test8 with these changes (test9 was an intermediate build):
 
 - **Port 8090 by default** (in a rebuilt test8 too): `npm run dev` serves on `http://127.0.0.1:8090/` when it is free.
+- **Pairing by code in VS Code:** the development server offers `wait_for_spotfire` before Spotfire is paired. The agent
+  calls it after giving you the pairing steps, instead of ending its turn, and the server asks you to accept the
+  pairing inside that call, where VS Code's agent sessions show it (they decline a prompt that arrives between calls).
+  The agent's message also offers this way: put just `http://127.0.0.1:8090/` into Development server URL, click
+  Connect, and accept the prompt in your coding client when the code matches Spotfire's. When Spotfire connects either
+  way, the agent carries on without you telling it.
 - **Which coding agents can be asked to confirm a pairing:** `npm run dev:status` lists the attached coding agents and
   whether each declares MCP elicitation, and the terminal says it when an agent attaches and when Spotfire asks to pair
-  and none does. VS Code's agent sessions (`vscode-agent-host`) declare it but don't show the dev server's prompt, so
-  in VS Code pair with the URL and key, or type the key from the terminal (Manual pairing).
+  and none does.
 
 ## test8 (December 2026): same package versions as test1
 

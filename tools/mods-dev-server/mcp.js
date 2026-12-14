@@ -14,7 +14,7 @@ const fs = require("node:fs");
 const { parseArgs } = require("node:util");
 const { Server } = require("@modelcontextprotocol/sdk/server/index.js");
 const { StdioServerTransport } = require("@modelcontextprotocol/sdk/server/stdio.js");
-const { ListToolsRequestSchema, ListToolsResultSchema, CallToolRequestSchema, CallToolResultSchema, McpError, ErrorCode } = require("@modelcontextprotocol/sdk/types.js");
+const { ListToolsRequestSchema, ListToolsResultSchema, CallToolRequestSchema, CallToolResultSchema, ElicitResultSchema, McpError, ErrorCode } = require("@modelcontextprotocol/sdk/types.js");
 const { WebSocketServer, WebSocket } = require("ws");
 const devServer = require("./server");
 const localMcp = require("./local-mcp");
@@ -37,8 +37,24 @@ const maxPendingRequests = 3;
  */
 const promptTimeout = 2 ** 31 - 1;
 
-/** A pairing key that is short enough to read out or type: 32 bits, and a few wrong tries end it. */
-function newPairingKey() {
+/**
+ * A signal aborted when any of `signals` is. Unlike AbortSignal.any, the sources hold it strongly, so it still fires
+ * when nothing else keeps it.
+ * @param {...AbortSignal} signals
+ */
+function linkedSignal(...signals) {
+    const linked = new AbortController();
+    for (const signal of signals) {
+        if (signal.aborted) {
+            linked.abort();
+        } else {
+            signal.addEventListener("abort", () => linked.abort(), { once: true });
+        }
+    }
+    return linked.signal;
+}
+
+/** A pairing key that is short enough to read out or type: 32 bits, and a few wrong tries end it. */function newPairingKey() {
     const random = randomBytes(4).toString("hex");
     return `${random.slice(0, 4)}-${random.slice(4)}`;
 }
@@ -69,6 +85,29 @@ const endTestTool = {
         + "changed the analysis meanwhile, nothing is undone: ask the user what to do.",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
     annotations: { readOnlyHint: false, destructiveHint: false }
+};
+
+/** How long wait_for_spotfire waits by default, and at most, in seconds. */
+const waitSeconds = { default: 300, max: 600 };
+
+/** The relay's own tool that waits, before Spotfire is paired, until it pairs. */
+const waitTool = {
+    name: "wait_for_spotfire",
+    description: "Waits until Spotfire pairs with this development server. Call it right after you have given the user "
+        + "the pairing steps, instead of ending your turn. While it waits, your coding client may ask the user to accept "
+        + "the pairing, with a code that Spotfire shows too. Returns when Spotfire is connected (its tools are then "
+        + "listed), when the user declines that prompt, or when the time is up: then end your turn and wait for the user.",
+    inputSchema: {
+        type: "object",
+        properties: {
+            seconds: {
+                type: "integer", minimum: 1, maximum: waitSeconds.max,
+                description: `How long to wait, in seconds (default ${waitSeconds.default}).`
+            }
+        },
+        additionalProperties: false
+    },
+    annotations: { readOnlyHint: true }
 };
 
 /**
@@ -376,10 +415,74 @@ async function main() {
         }
     }
     /**
-     * The pairing requests that wait for the user, oldest first, and how to ask an agent host to confirm each.
-     * @type {Map<import("ws").WebSocket, (host: Server) => void>}
+     * The pairing requests that wait for the user, oldest first, and how to ask for the user's confirmation of each:
+     * unprompted in an agent host, or inside an agent's wait_for_spotfire call.
+     * @type {Map<import("ws").WebSocket, { askHost: (host: Server) => void, askInCall: (waiter: Waiter) => void }>}
      */
     const pairingRequests = new Map();
+    /**
+     * @typedef {object} Waiter An agent in a wait_for_spotfire call.
+     * @property {((params: object, options: object) => Promise<{ action: string }>) | undefined} ask Asks the user
+     *     inside the call; undefined when the agent's client has no MCP elicitation.
+     * @property {AbortSignal} signal Aborted when the call ends.
+     * @property {(text: string) => void} done Ends the call with this answer.
+     */
+    /** @type {Set<Waiter>} The agents waiting for Spotfire to pair. */
+    const waiters = new Set();
+
+    /** @param {string} text */
+    function settleWaiters(text) {
+        for (const waiter of [...waiters]) {
+            waiter.done(text);
+        }
+    }
+
+    /**
+     * Waits until Spotfire pairs, and meanwhile asks the user to confirm pairing requests inside this call: hosts
+     * such as VS Code's agent sessions show an elicitation only while one of the server's tool calls runs.
+     * @param {Record<string, unknown> | undefined} args
+     * @param {Server} mcp
+     * @param {{ signal: AbortSignal, sendRequest: Function }} extra
+     */
+    async function waitForSpotfire(args, mcp, extra) {
+        /** @param {string} text */
+        const answer = text => ({ content: [{ type: "text", text }] });
+        if (target) {
+            return answer("Spotfire is connected: its tools are listed now.");
+        }
+        const requested = Number(args?.seconds ?? waitSeconds.default);
+        const seconds = Number.isFinite(requested) ? Math.min(Math.max(Math.round(requested), 1), waitSeconds.max)
+            : waitSeconds.default;
+        return await new Promise(resolve => {
+            const ended = new AbortController();
+            /** @type {Waiter} */
+            const waiter = {
+                ask: mcp.getClientCapabilities()?.elicitation
+                    ? (params, options) => extra.sendRequest({ method: "elicitation/create", params }, ElicitResultSchema, options)
+                    : undefined,
+                signal: ended.signal,
+                done(text) {
+                    if (ended.signal.aborted) {
+                        return;
+                    }
+                    clearTimeout(timer);
+                    waiters.delete(waiter);
+                    extra.signal.removeEventListener("abort", cancelled);
+                    ended.abort();
+                    resolve(answer(text));
+                }
+            };
+            const timer = setTimeout(() => waiter.done(`Spotfire has not paired in ${seconds} second${seconds === 1 ? "" : "s"}.`
+                + (pairingRequests.size ? " A pairing request from Spotfire is still waiting." : "")
+                + " Call wait_for_spotfire again to keep waiting, or end your turn and wait for the user."), seconds * 1000);
+            const cancelled = () => waiter.done("Stopped waiting.");
+            extra.signal.addEventListener("abort", cancelled);
+            waiters.add(waiter);
+            for (const request of pairingRequests.values()) {
+                request.askInCall(waiter);
+            }
+        });
+    }
 
     sockets.on("connection", socket => {
         let authenticated = false;
@@ -394,6 +497,10 @@ async function main() {
         let resumeAsked = false;
         /** Ends the prompts in the agents' hosts that ask the user to confirm this socket's pairing. */
         const confirmation = new AbortController();
+        /** Ends the prompts sent unprompted, when an agent waiting in wait_for_spotfire asks instead. */
+        let unprompted = new AbortController();
+        /** @type {Waiter | undefined} The agent that asks the user inside its wait_for_spotfire call. */
+        let askingWaiter;
         /** @type {string | undefined} The code the user compares, once an agent host has been asked to confirm. */
         let code;
 
@@ -420,15 +527,18 @@ async function main() {
             socket.send(JSON.stringify({ type: "attached", version, generation }));
             toolsChanged();
             logger.log("Spotfire relay connected.");
+            settleWaiters("Spotfire is connected: its tools are listed now.");
         }
 
         /**
-         * Asks the user, in an agent host that supports elicitation, to accept this socket's pairing. The first time,
-         * sends Spotfire the code that the prompt shows, for the user to compare. The code only identifies the request:
-         * it is never accepted as a key, and only the user's answer in the agent host pairs.
-         * @param {Server} host
+         * Asks the user to accept this socket's pairing. The first time, sends Spotfire the code that the prompt shows,
+         * for the user to compare. The code only identifies the request: it is never accepted as a key, and only the
+         * user's answer in the agent host pairs.
+         * @param {(params: object, options: object) => Promise<{ action: string }>} send
+         * @param {AbortSignal} signal
+         * @param {(answer: string) => void} [settled] Told "decline" or "cancel" when the user doesn't accept.
          */
-        function askToConfirm(host) {
+        function confirm(send, signal, settled) {
             if (!code) {
                 code = String(randomInt(10000)).padStart(4, "0");
                 logger.log("Or accept the pairing in your coding agent: it shows the code %s, as Spotfire does.", code);
@@ -436,25 +546,70 @@ async function main() {
             }
             const address = http.address();
             const server = address && typeof address !== "string" ? ` at http://127.0.0.1:${address.port}/` : "";
-            host.elicitInput({
+            send({
                 message: `Spotfire asks to connect to this coding agent through the mods development server${server}. `
                     + `The agent can then use the analysis that is open in Spotfire. Accept only if Spotfire shows the code ${code}.`,
                 requestedSchema: { type: "object", properties: {} }
-            }, { signal: confirmation.signal, timeout: promptTimeout }).then(result => {
+            }, { signal, timeout: promptTimeout }).then(result => {
                 if (authenticated || socket.readyState !== WebSocket.OPEN) {
                     return;
                 }
                 if (result.action === "accept") {
                     logger.log("Pairing accepted in the coding agent.");
                     pair(2);
-                } else if (result.action === "decline") {
+                } else {
                     // Some hosts decline without asking anyone, so the request keeps waiting for the key.
-                    logger.log("Pairing declined in the coding agent. The pairing key still works.");
+                    if (result.action === "decline") {
+                        logger.log("Pairing declined in the coding agent. The pairing key still works.");
+                    }
+                    settled?.(result.action);
                 }
             }, error => {
-                if (!confirmation.signal.aborted) {
+                if (!signal.aborted) {
                     logger.error("Could not ask the coding agent to confirm the pairing:", error.message);
+                    settled?.("error");
                 }
+            });
+        }
+
+        /**
+         * Asks an agent host, unprompted. Hosts that show a prompt only during a tool call decline it at once; an agent
+         * waiting in wait_for_spotfire is asked inside its call instead.
+         * @param {Server} host
+         */
+        function askHost(host) {
+            if (!askingWaiter) {
+                confirm((params, options) => host.elicitInput(params, options),
+                    linkedSignal(confirmation.signal, unprompted.signal));
+            }
+        }
+
+        /**
+         * Asks inside an agent's wait_for_spotfire call, once per request at a time, also after a prompt sent unprompted
+         * was declined, and withdraws the unprompted prompts so the user isn't asked twice.
+         * @param {Waiter} waiter
+         */
+        function askInCall(waiter) {
+            if (askingWaiter || !waiter.ask || waiter.signal.aborted) {
+                return;
+            }
+            askingWaiter = waiter;
+            unprompted.abort();
+            unprompted = new AbortController();
+            waiter.signal.addEventListener("abort", () => {
+                if (askingWaiter === waiter) {
+                    askingWaiter = undefined;
+                }
+            }, { once: true });
+            confirm(waiter.ask, linkedSignal(confirmation.signal, waiter.signal), answer => {
+                if (askingWaiter === waiter) {
+                    askingWaiter = undefined;
+                }
+                waiter.done(answer === "error"
+                    ? "Your coding client could not ask the user to accept the pairing. Spotfire can still pair with the "
+                        + "key in the development server's terminal, or with the pairing URL."
+                    : "The user did not accept the pairing in the prompt. Spotfire can still pair with the key in the "
+                        + "development server's terminal, or with the pairing URL: end your turn and wait for the user.");
             });
         }
 
@@ -530,19 +685,24 @@ async function main() {
                 logger.log("Spotfire asks to pair. Enter this pairing key in Spotfire: %s", socketKey);
                 void copyToClipboard(socketKey).then(copied => copied && logger.log("The pairing key is on the clipboard."));
                 socket.send(JSON.stringify({ type: "pairingRequested" }));
-                pairingRequests.set(socket, askToConfirm);
+                pairingRequests.set(socket, { askHost, askInCall });
                 if (pairingRequests.size > maxPendingRequests) {
                     const [oldest] = pairingRequests.keys();
                     pairingRequests.delete(oldest);
                     oldest.close(1008, "A newer pairing request replaced this one.");
                 }
-                for (const host of clients) {
-                    if (host.getClientCapabilities()?.elicitation) {
-                        askToConfirm(host);
+                const waiting = [...waiters].find(waiter => waiter.ask);
+                if (waiting) {
+                    askInCall(waiting);
+                } else {
+                    for (const host of clients) {
+                        if (host.getClientCapabilities()?.elicitation) {
+                            askHost(host);
+                        }
                     }
-                }
-                if (![...clients].some(host => host.getClientCapabilities()?.elicitation)) {
-                    logger.log("No attached coding agent can confirm a pairing with a code (MCP elicitation): enter the key in Spotfire.");
+                    if (![...clients].some(host => host.getClientCapabilities()?.elicitation)) {
+                        logger.log("No attached coding agent can confirm a pairing with a code (MCP elicitation): enter the key in Spotfire.");
+                    }
                 }
                 return;
             }
@@ -635,8 +795,8 @@ async function main() {
                     : "no MCP elicitation, so pairing needs the key");
             // An agent that connects while Spotfire waits can still confirm the pairing.
             if (confirms) {
-                for (const askToConfirm of pairingRequests.values()) {
-                    askToConfirm(mcp);
+                for (const request of pairingRequests.values()) {
+                    request.askHost(mcp);
                 }
             }
         };
@@ -645,12 +805,15 @@ async function main() {
             const listed = generation
                 ? ListToolsResultSchema.parse(await forward("tools/list", {}, extra.signal)).tools : [];
             const documentTools = generation ? offered(listed) : [];
-            if (documentTools.some(tool => tool.name === endTestTool.name)) {
+            if (documentTools.some(tool => tool.name === endTestTool.name || tool.name === waitTool.name)) {
                 throw new McpError(ErrorCode.InternalError, "Document catalogue uses a name reserved by the relay.");
             }
-            return { tools: [...documentTools, ...(testsAvailable ? [endTestTool] : [])] };
+            return { tools: [...(target ? [] : [waitTool]), ...documentTools, ...(testsAvailable ? [endTestTool] : [])] };
         });
         mcp.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
+            if (request.params.name === waitTool.name) {
+                return await waitForSpotfire(request.params.arguments, mcp, extra);
+            }
             if (request.params.name === endTestTool.name) {
                 return endTestResult(await endTest("the agent ended it"));
             }

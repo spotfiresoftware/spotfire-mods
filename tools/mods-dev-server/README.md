@@ -171,6 +171,14 @@ the server answers `attached` without a key. A decline only ends that prompt, si
 the user: the key still works. Pairing either way withdraws the other prompts. The code only tells the user which request
 they accept, so the server never accepts it as a key.
 
+Some agent hosts, such as VS Code's agent sessions, show an elicitation only while one of the server's tool calls runs,
+and decline one that arrives between calls without showing it. So until Spotfire is paired, the server offers
+`wait_for_spotfire` (`seconds`, default 300, at most 600): the agent calls it after giving the user the pairing steps.
+While it runs, the server asks for the confirmation inside that call instead of unprompted, also after an earlier
+prompt was declined, and withdraws an unanswered unprompted prompt so the user is asked once. The call returns when
+Spotfire pairs by any means, when the user declines that prompt, or when the time is up. An agent that doesn't call it
+is asked as before.
+
 A request waits until the user answers it or Spotfire closes the socket. At most three wait at a time: a new one closes
 the oldest (close code 1008), and pairing closes the rest (close code 1013).
 
