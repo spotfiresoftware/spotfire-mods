@@ -94,7 +94,8 @@ const waitSeconds = { default: 300, max: 600 };
 const waitTool = {
     name: "wait_for_spotfire",
     description: "Waits until Spotfire pairs with this development server: call it instead of ending your turn. The first "
-        + "call may return at once with the pairing steps: show them to the user as they are, then call it again to wait. "
+        + "call may return at once with the pairing steps: write them to the user in your message text (the user doesn't "
+        + "see tool results or your reasoning) and call it again in that message to wait. "
         + "While it waits, your coding client may ask the user to accept the pairing, with a code that Spotfire shows "
         + "too. Returns when Spotfire is connected (its tools are then listed), when the user declines that prompt, or "
         + "when the time is up: then end your turn and wait for the user.",
@@ -532,8 +533,9 @@ async function main() {
         const address = http.address();
         const plain = address && typeof address !== "string" ? `http://127.0.0.1:${address.port}/` : undefined;
         const withKey = key && Date.now() < keyExpiresAt && plain ? `${plain}#${key}` : issuePairingKey() ?? plain;
-        const intro = "Spotfire is not paired yet. Show the user these steps as they are, then call wait_for_spotfire "
-            + "again to wait while they follow them:\n\n"
+        const intro = "Spotfire is not paired yet. Write these steps to the user as they are, in the text of your next "
+            + "message, since the user doesn't see tool results or your reasoning. In that same message, call "
+            + "wait_for_spotfire again to wait while they follow them:\n\n"
             + "In Spotfire, open the analysis to use, then **Tools > Development > Mods development**, put ";
         return confirms && plain
             ? `${intro}\`${plain}\` into **Development server URL** and click **Connect**. Spotfire then shows a code, `

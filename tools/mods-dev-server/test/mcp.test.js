@@ -503,7 +503,7 @@ describe("MCP relay", function () {
         const state = promptsOnlyInCalls();
         await start(["--allow-changes"], { elicitation: {} });
         const steps = await waitForSpotfire(state);
-        assert.match(steps, /Show the user these steps as they are, then call wait_for_spotfire again/);
+        assert.match(steps, /Write these steps to the user as they are, in the text of your next message.*call wait_for_spotfire again/);
         assert.ok(steps.includes(`\`http://${connection.host}/\` into **Development server URL**`), steps);
         assert.match(steps, /accept it if the codes match\. If Spotfire shows no code, connect to `http:\/\/[^`]+\/#[a-f0-9]{4}-[a-f0-9]{4}` instead\./);
         const waiting = waitForSpotfire(state);

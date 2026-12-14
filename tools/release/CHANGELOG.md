@@ -1,5 +1,10 @@
 # Changelog: Spotfire mods coding agent test releases
 
+## test13 (December 2026): same package versions as test1
+
+test12 with one change: `wait_for_spotfire` and the agent's instructions tell the agent to write the pairing steps in
+the text of its message, since in test12 an agent put them only in its reasoning, which VS Code doesn't show.
+
 ## test12 (December 2026): same package versions as test1
 
 test10 with these changes (test11 was an intermediate build):
