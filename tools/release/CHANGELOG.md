@@ -1,5 +1,11 @@
 # Changelog: Spotfire mods coding agent test releases
 
+## test11 (December 2026): same package versions as test1
+
+test10 with one change: while the agent waits in `wait_for_spotfire`, your coding client shows the pairing steps with
+the server's address in a prompt, since an agent may call it without giving them. When Spotfire asks to pair, that
+prompt becomes the one that asks you to accept the code. Closing the steps prompt ends the wait.
+
 ## test10 (December 2026): same package versions as test1
 
 test8 with these changes (test9 was an intermediate build):

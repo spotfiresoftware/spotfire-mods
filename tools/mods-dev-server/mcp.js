@@ -93,10 +93,11 @@ const waitSeconds = { default: 300, max: 600 };
 /** The relay's own tool that waits, before Spotfire is paired, until it pairs. */
 const waitTool = {
     name: "wait_for_spotfire",
-    description: "Waits until Spotfire pairs with this development server. Call it right after you have given the user "
-        + "the pairing steps, instead of ending your turn. While it waits, your coding client may ask the user to accept "
-        + "the pairing, with a code that Spotfire shows too. Returns when Spotfire is connected (its tools are then "
-        + "listed), when the user declines that prompt, or when the time is up: then end your turn and wait for the user.",
+    description: "Waits until Spotfire pairs with this development server. Call it after you have given the user the "
+        + "pairing steps, instead of ending your turn. If your coding client can show prompts, it also shows the user "
+        + "how to pair, and then asks them to accept the pairing with a code that Spotfire shows too. Returns when "
+        + "Spotfire is connected (its tools are then listed), when the user declines or closes the prompt, or when the "
+        + "time is up: then end your turn and wait for the user.",
     inputSchema: {
         type: "object",
         properties: {
@@ -426,6 +427,7 @@ async function main() {
      *     inside the call; undefined when the agent's client has no MCP elicitation.
      * @property {AbortSignal} signal Aborted when the call ends.
      * @property {(text: string) => void} done Ends the call with this answer.
+     * @property {() => void} [withdrawSteps] Withdraws the prompt that shows the user how to pair.
      */
     /** @type {Set<Waiter>} The agents waiting for Spotfire to pair. */
     const waiters = new Set();
@@ -481,7 +483,32 @@ async function main() {
             for (const request of pairingRequests.values()) {
                 request.askInCall(waiter);
             }
+            if (waiter.ask && pairingRequests.size === 0) {
+                showSteps(waiter);
+            }
         });
+    }
+
+    /**
+     * Shows the user how to pair, in a prompt inside the agent's wait_for_spotfire call, so the steps don't depend on
+     * the agent's message. A pairing request from Spotfire withdraws it and asks for the code instead.
+     * @param {Waiter} waiter
+     */
+    function showSteps(waiter) {
+        const address = http.address();
+        const url = address && typeof address !== "string" ? `http://127.0.0.1:${address.port}/` : "the development server's address";
+        const steps = new AbortController();
+        waiter.withdrawSteps = () => steps.abort();
+        waiter.ask({
+            message: `To let your coding agent use the analysis that is open in Spotfire: in Spotfire, open the analysis, then `
+                + `Tools > Development > Mods development, put ${url} into Development server URL and click Connect. `
+                + "Spotfire then shows a code, and you are asked here to accept it.",
+            requestedSchema: { type: "object", properties: {} }
+        }, { signal: linkedSignal(waiter.signal, steps.signal), timeout: promptTimeout }).then(result => {
+            if (!steps.signal.aborted && !waiter.signal.aborted && result.action !== "accept") {
+                waiter.done("The user closed the pairing steps without pairing: end your turn and wait for the user.");
+            }
+        }, () => {});
     }
 
     sockets.on("connection", socket => {
@@ -594,6 +621,7 @@ async function main() {
                 return;
             }
             askingWaiter = waiter;
+            waiter.withdrawSteps?.();
             unprompted.abort();
             unprompted = new AbortController();
             waiter.signal.addEventListener("abort", () => {
