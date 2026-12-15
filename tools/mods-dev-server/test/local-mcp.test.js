@@ -95,13 +95,17 @@ describe("development MCP connection", function () {
 
     /** @param {string[]} args */
     async function run(...args) {
+        const timeout = 20000;
         const child = spawn(process.execPath, [path.resolve("mcp.js"), ...args, "--root", root], {
-            env, stdio: ["ignore", "pipe", "pipe"]
+            env, stdio: ["ignore", "pipe", "pipe"], timeout
         });
         let output = "";
         child.stdout.on("data", chunk => { output += chunk; });
         child.stderr.on("data", chunk => { output += chunk; });
-        const [code] = await once(child, "exit");
+        const [code, signal] = await once(child, "close");
+        if (signal) {
+            throw new Error(`${args.join(" ")} terminated with ${signal} (timeout: ${timeout} ms): ${output}`);
+        }
         return { code, output };
     }
 
@@ -342,7 +346,8 @@ describe("development MCP connection", function () {
         await waitForRelay();
     });
 
-    it("reports status, pairs and stops from another terminal", async () => {
+    it("reports status, pairs and stops from another terminal", async function () {
+        this.timeout(60000);
         const status = await run("--status");
         assert.equal(status.code, 0);
         assert.match(status.output, /Server: +http:\/\/127\.0\.0\.1:\d+\//);

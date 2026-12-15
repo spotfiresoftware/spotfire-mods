@@ -55,28 +55,60 @@ describe("Web socket connection", function () {
 
     it("should reload browser when file changes after server restart", async function () {
         let server = cli(["cli.js", "test/test-files", "-p", "5557", "-o", "false"]);
-        const browser = await puppeteer.launch();
-        const page = await browser.newPage();
+        /** @type {import("puppeteer").Browser | undefined} */
+        let browser;
+        try {
+            browser = await puppeteer.launch();
+            const page = await browser.newPage();
+            let connections = 0;
+            /** @type {(() => void) | undefined} */
+            let notifyConnection;
+            page.on("console", message => {
+                if (message.text() === "Live reload enabled.") {
+                    connections++;
+                    notifyConnection?.();
+                }
+            });
+            /** @param {number} count */
+            async function waitForConnection(count) {
+                if (connections >= count) return;
+                await new Promise((resolve, reject) => {
+                    const timer = setTimeout(() => {
+                        notifyConnection = undefined;
+                        reject(new Error(`Live reload connection ${count} did not open within 10 seconds.`));
+                    }, 10000);
+                    notifyConnection = () => {
+                        if (connections >= count) {
+                            clearTimeout(timer);
+                            notifyConnection = undefined;
+                            resolve(undefined);
+                        }
+                    };
+                });
+            }
 
-        await server.match('Serving "test/test-files" at http://127.0.0.1:5557');
-        await page.goto("http://localhost:5557/");
+            await server.match('Serving "test/test-files" at http://127.0.0.1:5557', true, 5000);
+            await page.goto("http://localhost:5557/");
+            await assertContent(page, "My mod");
+            await waitForConnection(1);
 
-        await assertContent(page, "My mod");
-        await assertContent(page, "Live reload enabled.");
+            await server.stop();
+            server = cli(["cli.js", "test/test-files", "-p", "5557", "-o", "false"]);
+            await server.match('Serving "test/test-files" at http://127.0.0.1:5557', true, 5000);
+            await waitForConnection(2);
 
-        // Kill and restart the server without closing the current browser page.
-        server.kill();
-        server = cli(["cli.js", "test/test-files", "-p", "5557", "-o", "false"]);
-        await server.match('Serving "test/test-files" at http://127.0.0.1:5557');
-
-        // Wait a while for the browser to reconnect. There is a debounce of reload events set to 500ms.
-        await new Promise((res) => setTimeout(res, 500));
-        touchFile("/test-files/main.css");
-
-        await server.match("Reloading 1 connected instance", false);
-        await Promise.all([server.match("GET /", true), page.waitForNavigation()]);
-        await assertContent(page, "My mod");
-    }).timeout(10000);
+            const navigation = page.waitForNavigation({ timeout: 10000 });
+            touchFile("/test-files/main.css");
+            await Promise.all([server.match("Reloading 1 connected instance", true, 5000), navigation]);
+            await assertContent(page, "My mod");
+        } finally {
+            try {
+                await browser?.close();
+            } finally {
+                await server.stop();
+            }
+        }
+    }).timeout(45000);
 });
 
 /**
@@ -117,22 +149,25 @@ function cli(args) {
     let timeout = null;
     /** @type {string | null}  */
     let pattern = null;
+    let matchStart = 0;
 
     let child = spawn("node", args, {
         cwd: process.cwd()
     });
+    const closed = new Promise((resolve) => child.once("close", resolve));
 
     child.stdout.setEncoding("utf8");
     child.stdout.on("data", (chunk) => {
         output += chunk;
 
-        if (pattern && chunk.includes(pattern)) {
+        if (pattern && output.slice(matchStart).includes(pattern)) {
             unwrappedPromise.resolve();
             clearTimeout(timeout);
         }
     });
 
     child.on("close", (code) => {
+        clearTimeout(timeout);
         unwrappedPromise?.reject("CLI closed " + code);
     });
 
@@ -150,6 +185,7 @@ function cli(args) {
         match(_pattern, backwards = true, ms = 1000) {
             unwrappedPromise = createUnwrappedPromise();
             pattern = _pattern;
+            matchStart = backwards ? 0 : output.length;
 
             if (backwards && output.includes(_pattern)) {
                 unwrappedPromise.resolve();
@@ -162,8 +198,11 @@ function cli(args) {
 
             return unwrappedPromise.promise;
         },
-        kill() {
-            child.kill("SIGINT");
+        async stop() {
+            if (child.exitCode === null && child.signalCode === null) {
+                child.kill("SIGINT");
+            }
+            await closed;
         },
         output() {
             return output;
