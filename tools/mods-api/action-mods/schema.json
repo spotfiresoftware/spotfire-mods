@@ -44,6 +44,13 @@
           "description": "Optional. Specifies the path of the SVG icon file, relative to the mod manifest. Falls back to the mod icon when omitted.",
           "examples": ["skills/sales-analyst/icon.svg"],
           "pattern": "^.*\\.svg$"
+        },
+        "visibility": {
+          "type": "string",
+          "title": "Skill visibility",
+          "description": "Who outside the mod can use the skill. A 'public' skill is offered to the user and to Ask Spotfire in every conversation. An 'internal' one is used only within the mod: Ask Spotfire can read it once it has read a skill or started an agent of the mod, and for the rest of that conversation. To limit when Ask Spotfire reads it, say so in its description. Declare the mod's entry points public and the skills they lead to internal, so Ask Spotfire does not choose among several entries that read alike. Requires apiVersion >= 2.8.",
+          "default": "public",
+          "enum": ["public", "internal"]
         }
       }
     },
@@ -627,7 +634,7 @@
               "visibility": {
                 "type": "string",
                 "title": "Script visibility",
-                "description": "Who outside the mod can use the script. A 'public' script is offered as an action in the user interface and to Ask Spotfire. An 'internal' one is used only within the mod: by its agents and scripts, and by Ask Spotfire once it has read a skill of the mod. Requires apiVersion >= 2.6.",
+                "description": "Who outside the mod can use the script. A 'public' script is offered as an action in the user interface and to Ask Spotfire. An 'internal' one is used only within the mod: by its agents and scripts, and by Ask Spotfire once it has read a skill or started an agent of the mod, and for the rest of that conversation. To limit when Ask Spotfire runs it, say so in its description, and check in the script what must hold. Requires apiVersion >= 2.6.",
                 "default": "public",
                 "enum": ["public", "internal"]
               },
@@ -656,7 +663,7 @@
               "visibility": {
                 "type": "string",
                 "title": "Script visibility",
-                "description": "Who outside the mod can use the script. An 'internal' one is used only within the mod: by its agents and scripts, and by Ask Spotfire once it has read a skill of the mod. A 'public' one is offered to Ask Spotfire in every conversation, alongside the public read-only scripts of every other mod, and each one is another tool to choose among, which makes the answers of Ask Spotfire less predictable. Make a read-only script public only when it serves questions users ask without a skill of the mod.",
+                "description": "Who outside the mod can use the script. An 'internal' one is used only within the mod: by its agents and scripts, and by Ask Spotfire once it has read a skill or started an agent of the mod, and for the rest of that conversation. To limit when Ask Spotfire runs it, say so in its description, and check in the script what must hold. A 'public' one is offered to Ask Spotfire in every conversation, alongside the public read-only scripts of every other mod, and each one is another tool to choose among, which makes the answers of Ask Spotfire less predictable. Make a read-only script public only when it serves questions users ask without a skill of the mod.",
                 "default": "internal",
                 "enum": ["public", "internal"]
               },
@@ -683,6 +690,13 @@
                 "title": "Agent type",
                 "description": "The type of context this agent operates on.",
                 "enum": ["marking", "visual", "document"]
+              },
+              "visibility": {
+                "type": "string",
+                "title": "Agent visibility",
+                "description": "Who outside the mod can use the agent. A 'public' agent is offered to the user and to Ask Spotfire in every conversation. An 'internal' one is used only within the mod: Ask Spotfire can start it once it has read a skill or started an agent of the mod, and for the rest of that conversation. To limit when Ask Spotfire starts it, say so in its description, and check in the agent what must hold. Declare the mod's entry points public and the agents they lead to internal, so Ask Spotfire does not choose among several entries that read alike. Requires apiVersion >= 2.8.",
+                "default": "public",
+                "enum": ["public", "internal"]
               }
             }
           }
