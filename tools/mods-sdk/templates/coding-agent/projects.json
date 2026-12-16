@@ -1,21 +1,26 @@
 {
     "ai-plugin": {
+        "label": "AI plugin (an action mod)",
         "title": "Spotfire AI plugin project",
         "intro": "This project is a Spotfire **action mod** that adds AI capabilities to Spotfire: skills for Spotfire's AI chat (Ask\nSpotfire), with the scripts they run, in TypeScript, declared in `mod-manifest.json` and built with\n`@spotfire/mods-sdk`."
     },
     "action": {
+        "label": "action mod",
         "title": "Spotfire action mod project",
         "intro": "This project is a Spotfire **action mod**: scripts in TypeScript that read or change the open analysis, declared in\n`mod-manifest.json` and built with `@spotfire/mods-sdk`. Users run its scripts from the Actions flyout, and Spotfire's\nAI can run them when a skill of the mod says to."
     },
     "agent": {
+        "label": "insight agent (an action mod)",
         "title": "Spotfire insight agent project",
         "intro": "This project is a Spotfire **action mod** with an **insight agent** (`agents[]` in `mod-manifest.json`): a script that\nSpotfire's AI runs on what the user marked or looks at, and that offers insights the user can apply with action\nscripts. It is written in TypeScript and built with `@spotfire/mods-sdk`. The user asked for an insight agent, so build\none here; for new capabilities, prefer a skill with scripts as the instructions describe."
     },
     "skill": {
+        "label": "skill (an action mod)",
         "title": "Spotfire skill project",
         "intro": "This project is a Spotfire **action mod** that holds a **skill** for Spotfire's AI chat (Ask Spotfire): instructions\nin `skills/<id>/SKILL.md`, declared in `mod-manifest.json` and built with `@spotfire/mods-sdk`. Add read-only and\naction scripts when the skill needs figures computed or the analysis changed."
     },
     "visualization": {
+        "label": "visualization mod",
         "title": "Spotfire visualization mod project",
         "intro": "This project is a Spotfire **visualization mod**: a custom visualization in TypeScript that runs in the browser inside\nSpotfire, reads the data the user maps to its axes, and draws it. It is declared in `mod-manifest.json` and built with\n`@spotfire/mods-sdk`."
     }

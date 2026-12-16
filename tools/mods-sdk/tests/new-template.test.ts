@@ -102,6 +102,7 @@ describe("new-template", () => {
     });
 
     test("AI plugin cannot target an api version without read-only scripts", async () => {
+        await rm("tests/testprojects/ai-plugin-2.7", { recursive: true, force: true });
         await expect(
             createTemplate(ModType.AiPlugin, {
                 outDir: "tests/testprojects/ai-plugin-2.7",
@@ -182,6 +183,7 @@ describe("new-template", () => {
     });
 
     test("skill mod cannot target an api version without skill support", async () => {
+        await rm("tests/testprojects/skill-mod-2.5", { recursive: true, force: true });
         await expect(
             createTemplate(ModType.Skill, {
                 outDir: "tests/testprojects/skill-mod-2.5",

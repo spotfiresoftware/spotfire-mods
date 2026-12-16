@@ -47,6 +47,10 @@ Command.prototype.quiet = function () {
             (arg) => assertValidVersion(arg)
         )
         .option("--no-gitignore", "if no .gitignore file should be created")
+        .option(
+            "--existing-dir <path>",
+            "when the out dir is inside a project of one mod: the folder that mod moves into, to make a workspace of both (default: its id)"
+        )
         .quiet()
         .action(exec(createTemplate));
 
@@ -190,12 +194,24 @@ Command.prototype.quiet = function () {
     const codingAgent = program
         .command("coding-agent")
         .description(
-            "Set up a mod project for a coding agent (VS Code agent mode, Claude Code), or update its files to this SDK version"
+            "Set up a mod project, or a workspace of the mods in the folders below, for a coding agent (VS Code agent mode, Claude Code), or update its files to this SDK version"
+        )
+        .addHelpText(
+            "after",
+            `
+Options of add and update:
+  --dir <path>  the project folder (default: the current folder)
+  --force       also replace files you changed
+
+Examples:
+  npx mods-sdk coding-agent add                       set up the project in this folder
+  npx mods-sdk coding-agent update --dir <project>    update a project with this SDK, e.g. a test release
+                                                      installed in another folder; then npm install there`
         );
     for (const [name, description] of [
         [
             "add",
-            "write AGENTS.md, CLAUDE.md, the project skills, the spotfire MCP server and the development server's scripts; an existing AGENTS.md becomes the project notes",
+            "write AGENTS.md, CLAUDE.md, the project skills, the spotfire MCP server and the development server's scripts; an existing AGENTS.md becomes the project notes. In a folder without a mod-manifest.json, the files are for a workspace of the mods below it",
         ],
         [
             "update",

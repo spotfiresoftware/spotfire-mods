@@ -4,7 +4,8 @@ import { mkdir, readdir, cp, readFile, writeFile } from "fs/promises";
 import path from "path";
 import readline from "readline/promises";
 import { createSkillFolder } from "./add-skill.js";
-import { installCodingAgent, kindOfModType } from "./coding-agent.js";
+import { installCodingAgent, kindOfModType, PackageSource, RECORD_FILE, testReleasePackages } from "./coding-agent.js";
+import { checkNewFolders, devServerRuns, moveModIntoFolder, projectAbove, stopDevServer } from "./workspace.js";
 import {
     ApiVersion,
     ModType,
@@ -24,6 +25,8 @@ interface CreateTemplateOptions {
     outDir: string;
     apiVersion?: string;
     gitignore?: boolean;
+    /** When the mod is added to a project of one mod: the folder, inside it, that its mod moves into. */
+    existingDir?: string;
 }
 
 export type TemplateType = ModType | "gitignore";
@@ -75,10 +78,41 @@ export async function createTemplate(
         outDir,
         apiVersion,
         gitignore,
+        existingDir,
         ...quiet
     }: CreateTemplateOptions & QuietOtions
 ) {
     const targetFolder = path.resolve(outDir);
+
+    // Never over an existing mod or workspace: that replaced the mod's manifest and package.json with the starter's.
+    if (isModType(type)) {
+        const manifest = path.join(targetFolder, "mod-manifest.json");
+        const isWorkspace = existsSync(path.join(targetFolder, RECORD_FILE))
+            && JSON.parse(await readFile(path.join(targetFolder, RECORD_FILE), "utf-8")).kind === "workspace";
+        if (existsSync(manifest) || isWorkspace) {
+            const what = existsSync(manifest)
+                ? `the project of the mod '${JSON.parse(await readFile(manifest, "utf-8")).id}'`
+                : "a workspace of mods";
+            throw new Error(
+                `${targetFolder} is ${what}. To add another mod, give it a folder of its own: ` +
+                    `npx mods-sdk new ${kindOfModType(type)} --out-dir <folder>` +
+                    (existsSync(manifest) ? "; the existing mod then moves into a sub-folder named after its id (--existing-dir chooses another)." : ".")
+            );
+        }
+    }
+
+    // A mod in a folder inside a project of one mod or a workspace becomes one of the workspace's mods.
+    const above = isModType(type) ? await projectAbove(targetFolder) : null;
+    if (existingDir !== undefined && (!above || above.workspace)) {
+        throw new Error(
+            "--existing-dir is for adding a mod in a folder inside a project of one mod, whose mod then moves into that folder."
+        );
+    }
+    // Before anything moves: a test release finds its packages through the package.json that the move replaces.
+    const packages = above ? await testReleasePackages() : undefined;
+    if (above && !above.workspace && !(await makeWorkspace(above.root, targetFolder, existingDir, quiet))) {
+        return;
+    }
 
     const targetFolderExists = existsSync(targetFolder);
     if (!targetFolderExists) {
@@ -93,11 +127,57 @@ export async function createTemplate(
             targetFolder,
             apiVersion,
             gitignore,
+            workspace: above?.root,
+            packages,
             ...quiet,
         });
     } else {
         await createGitIgnore({ targetFolder, ...quiet });
     }
+}
+
+/**
+ * Turns the project of one mod in `root` into a workspace for a new mod in `target`: its mod moves into a sub-folder,
+ * by default named after its id, and the files the mods share stay on top. Says whether it did.
+ */
+async function makeWorkspace(root: string, target: string, existingDir: string | undefined, quiet: QuietOtions) {
+    const stdout = mkStdout(quiet);
+    const manifest = JSON.parse(await readFile(path.join(root, "mod-manifest.json"), "utf-8"));
+    const folder = existingDir ?? (toModId(String(manifest.id ?? "")) || "mod");
+    checkNewFolders(root, target, folder);
+    const serverRuns = await devServerRuns(root);
+    if (serverRuns && quiet.quiet) {
+        throw new Error(
+            `The development server of ${root} runs and holds the mod's files, which have to move: stop it with ` +
+                "`npm run dev:stop` in that folder, then run this again. Nothing was changed."
+        );
+    }
+    if (!quiet.quiet) {
+        const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+        try {
+            const yes = await ask(
+                rl,
+                `❓ ${root} is the project of the mod '${manifest.id}'. To add another mod, its files move into ` +
+                    `${path.join(root, folder)}, and the coding-agent files, packages, BRD.md and TDD.md stay on top for both mods.` +
+                    (serverRuns
+                        ? " Its development server runs and holds the files, so it is stopped first; start it again with `npm run dev` afterwards."
+                        : "") +
+                    " Continue?"
+            );
+            if (!yes) {
+                return false;
+            }
+        } finally {
+            rl.close();
+        }
+        if (serverRuns) {
+            await stopDevServer(root);
+            stdout("⏹️ Stopped the development server.");
+        }
+    }
+    await moveModIntoFolder(root, folder, target);
+    stdout(`📦 Moved the mod '${manifest.id}' into ${path.join(root, folder)}.`);
+    return true;
 }
 
 export async function createGitIgnore({
@@ -120,6 +200,8 @@ async function createModTemplate({
     template,
     targetFolder,
     gitignore,
+    workspace,
+    packages,
     ...quiet
 }: {
     apiVersion?: string;
@@ -127,6 +209,10 @@ async function createModTemplate({
     modType: ModType;
     template: string;
     targetFolder: string;
+    /** The workspace the mod is one of, if any. */
+    workspace?: string;
+    /** For a workspace: where the `@spotfire` packages come from, found before its mod moved. */
+    packages?: PackageSource | null;
 } & QuietOtions) {
     const stdout = mkStdout(quiet);
     const rl = readline.createInterface({
@@ -241,15 +327,28 @@ async function createModTemplate({
         }
 
         if (gitignore) {
-            await createGitIgnore({ targetFolder, ...quiet });
+            // A workspace's .gitignore covers its mods.
+            const ignoreFolder = workspace ?? targetFolder;
+            if (!workspace || !existsSync(path.join(workspace, ".gitignore"))) {
+                await createGitIgnore({ targetFolder: ignoreFolder, ...quiet });
+            }
         }
 
         // After the .gitignore: a test release adds vendor/ to it.
-        await installCodingAgent("new", {
-            dir: targetFolder,
-            kind: kindOfModType(modType),
-            quiet: true,
-        });
+        if (workspace) {
+            await installCodingAgent("add", {
+                dir: workspace,
+                kind: "workspace",
+                packages,
+                quiet: true,
+            });
+        } else {
+            await installCodingAgent("new", {
+                dir: targetFolder,
+                kind: kindOfModType(modType),
+                quiet: true,
+            });
+        }
 
         stdout("🎉 Template has been successfully created!");
         stdout(
@@ -257,12 +356,21 @@ async function createModTemplate({
                 "\n⚠️ Please run the following commands to start developing:"
             )
         );
-        if (cwd !== targetFolder) {
-            const relativeTarget = path.relative(cwd, targetFolder);
+        const projectFolder = workspace ?? targetFolder;
+        if (cwd !== projectFolder) {
+            const relativeTarget = path.relative(cwd, projectFolder);
             stdout(colors.bold(colors.yellow(`  cd ${relativeTarget}`)));
         }
         stdout(colors.bold(colors.yellow("  npm install")));
         stdout(colors.bold(colors.yellow("  npm run build")));
+        if (workspace) {
+            stdout(
+                colors.bold(
+                    `\nThe mod is one of the workspace ${workspace}: run npm install and npm run dev there, not in the mod's folder. ` +
+                        "If its development server runs, restart it (npm run dev:stop, then npm run dev) so that it builds this mod too."
+                )
+            );
+        }
         stdout(colors.bold("\nFor more info please see the README.md file."));
     } finally {
         rl.close();

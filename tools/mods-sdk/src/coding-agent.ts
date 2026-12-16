@@ -2,7 +2,7 @@ import { createHash } from "crypto";
 import { existsSync } from "fs";
 import { copyFile, mkdir, readdir, readFile, realpath, rm, writeFile } from "fs/promises";
 import path from "path";
-import { ModType, QuietOtions, getDirname, getVersion, mkStdout } from "./utils.js";
+import { ModType, QuietOtions, getDirname, getVersion, maxKnownApiVersion, mkStdout } from "./utils.js";
 
 /**
  * The files that let a coding agent (VS Code agent mode, Claude Code) work on a mod project: a short AGENTS.md that
@@ -38,7 +38,19 @@ export interface PackageSource {
     tarballs: Record<string, string>;
 }
 
-export type ProjectKind = "ai-plugin" | "action" | "agent" | "skill" | "visualization";
+/** A project of one mod, by its kind, or a workspace: a folder whose mods are in sub-folders, sharing the coding-agent files. */
+export type ProjectKind = ModKind | "workspace";
+export type ModKind = "ai-plugin" | "action" | "agent" | "skill" | "visualization";
+
+/** A mod of a workspace. */
+export interface WorkspaceMod {
+    /** Its folder, relative to the workspace, with forward slashes. */
+    folder: string;
+    kind: ModKind;
+    id: string;
+}
+
+const MANIFEST = "mod-manifest.json";
 
 interface CodingAgentRecord {
     sdkVersion: string;
@@ -66,7 +78,7 @@ export interface CodingAgentResult {
     removed: string[];
 }
 
-export function kindOfModType(modType: ModType): ProjectKind {
+export function kindOfModType(modType: ModType): ModKind {
     switch (modType) {
         case ModType.AiPlugin:
             return "ai-plugin";
@@ -81,13 +93,16 @@ export function kindOfModType(modType: ModType): ProjectKind {
     }
 }
 
-/** The kind of an existing project, from its manifest: a visualization mod, or an action mod by what it declares. */
+/**
+ * The kind of an existing project: from its manifest for a mod project (a visualization mod, or an action mod by what
+ * it declares), else a workspace of the mods below it.
+ */
 export async function detectKind(dir: string): Promise<ProjectKind> {
-    const manifestPath = path.join(dir, "mod-manifest.json");
-    if (!existsSync(manifestPath)) {
-        throw new Error(`No mod-manifest.json in ${dir}: run this in a mod project.`);
-    }
-    const manifest = JSON.parse(await readFile(manifestPath, "utf-8"));
+    return existsSync(path.join(dir, MANIFEST)) ? modKind(dir) : "workspace";
+}
+
+async function modKind(dir: string): Promise<ModKind> {
+    const manifest = JSON.parse(await readFile(path.join(dir, MANIFEST), "utf-8"));
     if (manifest.type !== "action") {
         return "visualization";
     }
@@ -99,6 +114,34 @@ export async function detectKind(dir: string): Promise<ProjectKind> {
         return scripts === 0 ? "skill" : "ai-plugin";
     }
     return "action";
+}
+
+/**
+ * The mods of a workspace, found as the development server finds them: folders with a mod-manifest.json, up to three
+ * folders down, skipping node_modules and folders whose name starts with a dot.
+ */
+export async function findMods(root: string, depth = 3, rel = ""): Promise<WorkspaceMod[]> {
+    const mods: WorkspaceMod[] = [];
+    let entries;
+    try {
+        entries = await readdir(path.join(root, rel), { withFileTypes: true });
+    } catch {
+        return mods;
+    }
+    for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
+        if (!entry.isDirectory() || entry.name === "node_modules" || entry.name.startsWith(".")) {
+            continue;
+        }
+        const folder = rel ? `${rel}/${entry.name}` : entry.name;
+        const dir = path.join(root, folder);
+        if (existsSync(path.join(dir, MANIFEST))) {
+            const manifest = JSON.parse(await readFile(path.join(dir, MANIFEST), "utf-8"));
+            mods.push({ folder, kind: await modKind(dir), id: String(manifest.id ?? entry.name) });
+        } else if (depth > 1) {
+            mods.push(...(await findMods(root, depth - 1, folder)));
+        }
+    }
+    return mods;
 }
 
 const hash = (text: string) => createHash("sha256").update(text.replace(/\r\n/g, "\n")).digest("hex");
@@ -168,26 +211,48 @@ function markSkillFile(rel: string, text: string, version: string) {
     return front ? front[0] + marker + text.replace(/\r\n/g, "\n").slice(front[0].length) : marker + text;
 }
 
-/** The managed files of a project of `kind`, by path, as this SDK version writes them (AGENTS.md without its notes). */
-async function managedFiles(kind: ProjectKind, version: string): Promise<Map<string, string>> {
+const instructionsFile = (kind: ModKind) => (kind === "visualization" ? "instructions-visualization.md" : "instructions.md");
+
+/**
+ * The managed files of a project of `kind`, by path, as this SDK version writes them (AGENTS.md without its notes). A
+ * workspace's AGENTS.md lists its `mods`, and it gets the skills of each kind of mod in it.
+ */
+async function managedFiles(kind: ProjectKind, version: string, mods: WorkspaceMod[]): Promise<Map<string, string>> {
     const sdk = await sdkFolder();
     const templates = path.join(sdk, "templates", "coding-agent");
-    const projects = JSON.parse(await readFile(path.join(templates, "projects.json"), "utf-8"));
-    const project: { title: string; intro: string } = projects[kind];
-    const instructions = kind === "visualization" ? "instructions-visualization.md" : "instructions.md";
+    const projects: Record<string, { title: string; intro: string; label: string }> = JSON.parse(
+        await readFile(path.join(templates, "projects.json"), "utf-8")
+    );
     const files = new Map<string, string>();
-    files.set(
-        "AGENTS.md",
-        (await readFile(path.join(templates, "AGENTS.md"), "utf-8"))
+    let agents: string;
+    if (kind === "workspace") {
+        const list = mods.length
+            ? mods
+                  .map(
+                      (mod) =>
+                          `- \`${mod.folder}/\`: ${projects[mod.kind]!.label} \`${mod.id}\`; read ` +
+                          `\`node_modules/@spotfire/mods-sdk/knowledge/coding-agent/${instructionsFile(mod.kind)}\``
+                  )
+                  .join("\n")
+            : "There are no mods here yet: `workspace.md` says how to create one.";
+        agents = (await readFile(path.join(templates, "AGENTS-workspace.md"), "utf-8")).replace(/\r\n/g, "\n").replace("{{MODS}}", list);
+    } else {
+        const project = projects[kind]!;
+        agents = (await readFile(path.join(templates, "AGENTS.md"), "utf-8"))
             .replace(/\r\n/g, "\n")
             .replace("{{TITLE}}", project.title)
             .replace("{{INTRO}}", project.intro)
-            .replace("{{INSTRUCTIONS}}", instructions)
-            .replace(MARKER + ":", `${MARKER} ${version}:`)
-    );
+            .replace("{{INSTRUCTIONS}}", instructionsFile(kind));
+    }
+    files.set("AGENTS.md", agents.replace(MARKER + ":", `${MARKER} ${version}:`));
     files.set("CLAUDE.md", `<!-- ${MARKER} ${version}: Claude Code reads AGENTS.md through this file. -->\n@AGENTS.md\n`);
-    const skillsRoot = path.join(sdk, "knowledge", "coding-agent", kind === "visualization" ? "skills-visualization" : "skills");
-    if (existsSync(skillsRoot)) {
+    const kinds = new Set(kind === "workspace" ? mods.map((mod) => mod.kind) : [kind]);
+    const skillFolders = new Set([...kinds].map((k) => (k === "visualization" ? "skills-visualization" : "skills")));
+    for (const folder of skillFolders) {
+        const skillsRoot = path.join(sdk, "knowledge", "coding-agent", folder);
+        if (!existsSync(skillsRoot)) {
+            continue;
+        }
         for (const rel of await listFiles(skillsRoot)) {
             const text = await readFile(path.join(skillsRoot, rel), "utf-8");
             files.set(toPosix(path.join(".claude", "skills", rel)), markSkillFile(rel, text, version));
@@ -209,7 +274,9 @@ async function readRecord(dir: string): Promise<CodingAgentRecord | null> {
 
 /**
  * Writes or updates the coding-agent files of the project in `dir`. `new` and `add` write them for the first time
- * (an existing AGENTS.md that the SDK didn't write becomes the project notes); `update` refreshes them.
+ * (an existing AGENTS.md that the SDK didn't write becomes the project notes); `update` refreshes them. A folder without
+ * a mod-manifest.json is a workspace: the files are for the mods below it, which share its package.json (npm workspaces)
+ * and development server, and lose the coding-agent files and scripts they had as projects of their own.
  */
 export async function installCodingAgent(
     mode: "new" | "add" | "update",
@@ -222,9 +289,12 @@ export async function installCodingAgent(
         throw new Error(`This project has no coding-agent files from the mods SDK yet (no ${RECORD_FILE}): run \`npx mods-sdk coding-agent add\`.`);
     }
     const source = packages === undefined ? await testReleasePackages() : packages;
-    const projectKind = kind ?? previous?.kind ?? (await detectKind(project));
+    // The recorded kind, unless the project became a workspace or a mod project since.
+    const isWorkspace = !existsSync(path.join(project, MANIFEST));
+    const projectKind = kind ?? (previous && (previous.kind === "workspace") === isWorkspace ? previous.kind : await detectKind(project));
+    const mods = projectKind === "workspace" ? await findMods(project) : [];
     const version = await getVersion();
-    const files = await managedFiles(projectKind, version);
+    const files = await managedFiles(projectKind, version, mods);
     const result: CodingAgentResult = { written: [], unchanged: [], kept: [], removed: [] };
     const record: CodingAgentRecord = { sdkVersion: version, kind: projectKind, files: {} };
     const templates = path.join(await sdkFolder(), "templates", "coding-agent");
@@ -293,12 +363,23 @@ export async function installCodingAgent(
     }
 
     await mergeMcpConfig(project, result);
-    await updatePackageJson(project, result, source);
+    if (projectKind === "workspace") {
+        await updateWorkspacePackageJson(project, mods, version, result, source);
+        for (const mod of mods) {
+            await prepareWorkspaceMod(project, mod, source, defaultNotes, result, stdout);
+        }
+    } else {
+        await updatePackageJson(project, result, source);
+    }
     await mkdir(path.join(project, ".mods-sdk"), { recursive: true });
     await writeFile(path.join(project, RECORD_FILE), JSON.stringify(record, null, 2) + "\n");
 
     if (mode !== "new") {
-        stdout(`🤖 Coding-agent files for a ${projectKind} project, from @spotfire/mods-sdk ${version}:`);
+        const what =
+            projectKind === "workspace"
+                ? `a workspace of ${mods.length} mod${mods.length === 1 ? "" : "s"}${mods.length ? ` (${mods.map((mod) => mod.folder).join(", ")})` : ""}`
+                : `a ${projectKind} project`;
+        stdout(`🤖 Coding-agent files for ${what}, from @spotfire/mods-sdk ${version}:`);
         for (const rel of result.written) stdout(`  written: ${rel}`);
         for (const rel of result.removed) stdout(`  removed: ${rel}`);
         for (const rel of result.kept) stdout(`  kept, as you changed it: ${rel} (the new version is ${rel}.mods-sdk-new)`);
@@ -333,6 +414,15 @@ async function updatePackageJson(project: string, result: CodingAgentResult, pac
     }
     const text = await readFile(file, "utf-8");
     const pkg = JSON.parse(text);
+    addDevServer(pkg);
+    if (packages) {
+        await vendorPackages(project, pkg, packages, result);
+    }
+    await writePackageJson(file, text, pkg, "package.json", result);
+}
+
+/** The development server's scripts, and its dependency where missing or older. */
+function addDevServer(pkg: { scripts?: Record<string, string>; devDependencies?: Record<string, string> }) {
     pkg.scripts ??= {};
     for (const [name, command] of Object.entries(SCRIPTS)) {
         pkg.scripts[name] = command;
@@ -347,16 +437,203 @@ async function updatePackageJson(project: string, result: CodingAgentResult, pac
     if (!range || /^[\^~]?1\.[0-4]\./.test(range)) {
         pkg.devDependencies["@spotfire/mods-dev-server"] = DEV_SERVER_RANGE;
     }
-    if (packages) {
-        await vendorPackages(project, pkg, packages, result);
-    }
+}
+
+async function writePackageJson(file: string, text: string | null, pkg: unknown, label: string, result: CodingAgentResult) {
     const next = JSON.stringify(pkg, null, 4) + "\n";
-    if (next.replace(/\r\n/g, "\n") === text.replace(/\r\n/g, "\n")) {
-        result.unchanged.push("package.json");
+    if (text !== null && next.replace(/\r\n/g, "\n") === text.replace(/\r\n/g, "\n")) {
+        result.unchanged.push(label);
         return;
     }
     await writeFile(file, next);
-    result.written.push("package.json");
+    result.written.push(label);
+}
+
+/**
+ * The package.json of a workspace, created if missing: its mods are npm workspaces, so one `npm install` here installs
+ * the packages of all of them, and the SDK and the development server (which serves every mod) are here.
+ */
+async function updateWorkspacePackageJson(
+    project: string,
+    mods: WorkspaceMod[],
+    version: string,
+    result: CodingAgentResult,
+    packages: PackageSource | null
+) {
+    const file = path.join(project, "package.json");
+    const text = existsSync(file) ? await readFile(file, "utf-8") : null;
+    const name = path.basename(project).toLowerCase().replace(/[^a-z0-9._-]+/g, "-").replace(/^[._-]+/, "") || "mods";
+    const pkg = text !== null ? JSON.parse(text) : { name, version: "1.0.0", private: true };
+    // npm takes an array; Yarn also an object with `packages`.
+    const list: string[] = Array.isArray(pkg.workspaces) ? pkg.workspaces : (pkg.workspaces?.packages ?? []);
+    const covered = (folder: string) =>
+        list.some((entry) => entry.replace(/\/$/, "") === folder || (entry.endsWith("/*") && entry.slice(0, -2) === path.posix.dirname(folder)));
+    const added = mods.map((mod) => mod.folder).filter((folder) => !covered(folder));
+    if (Array.isArray(pkg.workspaces) || pkg.workspaces === undefined) {
+        pkg.workspaces = [...list, ...added];
+    } else {
+        pkg.workspaces.packages = [...list, ...added];
+    }
+    addDevServer(pkg);
+    pkg.scripts.build ??= "npm run build --workspaces --if-present";
+    // Here, not only in the mods, so they are on top: the SDK's knowledge, the API index (which reads the action mods
+    // API with TypeScript) and the development server's watchers run from this folder.
+    const starter = JSON.parse(await readFile(path.join(await sdkFolder(), "templates", "actions", "starter", "package.json"), "utf-8"));
+    const own = {
+        "@spotfire/mods-sdk": `^${version}`,
+        "@spotfire/mods-api": `~${maxKnownApiVersion().toPackage()}`,
+        typescript: starter.devDependencies.typescript as string,
+    };
+    for (const [dependency, range] of Object.entries(own)) {
+        if (pkg.dependencies?.[dependency] === undefined) {
+            pkg.devDependencies[dependency] ??= range;
+        }
+    }
+    pkg.allowScripts = { esbuild: true, ...pkg.allowScripts };
+    if (packages) {
+        await vendorPackages(project, pkg, packages, result);
+    }
+    await writePackageJson(file, text, pkg, "package.json", result);
+}
+
+/**
+ * Makes a mod a member of the workspace: drops the development server's scripts from its package.json (the workspace
+ * runs the server), points its test-release dependencies at the workspace's `vendor/`, and removes the coding-agent
+ * files the SDK wrote when it was a project of its own, unless changed since. An AGENTS.md with notes of the user's keeps
+ * only the notes, which clients read for that folder.
+ */
+async function prepareWorkspaceMod(
+    root: string,
+    mod: WorkspaceMod,
+    packages: PackageSource | null,
+    defaultNotes: string,
+    result: CodingAgentResult,
+    stdout: (message: string) => void
+) {
+    const dir = path.join(root, mod.folder);
+    const label = (rel: string) => `${mod.folder}/${rel}`;
+    const file = path.join(dir, "package.json");
+    if (existsSync(file)) {
+        const text = await readFile(file, "utf-8");
+        const pkg = JSON.parse(text);
+        for (const [name, command] of Object.entries(SCRIPTS)) {
+            if (pkg.scripts?.[name] === command) {
+                delete pkg.scripts[name];
+            }
+        }
+        const post: unknown = pkg.scripts?.postinstall;
+        if (post === "npm run api-index") {
+            delete pkg.scripts.postinstall;
+        } else if (typeof post === "string" && post.endsWith(" && npm run api-index")) {
+            pkg.scripts.postinstall = post.slice(0, -" && npm run api-index".length);
+        }
+        // Such as a starter's `"server": "npm run dev --"`.
+        for (const [name, command] of Object.entries(pkg.scripts ?? {})) {
+            const called = /^npm run (dev(?::[\w-]+)?)(?:\s|$)/.exec(String(command))?.[1];
+            if (called && SCRIPTS[called] !== undefined && pkg.scripts[called] === undefined) {
+                delete pkg.scripts[name];
+            }
+        }
+        const vendor = toPosix(path.relative(dir, path.join(root, "vendor")));
+        for (const name of RELEASE_PACKAGES) {
+            const section = pkg.dependencies?.[name] !== undefined ? pkg.dependencies : pkg.devDependencies;
+            const spec: unknown = section?.[name];
+            if (typeof spec !== "string") {
+                continue;
+            }
+            if (packages) {
+                section[name] = `file:${vendor}/${path.basename(packages.tarballs[name]!)}`;
+            } else if (spec.startsWith("file:") && !existsSync(path.resolve(dir, spec.slice(5)))) {
+                // A tarball the mod had in its own vendor/ before it moved into the workspace.
+                const moved = path.join(root, "vendor", path.basename(spec.slice(5)));
+                if (existsSync(moved)) {
+                    section[name] = `file:${vendor}/${path.basename(moved)}`;
+                }
+            }
+        }
+        await writePackageJson(file, text, pkg, label("package.json"), result);
+    }
+    const ownVendor = path.join(dir, "vendor");
+    if (packages && existsSync(ownVendor)) {
+        for (const name of await readdir(ownVendor)) {
+            if (/^spotfire-mods-(sdk|api|dev-server)-.*\.tgz$/.test(name)) {
+                await rm(path.join(ownVendor, name));
+                result.removed.push(label(`vendor/${name}`));
+            }
+        }
+        await removeIfEmpty(ownVendor);
+    }
+
+    const record = await readRecord(dir);
+    if (!record) {
+        return;
+    }
+    let keepsAgents = false;
+    for (const [rel, recorded] of Object.entries(record.files)) {
+        const target = path.join(dir, rel);
+        if (!existsSync(target) || rel === "CLAUDE.md") {
+            continue;
+        }
+        const text = (await readFile(target, "utf-8")).replace(/\r\n/g, "\n");
+        if (rel === "AGENTS.md") {
+            const parts = splitAgents(text);
+            const notes = parts.notes !== null && parts.notes.trim() !== defaultNotes.trim() ? parts.notes : null;
+            if (hash(parts.managed.trimEnd()) !== recorded) {
+                keepsAgents = true;
+                stdout(`  kept, as you changed it: ${label(rel)}; the workspace's AGENTS.md replaces it, so move what you need into its notes.`);
+            } else if (notes !== null) {
+                keepsAgents = true;
+                await writeFile(target, notes);
+                result.written.push(label(rel));
+                stdout(`  ${label(rel)} keeps only your notes for this mod.`);
+            } else {
+                await rm(target);
+                result.removed.push(label(rel));
+            }
+        } else if (hash(text) === recorded) {
+            await rm(target);
+            result.removed.push(label(rel));
+            for (let parent = path.dirname(target); parent !== dir; parent = path.dirname(parent)) {
+                if (!(await removeIfEmpty(parent))) {
+                    break;
+                }
+            }
+        } else {
+            stdout(`  kept, as you changed it: ${label(rel)}`);
+        }
+    }
+    // Claude Code reads a mod's AGENTS.md through its CLAUDE.md, so it stays with an AGENTS.md.
+    const claude = path.join(dir, "CLAUDE.md");
+    if (!keepsAgents && record.files["CLAUDE.md"] !== undefined && existsSync(claude) && hash(await readFile(claude, "utf-8")) === record.files["CLAUDE.md"]) {
+        await rm(claude);
+        result.removed.push(label("CLAUDE.md"));
+    }
+    const mcp = path.join(dir, ".mcp.json");
+    if (existsSync(mcp)) {
+        const config = JSON.parse(await readFile(mcp, "utf-8"));
+        if (config.mcpServers?.spotfire) {
+            delete config.mcpServers.spotfire;
+            if (Object.keys(config.mcpServers).length === 0 && Object.keys(config).length === 1) {
+                await rm(mcp);
+                result.removed.push(label(".mcp.json"));
+            } else {
+                await writeFile(mcp, JSON.stringify(config, null, 4) + "\n");
+                result.written.push(label(".mcp.json"));
+            }
+        }
+    }
+    await rm(path.join(dir, RECORD_FILE));
+    result.removed.push(label(RECORD_FILE));
+    await removeIfEmpty(path.join(dir, path.dirname(RECORD_FILE)));
+}
+
+/** Removes a folder if it is empty; says whether it did. */
+async function removeIfEmpty(folder: string) {
+    if (existsSync(folder) && (await readdir(folder)).length === 0) {
+        await rm(folder, { recursive: true });
+        return true;
+    }
+    return false;
 }
 
 /**

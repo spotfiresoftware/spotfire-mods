@@ -4,6 +4,7 @@ import { mkdir, rm, writeFile } from "fs/promises";
 import path from "path";
 import { createHash } from "crypto";
 import { installCodingAgent, outdatedNotice, RECORD_FILE, testReleasePackages } from "../src/coding-agent";
+import { createTemplate } from "../src/new-template";
 import { ModType, getVersion } from "../src/utils";
 import { setupProject } from "./test-utils";
 
@@ -187,5 +188,111 @@ describe("coding-agent", () => {
         );
         const again = await installCodingAgent("update", { dir: project, packages: { label: "test3", tarballs: own }, quiet: true });
         expect(again.written).toEqual([]);
+    });
+
+    test("a new mod inside a project of one mod moves that mod into a sub-folder; what they share stays on top", async () => {
+        const project = "tests/testprojects/ws-single";
+        await setupProject(project, ModType.AiPlugin);
+        writeFileSync(path.join(project, "AGENTS.md"), read(project, "AGENTS.md") + "\nWe report in kboe/d.\n");
+        writeFileSync(path.join(project, "BRD.md"), "# BRD\n");
+        await expect(createTemplate(ModType.Visualization, { outDir: path.join(project, "src", "viz"), quiet: true })).rejects.toThrow(
+            /part of the mod/
+        );
+        // In the project's own folder, it would replace the mod's manifest and package.json.
+        const manifest = read(project, "mod-manifest.json");
+        await expect(createTemplate(ModType.Visualization, { outDir: project, quiet: true })).rejects.toThrow(
+            /is the project of the mod 'ws-single'.*new visualization --out-dir <folder>/
+        );
+        expect(read(project, "mod-manifest.json")).toBe(manifest);
+
+        // A running development server holds the mod's files: an agent (--quiet) is told to stop it, and nothing moves.
+        const cli = path.join(project, "node_modules", "@spotfire", "mods-dev-server", "mcp.js");
+        await mkdir(path.dirname(cli), { recursive: true });
+        writeFileSync(cli, `if (process.argv.includes("--status")) console.log("Development server running for x");`);
+        await expect(createTemplate(ModType.Visualization, { outDir: path.join(project, "viz"), quiet: true })).rejects.toThrow(
+            /development server .* runs .*npm run dev:stop.*Nothing was changed/
+        );
+        expect(existsSync(path.join(project, "viz"))).toBeFalsy();
+        await rm(path.join(project, "node_modules"), { recursive: true });
+        // An empty folder left by an attempt that failed is used.
+        await mkdir(path.join(project, "plugin"));
+
+        await createTemplate(ModType.Visualization, { outDir: path.join(project, "viz"), existingDir: "plugin", quiet: true });
+
+        for (const f of ["AGENTS.md", "CLAUDE.md", ".mcp.json", "BRD.md", SKILL, "plugin/mod-manifest.json", "plugin/src", "viz/mod-manifest.json"]) {
+            expect(existsSync(path.join(project, f))).toBeTruthy();
+        }
+        for (const f of ["mod-manifest.json", "src", "plugin/AGENTS.md", "viz/AGENTS.md", "viz/.mcp.json", "viz/.mods-sdk"]) {
+            expect(existsSync(path.join(project, f))).toBeFalsy();
+        }
+        const agents = read(project, "AGENTS.md");
+        expect(agents).toContain("knowledge/coding-agent/workspace.md");
+        expect(agents).toContain("- `plugin/`: AI plugin (an action mod) `ws-single`; read `node_modules/@spotfire/mods-sdk/knowledge/coding-agent/instructions.md`");
+        expect(agents).toContain("- `viz/`: visualization mod `viz`; read `node_modules/@spotfire/mods-sdk/knowledge/coding-agent/instructions-visualization.md`");
+        expect(agents).toContain("We report in kboe/d.");
+        const pkg = JSON.parse(read(project, "package.json"));
+        expect(pkg).toMatchObject({ private: true, workspaces: ["plugin", "viz"], allowScripts: { esbuild: true } });
+        expect(pkg.scripts.dev).toBe("node node_modules/@spotfire/mods-dev-server/dev.js");
+        expect(pkg.devDependencies["@spotfire/mods-sdk"]).toBe(`^${await getVersion()}`);
+        expect(Object.keys(pkg.devDependencies)).toEqual(expect.arrayContaining(["@spotfire/mods-api", "typescript"]));
+        // The workspace runs the development server, not its mods.
+        for (const mod of ["plugin", "viz"]) {
+            const scripts = JSON.parse(read(project, mod, "package.json")).scripts;
+            expect(scripts.dev).toBeUndefined();
+            expect(scripts.postinstall).toBeUndefined();
+            expect(scripts.build).toBe("mods-sdk build");
+        }
+        // The AI plugin starter's script that ran the mod's own development server.
+        expect(JSON.parse(read(project, "plugin", "package.json")).scripts.server).toBeUndefined();
+        expect(JSON.parse(read(project, RECORD_FILE)).kind).toBe("workspace");
+        const again = await installCodingAgent("update", { dir: project, quiet: true });
+        expect(again.written).toEqual([]);
+    });
+
+    test("add in a folder of mod projects makes them a workspace and removes their own coding-agent files", async () => {
+        const root = "tests/testprojects/ws-folder";
+        await rm(root, { recursive: true, force: true });
+        await setupProject(path.join(root, "a"), ModType.Action);
+        await setupProject(path.join(root, "mods", "b"), ModType.Visualization);
+        const a = path.join(root, "a");
+        writeFileSync(path.join(a, "AGENTS.md"), read(a, "AGENTS.md") + "\nAlways use metric units.\n");
+        const mcp = JSON.parse(read(a, ".mcp.json"));
+        mcp.mcpServers.other = { command: "x" };
+        writeFileSync(path.join(a, ".mcp.json"), JSON.stringify(mcp));
+
+        await installCodingAgent("add", { dir: root, quiet: true });
+
+        expect(read(root, "AGENTS.md")).toMatch(/`a\/`: action mod `a`[\s\S]*`mods\/b\/`: visualization mod `b`/);
+        expect(existsSync(path.join(root, SKILL))).toBeTruthy();
+        expect(JSON.parse(read(root, "package.json")).workspaces).toEqual(["a", "mods/b"]);
+        // A mod's own notes stay with it, read through its CLAUDE.md; the rest of its coding-agent files go.
+        expect(read(a, "AGENTS.md")).toMatch(/^## Project notes\n[\s\S]*Always use metric units\.\n$/);
+        expect(existsSync(path.join(a, "CLAUDE.md"))).toBeTruthy();
+        expect(JSON.parse(read(a, ".mcp.json")).mcpServers).toEqual({ other: { command: "x" } });
+        for (const f of [".claude", ".mods-sdk", "mods/b/AGENTS.md", "mods/b/CLAUDE.md", "mods/b/.mcp.json", "mods/b/.mods-sdk"]) {
+            expect(existsSync(path.join(f.startsWith("mods/") ? root : a, f))).toBeFalsy();
+        }
+        expect(JSON.parse(read(a, "package.json")).scripts["dev:status"]).toBeUndefined();
+    });
+
+    test("add in an empty folder makes a workspace, to which new adds mods but not inside another mod", async () => {
+        const root = "tests/testprojects/ws-empty";
+        await rm(root, { recursive: true, force: true });
+        await mkdir(root, { recursive: true });
+
+        await installCodingAgent("add", { dir: root, quiet: true });
+        expect(read(root, "AGENTS.md")).toContain("There are no mods here yet");
+        expect(existsSync(path.join(root, ".claude"))).toBeFalsy();
+        expect(JSON.parse(read(root, "package.json")).workspaces).toEqual([]);
+
+        await createTemplate(ModType.Skill, { outDir: path.join(root, "first"), quiet: true });
+        expect(read(root, "AGENTS.md")).toContain("- `first/`: skill (an action mod) `first`");
+        expect(existsSync(path.join(root, SKILL))).toBeTruthy();
+        expect(JSON.parse(read(root, "package.json")).workspaces).toEqual(["first"]);
+        expect(existsSync(path.join(root, "first", "AGENTS.md"))).toBeFalsy();
+        await expect(createTemplate(ModType.Action, { outDir: path.join(root, "first", "nested"), quiet: true })).rejects.toThrow(
+            /inside the mod/
+        );
+        await expect(createTemplate(ModType.Action, { outDir: root, quiet: true })).rejects.toThrow(/is a workspace of mods/);
     });
 });

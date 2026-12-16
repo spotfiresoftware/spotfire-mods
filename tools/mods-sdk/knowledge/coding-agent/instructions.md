@@ -2,6 +2,7 @@
 
 These instructions ship with `@spotfire/mods-sdk` and are updated with it. The project's `AGENTS.md` says what the
 project is and holds the user's own notes; where those notes differ from these instructions, follow the notes.
+To add another mod to this project, first read `node_modules/@spotfire/mods-sdk/knowledge/coding-agent/workspace.md`.
 
 ## Start with the project skills
 

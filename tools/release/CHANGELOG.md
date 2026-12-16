@@ -1,5 +1,47 @@
 # Changelog: Spotfire mods coding agent test releases
 
+## test21 (December 2026): same package versions as test1
+
+test20 with knowledge for mods that work together, learnt in a test where an AI plugin drew its result with a
+visualization mod of the same workspace:
+
+- **An action mod's script can add a workspace's visualization mod:** found in the analysis with
+  `ModManager.GetVisualizationModsIncludingPinned()` (no library, no capability), then `page.Visuals.AddNew` and its
+  axes by name. New snippet `actions/add-mod-visualization-from-analysis.ts`; `workspace.md` has a section "Mods that
+  work together".
+- **Testing the two together in Spotfire:** Spotfire's tools can't map a visualization's axes, so the action script maps
+  them under `run_verification`, with an assertion script that reads the mod visualization back; `render_visualization`,
+  `run_sql` and `get_mod_log` check what it draws. The visualization instructions point there.
+
+## test20 (December 2026): same package versions as test1
+
+Several mods in one workspace (test15 to test19 were interim builds, not shared):
+
+- **Moving a mod checks its development server first:** when `new` would move a mod whose `npm run dev` runs (Windows
+  can't move files the server holds), it offers to stop it; with `--quiet` it stops with an error before changing
+  anything. A move that fails anyway (another program holds a file) retries for a few seconds, then moves back what it
+  moved and removes the folder it made, or says which files it couldn't move back. An empty folder left by an earlier
+  attempt no longer blocks the next.
+- **`mods-sdk new` no longer writes over an existing mod or workspace:** run in a mod's own folder (without
+  `--out-dir`), it used to copy the new starter over the mod's `mod-manifest.json`, `package.json` and other files after
+  asking "The target folder is not empty"; now it stops before writing anything and says to give the new mod a folder
+  with `--out-dir`.
+- **`mods-sdk coding-agent --help`** lists `--dir` and `--force` and shows how to update a project from another folder.
+- **`mods-sdk new <type> --out-dir <folder>` inside a project of one mod** moves that mod into a sub-folder named after
+  its id (`--existing-dir` chooses another) and makes the project a workspace of both mods: `AGENTS.md` (with its
+  notes), `CLAUDE.md`, `.claude/`, `.mcp.json`, `BRD.md`, `TDD.md`, `node_modules/` and the other dot files stay at the
+  top. The top-level `package.json` lists the mods as npm workspaces and depends on the SDK, the API, TypeScript and
+  the development server. In a workspace, `new` adds a mod. On Windows the move fails while the mod's development
+  server runs; `new` then puts everything back and says to stop it.
+- **`coding-agent add` works in any folder:** one without a `mod-manifest.json` (even an empty one) becomes a workspace
+  of the mods below it. Mods that were projects of their own lose their own coding-agent files and development server
+  scripts, unless changed; an `AGENTS.md` with notes keeps only the notes.
+- **The agent's instructions for a workspace** are in `knowledge/coding-agent/workspace.md`: what runs at the top and
+  what in a mod's folder, `connect_mod` with the mod's URL, one shared BRD and TDD, and how to add a mod. The workspace's
+  `AGENTS.md` lists each mod with the instructions for its kind.
+- **mods-dev-server:** `npm run dev` in a workspace starts a build and a type-check watcher for each mod, with the mod's
+  folder before each line of their output; `npm run dev:status` lists each mod's URL.
+
 ## test14 (December 2026): same package versions as test1
 
 test13 with one change: in tests of test12 and test13 the agent put the pairing steps only in its hidden reasoning, so

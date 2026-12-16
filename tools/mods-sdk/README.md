@@ -38,6 +38,23 @@ This command sets up the project in such a way that it can be built by the build
 | ------------------------- | ------------------------------------------- |
 | --out-dir \<path\>        | Creates the mod in the specified directory. |
 | --api-version \<version\> | The version of the mods API to use.         |
+| --existing-dir \<path\>   | See "Several mods in one workspace" below.  |
+
+##### Several mods in one workspace
+
+A mod created in a folder inside a workspace (a folder set up by `coding-agent add` without a `mod-manifest.json` of
+its own) becomes one of the workspace's mods. A mod created in a folder inside a project of one mod makes that project
+a workspace: its mod moves into a sub-folder named after its id (`--existing-dir` chooses another), and these stay at
+the top for both mods: `AGENTS.md`, `CLAUDE.md`, `BRD.md`, `TDD.md`, `node_modules`, `vendor`, `package-lock.json` and
+every file or folder whose name starts with a dot (such as `.claude`, `.mcp.json`, `.mods-sdk`, `.vscode`, `.git`).
+`new` asks before it moves anything, unless `--quiet` is given. Windows can't move files the mod's development server
+holds: if it runs, `new` offers to stop it, and with `--quiet` stops with an error before changing anything. If a file
+can't move all the same, `new` moves back what it moved.
+
+In a workspace, the mods are [npm workspaces](https://docs.npmjs.com/cli/using-npm/workspaces) of the top-level
+`package.json`: `npm install`, `npm run build` (every mod) and `npm run dev` (one development server for every mod,
+with a build and type-check watcher per mod) run at the top; a mod's own `npm run build` and `npx tsc` run in its
+folder. The coding-agent files are for the workspace (see `coding-agent`).
 
 #### build
 
@@ -129,6 +146,14 @@ agent's instructions ship in this package, in `knowledge/coding-agent/`, and are
 What was written is recorded in `.mods-sdk/coding-agent.json`. `update` replaces only the files nobody changed since;
 a changed file is kept, and the new version is saved next to it as `<file>.mods-sdk-new`. `npm install` says when the
 files are older than the installed SDK.
+
+In a folder without a `mod-manifest.json`, even an empty one, `add` sets up a workspace of the mods found below it (up
+to three folders down, as the development server finds them; see "Several mods in one workspace" under `new`):
+`AGENTS.md` lists each mod with the instructions for its kind and points to `knowledge/coding-agent/workspace.md`, the
+skills are those of the kinds of mod in it, and `package.json` (created if missing) lists the mods in `workspaces` and
+gets the SDK and the development server. A mod that was a project of its own loses the development server's scripts
+and the coding-agent files the SDK wrote there, unless changed since; its `AGENTS.md` keeps only its notes, if it has
+any. Run `update` after adding or removing a mod by hand, so `AGENTS.md` lists it.
 
 A test release of the SDK (built by `tools/release/make-test-release.mjs`, which sets `spotfireModsTestRelease` in its
 `package.json`) also copies the release's packages into the project's `vendor/` and points the `@spotfire`

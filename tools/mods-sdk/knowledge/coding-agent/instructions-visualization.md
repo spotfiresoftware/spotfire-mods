@@ -2,6 +2,7 @@
 
 These instructions ship with `@spotfire/mods-sdk` and are updated with it. The project's `AGENTS.md` says what the
 project is and holds the user's own notes; where those notes differ from these instructions, follow the notes.
+To add another mod to this project, first read `node_modules/@spotfire/mods-sdk/knowledge/coding-agent/workspace.md`.
 
 A visualization mod is a web page Spotfire shows as a visualization: `index.html` loads the bundled `src/main.ts`,
 which reads the data the user mapped to the mod's axes and draws it, and redraws whenever the data, the size or a
@@ -126,6 +127,8 @@ for that to get around a refusal.
      data it shows against the analysis (a query or the axes' values). Check an empty mapping and a wide one too.
      This is what checks the read loop and the reader: the errors shown, the values, labels and colors read, and
      that clicking marks the right rows.
+   - Spotfire's tools can't map the mod's axes. In a workspace where an action mod adds this mod, that mod's script
+     maps them: test the two together as `workspace.md` says under "Mods that work together".
 4. If Spotfire's tools are not available or the connection fails, say so plainly and which levels ran.
 
 **On failure** fix and run the level again; stop after 3 failed attempts at the same level and summarize what failed.

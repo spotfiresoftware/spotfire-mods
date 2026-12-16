@@ -36,6 +36,7 @@ with the project.
 | [add-hierarchy-column](actions/add-hierarchy-column.ts) | Adds a hierarchy column created from the column names. | 2.0 |  |
 | [add-horizontal-bar-chart](actions/add-horizontal-bar-chart.ts) | Adds a bar chart visualization and configures its orientation to be horizontal. | 2.0 |  |
 | [add-latest-mod-visualization](actions/add-latest-mod-visualization.ts) | Searches the library for mod visualizations with the ID specified by the user. Selects the latest version of all such available in the library and adds a new page with one such visualization. | 2.1 | LibraryRead |
+| [add-mod-visualization-from-analysis](actions/add-mod-visualization-from-analysis.ts) | Adds a visualization mod that the analysis has, or that the user pinned, to a new page and maps one of its axes. Finds it with `ModManager.GetVisualizationModsIncludingPinned()`, without the library; use it for a mod of the same workspace. | 2.1 |  |
 | [add-shapefile-to-active-map-chart](actions/add-shapefile-to-active-map-chart.ts) | Adds a feature layer to the active map chart visualization using a shapefile from the library. Useful when configured as an action trigger on a map chart visualization. | 2.0 | LibraryRead |
 | [add-trend-lines-reference-layer](actions/add-trend-lines-reference-layer.ts) | Adds a reference layer to the visualization that displays trend lines. | 2.2 |  |
 | [bar-chart-coloring](actions/bar-chart-coloring.ts) | Updates the categorical coloring of a bar chart visualization. | 2.0 |  |

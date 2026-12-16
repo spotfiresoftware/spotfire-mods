@@ -390,6 +390,34 @@
             "file": "build/actions/add-latest-mod-visualization.js"
         },
         {
+            "id": "add-mod-visualization-from-analysis",
+            "name": "Add mod visualization from the analysis",
+            "description": "Adds a visualization mod that the analysis has, or that the user pinned, to a new page, and maps one of its axes. Finds it with ModManager.GetVisualizationModsIncludingPinned, without the library.",
+            "parameters": [
+                {
+                    "name": "modId",
+                    "description": "The id of the visualization mod to add.",
+                    "type": "String"
+                },
+                {
+                    "name": "dataTable",
+                    "description": "The data table the visualization shows.",
+                    "type": "DataTable"
+                },
+                {
+                    "name": "axisName",
+                    "description": "The name of an axis in the mod's manifest.",
+                    "type": "String"
+                },
+                {
+                    "name": "axisExpression",
+                    "description": "The expression to map to that axis, such as <[Asset]> or Sum([Cost]).",
+                    "type": "String"
+                }
+            ],
+            "file": "build/actions/add-mod-visualization-from-analysis.js"
+        },
+        {
             "id": "data-function-with-data-view-definition",
             "name": "Add a data function using a data view definition",
             "description": "Adds a data function to the document and sets its input to the 'integerColumns' parameter.",
