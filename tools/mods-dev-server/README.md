@@ -30,6 +30,8 @@ mods-dev-server ./mods
 
 On startup, the server lists the URL of each mod it finds up to three folders down, such as `http://127.0.0.1:8090/my-mod/`. In Spotfire, connect to that URL, or to the server's own URL: when the served folder has no `mod-manifest.json` of its own, `GET /` and `GET /mod-manifest.json` answer with the manifest URLs of the mods, such as `{ "mods": ["/my-mod/mod-manifest.json"] }`. With no mods they answer 404. Each file is served with the content security policy of the nearest `mod-manifest.json` above it, and the snapshot and project root endpoints answer per mod folder. Live reload is shared: a change to any mod reloads every connected mod. The same list, `{ "mods": [...] }`, is sent on `/live-reload` to each client when it connects, and to every client before `reload` when a mod is added or removed (`capabilities.modsChanged: 1` in `GET /@spotfire/api/info`).
 
+`npm run dev` in such a folder (a workspace of mods, as `@spotfire/mods-sdk` sets up) serves every mod with one relay, and starts a build and a type-check watcher in the folder of each mod it finds at start, each line of their output preceded by the mod's folder, such as `[my-mod] Build succeeded!`. `npm run dev:status` lists the URL of each mod. Restart it after adding a mod.
+
 ## Node.js API
 
 Here is an example of how to use the package from Node.js:

@@ -72,6 +72,7 @@ const defaultSettings = {
 
 module.exports.start = start;
 module.exports.settings = Object.freeze(defaultSettings);
+module.exports.findModFolders = findModFolders;
 
 /**
  * Start the development server.

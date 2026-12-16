@@ -609,6 +609,9 @@ async function command(root, name) {
         console.log(`Development server running for ${reply.root}`);
         console.log(`  Process:  ${reply.devPid}`);
         console.log(`  Server:   ${reply.url}`);
+        if (Array.isArray(reply.mods)) {
+            console.log(`  Mods:     ${reply.mods.length === 0 ? "none found" : reply.mods.join(", ")}`);
+        }
         console.log(`  Spotfire: ${reply.spotfire}`);
         if (Array.isArray(reply.agents)) {
             console.log(`  Coding agents: ${reply.agents.length === 0 ? "none attached"

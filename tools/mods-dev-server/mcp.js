@@ -11,6 +11,7 @@
 const { Console } = require("node:console");
 const { randomBytes, randomInt, randomUUID, timingSafeEqual } = require("node:crypto");
 const fs = require("node:fs");
+const path = require("node:path");
 const { parseArgs } = require("node:util");
 const { Server } = require("@modelcontextprotocol/sdk/server/index.js");
 const { StdioServerTransport } = require("@modelcontextprotocol/sdk/server/stdio.js");
@@ -347,7 +348,11 @@ async function main() {
                         name: info ? `${info.name} ${info.version}` : "(not initialized)",
                         confirmsPairing: Boolean(client.getClientCapabilities()?.elicitation)
                     };
-                })
+                }),
+                // A workspace's mods, each at the URL of its folder.
+                mods: base.url && !fs.existsSync(path.join(values.root, "mod-manifest.json"))
+                    ? devServer.findModFolders(values.root, 3).map(folder => base.url + folder.slice(1))
+                    : undefined
             };
         }
         if (command === "pair") {

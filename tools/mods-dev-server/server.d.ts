@@ -34,3 +34,6 @@ export interface ServerSettings {
 
 export declare function start(settings: ServerSettings) : http.Server;
 export const settings: ServerSettings;
+
+/** The folders, as URL paths such as /mods/a/, that hold a mod-manifest.json below a directory, up to `depth` folders down. */
+export declare function findModFolders(directory: string, depth: number, folder?: string): string[];

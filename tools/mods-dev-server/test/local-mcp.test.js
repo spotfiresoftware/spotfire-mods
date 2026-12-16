@@ -348,9 +348,12 @@ describe("development MCP connection", function () {
 
     it("reports status, pairs and stops from another terminal", async function () {
         this.timeout(60000);
+        await fs.mkdir(path.join(root, "my-mod"));
+        await fs.writeFile(path.join(root, "my-mod", "mod-manifest.json"), "{}");
         const status = await run("--status");
         assert.equal(status.code, 0);
         assert.match(status.output, /Server: +http:\/\/127\.0\.0\.1:\d+\//);
+        assert.match(status.output, /Mods: +http:\/\/127\.0\.0\.1:\d+\/my-mod\/\n/);
         assert.match(status.output, /Spotfire: not connected; pairing URL valid/);
 
         const pair = await run("--pair");
@@ -475,6 +478,7 @@ describe("development MCP connection", function () {
     it("stops the whole development session when the relay is asked to stop", async () => {
         const project = path.join(temp, "stop-project");
         await fs.mkdir(project);
+        await fs.writeFile(path.join(project, "mod-manifest.json"), "{}");
         const fake = path.join(temp, "fake-children.js");
         await fs.writeFile(fake, `
             const { EventEmitter } = require("node:events");
@@ -508,5 +512,57 @@ describe("development MCP connection", function () {
         assert.match(output, /sent 0:stop/);
         assert.match(output, /killed 1/);
         assert.doesNotMatch(output, /stopped unexpectedly/);
+    });
+
+    it("builds and type-checks each mod of a workspace in its folder, with its folder before each line", async () => {
+        const project = path.join(temp, "workspace");
+        for (const mod of ["a", path.join("mods", "b")]) {
+            await fs.mkdir(path.join(project, mod), { recursive: true });
+            await fs.writeFile(path.join(project, mod, "mod-manifest.json"), "{}");
+            await fs.writeFile(path.join(project, mod, "env.d.ts"), "");
+        }
+        const fake = path.join(temp, "fake-watchers.js");
+        await fs.writeFile(fake, `
+            const { EventEmitter } = require("node:events");
+            const { PassThrough } = require("node:stream");
+            const path = require("node:path");
+            require("node:child_process").spawn = (_command, args, options) => {
+                const child = new EventEmitter();
+                child.exitCode = null;
+                child.signalCode = null;
+                child.connected = true;
+                child.stdout = new PassThrough();
+                child.stderr = new PassThrough();
+                const exit = () => setImmediate(() => { child.exitCode = 0; child.emit("exit", 0, null); });
+                child.send = message => message === "stop" && exit();
+                child.kill = exit;
+                const script = path.basename(args[0]);
+                process.stderr.write("started " + script + " in " + path.relative(process.cwd(), options.cwd || ".") + "\\n");
+                if (script === "index.js") setImmediate(() => child.stdout.write("Build succeeded!\\n"));
+                return child;
+            };
+        `);
+        const dev = spawn(process.execPath, ["--require", fake, path.resolve("dev.js")], {
+            cwd: project, env, stdio: ["ignore", "pipe", "pipe", "ipc"]
+        });
+        let output = "";
+        dev.stdout.on("data", chunk => { output += chunk; });
+        dev.stderr.on("data", chunk => { output += chunk; });
+        try {
+            for (let i = 0; i < 300 && (output.match(/started tsc/g) || []).length < 2; i++) {
+                await new Promise(resolve => setTimeout(resolve, 10));
+            }
+        } finally {
+            const exited = once(dev, "exit");
+            dev.send("stop");
+            await exited;
+        }
+        assert.match(output, /started mcp\.js in \n/);
+        for (const mod of ["a", path.join("mods", "b")]) {
+            assert.ok(output.includes(`started index.js in ${mod}\n`), output);
+            assert.ok(output.includes(`started tsc in ${mod}\n`), output);
+        }
+        assert.match(output, /\[a\] Build succeeded!/);
+        assert.match(output, /\[mods\/b\] Build succeeded!/);
     });
 });
