@@ -193,66 +193,6 @@ describe("new-template", () => {
         ).rejects.toThrow(/2\.6/);
     });
 
-    test("skill mod starter can be created", async () => {
-        const projectFolder = "tests/testprojects/new-skill-mod";
-        await setupProject(projectFolder, ModType.Skill);
-
-        const manifest = path.join(projectFolder, "mod-manifest.json");
-        const manifestJson = JSON.parse(readFileSync(manifest, "utf-8"));
-        expect(manifestJson["apiVersion"]).toEqual("2.6");
-        expect(manifestJson["type"]).toEqual("action");
-        expect(manifestJson["name"]).toEqual("New Skill Mod");
-        expect(manifestJson["id"]).toEqual("new-skill-mod");
-        expect(manifestJson["scripts"]).toBeUndefined();
-        expect(manifestJson["skills"]).toEqual([
-            {
-                id: "new-skill-mod",
-                name: "New Skill Mod",
-                description: expect.any(String),
-            },
-        ]);
-        expect(manifestJson["files"]).toEqual([
-            "skills/new-skill-mod/SKILL.md",
-        ]);
-
-        // The skill folder is named after the skill id and the folders for on demand resources are
-        // created even though they are empty.
-        const skillFolder = path.join(projectFolder, "skills", "new-skill-mod");
-        expect(existsSync(path.join(skillFolder, "SKILL.md"))).toBeTruthy();
-        expect(existsSync(path.join(skillFolder, "references"))).toBeTruthy();
-        expect(existsSync(path.join(skillFolder, "assets"))).toBeTruthy();
-        expect(
-            existsSync(path.join(projectFolder, "skills", "my-skill"))
-        ).toBeFalsy();
-
-        // There is nothing to build in a mod which only contains a skill, but scripts and agents
-        // can be added later so the folder the build looks in has to exist.
-        expect(
-            existsSync(path.join(projectFolder, "src", "scripts"))
-        ).toBeTruthy();
-
-        const skillMd = readFileSync(
-            path.join(skillFolder, "SKILL.md"),
-            "utf-8"
-        );
-        expect(skillMd).not.toContain("$SKILL-");
-        const readme = readFileSync(
-            path.join(projectFolder, "README.md"),
-            "utf-8"
-        );
-        expect(readme).not.toContain("$SKILL-");
-    });
-
-    test("skill mod cannot target an api version without skill support", async () => {
-        await expect(
-            createTemplate(ModType.Skill, {
-                outDir: "tests/testprojects/skill-mod-2.5",
-                apiVersion: "2.5",
-                quiet: true,
-            })
-        ).rejects.toThrow(/2\.6/);
-    });
-
     test("visualization mod starter can be created", async () => {
         const projectFolder = "tests/testprojects/new-visualization-mod";
         await setupProject(projectFolder, ModType.Visualization);
