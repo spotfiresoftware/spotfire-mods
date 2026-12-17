@@ -5,7 +5,7 @@
  */
 
 // Builds a test release: packs @spotfire/mods-sdk, mods-api and mods-dev-server from this repository into
-// tools/release/out/mods-coding-agent-<label>/ with the installers, TESTING.md and CHANGELOG.md, and zips it.
+// tools/release/out/mods-coding-agent-<label>/ with the installers, the TESTING files and CHANGELOG.md, and zips it.
 //   node tools/release/make-test-release.mjs test6
 // The packages keep this branch's versions (unreleased); the label goes into the tarballs' file names, so a project
 // upgraded to the next test release installs its packages rather than npm's cached copies of the same version.
@@ -46,7 +46,7 @@ for (const pkg of ["mods-sdk", "mods-api", "mods-dev-server"]) {
     renameSync(path.join(out, file), path.join(out, labelled));
     console.log(`packed ${labelled}`);
 }
-for (const f of ["install.ps1", "install.sh", "TESTING.md", "CHANGELOG.md"]) {
+for (const f of ["install.ps1", "install.sh", "TESTING.md", "TESTING-multi-mod.md", "CHANGELOG.md"]) {
     copyFileSync(path.join(here, f), path.join(out, f));
 }
 

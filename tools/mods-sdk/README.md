@@ -150,7 +150,8 @@ files are older than the installed SDK.
 In a folder without a `mod-manifest.json`, even an empty one, `add` sets up a workspace of the mods found below it (up
 to three folders down, as the development server finds them; see "Several mods in one workspace" under `new`):
 `AGENTS.md` lists each mod with the instructions for its kind and points to `knowledge/coding-agent/workspace.md`, the
-skills are those of the kinds of mod in it, and `package.json` (created if missing) lists the mods in `workspaces` and
+skills are those of the kinds of mod in it (an empty workspace gets the action mods' skills, to plan with), and
+`package.json` (created if missing) lists the mods in `workspaces` and
 gets the SDK and the development server. A mod that was a project of its own loses the development server's scripts
 and the coding-agent files the SDK wrote there, unless changed since; its `AGENTS.md` keeps only its notes, if it has
 any. Run `update` after adding or removing a mod by hand, so `AGENTS.md` lists it.

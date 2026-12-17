@@ -58,6 +58,35 @@ workspace to a page and map its axes, for example to draw what a skill computed 
 and one for what they share (a document property or a page that more than one mod uses). Number the requirements
 across the workspace, so that a number means one requirement.
 
+## Choosing the mods
+
+A request names what the user wants, not the mods: which mods to build is your decision, recorded in `TDD.md`. Build
+as few as the request needs; each kind does one thing:
+
+| Kind (`<type>`) | Use it when the user wants |
+| --- | --- |
+| `ai-plugin` | Spotfire's AI chat (Ask Spotfire) to do something on request: skills with the scripts they run. The usual choice. |
+| `action` | Scripts that users run from the Actions flyout, without the AI. |
+| `visualization` | A chart Spotfire's own visualizations can't draw: a custom look, shape or interaction. A bar chart, table or map is a native visualization that a script adds, not a mod. |
+| `skill` | A skill for the AI chat whose instructions need no scripts. |
+| `agent` | An insight agent: only when the user asks for one by name. |
+
+Several mods when the request needs several kinds, such as an answer from the AI chat drawn in a custom chart: an
+`ai-plugin` whose script adds the `visualization` mod to a page and maps its axes ("Mods that work together"). Don't
+split one kind across mods: one AI plugin holds all the skills and scripts of a request.
+
+## Starting in an empty workspace
+
+When `AGENTS.md` says there are no mods yet, still connect to Spotfire first, from the workspace folder: `npm run dev`
+serves no mod yet, but Spotfire pairs with it and its tools let you look at the analysis. Then, in this order:
+
+1. Read the instructions of each kind you may need (`node_modules/@spotfire/mods-sdk/knowledge/coding-agent/`:
+   `instructions.md` for the action mod kinds, `instructions-visualization.md`) for how to turn the request into
+   requirements; ask the user what only they can say, as those instructions say.
+2. Write `BRD.md`, choose the mods (above), and write in `TDD.md` which mod does what and how they work together.
+3. Create each mod as in "Adding a mod", then run `npm install` once and restart the development server.
+4. Build and verify each mod as the instructions of its kind say, and the mods together ("Mods that work together").
+
 ## Adding a mod
 
 1. In the workspace folder, run `npx mods-sdk new <type> --out-dir <folder> --quiet`, with `<type>` one of `action`,

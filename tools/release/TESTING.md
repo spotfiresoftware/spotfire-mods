@@ -11,8 +11,8 @@ analysis, and keeps short requirement and design documents. It isn't finished; w
   development server.
 - **Node.js 22.12** or later.
 - **VS Code** with GitHub Copilot (agent mode), or **Claude Code**.
-- The release folder (unzipped): `install.ps1` / `install.sh`, three `spotfire-mods-*.tgz` packages, this file and
-  `CHANGELOG.md`.
+- The release folder (unzipped): `install.ps1` / `install.sh`, three `spotfire-mods-*.tgz` packages, this file,
+  `TESTING-multi-mod.md` (a test that starts from an empty folder and needs several mods) and `CHANGELOG.md`.
 
 ## Install
 

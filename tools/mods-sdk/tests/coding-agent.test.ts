@@ -282,7 +282,7 @@ describe("coding-agent", () => {
 
         await installCodingAgent("add", { dir: root, quiet: true });
         expect(read(root, "AGENTS.md")).toContain("There are no mods here yet");
-        expect(existsSync(path.join(root, ".claude"))).toBeFalsy();
+        expect(existsSync(path.join(root, SKILL))).toBeTruthy();
         expect(JSON.parse(read(root, "package.json")).workspaces).toEqual([]);
 
         await createTemplate(ModType.Skill, { outDir: path.join(root, "first"), quiet: true });

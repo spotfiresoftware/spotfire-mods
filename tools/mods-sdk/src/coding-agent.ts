@@ -234,7 +234,7 @@ async function managedFiles(kind: ProjectKind, version: string, mods: WorkspaceM
                           `\`node_modules/@spotfire/mods-sdk/knowledge/coding-agent/${instructionsFile(mod.kind)}\``
                   )
                   .join("\n")
-            : "There are no mods here yet: `workspace.md` says how to create one.";
+            : "There are no mods here yet: `workspace.md` says how to choose the mods a request needs and create them.";
         agents = (await readFile(path.join(templates, "AGENTS-workspace.md"), "utf-8")).replace(/\r\n/g, "\n").replace("{{MODS}}", list);
     } else {
         const project = projects[kind]!;
@@ -246,7 +246,8 @@ async function managedFiles(kind: ProjectKind, version: string, mods: WorkspaceM
     }
     files.set("AGENTS.md", agents.replace(MARKER + ":", `${MARKER} ${version}:`));
     files.set("CLAUDE.md", `<!-- ${MARKER} ${version}: Claude Code reads AGENTS.md through this file. -->\n@AGENTS.md\n`);
-    const kinds = new Set(kind === "workspace" ? mods.map((mod) => mod.kind) : [kind]);
+    // An empty workspace gets the action mods' skills, whose design skill helps to plan the first mods.
+    const kinds = new Set(kind === "workspace" ? (mods.length ? mods.map((mod) => mod.kind) : ["ai-plugin"]) : [kind]);
     const skillFolders = new Set([...kinds].map((k) => (k === "visualization" ? "skills-visualization" : "skills")));
     for (const folder of skillFolders) {
         const skillsRoot = path.join(sdk, "knowledge", "coding-agent", folder);

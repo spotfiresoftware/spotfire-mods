@@ -3,6 +3,7 @@ const test = require("supertest");
 const path = require("path");
 const fs = require("fs");
 const net = require("net");
+const os = require("os");
 
 const mainCss = fs.readFileSync(path.join(__dirname, "test-files", "main.css"), { encoding: "utf8" });
 const indexHtml = fs.readFileSync(path.join(__dirname, "test-files", "index.html"), { encoding: "utf8" });
@@ -429,6 +430,28 @@ describe("several mods in one server", function () {
 
     it("refuses mod endpoints outside the served root", function (done) {
         test(multiModServer).get("/%2e%2e/modProjectRoot").expect(404, done);
+    });
+});
+
+describe("a folder without mods yet", function () {
+    const empty = fs.mkdtempSync(path.join(os.tmpdir(), "mods-dev-server-empty-"));
+    const quiet = { log() {}, error() {} };
+    const relayServer = require("../server").start({ root: empty, open: false, port: 0, mcpRelay: true, logger: quiet });
+    const plainServer = require("../server").start({ root: empty, open: false, port: 0, logger: quiet });
+
+    after(() => {
+        relayServer.close();
+        plainServer.close();
+        fs.rmSync(empty, { recursive: true, force: true });
+    });
+
+    // Spotfire reads the manifest before it pairs, and stops at a 404.
+    it("lists no mods with the MCP relay, so Spotfire can connect and pair", function (done) {
+        test(relayServer).get("/mod-manifest.json").expect(200, { mods: [] }, done);
+    });
+
+    it("answers 404 without the relay", function (done) {
+        test(plainServer).get("/mod-manifest.json").expect(404, done);
     });
 });
 

@@ -159,7 +159,7 @@ describe("MCP relay", function () {
         assert.deepEqual((await client.listTools()).tools.map(tool => tool.name), ["wait_for_spotfire"]);
         await assert.rejects(client.callTool({ name: "read_document" }), /No Spotfire analysis is connected/);
         await assert.rejects(client.callTool({ name: "unknown" }), /No Spotfire analysis is connected/);
-        assert.match(diagnostics, /Could not find a mod-manifest/);
+        assert.match(diagnostics, /No mods in .* yet: Spotfire can connect to pair/);
     });
 
     it("refuses document tools over a version 1 pairing and passes on Spotfire's errors", async () => {

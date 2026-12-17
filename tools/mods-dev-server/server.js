@@ -281,6 +281,10 @@ function start(settings = {}) {
         }
 
         const folders = findModFolders(rootDirectoryAbsolutePath, 3);
+        if (!folders.length && settings.mcpRelay) {
+            logger.log("No mods in %s yet: Spotfire can connect to pair, and the mods appear when they are made.", rootDirectoryAbsolutePath);
+            return;
+        }
         if (!folders.length) {
             logger.log(
                 colors.yellow("Could not find a mod-manifest.json in the root directory"),
@@ -315,7 +319,9 @@ function start(settings = {}) {
         }
 
         const mods = listMods();
-        if (!mods?.length) {
+        // With the MCP relay, a workspace whose mods aren't made yet still lets Spotfire connect, and so pair: Spotfire
+        // stops at a 404 before it pairs.
+        if (!mods || (!mods.length && !settings.mcpRelay)) {
             next();
             return;
         }

@@ -1,5 +1,20 @@
 # Changelog: Spotfire mods coding agent test releases
 
+## test23 (December 2026): same package versions as test1
+
+- **Pairing with an empty workspace:** with no mods yet, the development server answered Spotfire's first request (for
+  the mod list) with 404, so Spotfire stopped before it paired, and the agent waited in vain. It now answers an empty
+  list, Spotfire pairs, and the server says the mods appear when they are made. Found with `TESTING-multi-mod.md`.
+
+## test22 (December 2026): same package versions as test1
+
+- **New test, `TESTING-multi-mod.md`:** from an empty folder and one request, the agent works out which mods it needs
+  and creates them as a workspace. Six requests on the ADS data: four need several mods (an AI plugin or action mod with one or two
+  visualization mods), and two check that the agent builds only one mod.
+- **Choosing the mods:** `workspace.md` says which kind of mod a request needs, when it needs several, and what to do
+  first in an empty workspace (connect to Spotfire, requirements, then create the mods). An empty workspace gets the
+  action mods' skills, to plan with.
+
 ## test21 (December 2026): same package versions as test1
 
 test20 with knowledge for mods that work together, learnt in a test where an AI plugin drew its result with a
