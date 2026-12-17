@@ -317,7 +317,7 @@ export async function render(state, mod, dataView, windowSize, chartType, rounde
         .style("font-family", styling.scales.font.fontFamily)
         .style("font-size", styling.scales.font.fontSize + "px")
         .attr("tooltip", (xIndex) => xLeaves[xIndex].formattedPath())
-        .html((xIndex) => xLeaves[xIndex].formattedPath())
+        .text((xIndex) => xLeaves[xIndex].formattedPath())
         .on("mouseover", (xIndex) => tooltip.show(xLeaves[xIndex].formattedPath()))
         .on("mouseout", () => tooltip.hide());
 
