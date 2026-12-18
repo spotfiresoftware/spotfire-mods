@@ -246,6 +246,10 @@ async function managedFiles(kind: ProjectKind, version: string, mods: WorkspaceM
     }
     files.set("AGENTS.md", agents.replace(MARKER + ":", `${MARKER} ${version}:`));
     files.set("CLAUDE.md", `<!-- ${MARKER} ${version}: Claude Code reads AGENTS.md through this file. -->\n@AGENTS.md\n`);
+    if (kind === "workspace") {
+        // The starters' tasks run scripts of a mod's package.json, which the workspace's lacks.
+        files.set(".vscode/tasks.json", await readFile(path.join(templates, "vscode-tasks-workspace.json"), "utf-8"));
+    }
     // An empty workspace gets the action mods' skills, whose design skill helps to plan the first mods.
     const kinds = new Set(kind === "workspace" ? (mods.length ? mods.map((mod) => mod.kind) : ["ai-plugin"]) : [kind]);
     const skillFolders = new Set([...kinds].map((k) => (k === "visualization" ? "skills-visualization" : "skills")));
@@ -260,6 +264,18 @@ async function managedFiles(kind: ProjectKind, version: string, mods: WorkspaceM
         }
     }
     return files;
+}
+
+/** Whether `text` is the file `rel` as a mod starter has it, such as the tasks a project of one mod keeps when it becomes a workspace. */
+async function isStarterFile(rel: string, text: string) {
+    const templates = path.join(await sdkFolder(), "templates");
+    for (const type of await readdir(templates)) {
+        const file = path.join(templates, type, "starter", rel);
+        if (existsSync(file) && hash(await readFile(file, "utf-8")) === hash(text)) {
+            return true;
+        }
+    }
+    return false;
 }
 
 function splitAgents(text: string): { managed: string; notes: string | null } {
@@ -334,7 +350,9 @@ export async function installCodingAgent(
                 continue;
             }
             const recorded = previous?.files[rel];
-            changedByUser = current !== null && (recorded === undefined ? mode !== "new" : hash(current) !== recorded);
+            changedByUser =
+                current !== null &&
+                (recorded === undefined ? mode !== "new" && !(await isStarterFile(rel, current)) : hash(current) !== recorded);
             if (!force && changedByUser) {
                 await writeFile(`${target}.mods-sdk-new`, content);
                 result.kept.push(rel);
@@ -365,6 +383,7 @@ export async function installCodingAgent(
 
     await mergeMcpConfig(project, result);
     if (projectKind === "workspace") {
+        await mergeWorkspaceSettings(project, mods, result);
         await updateWorkspacePackageJson(project, mods, version, result, source);
         for (const mod of mods) {
             await prepareWorkspaceMod(project, mod, source, defaultNotes, result, stdout);
@@ -388,6 +407,53 @@ export async function installCodingAgent(
         if (result.written.includes("package.json")) stdout("  Run `npm install` in the project to install the packages.");
     }
     return result;
+}
+
+/** The schemas of the mods' manifests, as the starters' `.vscode/settings.json` refer to them. */
+const MANIFEST_SCHEMAS = {
+    action: "./node_modules/@spotfire/mods-api/action-mods/schema.json",
+    visualization: "./node_modules/@spotfire/mods-api/visualization-mods/schema.json",
+};
+
+/**
+ * Points VS Code at the right schema for each mod of a workspace, in `.vscode/settings.json`. VS Code reads the
+ * starters' `/mod-manifest.json` as `**\/mod-manifest.json`, which in a workspace matches every mod's manifest, so a
+ * visualization mod's was checked against the action mods' schema. The entries for these schemas become one per
+ * schema, listing its mods' manifests; the project's other settings and schemas stay.
+ */
+async function mergeWorkspaceSettings(project: string, mods: WorkspaceMod[], result: CodingAgentResult) {
+    const rel = ".vscode/settings.json";
+    const file = path.join(project, ".vscode", "settings.json");
+    const text = existsSync(file) ? await readFile(file, "utf-8") : null;
+    const ours = Object.entries(MANIFEST_SCHEMAS)
+        .map(([schema, url]) => ({
+            fileMatch: mods.filter((mod) => (mod.kind === "visualization") === (schema === "visualization")).map((mod) => `/${mod.folder}/${MANIFEST}`),
+            url,
+        }))
+        .filter((entry) => entry.fileMatch.length > 0);
+    let settings: Record<string, unknown>;
+    try {
+        settings = text === null ? {} : JSON.parse(text);
+    } catch {
+        // VS Code allows comments in settings.json, which JSON.parse doesn't: the user adds the entries.
+        await writeFile(`${file}.mods-sdk-new`, JSON.stringify({ "json.schemas": ours }, null, 4) + "\n");
+        result.kept.push(rel);
+        return;
+    }
+    const urls: string[] = Object.values(MANIFEST_SCHEMAS);
+    const existing = settings["json.schemas"];
+    const others = Array.isArray(existing) ? existing.filter((entry) => !urls.includes(entry?.url)) : [];
+    const schemas = [...others, ...ours];
+    if (schemas.length > 0) {
+        settings["json.schemas"] = schemas;
+    } else {
+        delete settings["json.schemas"];
+    }
+    if (text === null && Object.keys(settings).length === 0) {
+        return;
+    }
+    await mkdir(path.dirname(file), { recursive: true });
+    await writeJson(file, text, settings, rel, result);
 }
 
 /** Adds the `spotfire` server to `.mcp.json`, keeping the project's other servers. */
@@ -419,7 +485,7 @@ async function updatePackageJson(project: string, result: CodingAgentResult, pac
     if (packages) {
         await vendorPackages(project, pkg, packages, result);
     }
-    await writePackageJson(file, text, pkg, "package.json", result);
+    await writeJson(file, text, pkg, "package.json", result);
 }
 
 /** The development server's scripts, and its dependency where missing or older. */
@@ -440,8 +506,8 @@ function addDevServer(pkg: { scripts?: Record<string, string>; devDependencies?:
     }
 }
 
-async function writePackageJson(file: string, text: string | null, pkg: unknown, label: string, result: CodingAgentResult) {
-    const next = JSON.stringify(pkg, null, 4) + "\n";
+async function writeJson(file: string, text: string | null, json: unknown, label: string, result: CodingAgentResult) {
+    const next = JSON.stringify(json, null, 4) + "\n";
     if (text !== null && next.replace(/\r\n/g, "\n") === text.replace(/\r\n/g, "\n")) {
         result.unchanged.push(label);
         return;
@@ -494,7 +560,7 @@ async function updateWorkspacePackageJson(
     if (packages) {
         await vendorPackages(project, pkg, packages, result);
     }
-    await writePackageJson(file, text, pkg, "package.json", result);
+    await writeJson(file, text, pkg, "package.json", result);
 }
 
 /**
@@ -552,7 +618,7 @@ async function prepareWorkspaceMod(
                 }
             }
         }
-        await writePackageJson(file, text, pkg, label("package.json"), result);
+        await writeJson(file, text, pkg, label("package.json"), result);
     }
     const ownVendor = path.join(dir, "vendor");
     if (packages && existsSync(ownVendor)) {

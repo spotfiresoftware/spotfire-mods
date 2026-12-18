@@ -244,6 +244,17 @@ describe("coding-agent", () => {
         }
         // The AI plugin starter's script that ran the mod's own development server.
         expect(JSON.parse(read(project, "plugin", "package.json")).scripts.server).toBeUndefined();
+        // The starter's VS Code tasks ran the mod's scripts; the workspace's run its own.
+        const commands = JSON.parse(read(project, ".vscode", "tasks.json")).tasks.map((task: { command?: string }) => task.command);
+        expect(commands).toEqual(["npm run dev"]);
+        expect(existsSync(path.join(project, ".vscode", "tasks.json.mods-sdk-new"))).toBeFalsy();
+        // Each mod's manifest gets the schema of its kind; the starter's other settings stay.
+        const settings = JSON.parse(read(project, ".vscode", "settings.json"));
+        expect(settings["chat.useAgentsMdFile"]).toBe(true);
+        expect(settings["json.schemas"]).toEqual([
+            { fileMatch: ["/plugin/mod-manifest.json"], url: "./node_modules/@spotfire/mods-api/action-mods/schema.json" },
+            { fileMatch: ["/viz/mod-manifest.json"], url: "./node_modules/@spotfire/mods-api/visualization-mods/schema.json" },
+        ]);
         expect(JSON.parse(read(project, RECORD_FILE)).kind).toBe("workspace");
         const again = await installCodingAgent("update", { dir: project, quiet: true });
         expect(again.written).toEqual([]);
@@ -259,9 +270,22 @@ describe("coding-agent", () => {
         const mcp = JSON.parse(read(a, ".mcp.json"));
         mcp.mcpServers.other = { command: "x" };
         writeFileSync(path.join(a, ".mcp.json"), JSON.stringify(mcp));
+        await mkdir(path.join(root, ".vscode"));
+        writeFileSync(path.join(root, ".vscode", "tasks.json"), `{ "version": "2.0.0", "tasks": [] }\n`);
+        const ownSchema = { fileMatch: ["/data/*.json"], url: "./data.schema.json" };
+        writeFileSync(path.join(root, ".vscode", "settings.json"), JSON.stringify({ "editor.tabSize": 2, "json.schemas": [ownSchema] }));
 
         await installCodingAgent("add", { dir: root, quiet: true });
 
+        expect(read(root, ".vscode", "tasks.json")).toBe(`{ "version": "2.0.0", "tasks": [] }\n`);
+        expect(read(root, ".vscode", "tasks.json.mods-sdk-new")).toContain("npm run dev");
+        const settings = JSON.parse(read(root, ".vscode", "settings.json"));
+        expect(settings["editor.tabSize"]).toBe(2);
+        expect(settings["json.schemas"].map((entry: { fileMatch: string[] }) => entry.fileMatch)).toEqual([
+            ["/data/*.json"],
+            ["/a/mod-manifest.json"],
+            ["/mods/b/mod-manifest.json"],
+        ]);
         expect(read(root, "AGENTS.md")).toMatch(/`a\/`: action mod `a`[\s\S]*`mods\/b\/`: visualization mod `b`/);
         expect(existsSync(path.join(root, SKILL))).toBeTruthy();
         expect(JSON.parse(read(root, "package.json")).workspaces).toEqual(["a", "mods/b"]);
@@ -273,6 +297,12 @@ describe("coding-agent", () => {
             expect(existsSync(path.join(f.startsWith("mods/") ? root : a, f))).toBeFalsy();
         }
         expect(JSON.parse(read(a, "package.json")).scripts["dev:status"]).toBeUndefined();
+
+        // A settings.json with comments, which VS Code allows, is left as it is.
+        writeFileSync(path.join(root, ".vscode", "settings.json"), "// mine\n{}\n");
+        expect((await installCodingAgent("update", { dir: root, quiet: true })).kept).toContain(".vscode/settings.json");
+        expect(read(root, ".vscode", "settings.json")).toBe("// mine\n{}\n");
+        expect(read(root, ".vscode", "settings.json.mods-sdk-new")).toContain("/mods/b/mod-manifest.json");
     });
 
     test("add in an empty folder makes a workspace, to which new adds mods but not inside another mod", async () => {
