@@ -574,7 +574,7 @@ async function main() {
         /** @param {number} version */
         function pair(version) {
             if (target) {
-                socket.close(1013, "Another analysis is connected.");
+                socket.close(1013, "Another Spotfire is connected.");
                 return;
             }
             key = undefined;
@@ -585,7 +585,7 @@ async function main() {
             confirmation.abort();
             pairingRequests.delete(socket);
             for (const other of pairingRequests.keys()) {
-                other.close(1013, "Another analysis is connected.");
+                other.close(1013, "Another Spotfire is connected.");
             }
             pairingRequests.clear();
             target = socket;
@@ -616,7 +616,7 @@ async function main() {
             const server = address && typeof address !== "string" ? ` at http://127.0.0.1:${address.port}/` : "";
             send({
                 message: `Spotfire asks to connect to this coding agent through the mods development server${server}. `
-                    + `The agent can then use the analysis that is open in Spotfire. Accept only if Spotfire shows the code ${code}.`,
+                    + `The agent can then use Spotfire and the analysis that is open in it, also after the user opens another one. Accept only if Spotfire shows the code ${code}.`,
                 requestedSchema: { type: "object", properties: {} }
             }, { signal, timeout: promptTimeout }).then(result => {
                 if (authenticated || socket.readyState !== WebSocket.OPEN) {
@@ -717,7 +717,7 @@ async function main() {
             }
             if (!authenticated && message.type === "requestPairing" && message.version === 2 && !socketKey) {
                 if (target) {
-                    socket.close(1013, "Another analysis is connected.");
+                    socket.close(1013, "Another Spotfire is connected.");
                     return;
                 }
                 const now = Date.now();

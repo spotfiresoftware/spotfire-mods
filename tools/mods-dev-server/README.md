@@ -135,8 +135,9 @@ cancellation, not rollback; check a mutation's outcome before retrying.
    the MCP client that its tools changed. Call a read-only one, such as
    `get_mod_status`, to check the round trip without modifying the analysis.
 
-The relay binds to loopback and accepts one paired analysis at a time. Requests
-fail explicitly when no analysis is attached, on backend failure, after timeout,
+The relay binds to loopback and accepts one paired Spotfire at a time. Its tools
+follow the analysis that is open in Spotfire, and offer opening one when none is.
+Requests fail explicitly when no Spotfire is attached, when the analysis changes during a call, on backend failure, after timeout,
 or if the connection is lost. Requests are never replayed after reconnecting.
 Restarting the server creates a new key and requires pairing again. When running
 the MCP server directly rather than through `npm run dev`, restart it to replace
@@ -207,7 +208,7 @@ The relay additionally exposes `get_mod_status` and `get_mod_log` through the
 same document-scoped catalogue. `run_verification` uses the paired browser to
 read external source maps, reports mapping failures separately, and warns that
 external maps may not match the executed bundle. The existing
-Analyst HTTP adapter retains its verification behavior. Analysis switching, inspector tunneling and mixed
+Analyst HTTP adapter retains its verification behavior. Inspector tunneling and mixed
 contribution manifests remain outside this slice. Browser localhost permissions,
 CSP and HTTPS-to-localhost behavior still need verification for each supported
 client; this is not a production-ready release.
