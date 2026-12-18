@@ -12,7 +12,6 @@
         "dev.js",
         "local-mcp.js",
         "mcp.js",
-        "remembered.js",
         "server.js",
         "websocket.html"
     ],

@@ -32,17 +32,6 @@ function statePath(root) {
     return path.join(directory, hash);
 }
 
-/**
- * The file with the Spotfire clients that this project's development server remembers, next to its state.
- * @param {string} root
- */
-function rememberedPath(root) {
-    const prefix = statePath(root);
-    fs.mkdirSync(path.dirname(prefix), { recursive: true, mode: 0o700 });
-    checkDirectory(path.dirname(prefix));
-    return `${prefix}-remembered.json`;
-}
-
 const controlCommands = ["ping", "status", "stop", "pair"];
 
 /**
@@ -636,4 +625,4 @@ async function command(root, name) {
     return 0;
 }
 
-module.exports = { listen, attach, command, assertNotRunning, pairingHowTo, rememberedPath };
+module.exports = { listen, attach, command, assertNotRunning, pairingHowTo };

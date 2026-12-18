@@ -70,9 +70,6 @@ A mod project made without this release: from `mods-test`, `npx mods-sdk coding-
      compare them and
      accept, and the agent carries on. Otherwise, or if you decline,
      click **Manual pairing** in Spotfire and type the key the `npm run dev` terminal shows.
-   - **Remember the coding agent:** the pairing dialog can remember it. Next time Spotfire connects to the same
-     project's server, it pairs without asking, also after the server restarts. The development server's menu in
-     Spotfire forgets remembered agents.
    - If the agent asks you to start the server instead: open a terminal in the project folder (VS Code: *Terminal →
      New Terminal*), run `npm run dev`, and pair with the `Connect Spotfire to …` URL it prints.
    - The URL works once and for five minutes; `npm run dev:pair` prints a new one. `npm run dev:status` says whether

@@ -108,9 +108,6 @@ with an older build everything works as in test7.
   Spotfire asks the server to pair and shows a code; a coding client that supports MCP elicitation asks you to accept
   the pairing and shows the same code. Without that, or after declining, type the key the server's terminal shows
   (**Manual pairing**). A URL with the key still pairs directly, as before.
-- **Remember the coding agent:** Spotfire can remember a paired coding agent with a key pair (only the public key goes
-  to the server), and pairs without asking next time, also after the server restarts. Forget them from the
-  development server's menu in Spotfire.
 - The server issues at most five requested keys a minute, none while an analysis is connected; at most three pairing
   requests wait at a time, and a wrong key is refused after three tries.
 - **Port 8090 by default:** `npm run dev` serves on `http://127.0.0.1:8090/`, the address Spotfire's connect page

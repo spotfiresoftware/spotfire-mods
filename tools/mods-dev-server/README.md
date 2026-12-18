@@ -193,22 +193,6 @@ doesn't call it is asked as before.
 A request waits until the user answers it or Spotfire closes the socket. At most three wait at a time: a new one closes
 the oldest (close code 1008), and pairing closes the rest (close code 1013).
 
-When `/@spotfire/api/info` also has `capabilities.mcpPairingRemember: 1`, the server can remember a Spotfire user, so
-that it pairs without asking next time. Once paired, Spotfire may send
-`{ "type": "remember", "generation": "<generation>", "keyId": "<id>", "publicKey": <ECDSA P-256 public key as JWK>, "label": "<text>" }`;
-the server keeps the public key and answers `{ "type": "remembered", "generation": "<generation>", "keyId": "<id>" }`.
-To pair later, Spotfire sends `{ "type": "resume", "version": 2 }` instead of `requestPairing`. The server answers
-`{ "type": "challenge", "serverId": "<id>", "nonce": "<nonce>" }`, and Spotfire signs the lines
-`spotfire-mods-relay-resume`, the server ID, the nonce and the address it connected to (for example
-`http://127.0.0.1:8090`) with the private key it keeps for that server, and sends
-`{ "type": "proof", "keyId": "<id>", "origin": "<address>", "signature": "<base64url>" }`. A valid signature for this
-server's own address pairs; otherwise the server answers `{ "type": "proofRefused" }` and Spotfire sends
-`requestPairing` on the same socket. Each socket gets one challenge.
-
-The server's ID and the public keys of at most 20 remembered clients are kept next to the relay's state, in
-`~/.spotfire-mods-relay/<project hash>-remembered.json`; nothing in it is secret. Spotfire keeps the private keys in
-the user's preferences, and forgets them from the development server's menu (Forget remembered coding agents).
-
 No manifest is required to pair. When there is none, or after the manifest
 changes, load the mod with `connect_mod` or the existing manual reload.
 Disconnecting an individual mod leaves MCP connected.

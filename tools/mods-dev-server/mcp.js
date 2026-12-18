@@ -19,7 +19,6 @@ const { ListToolsRequestSchema, ListToolsResultSchema, CallToolRequestSchema, Ca
 const { WebSocketServer, WebSocket } = require("ws");
 const devServer = require("./server");
 const localMcp = require("./local-mcp");
-const { openRemembered, resumeText } = require("./remembered");
 const { pairingHowTo } = localMcp;
 const { spawn } = require("node:child_process");
 
@@ -404,25 +403,6 @@ async function main() {
     });
     /** When sockets asked for their own pairing keys in the last minute. */
     let keyRequests = [];
-    const remembered = openRemembered(localMcp.rememberedPath(values.root));
-
-    /**
-     * Whether a client that resumes a remembered pairing connected to this server's own address.
-     * @param {unknown} origin
-     */
-    function isOwnOrigin(origin) {
-        const address = http.address();
-        if (typeof origin !== "string" || !address || typeof address === "string") {
-            return false;
-        }
-        try {
-            const url = new URL(origin);
-            return url.protocol === "http:" && url.origin === origin
-                && ["127.0.0.1", "localhost", "[::1]"].includes(url.hostname) && url.port === String(address.port);
-        } catch {
-            return false;
-        }
-    }
     /**
      * The pairing requests that wait for the user, oldest first, and how to ask for the user's confirmation of each:
      * unprompted in an agent host, or inside an agent's wait_for_spotfire call.
@@ -582,10 +562,6 @@ async function main() {
         /** @type {string | undefined} */
         let socketKey;
         let socketKeyTries = 0;
-        /** The challenge this socket got to resume a remembered pairing; each socket gets one. */
-        /** @type {string | undefined} */
-        let challenge;
-        let resumeAsked = false;
         /** Ends the prompts in the agents' hosts that ask the user to confirm this socket's pairing. */
         const confirmation = new AbortController();
         /** Ends the prompts sent unprompted, when an agent waiting in wait_for_spotfire asks instead. */
@@ -739,30 +715,6 @@ async function main() {
                 socket.close(1008, "Invalid relay message.");
                 return;
             }
-            if (!authenticated && message.type === "resume" && message.version === 2 && !resumeAsked && !socketKey) {
-                if (target) {
-                    socket.close(1013, "Another analysis is connected.");
-                    return;
-                }
-                resumeAsked = true;
-                challenge = randomBytes(32).toString("base64url");
-                socket.send(JSON.stringify({ type: "challenge", serverId: remembered.serverId, nonce: challenge }));
-                return;
-            }
-            if (!authenticated && message.type === "proof" && challenge && !socketKey) {
-                const nonce = challenge;
-                challenge = undefined;
-                const client = isOwnOrigin(message.origin)
-                    ? remembered.verify(message.keyId, resumeText(remembered.serverId, nonce, message.origin), message.signature)
-                    : undefined;
-                if (!client) {
-                    socket.send(JSON.stringify({ type: "proofRefused" }));
-                    return;
-                }
-                logger.log("Spotfire paired with the key it was remembered with (%s).", client.label);
-                pair(2);
-                return;
-            }
             if (!authenticated && message.type === "requestPairing" && message.version === 2 && !socketKey) {
                 if (target) {
                     socket.close(1013, "Another analysis is connected.");
@@ -831,17 +783,6 @@ async function main() {
             }
             if (message.type === "toolsChanged" && generation && message.generation === generation) {
                 toolsChanged();
-                return;
-            }
-            if (message.type === "remember" && generation && message.generation === generation) {
-                const client = remembered.add(message.keyId, message.publicKey, message.label);
-                if (client) {
-                    logger.log("Remembered this Spotfire (%s): it pairs without asking from now on. Forget it in Spotfire, "
-                        + "in the development server's menu.", client.label);
-                    socket.send(JSON.stringify({ type: "remembered", generation, keyId: client.keyId }));
-                } else {
-                    logger.error("Spotfire asked to be remembered with a key that is not valid.");
-                }
                 return;
             }
             const call = pending.get(message.id);
