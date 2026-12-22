@@ -433,7 +433,7 @@ async function main() {
         }
         sockets.handleUpgrade(request, socket, head, client => sockets.emit("connection", client));
     });
-    /** When sockets asked for their own pairing keys in the last minute. */
+    /** @type {number[]} When sockets asked for their own pairing keys in the last minute. */
     let keyRequests = [];
     /**
      * The pairing requests that wait for the user, oldest first, and how to ask for the user's confirmation of each:
@@ -756,8 +756,12 @@ async function main() {
             }
             if (!authenticated && (message.type === "attach" || message.type === "requestPairing")
                 && !agreedVersion(message)) {
-                // A close reason is at most 123 bytes.
-                socket.close(1008, "Spotfire and this development server share no relay protocol version: update the older one.");
+                const offered = Array.isArray(message.versions) ? message.versions.join(", ") : `${message.version ?? "none"}`;
+                const supported = relayVersions.join(", ");
+                logger.log("Spotfire speaks relay protocol %s and this server %s: update the older one.", offered, supported);
+                // A close reason is at most 123 bytes, and the versions come from the socket.
+                socket.close(1008, `Spotfire speaks relay protocol ${offered.slice(0, 20)}, the development server ${supported}: `
+                    + "update the older one.");
                 return;
             }
             if (!authenticated && message.type === "requestPairing" && !socketKey) {

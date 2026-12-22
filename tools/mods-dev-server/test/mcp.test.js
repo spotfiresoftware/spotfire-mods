@@ -307,7 +307,7 @@ describe("MCP relay", function () {
             const { socket } = await attach(undefined, 1, undefined, handshake);
             const [code, reason] = await once(socket, "close");
             assert.equal(code, 1008);
-            assert.match(reason.toString(), /share no relay protocol version/);
+            assert.equal(reason.toString(), "Spotfire speaks relay protocol 2, the development server 1: update the older one.");
         }
     });
 
