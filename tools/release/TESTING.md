@@ -11,10 +11,35 @@ analysis, and keeps short requirement and design documents. It isn't finished; w
   development server.
 - **Node.js 22.12** or later.
 - **VS Code** with GitHub Copilot (agent mode), or **Claude Code**.
-- The release folder (unzipped): `install.ps1` / `install.sh`, three `spotfire-mods-*.tgz` packages, this file,
-  `TESTING-multi-mod.md` (a test that starts from an empty folder and needs several mods) and `CHANGELOG.md`.
+- Either a **preview from npm** (nothing to download; see "A preview from npm" below), or a **test release** folder
+  (unzipped): `install.ps1` / `install.sh`, three `spotfire-mods-*.tgz` packages, this file, `TESTING-multi-mod.md`
+  (a test that starts from an empty folder and needs several mods) and `CHANGELOG.md`.
 
-## Install
+## A preview from npm
+
+Previews are published on npm under the `preview` tag (`@spotfire/mods-sdk` 1.4.0-preview.N; `CHANGELOG.md` says which
+test release each one is). There's nothing to install: start a project with the preview's SDK, from any folder.
+
+```powershell
+npx @spotfire/mods-sdk@preview new ai-plugin --out-dir C:\work\my-plugin    # or visualization, action, agent, skill
+cd C:\work\my-plugin
+npm install
+npm run build
+```
+
+The project depends on the previews of the SDK, the API and the development server. To move it to a later preview:
+`npm update`, then `npx mods-sdk coding-agent update` in the project. A project made with a test release moves to the
+preview with `npx @spotfire/mods-sdk@preview coding-agent update` in the project, then `npm install`; that removes the
+release's packages from its `vendor/` folder.
+
+If your npm sends `@spotfire` packages to another registry (`npm config get @spotfire:registry` shows one other than
+`https://registry.npmjs.org/`, as on Spotfire developers' machines), add `--@spotfire:registry=https://registry.npmjs.org/`
+to the `npx` command, and in the project run `npm config set @spotfire:registry https://registry.npmjs.org/ --location=project`
+before `npm install`.
+
+Then go on with "Use it" below.
+
+## Install a test release
 
 From the unzipped release folder:
 
@@ -26,7 +51,7 @@ From the unzipped release folder:
 global changes, and no project. To uninstall, delete the folder. npm may warn that it didn't run esbuild's install
 script; that's fine.
 
-## Start a project
+## Start a project with a test release
 
 Use the mods SDK's own commands, run from the `mods-test` folder:
 
@@ -97,7 +122,8 @@ open: don't edit the analysis until it says the test ended (its changes are then
 
 ## Upgrading to a later test release
 
-Unzip the new release, install it into the same folder, and move each project to it from there:
+(For a preview from npm, see "A preview from npm" above.) Unzip the new release, install it into the same folder, and
+move each project to it from there:
 
 ```powershell
 .\install.ps1 -Dir C:\path\to\mods-test          # the folder you installed into before

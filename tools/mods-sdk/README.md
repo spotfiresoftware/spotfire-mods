@@ -10,6 +10,19 @@ Spotfire Mods SDK (@spotfire/mods-sdk)
 The Spotfire Mods SDK is a CLI tool for creating, building, and developing Spotfire Mods.
 To run the tool [Node.js](https://nodejs.org/) version 22 or greater is required.
 
+### Versions
+
+Releases are published under the `latest` tag. Previews of the next release, for trying features before they are
+released, are published under the `preview` tag as `X.Y.Z-preview.N`, together with previews of `@spotfire/mods-api`
+and `@spotfire/mods-dev-server` with the same N:
+
+```sh
+npx @spotfire/mods-sdk@preview new ai-plugin --out-dir my-plugin
+```
+
+A project made by a preview depends on the previews of these packages, and `npm update` moves it to the release once
+that is published. Some features of a preview need a Spotfire version that isn't released yet either.
+
 ### Commands
 
 Below is a partial list of the available commands and some of their options.

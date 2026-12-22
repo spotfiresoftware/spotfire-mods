@@ -1,5 +1,32 @@
 # Changelog: Spotfire mods coding agent test releases
 
+Test releases are named by their label: `test.N` from test.25 on (`test1` to `test24` before). From test.25, their
+packages are prereleases with that label, such as `@spotfire/mods-sdk` 1.4.0-test.25. A test release that is also
+published on npm as a preview (`preview` tag, versions such as 1.4.0-preview.1) says so in its heading.
+
+## test.25 (not built yet): @spotfire/mods-sdk 1.4.0-test.25, @spotfire/mods-dev-server 1.5.0-test.25, @spotfire/mods-api 2.8.0-test.25
+
+- **mods-sdk 1.4.0:** 1.3.0 is already on npm, without the coding agent.
+- **Package versions name the build:** the SDK says which test release it is, and `npx mods-sdk coding-agent update`
+  is suggested when a project's coding-agent files are older than the installed release.
+- **Previews on npm:** a preview's SDK writes version ranges that install the previews of all three packages, and its
+  `coding-agent update` and `migrate` move a project off a test release's packages in `vendor/`. See "A preview from
+  npm" in `TESTING.md`.
+- **`migrate` in a test release** keeps the release's packages that the project depends on; before, it replaced the
+  SDK's and the API's with npm versions that didn't install.
+
+## test24 (December 2026): same package versions as test1
+
+Needs a Spotfire build with dxp `959494c2a55` or later (Spotfire no longer asks to be remembered).
+
+- **Pairing asks every time:** the development server no longer remembers a Spotfire client between pairings, as
+  Spotfire could not keep its private key safely (Erik).
+- **VS Code in a workspace of mods:** `.vscode/tasks.json` has one task, "Start development" (`npm run dev`); the
+  starter's tasks ran scripts the workspace doesn't have. `.vscode/settings.json` gives each mod's `mod-manifest.json`
+  the schema of its kind; before, a visualization mod's manifest was checked against the action mods' schema.
+- **Action mod manifest schema:** skills and agents can be `"visibility": "internal"` (apiVersion 2.8), and an
+  unlocked internal item stays usable for the rest of the conversation (Erik).
+
 ## test23 (December 2026): same package versions as test1
 
 - **Pairing with an empty workspace:** with no mods yet, the development server answered Spotfire's first request (for
