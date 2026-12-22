@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, jest, test } from "@jest/globals";
-import { readFile, writeFile } from "fs/promises";
+import { existsSync } from "fs";
+import { mkdir, readFile, writeFile } from "fs/promises";
 import path from "path";
 import { migrate } from "../src/migrate";
-import { getVersion, ModType, readManifest } from "../src/utils";
+import { ApiVersion, getVersion, ModType, packageRanges, readManifest } from "../src/utils";
 import { setupProject } from "./test-utils";
 
 describe("migrate.test.ts", () => {
@@ -88,6 +89,26 @@ describe("migrate.test.ts", () => {
 
         const pkg = JSON.parse(await readFile(packagePath, "utf-8"));
         expect(pkg.devDependencies["@spotfire/mods-api"]).toEqual("~2.6.0");
+    });
+
+    test("moves a project off a test release's tarballs to the registry", async () => {
+        await setupProject(project, ModType.Action);
+        const pkg = JSON.parse(await readFile(packagePath, "utf-8"));
+        await mkdir(path.join(project, "vendor"));
+        for (const name of ["sdk", "api", "dev-server"]) {
+            const file = `spotfire-mods-${name}-1.4.0-test.3.tgz`;
+            await writeFile(path.join(project, "vendor", file), name);
+            pkg.devDependencies[`@spotfire/mods-${name}`] = `file:vendor/${file}`;
+        }
+        await writeFile(packagePath, JSON.stringify(pkg), "utf-8");
+
+        await runMigrate("2.6");
+
+        const updated = JSON.parse(await readFile(packagePath, "utf-8"));
+        expect(updated.devDependencies).toMatchObject(
+            packageRanges(await getVersion(), new ApiVersion(2, 6))
+        );
+        expect(existsSync(path.join(project, "vendor"))).toBeFalsy();
     });
 
     test("warns when migrating to a version newer than the SDK knows about", async () => {

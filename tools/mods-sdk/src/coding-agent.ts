@@ -29,6 +29,8 @@ const SCRIPTS: Record<string, string> = {
 const RELEASE_PACKAGES = ["@spotfire/mods-sdk", "@spotfire/mods-api", "@spotfire/mods-dev-server"];
 /** Set in the SDK's package.json by tools/release/make-test-release.mjs, to the release's label; absent in a real release. */
 const TEST_RELEASE_FIELD = "spotfireModsTestRelease";
+/** A test release's tarball of one of RELEASE_PACKAGES, by file name. */
+const RELEASE_TARBALL = /^spotfire-mods-(sdk|api|dev-server)-.*\.tgz$/;
 
 /** Where a test release's packages are: the tarball of each of RELEASE_PACKAGES, by package name. */
 export interface PackageSource {
@@ -157,8 +159,8 @@ async function sdkFolder() {
  */
 export async function testReleasePackages(sdkDir?: string): Promise<PackageSource | null> {
     const sdk = sdkDir ?? (await sdkFolder());
-    const label: unknown = JSON.parse(await readFile(path.join(sdk, "package.json"), "utf-8"))[TEST_RELEASE_FIELD];
-    if (typeof label !== "string" || !label) {
+    const label = await testReleaseLabel(sdk);
+    if (!label) {
         return null;
     }
     const parts = (await realpath(sdk)).split(path.sep);
@@ -183,6 +185,52 @@ export async function testReleasePackages(sdkDir?: string): Promise<PackageSourc
         tarballs[name] = file;
     }
     return { label, tarballs };
+}
+
+/** The label of this SDK's test release (such as test.25), or null for an SDK from the registry. */
+export async function testReleaseLabel(sdkDir?: string): Promise<string | null> {
+    const sdk = sdkDir ?? (await sdkFolder());
+    const label: unknown = JSON.parse(await readFile(path.join(sdk, "package.json"), "utf-8"))[TEST_RELEASE_FIELD];
+    return typeof label === "string" && label ? label : null;
+}
+
+/** A dependency on a test release's tarball: in the project's `vendor/`, a workspace's `../vendor/`, or elsewhere. */
+export function isReleaseTarball(spec: unknown): spec is string {
+    return typeof spec === "string" && spec.startsWith("file:") && RELEASE_TARBALL.test(path.posix.basename(spec.slice(5)));
+}
+
+/**
+ * For an SDK from the registry, moves a project off a test release's tarballs: each `@spotfire` dependency on one gets
+ * its registry range from `ranges`, and the test-release tarballs in the project's own `vendor/` go, with the folder
+ * if that leaves it empty. The .gitignore keeps its `vendor/` line. Returns the packages switched and the files
+ * removed, relative to the project.
+ */
+export async function leaveTestRelease(
+    project: string,
+    pkg: { dependencies?: Record<string, string>; devDependencies?: Record<string, string> },
+    ranges: Record<string, string>
+): Promise<{ switched: string[]; removed: string[] }> {
+    const switched: string[] = [];
+    for (const name of RELEASE_PACKAGES) {
+        for (const section of [pkg.dependencies, pkg.devDependencies]) {
+            if (section && isReleaseTarball(section[name])) {
+                section[name] = ranges[name]!;
+                switched.push(name);
+            }
+        }
+    }
+    const removed: string[] = [];
+    const vendor = path.join(project, "vendor");
+    if (existsSync(vendor)) {
+        for (const file of await readdir(vendor)) {
+            if (RELEASE_TARBALL.test(file)) {
+                await rm(path.join(vendor, file));
+                removed.push(`vendor/${file}`);
+            }
+        }
+        await removeIfEmpty(vendor);
+    }
+    return { switched, removed };
 }
 
 /** Every file under `root`, as paths relative to it. */
@@ -384,7 +432,7 @@ export async function installCodingAgent(
         await mergeWorkspaceSettings(project, mods, result);
         await updateWorkspacePackageJson(project, mods, version, result, source);
         for (const mod of mods) {
-            await prepareWorkspaceMod(project, mod, source, defaultNotes, result, stdout);
+            await prepareWorkspaceMod(project, mod, source, version, defaultNotes, result, stdout);
         }
     } else {
         await updatePackageJson(project, version, result, source);
@@ -470,7 +518,8 @@ async function mergeMcpConfig(project: string, result: CodingAgentResult) {
 
 /**
  * Adds the development server's scripts and dependency to package.json where missing or older. With a test release's
- * `packages`, the project gets their tarballs in `vendor/` and depends on those instead of the registry.
+ * `packages`, the project gets their tarballs in `vendor/` and depends on those instead of the registry; without, a
+ * project on a test release's tarballs moves to the registry.
  */
 async function updatePackageJson(project: string, version: string, result: CodingAgentResult, packages: PackageSource | null) {
     const file = path.join(project, "package.json");
@@ -479,9 +528,12 @@ async function updatePackageJson(project: string, version: string, result: Codin
     }
     const text = await readFile(file, "utf-8");
     const pkg = JSON.parse(text);
-    addDevServer(pkg, packageRanges(version, maxKnownApiVersion())["@spotfire/mods-dev-server"]);
+    const ranges = packageRanges(version, maxKnownApiVersion());
+    addDevServer(pkg, ranges["@spotfire/mods-dev-server"]);
     if (packages) {
         await vendorPackages(project, pkg, packages, result);
+    } else {
+        result.removed.push(...(await leaveTestRelease(project, pkg, ranges)).removed);
     }
     await writeJson(file, text, pkg, "package.json", result);
 }
@@ -564,6 +616,8 @@ async function updateWorkspacePackageJson(
     pkg.allowScripts = { esbuild: true, ...pkg.allowScripts };
     if (packages) {
         await vendorPackages(project, pkg, packages, result);
+    } else {
+        result.removed.push(...(await leaveTestRelease(project, pkg, ranges)).removed);
     }
     await writeJson(file, text, pkg, "package.json", result);
 }
@@ -578,6 +632,7 @@ async function prepareWorkspaceMod(
     root: string,
     mod: WorkspaceMod,
     packages: PackageSource | null,
+    version: string,
     defaultNotes: string,
     result: CodingAgentResult,
     stdout: (message: string) => void
@@ -606,29 +661,24 @@ async function prepareWorkspaceMod(
                 delete pkg.scripts[name];
             }
         }
-        const vendor = toPosix(path.relative(dir, path.join(root, "vendor")));
-        for (const name of RELEASE_PACKAGES) {
-            const section = pkg.dependencies?.[name] !== undefined ? pkg.dependencies : pkg.devDependencies;
-            const spec: unknown = section?.[name];
-            if (typeof spec !== "string") {
-                continue;
-            }
-            if (packages) {
-                section[name] = `file:${vendor}/${path.basename(packages.tarballs[name]!)}`;
-            } else if (spec.startsWith("file:") && !existsSync(path.resolve(dir, spec.slice(5)))) {
-                // A tarball the mod had in its own vendor/ before it moved into the workspace.
-                const moved = path.join(root, "vendor", path.basename(spec.slice(5)));
-                if (existsSync(moved)) {
-                    section[name] = `file:${vendor}/${path.basename(moved)}`;
+        if (packages) {
+            const vendor = toPosix(path.relative(dir, path.join(root, "vendor")));
+            for (const name of RELEASE_PACKAGES) {
+                const section = pkg.dependencies?.[name] !== undefined ? pkg.dependencies : pkg.devDependencies;
+                if (typeof section?.[name] === "string") {
+                    section[name] = `file:${vendor}/${path.basename(packages.tarballs[name]!)}`;
                 }
             }
+        } else {
+            const ranges = packageRanges(version, maxKnownApiVersion());
+            result.removed.push(...(await leaveTestRelease(dir, pkg, ranges)).removed.map(label));
         }
         await writeJson(file, text, pkg, label("package.json"), result);
     }
     const ownVendor = path.join(dir, "vendor");
     if (packages && existsSync(ownVendor)) {
         for (const name of await readdir(ownVendor)) {
-            if (/^spotfire-mods-(sdk|api|dev-server)-.*\.tgz$/.test(name)) {
+            if (RELEASE_TARBALL.test(name)) {
                 await rm(path.join(ownVendor, name));
                 result.removed.push(label(`vendor/${name}`));
             }
@@ -734,7 +784,7 @@ async function vendorPackages(
     }
     if (existsSync(vendor)) {
         for (const file of await readdir(vendor)) {
-            if (/^spotfire-mods-(sdk|api|dev-server)-.*\.tgz$/.test(file) && !names.has(file)) {
+            if (RELEASE_TARBALL.test(file) && !names.has(file)) {
                 await rm(path.join(vendor, file));
             }
         }

@@ -161,6 +161,9 @@ any. Run `update` after adding or removing a mod by hand, so `AGENTS.md` lists i
 A test release of the SDK (built by `tools/release/make-test-release.mjs`, which sets `spotfireModsTestRelease` in its
 `package.json`) also copies the release's packages into the project's `vendor/` and points the `@spotfire`
 dependencies at them, in `new` too; it takes them from the `file:` dependencies of the folder it is installed in.
+Its packages are prereleases with the release's label, such as 1.4.0-test.25. An SDK from the registry moves a project
+off a test release's packages, in `coding-agent add|update` and `migrate`: the `@spotfire` dependencies get registry
+ranges and the tarballs in `vendor/` are removed.
 
 | Option           | Description                         | Default |
 | ---------------- | ----------------------------------- | ------- |

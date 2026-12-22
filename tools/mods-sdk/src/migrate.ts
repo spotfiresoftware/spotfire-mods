@@ -3,6 +3,7 @@ import { existsSync } from "fs";
 import { readdir, readFile, writeFile } from "fs/promises";
 import path from "path";
 import { loadUserEsbuildConfig, RUNTIME_EXTERNALS } from "./build.js";
+import { isReleaseTarball, leaveTestRelease, testReleaseLabel } from "./coding-agent.js";
 import {
     ApiVersion,
     QuietOtions,
@@ -289,6 +290,9 @@ function findScriptSource(scriptsDir: string, baseNames: string[]) {
  * version, and bumps @spotfire/mods-sdk to the running version so that the build
  * tooling matches the API (required from apiVersion 2.6). Warns about
  * dependencies that the ESM build keeps external as Spotfire API modules.
+ * An SDK from the registry moves a project off a test release's tarballs; a
+ * test release's SDK leaves dependencies on tarballs as they are (`coding-agent
+ * update` moves them to its own tarballs).
  */
 async function migratePackageJson(
     packagePath: string,
@@ -308,15 +312,46 @@ async function migratePackageJson(
     }
 
     const ranges = packageRanges(await getVersion(), apiVersion);
+    const testRelease = await testReleaseLabel();
+    const onTarball = (name: string) =>
+        testRelease !== null &&
+        dependencySections.some((section) => isReleaseTarball(pkg[section]?.[name]));
+
     const apiRange = ranges["@spotfire/mods-api"];
-    setDependency(pkg, "@spotfire/mods-api", apiRange, true);
-    stdout(`Set '@spotfire/mods-api' to '${apiRange}' in '${packagePath}'.`);
+    if (onTarball("@spotfire/mods-api")) {
+        stdout(
+            `Kept '@spotfire/mods-api' on its test-release tarball in '${packagePath}'.`
+        );
+    } else {
+        setDependency(pkg, "@spotfire/mods-api", apiRange, true);
+        stdout(`Set '@spotfire/mods-api' to '${apiRange}' in '${packagePath}'.`);
+    }
 
     const sdkRange = ranges["@spotfire/mods-sdk"];
-    if (setDependency(pkg, "@spotfire/mods-sdk", sdkRange, false)) {
+    if (onTarball("@spotfire/mods-sdk")) {
+        stdout(
+            `Kept '@spotfire/mods-sdk' on its test-release tarball in '${packagePath}'.`
+        );
+    } else if (setDependency(pkg, "@spotfire/mods-sdk", sdkRange, false)) {
         stdout(
             `Set '@spotfire/mods-sdk' to '${sdkRange}' in '${packagePath}'.`
         );
+    }
+
+    if (testRelease === null) {
+        const { switched, removed } = await leaveTestRelease(
+            path.dirname(packagePath),
+            pkg,
+            ranges
+        );
+        for (const name of switched) {
+            stdout(
+                `Set '${name}' to '${ranges[name]}' in '${packagePath}', instead of a test release's tarball.`
+            );
+        }
+        for (const rel of removed) {
+            stdout(`Removed '${rel}'.`);
+        }
     }
 
     if (apiVersion.supportsFeature("Esm")) {

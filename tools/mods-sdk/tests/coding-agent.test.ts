@@ -5,7 +5,7 @@ import path from "path";
 import { createHash } from "crypto";
 import { installCodingAgent, outdatedNotice, RECORD_FILE, testReleasePackages } from "../src/coding-agent";
 import { createTemplate } from "../src/new-template";
-import { ModType, getVersion } from "../src/utils";
+import { ModType, getVersion, maxKnownApiVersion, packageRanges } from "../src/utils";
 import { setupProject } from "./test-utils";
 
 const read = (...p: string[]) => readFileSync(path.join(...p), "utf-8").replace(/\r\n/g, "\n");
@@ -150,7 +150,7 @@ describe("coding-agent", () => {
         await expect(testReleasePackages(sdk)).rejects.toThrow(/test release test2.*no tarball for @spotfire\/mods-api.*install\.ps1/);
     });
 
-    test("with a test release's packages, the project depends on their tarballs in vendor/, and moves to the next release's", async () => {
+    test("with a test release's packages, the project depends on their tarballs in vendor/, moves to the next release's, and leaves them for the registry", async () => {
         const project = "tests/testprojects/coding-agent-vendor";
         await setupProject(project, ModType.AiPlugin);
         const release = async (label: string) => {
@@ -188,6 +188,39 @@ describe("coding-agent", () => {
         );
         const again = await installCodingAgent("update", { dir: project, packages: { label: "test3", tarballs: own }, quiet: true });
         expect(again.written).toEqual([]);
+
+        // An SDK from the registry moves the project off the tarballs; the .gitignore keeps vendor/.
+        const off = await installCodingAgent("update", { dir: project, packages: null, quiet: true });
+        expect(deps()).toMatchObject(packageRanges(await getVersion(), maxKnownApiVersion()));
+        expect(off.removed).toContain("vendor/spotfire-mods-sdk-1.0.0-test3.tgz");
+        expect(existsSync(path.join(project, "vendor"))).toBeFalsy();
+        expect(read(project, ".gitignore")).toMatch(/^vendor\/$/m);
+    });
+
+    test("a workspace on a test release's tarballs, and its mods, move to the registry with an SDK from the registry", async () => {
+        const root = "tests/testprojects/ws-vendor";
+        const release = path.resolve("tests/testprojects/ws-vendor-release");
+        await rm(root, { recursive: true, force: true });
+        await rm(release, { recursive: true, force: true });
+        await mkdir(release, { recursive: true });
+        const tarballs: Record<string, string> = {};
+        for (const name of ["sdk", "api", "dev-server"]) {
+            tarballs[`@spotfire/mods-${name}`] = path.join(release, `spotfire-mods-${name}-1.0.0-test.3.tgz`);
+            await writeFile(tarballs[`@spotfire/mods-${name}`]!, name);
+        }
+        await setupProject(path.join(root, "a"), ModType.Action);
+        const deps = (...dir: string[]) => JSON.parse(read(root, ...dir, "package.json")).devDependencies;
+
+        await installCodingAgent("add", { dir: root, packages: { label: "test.3", tarballs }, quiet: true });
+        expect(deps()["@spotfire/mods-sdk"]).toBe("file:vendor/spotfire-mods-sdk-1.0.0-test.3.tgz");
+        expect(deps("a")["@spotfire/mods-api"]).toBe("file:../vendor/spotfire-mods-api-1.0.0-test.3.tgz");
+
+        const off = await installCodingAgent("update", { dir: root, packages: null, quiet: true });
+        const registry = packageRanges(await getVersion(), maxKnownApiVersion());
+        expect(deps()).toMatchObject(registry);
+        expect(deps("a")).toMatchObject(registry);
+        expect(off.removed).toContain("vendor/spotfire-mods-api-1.0.0-test.3.tgz");
+        expect(existsSync(path.join(root, "vendor"))).toBeFalsy();
     });
 
     test("a new mod inside a project of one mod moves that mod into a sub-folder; what they share stays on top", async () => {
