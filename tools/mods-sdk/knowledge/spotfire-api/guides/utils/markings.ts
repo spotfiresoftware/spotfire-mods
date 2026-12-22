@@ -83,9 +83,8 @@ export function findMarking(
  * `table`, in first-seen order. Empty when nothing is marked.
  *
  * Joins on a column value rather than on a row index, because a marking is an
- * `IndexSet` over the *stored* table (`DataMarkingSelection` internally
- * `CreateFromIndexSet(indexSet, baseTable)` — see `sf-engr-dxp`
- * `Data/Selections/DataMarkingSelection.cs`) while a DataFlow read returns
+ * `IndexSet` over the *stored* table (Spotfire's `DataMarkingSelection`
+ * builds it with `CreateFromIndexSet(indexSet, baseTable)`) while a DataFlow read returns
  * rows in its own order after any transformation has reordered or filtered
  * them, so pairing the two positionally is wrong the moment any
  * transformation reorders or filters. `DataTable.GetRows(rowIndexes,

@@ -6,9 +6,8 @@ analysis, and keeps short requirement and design documents. It isn't finished; w
 
 ## What you need
 
-- **Spotfire Analyst** built from sf-engr-dxp `dev/TS-89218-connect-several-mods` (the SPOT-4580 stack plus the new
-  pairing dialog) or `dev/SPOT-4580-relay-undo` (pairing with the URL and key only). Older builds can't pair with this
-  development server.
+- **Spotfire Analyst** with the Mods development relay, which isn't released yet: your Spotfire contact gives you a
+  build. Builds without it can't pair with this development server.
 - **Node.js 22.12** or later.
 - **VS Code** with GitHub Copilot (agent mode), or **Claude Code**.
 - Either a **preview from npm** (nothing to download; see "A preview from npm" below), or a **test release** folder
@@ -86,7 +85,7 @@ A mod project made without this release: from `mods-test`, `npx mods-sdk coding-
    background terminal) and gives you a URL `http://127.0.0.1:<port>/#xxxx-xxxx` (also on the clipboard). In
    Spotfire: **Tools > Development > Mods development**, paste the URL into **Development server URL**, click
    **Connect**, and tell the agent it's connected.
-   - **Or pair without the key** (Spotfire from `dev/TS-89218-connect-several-mods`): put only the address,
+   - **Or pair without the key** (Spotfire builds that pair with a code): put only the address,
      `http://127.0.0.1:8090/` (the server uses 8090 unless another project's server has it; `npm run dev:status`
      says), into **Development server URL** and click **Connect**. Spotfire asks the development
      server to pair and shows a four-digit code. While the agent waits for the pairing (it calls `wait_for_spotfire`,
@@ -156,7 +155,7 @@ and `BRD.md`/`TDD.md` if it wrote them. Don't include data you can't share.
   now makes the scripts accept each shape in most cases, but not always; check that it says which shapes it tested.
 - **Visualization mods** have little knowledge behind them; the agent works from the API definitions. Action mods (AI
   plugins, actions, skills, insight agents) are the main case.
-- **Spotfire build:** only builds with the relay branch work; Web Player hasn't been tried.
+- **Spotfire build:** only builds with the Mods development relay work; Web Player hasn't been tried.
 - **Clients:** VS Code agent mode and Claude Code are supported; others that read `AGENTS.md` and `.mcp.json` may work.
 - **End-to-end tests** (the agent asking Spotfire's assistant to run its skill) work but haven't been evaluated much.
 - Data the agent reads from your analysis goes to the model it runs on. Use data you are allowed to share with it.
