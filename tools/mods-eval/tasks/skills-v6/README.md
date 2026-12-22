@@ -1,6 +1,6 @@
 # skills-v6 held-out tasks
 
-Six tasks built from the reserve candidates of [`../skills-v5/CANDIDATES.md`](../skills-v5/CANDIDATES.md): F2-2,
+Six tasks built from the reserve candidates of `../skills-v5/CANDIDATES.md`: F2-2,
 F2-4, F2-5, F4-3, F4-4 and F5-4. They were written independently of the knowledge variants, to test whether new
 documentation helps on problems it was not written for. Every task runs on the ADS fixture
 (`spotfire: { fixture: ../fixtures/ads }`).

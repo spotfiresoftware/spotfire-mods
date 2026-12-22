@@ -2,6 +2,10 @@
 
 `mods-eval` is an evaluation harness for coding agents working on Spotfire ai-plugin projects (`mods-sdk new ai-plugin`).
 
+The evaluations' findings and plans (`tasks/knowledge/FINDINGS-*.md`, `GAPS-*.md`, `PLAN-*.md`,
+`tasks/references/SNIPPET-ISSUES.md`, `tasks/skills-v5/CANDIDATES.md`) and the development server's design notes
+moved to internal notes on 22 Dec 2026; files here still mention them by name.
+
 Use it to measure how an agent performs as you add knowledge to `docs/` and `AGENTS.md`. For each run it:
 
 1. Copies a starting snapshot of a project into a temporary workspace.
@@ -477,7 +481,7 @@ Against live Spotfire Analyst, `run_verification` executes the agent's scripts i
 
 ### The MCP relay
 
-The AI-plugin starter connects its coding agent to Spotfire through the project's MCP relay (`@spotfire/mods-dev-server` 1.5, [MCP-ATTACH.md](../mods-dev-server/MCP-ATTACH.md)): `npm run dev` serves the mod and relays the open analysis's tools, once the user pastes its private pairing URL into Spotfire's Mods development panel, to the agent's `spotfire` MCP server (`.mcp.json`: `mcp.js --attach`).
+The AI-plugin starter connects its coding agent to Spotfire through the project's MCP relay (`@spotfire/mods-dev-server` 1.5, MCP-ATTACH.md): `npm run dev` serves the mod and relays the open analysis's tools, once the user pastes its private pairing URL into Spotfire's Mods development panel, to the agent's `spotfire` MCP server (`.mcp.json`: `mcp.js --attach`).
 
 **An agent that holds a conversation (Claude Code) follows the knowledge's relay instructions itself**, and the harness plays the user:
 

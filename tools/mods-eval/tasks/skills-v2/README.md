@@ -4,7 +4,7 @@ Five tasks written the way a Spotfire user asks a coding assistant for something
 "action script", "mod", "manifest" or "document property", and no ids. Each one needs the parts that a Spotfire
 expert would build (a skill for Spotfire's assistant, and the scripts it runs), and covers an area that the knowledge
 of 2026-11-08 did not, or did not make agents read: the expression language, dates and periods, document properties,
-rerun safety, drill-down marking and the empty-selection message. Why these areas: [FINDINGS-2026-11-09.md](../knowledge/FINDINGS-2026-11-09.md).
+rerun safety, drill-down marking and the empty-selection message. Why these areas: FINDINGS-2026-11-09.md.
 
 They replace the skill tasks in `tasks/skills` for the 2026-11-09 run (`experiments/skills-v2.yaml`).
 

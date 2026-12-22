@@ -2,7 +2,7 @@
 
 v3 (`insight-skills-v3-2026-11-09`, 25/25 on the skills-v2 tasks) with the changes the skills-v2 run pointed to:
 fewer files to find, rules first, and exact API code where agents guessed. Evidence:
-`runs/skills-v2-20261109/report/*.csv`, [FINDINGS-2026-11-10.md](../../tasks/knowledge/FINDINGS-2026-11-10.md); the API
+`runs/skills-v2-20261109/report/*.csv`, FINDINGS-2026-11-10.md; the API
 code was verified on live Spotfire (`run_verification`, read back or rendered) on 2026-11-11.
 
 ## What changed from v3

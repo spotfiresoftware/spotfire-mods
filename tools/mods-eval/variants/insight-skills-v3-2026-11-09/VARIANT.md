@@ -2,7 +2,7 @@
 
 The lean variant (`insight-skills-lean-2026-11-08`, 12/12 on the skill tasks) with the gaps that the 2026-11-07 and
 2026-11-08 runs exposed filled, and its entry points moved into Claude Code project skills. The evidence is in
-[tasks/knowledge/FINDINGS-2026-11-09.md](../../tasks/knowledge/FINDINGS-2026-11-09.md).
+tasks/knowledge/FINDINGS-2026-11-09.md.
 
 ## What changed from lean
 

@@ -1,6 +1,6 @@
 # insight-skills-v4.1-2026-11-12
 
-v4 (`insight-skills-v4-2026-11-11`, adopted after skills-v3: [FINDINGS-2026-11-12.md](../../tasks/knowledge/FINDINGS-2026-11-12.md))
+v4 (`insight-skills-v4-2026-11-11`, adopted after skills-v3: FINDINGS-2026-11-12.md)
 with one correction: `AGENTS.md` names the starter's example files of the ai-plugin template as committed, the
 `calculated-columns` skill with `describe-table` and `add-calculated-column`.
 

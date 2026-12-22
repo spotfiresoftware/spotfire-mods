@@ -7,7 +7,6 @@ One folder per task in [`../knowledge/`](../knowledge/), used to grade and to ch
 | `<task>/solution/` | A correct solution, laid out like the project: the full `mod-manifest.json` and the new scripts. The task's `judge.reference` points here, so the judge sees it. |
 | `<task>/broken/` | A plausible solution with the failure the task targets, otherwise good. It must build and pass `tsc`, and it must fail a static check or a critical judge criterion. It has no comments that hint at the mistake, because the judge grades it blind. |
 | `<task>/solution.mock.yaml`, `<task>/broken.mock.yaml` | Mock agent steps that copy the folder into the workspace, build, and call `run_verification`. |
-| [`SNIPPET-ISSUES.md`](SNIPPET-ISSUES.md) | Mistakes found in the insight-agent-skills snippets while writing the solutions. |
 
 **Agents never see this folder.** It is outside the snapshot, and `mods-eval run` refuses a variant that would copy it into a workspace. An agent with unrestricted file access could still read it through an absolute path; nothing in the workspace points to it.
 
