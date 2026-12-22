@@ -1,6 +1,6 @@
 import { describe, expect, test } from "@jest/globals";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "fs";
-import { mkdir, rm, writeFile } from "fs/promises";
+import { mkdir, realpath, rm, writeFile } from "fs/promises";
 import path from "path";
 import { createHash } from "crypto";
 import { installCodingAgent, outdatedNotice, RECORD_FILE, testReleasePackages } from "../src/coding-agent";
@@ -141,7 +141,8 @@ describe("coding-agent", () => {
         const source = await testReleasePackages(sdk);
         expect(source?.label).toBe("test2");
         expect(source?.tarballs["@spotfire/mods-dev-server"]).toBe(
-            path.join(root, "mods-test", "packages", "spotfire-mods-dev-server-1.0.0-test2.tgz")
+            // The real path, as testReleasePackages finds it: on Windows the working folder can start with c:\, not C:\.
+            path.join(await realpath(root), "mods-test", "packages", "spotfire-mods-dev-server-1.0.0-test2.tgz")
         );
 
         // A stamped SDK whose packages are missing says how to install the release, rather than leaving npm to fail.
