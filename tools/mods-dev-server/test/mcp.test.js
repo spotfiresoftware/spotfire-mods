@@ -77,12 +77,12 @@ describe("MCP relay", function () {
         assert.deepEqual(protocolErrors.map(error => error.message), []);
     });
 
-    async function attach(key = connection.hash.slice(1), version = 1, origin = "http://localhost") {
+    async function attach(key = connection.hash.slice(1), version = 1, origin = "http://localhost", handshake = {}) {
         const socket = new WebSocket(`ws://${connection.host}/mcp-relay`, origin === null ? {} : { origin });
         sockets.push(socket);
         await once(socket, "open");
         const reply = once(socket, "message");
-        socket.send(JSON.stringify({ type: "attach", version, key }));
+        socket.send(JSON.stringify({ type: "attach", version, key, ...handshake }));
         return { socket, reply };
     }
 
@@ -146,7 +146,8 @@ describe("MCP relay", function () {
         assert.deepEqual(info.capabilities, { developmentConnection: 1, modsChanged: 1, mcpRelay: 2, mcpPairingRequest: 1 });
         const { socket, reply } = await attach(undefined, 2);
         const attached = JSON.parse((await reply)[0].toString());
-        assert.deepEqual(Object.keys(attached).sort(), ["generation", "type", "version"]);
+        assert.deepEqual(Object.keys(attached).sort(), ["generation", "server", "type", "version"]);
+        assert.equal(attached.server, `mods-dev-server ${require("../package.json").version}`);
         assert.equal(socket.readyState, WebSocket.OPEN);
     });
 
@@ -303,6 +304,26 @@ describe("MCP relay", function () {
         await client.callTool({ name: "write_document", arguments: { text: "x".repeat(length) } });
         await assert.rejects(client.callTool({ name: "write_document", arguments: { text: "x".repeat(length + 1) } }), /64 KiB/);
         assert.deepEqual(received, [64 * 1024]);
+    });
+
+    it("pairs with the newest relay version both sides speak, and says so when they share none", async () => {
+        const { reply } = await attach(undefined, 2, undefined, { versions: [3, 2, 1] });
+        assert.equal(JSON.parse((await reply)[0].toString()).version, 2);
+        const { socket } = await attach(undefined, 3, undefined, { versions: [3] });
+        const [code, reason] = await once(socket, "close");
+        assert.equal(code, 1008);
+        assert.match(reason.toString(), /share no relay protocol version/);
+    });
+
+    it("keeps requests within the size Spotfire says it accepts", async () => {
+        const { socket, reply } = await attach(undefined, 2, undefined, { limits: { requestBytes: 1024 } });
+        const { generation } = JSON.parse((await reply)[0].toString());
+        socket.on("message", data => {
+            const request = JSON.parse(data.toString());
+            socket.send(JSON.stringify({ type: "result", generation, id: request.id, result: { content: [] } }));
+        });
+        await client.callTool({ name: "write_document", arguments: { text: "x".repeat(100) } });
+        await assert.rejects(client.callTool({ name: "write_document", arguments: { text: "x".repeat(1024) } }), /exceeds 1 KiB/);
     });
 
     it("fails rather than accepting a response from a previous attachment", async () => {

@@ -36,6 +36,36 @@ const maxPendingRequests = 3;
  * MCP SDK needs a timeout: this is the longest a timer allows, about 24 days.
  */
 const promptTimeout = 2 ** 31 - 1;
+/** The relay protocol versions this server speaks. */
+const relayVersions = [1, 2];
+/** Spotfire's limits when its handshake doesn't give them: what every Spotfire before the field had. */
+const defaultLimits = { pending: 16, requestBytes: 64 * 1024 };
+
+/**
+ * The newest relay protocol version this server and Spotfire both speak, from its attach or requestPairing message.
+ * @param {{ version?: unknown, versions?: unknown }} message
+ * @returns {number | undefined}
+ */
+function agreedVersion(message) {
+    const offered = Array.isArray(message.versions) ? message.versions : [message.version];
+    const common = offered.filter(offer => relayVersions.includes(offer));
+    return common.length ? Math.max(...common) : undefined;
+}
+
+/**
+ * Spotfire's limits from its handshake, or the defaults for what it doesn't give.
+ * @param {unknown} limits
+ * @returns {{ pending: number, requestBytes: number }}
+ */
+function spotfireLimits(limits) {
+    const given = limits && typeof limits === "object" ? /** @type {Record<string, unknown>} */ (limits) : {};
+    /** @param {unknown} value @param {number} fallback */
+    const pick = (value, fallback) => typeof value === "number" && Number.isInteger(value) && value > 0 ? value : fallback;
+    return {
+        pending: pick(given.pending, defaultLimits.pending),
+        requestBytes: pick(given.requestBytes, defaultLimits.requestBytes),
+    };
+}
 
 /**
  * A signal aborted when any of `signals` is. Unlike AbortSignal.any, the sources hold it strongly, so it still fires
@@ -199,6 +229,8 @@ async function main() {
     let target;
     /** @type {string | undefined} */
     let generation;
+    /** What the connected Spotfire accepts. */
+    let limits = defaultLimits;
     /** @type {Map<string, {socket: import("ws").WebSocket, generation?: string, method: string, resolve: (value: unknown) => void, reject: (error: Error) => void, timer: NodeJS.Timeout}>} */
     const pending = new Map();
     /** @type {Set<Server>} */
@@ -562,6 +594,8 @@ async function main() {
         /** @type {string | undefined} */
         let socketKey;
         let socketKeyTries = 0;
+        /** @type {{ version?: unknown, versions?: unknown, limits?: unknown } | undefined} This socket's requestPairing message. */
+        let pairingRequest;
         /** Ends the prompts in the agents' hosts that ask the user to confirm this socket's pairing. */
         const confirmation = new AbortController();
         /** Ends the prompts sent unprompted, when an agent waiting in wait_for_spotfire asks instead. */
@@ -571,8 +605,12 @@ async function main() {
         /** @type {string | undefined} The code the user compares, once an agent host has been asked to confirm. */
         let code;
 
-        /** @param {number} version */
-        function pair(version) {
+        /**
+         * @param {{ version?: unknown, versions?: unknown, limits?: unknown }} handshake Spotfire's attach or
+         *     requestPairing message, which has a version this server speaks.
+         */
+        function pair(handshake) {
+            const protocol = /** @type {number} */ (agreedVersion(handshake));
             if (target) {
                 socket.close(1013, "Another Spotfire is connected.");
                 return;
@@ -589,9 +627,10 @@ async function main() {
             }
             pairingRequests.clear();
             target = socket;
-            generation = version === 2 ? randomUUID() : undefined;
+            generation = protocol >= 2 ? randomUUID() : undefined;
+            limits = spotfireLimits(handshake.limits);
             changingTools = undefined;
-            socket.send(JSON.stringify({ type: "attached", version, generation }));
+            socket.send(JSON.stringify({ type: "attached", version: protocol, generation, server: `mods-dev-server ${version}` }));
             toolsChanged();
             logger.log("Spotfire relay connected.");
             stepsGiven = new WeakMap();
@@ -624,7 +663,8 @@ async function main() {
                 }
                 if (result.action === "accept") {
                     logger.log("Pairing accepted in the coding agent.");
-                    pair(2);
+                    // Only a socket that asked to pair is confirmed in an agent host.
+                    pair(/** @type {NonNullable<typeof pairingRequest>} */ (pairingRequest));
                 } else {
                     // Some hosts decline without asking anyone, so the request keeps waiting for the key.
                     if (result.action === "decline") {
@@ -715,7 +755,13 @@ async function main() {
                 socket.close(1008, "Invalid relay message.");
                 return;
             }
-            if (!authenticated && message.type === "requestPairing" && message.version === 2 && !socketKey) {
+            if (!authenticated && (message.type === "attach" || message.type === "requestPairing")
+                && agreedVersion(message) === undefined) {
+                // A close reason is at most 123 bytes.
+                socket.close(1008, "Spotfire and this development server share no relay protocol version: update the older one.");
+                return;
+            }
+            if (!authenticated && message.type === "requestPairing" && agreedVersion(message) >= 2 && !socketKey) {
                 if (target) {
                     socket.close(1013, "Another Spotfire is connected.");
                     return;
@@ -727,6 +773,7 @@ async function main() {
                     return;
                 }
                 keyRequests.push(now);
+                pairingRequest = message;
                 socketKey = newPairingKey();
                 // The request waits until the user answers it, or Spotfire closes it.
                 clearTimeout(authenticationTimer);
@@ -754,7 +801,7 @@ async function main() {
                 }
                 return;
             }
-            if (!authenticated && socketKey && message.type === "attach" && message.version === 2
+            if (!authenticated && socketKey && message.type === "attach" && agreedVersion(message) >= 2
                 && !isKey(message.key, socketKey)) {
                 const remaining = maxKeyTries - ++socketKeyTries;
                 if (remaining > 0) {
@@ -765,7 +812,7 @@ async function main() {
                 return;
             }
             if (!authenticated) {
-                if (message.type !== "attach" || ![1, 2].includes(message.version)
+                if (message.type !== "attach"
                     || !(isKey(message.key, socketKey) || isKey(message.key, Date.now() < keyExpiresAt ? key : undefined))) {
                     socket.close(1008, "Pairing refused.");
                     if (key && Date.now() < keyExpiresAt && ++refusedPairings >= maxRefusedPairings) {
@@ -778,7 +825,7 @@ async function main() {
                     }
                     return;
                 }
-                pair(message.version);
+                pair(message);
                 return;
             }
             if (message.type === "toolsChanged" && generation && message.generation === generation) {
@@ -1118,8 +1165,8 @@ async function main() {
         const nonce = randomUUID();
         const attachment = generation;
         const message = JSON.stringify({ type: "request", generation: attachment, id: nonce, method, params });
-        if (Buffer.byteLength(message) > 64 * 1024) {
-            throw new McpError(ErrorCode.InvalidParams, "Relay request exceeds 64 KiB.");
+        if (Buffer.byteLength(message) > limits.requestBytes) {
+            throw new McpError(ErrorCode.InvalidParams, `Relay request exceeds ${limits.requestBytes / 1024} KiB.`);
         }
         /** @type {() => void} */
         let abort;
