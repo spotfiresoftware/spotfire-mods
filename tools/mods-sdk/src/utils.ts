@@ -427,6 +427,28 @@ export async function getDirname() {
     return dirname(fileURLToPath(import.meta.url));
 }
 
+/** The @spotfire/mods-dev-server release with the MCP relay that the coding agent relies on; projects get it or later. */
+export const DEV_SERVER_VERSION = "1.5.0";
+
+/**
+ * The version ranges that an SDK of version `sdkVersion` writes into a project's package.json for the `@spotfire`
+ * packages, with mods-api for `apiVersion`.
+ *
+ * A prerelease of the SDK (such as 1.4.0-preview.2) is published with prereleases of mods-api and mods-dev-server, and
+ * a range without a prerelease part never matches a prerelease: `~2.8.0` doesn't match 2.8.0-preview.2. So a
+ * prerelease SDK gives the others a `-0` lower bound, as in `~2.8.0-0`, which matches every prerelease of that version
+ * and, once published, the release. The SDK's own `^1.4.0-preview.2` already matches its later prereleases and
+ * releases.
+ */
+export function packageRanges(sdkVersion: string, apiVersion: ApiVersion): Record<string, string> {
+    const lowest = /^\d+\.\d+\.\d+-/.test(sdkVersion) ? "-0" : "";
+    return {
+        "@spotfire/mods-sdk": `^${sdkVersion}`,
+        "@spotfire/mods-api": `~${apiVersion.toPackage()}${lowest}`,
+        "@spotfire/mods-dev-server": `^${DEV_SERVER_VERSION}${lowest}`,
+    };
+}
+
 export async function getVersion() {
     const dirname = await getDirname();
     const packageJsonPath = join(dirname, "..", "package.json");

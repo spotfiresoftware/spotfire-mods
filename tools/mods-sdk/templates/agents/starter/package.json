@@ -12,9 +12,9 @@
         "zod": "^4.3.6"
     },
     "devDependencies": {
-        "@spotfire/mods-api": "~MODS-API-VERSION",
-        "@spotfire/mods-dev-server": "^1.4.0",
-        "@spotfire/mods-sdk": "^MODS-SDK-VERSION",
+        "@spotfire/mods-api": "MODS-API-RANGE",
+        "@spotfire/mods-dev-server": "MODS-DEV-SERVER-RANGE",
+        "@spotfire/mods-sdk": "MODS-SDK-RANGE",
         "esbuild": "^0.28.1",
         "prettier": "^3.8.1",
         "typescript": "^5.9.3"

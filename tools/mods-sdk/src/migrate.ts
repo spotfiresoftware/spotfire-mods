@@ -10,6 +10,7 @@ import {
     getVersion,
     maxKnownApiVersion,
     mkStdout,
+    packageRanges,
     parseApiVersion,
     readManifest,
     toTypeName,
@@ -306,11 +307,12 @@ async function migratePackageJson(
         return;
     }
 
-    const apiRange = `~${apiVersion.toPackage()}`;
+    const ranges = packageRanges(await getVersion(), apiVersion);
+    const apiRange = ranges["@spotfire/mods-api"];
     setDependency(pkg, "@spotfire/mods-api", apiRange, true);
     stdout(`Set '@spotfire/mods-api' to '${apiRange}' in '${packagePath}'.`);
 
-    const sdkRange = `^${await getVersion()}`;
+    const sdkRange = ranges["@spotfire/mods-sdk"];
     if (setDependency(pkg, "@spotfire/mods-sdk", sdkRange, false)) {
         stdout(
             `Set '@spotfire/mods-sdk' to '${sdkRange}' in '${packagePath}'.`

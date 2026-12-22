@@ -18,6 +18,7 @@ import {
     getVersion,
     isModType,
     mkStdout,
+    packageRanges,
     parseApiVersion,
 } from "./utils.js";
 
@@ -279,7 +280,7 @@ async function createModTemplate({
             );
         }
 
-        const version = await getVersion();
+        const ranges = packageRanges(await getVersion(), apiVersion.result);
         const packageJsonpath = path.resolve(targetFolder, "package.json");
         const packageJson = await readFile(packageJsonpath, {
             encoding: "utf8",
@@ -287,8 +288,9 @@ async function createModTemplate({
         await writeFile(
             packageJsonpath,
             packageJson
-                .replace("MODS-SDK-VERSION", version)
-                .replace("MODS-API-VERSION", apiVersion.result.toPackage()),
+                .replace("MODS-SDK-RANGE", ranges["@spotfire/mods-sdk"])
+                .replace("MODS-API-RANGE", ranges["@spotfire/mods-api"])
+                .replace("MODS-DEV-SERVER-RANGE", ranges["@spotfire/mods-dev-server"]),
             { encoding: "utf-8" }
         );
 

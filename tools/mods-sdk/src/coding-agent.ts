@@ -2,7 +2,7 @@ import { createHash } from "crypto";
 import { existsSync } from "fs";
 import { copyFile, mkdir, readdir, readFile, realpath, rm, writeFile } from "fs/promises";
 import path from "path";
-import { ModType, QuietOtions, getDirname, getVersion, maxKnownApiVersion, mkStdout } from "./utils.js";
+import { ModType, QuietOtions, getDirname, getVersion, maxKnownApiVersion, mkStdout, packageRanges } from "./utils.js";
 
 /**
  * The files that let a coding agent (VS Code agent mode, Claude Code) work on a mod project: a short AGENTS.md that
@@ -25,8 +25,6 @@ const SCRIPTS: Record<string, string> = {
     "dev:stop": "node node_modules/@spotfire/mods-dev-server/mcp.js --stop",
     "api-index": "node node_modules/@spotfire/mods-sdk/knowledge/spotfire-api/generate-index.mjs",
 };
-/** The development server with the MCP relay the instructions rely on. */
-const DEV_SERVER_RANGE = "^1.5.0";
 /** The packages a project gets from a test release's tarballs instead of the registry. */
 const RELEASE_PACKAGES = ["@spotfire/mods-sdk", "@spotfire/mods-api", "@spotfire/mods-dev-server"];
 /** Set in the SDK's package.json by tools/release/make-test-release.mjs, to the release's label; absent in a real release. */
@@ -389,7 +387,7 @@ export async function installCodingAgent(
             await prepareWorkspaceMod(project, mod, source, defaultNotes, result, stdout);
         }
     } else {
-        await updatePackageJson(project, result, source);
+        await updatePackageJson(project, version, result, source);
     }
     await mkdir(path.join(project, ".mods-sdk"), { recursive: true });
     await writeFile(path.join(project, RECORD_FILE), JSON.stringify(record, null, 2) + "\n");
@@ -474,22 +472,28 @@ async function mergeMcpConfig(project: string, result: CodingAgentResult) {
  * Adds the development server's scripts and dependency to package.json where missing or older. With a test release's
  * `packages`, the project gets their tarballs in `vendor/` and depends on those instead of the registry.
  */
-async function updatePackageJson(project: string, result: CodingAgentResult, packages: PackageSource | null) {
+async function updatePackageJson(project: string, version: string, result: CodingAgentResult, packages: PackageSource | null) {
     const file = path.join(project, "package.json");
     if (!existsSync(file)) {
         return;
     }
     const text = await readFile(file, "utf-8");
     const pkg = JSON.parse(text);
-    addDevServer(pkg);
+    addDevServer(pkg, packageRanges(version, maxKnownApiVersion())["@spotfire/mods-dev-server"]);
     if (packages) {
         await vendorPackages(project, pkg, packages, result);
     }
     await writeJson(file, text, pkg, "package.json", result);
 }
 
-/** The development server's scripts, and its dependency where missing or older. */
-function addDevServer(pkg: { scripts?: Record<string, string>; devDependencies?: Record<string, string> }) {
+/**
+ * The development server's scripts, and its dependency where missing or older than the one with the MCP relay
+ * (DEV_SERVER_VERSION): then `devServerRange`.
+ */
+function addDevServer(
+    pkg: { scripts?: Record<string, string>; devDependencies?: Record<string, string> },
+    devServerRange: string
+) {
     pkg.scripts ??= {};
     for (const [name, command] of Object.entries(SCRIPTS)) {
         pkg.scripts[name] = command;
@@ -502,7 +506,7 @@ function addDevServer(pkg: { scripts?: Record<string, string>; devDependencies?:
     pkg.devDependencies ??= {};
     const range: string | undefined = pkg.devDependencies["@spotfire/mods-dev-server"];
     if (!range || /^[\^~]?1\.[0-4]\./.test(range)) {
-        pkg.devDependencies["@spotfire/mods-dev-server"] = DEV_SERVER_RANGE;
+        pkg.devDependencies["@spotfire/mods-dev-server"] = devServerRange;
     }
 }
 
@@ -541,14 +545,15 @@ async function updateWorkspacePackageJson(
     } else {
         pkg.workspaces.packages = [...list, ...added];
     }
-    addDevServer(pkg);
+    const ranges = packageRanges(version, maxKnownApiVersion());
+    addDevServer(pkg, ranges["@spotfire/mods-dev-server"]);
     pkg.scripts.build ??= "npm run build --workspaces --if-present";
     // Here, not only in the mods, so they are on top: the SDK's knowledge, the API index (which reads the action mods
     // API with TypeScript) and the development server's watchers run from this folder.
     const starter = JSON.parse(await readFile(path.join(await sdkFolder(), "templates", "actions", "starter", "package.json"), "utf-8"));
     const own = {
-        "@spotfire/mods-sdk": `^${version}`,
-        "@spotfire/mods-api": `~${maxKnownApiVersion().toPackage()}`,
+        "@spotfire/mods-sdk": ranges["@spotfire/mods-sdk"],
+        "@spotfire/mods-api": ranges["@spotfire/mods-api"],
         typescript: starter.devDependencies.typescript as string,
     };
     for (const [dependency, range] of Object.entries(own)) {
