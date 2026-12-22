@@ -37,19 +37,19 @@ const maxPendingRequests = 3;
  */
 const promptTimeout = 2 ** 31 - 1;
 /** The relay protocol versions this server speaks. */
-const relayVersions = [1, 2];
+const relayVersions = [1];
 /** Spotfire's limits when its handshake doesn't give them: what every Spotfire before the field had. */
 const defaultLimits = { pending: 16, requestBytes: 64 * 1024 };
 
 /**
- * The newest relay protocol version this server and Spotfire both speak, from its attach or requestPairing message.
- * @param {{ version?: unknown, versions?: unknown }} message
- * @returns {number | undefined}
+ * The newest relay protocol version this server and Spotfire both speak, from its attach or requestPairing message;
+ * 0 if they share none.
+ * @param {{ versions?: unknown }} message
+ * @returns {number}
  */
 function agreedVersion(message) {
-    const offered = Array.isArray(message.versions) ? message.versions : [message.version];
-    const common = offered.filter(offer => relayVersions.includes(offer));
-    return common.length ? Math.max(...common) : undefined;
+    const offered = Array.isArray(message.versions) ? message.versions : [];
+    return Math.max(0, ...relayVersions.filter(version => offered.includes(version)));
 }
 
 /**
@@ -231,7 +231,7 @@ async function main() {
     let generation;
     /** What the connected Spotfire accepts. */
     let limits = defaultLimits;
-    /** @type {Map<string, {socket: import("ws").WebSocket, generation?: string, method: string, resolve: (value: unknown) => void, reject: (error: Error) => void, timer: NodeJS.Timeout}>} */
+    /** @type {Map<string, {socket: import("ws").WebSocket, generation: string, method: string, resolve: (value: unknown) => void, reject: (error: Error) => void, timer: NodeJS.Timeout}>} */
     const pending = new Map();
     /** @type {Set<Server>} */
     const clients = new Set();
@@ -594,7 +594,7 @@ async function main() {
         /** @type {string | undefined} */
         let socketKey;
         let socketKeyTries = 0;
-        /** @type {{ version?: unknown, versions?: unknown, limits?: unknown } | undefined} This socket's requestPairing message. */
+        /** @type {{ versions?: unknown, limits?: unknown } | undefined} This socket's requestPairing message. */
         let pairingRequest;
         /** Ends the prompts in the agents' hosts that ask the user to confirm this socket's pairing. */
         const confirmation = new AbortController();
@@ -606,11 +606,10 @@ async function main() {
         let code;
 
         /**
-         * @param {{ version?: unknown, versions?: unknown, limits?: unknown }} handshake Spotfire's attach or
-         *     requestPairing message, which has a version this server speaks.
+         * @param {{ versions?: unknown, limits?: unknown }} handshake Spotfire's attach or requestPairing message, which
+         *     has a version this server speaks.
          */
         function pair(handshake) {
-            const protocol = /** @type {number} */ (agreedVersion(handshake));
             if (target) {
                 socket.close(1013, "Another Spotfire is connected.");
                 return;
@@ -627,10 +626,10 @@ async function main() {
             }
             pairingRequests.clear();
             target = socket;
-            generation = protocol >= 2 ? randomUUID() : undefined;
+            generation = randomUUID();
             limits = spotfireLimits(handshake.limits);
             changingTools = undefined;
-            socket.send(JSON.stringify({ type: "attached", version: protocol, generation, server: `mods-dev-server ${version}` }));
+            socket.send(JSON.stringify({ type: "attached", version: agreedVersion(handshake), generation, server: `mods-dev-server ${version}` }));
             toolsChanged();
             logger.log("Spotfire relay connected.");
             stepsGiven = new WeakMap();
@@ -756,12 +755,12 @@ async function main() {
                 return;
             }
             if (!authenticated && (message.type === "attach" || message.type === "requestPairing")
-                && agreedVersion(message) === undefined) {
+                && !agreedVersion(message)) {
                 // A close reason is at most 123 bytes.
                 socket.close(1008, "Spotfire and this development server share no relay protocol version: update the older one.");
                 return;
             }
-            if (!authenticated && message.type === "requestPairing" && agreedVersion(message) >= 2 && !socketKey) {
+            if (!authenticated && message.type === "requestPairing" && !socketKey) {
                 if (target) {
                     socket.close(1013, "Another Spotfire is connected.");
                     return;
@@ -801,7 +800,7 @@ async function main() {
                 }
                 return;
             }
-            if (!authenticated && socketKey && message.type === "attach" && agreedVersion(message) >= 2
+            if (!authenticated && socketKey && message.type === "attach"
                 && !isKey(message.key, socketKey)) {
                 const remaining = maxKeyTries - ++socketKeyTries;
                 if (remaining > 0) {
@@ -836,7 +835,7 @@ async function main() {
             if (!call || call.socket !== socket) {
                 return;
             }
-            if (call.generation !== undefined && message.generation !== call.generation) {
+            if (message.generation !== call.generation) {
                 socket.close(1008, "Stale relay attachment.");
                 return;
             }
@@ -1111,9 +1110,6 @@ async function main() {
         if (!target || target.readyState !== WebSocket.OPEN) {
             throw new McpError(ErrorCode.InternalError, "No Spotfire analysis is connected.");
         }
-        if (!generation) {
-            throw new McpError(ErrorCode.InternalError, "Reconnect Spotfire using relay protocol version 2 for document tools.");
-        }
         if (signal.aborted) {
             throw new McpError(ErrorCode.InternalError, "Relay request already cancelled.");
         }
@@ -1153,11 +1149,8 @@ async function main() {
      */
     async function send(method, params, signal) {
         const socket = target;
-        if (!socket || socket.readyState !== WebSocket.OPEN) {
+        if (!socket || socket.readyState !== WebSocket.OPEN || !generation) {
             throw new McpError(ErrorCode.InternalError, "No Spotfire analysis is connected.");
-        }
-        if (!generation) {
-            throw new McpError(ErrorCode.InternalError, "Reconnect Spotfire using relay protocol version 2 for document tools.");
         }
         if (signal.aborted) {
             throw new McpError(ErrorCode.InternalError, "Relay request already cancelled.");

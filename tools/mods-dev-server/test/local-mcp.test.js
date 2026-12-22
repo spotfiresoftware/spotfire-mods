@@ -165,7 +165,7 @@ describe("development MCP connection", function () {
         const messages = [];
         browser.on("message", data => messages.push(JSON.parse(data.toString())));
         await once(browser, "open");
-        browser.send(JSON.stringify({ type: "requestPairing", version: 2 }));
+        browser.send(JSON.stringify({ type: "requestPairing", versions: [1] }));
         await waitForOutput(/Enter this pairing key in Spotfire/);
 
         const prompts = [];
@@ -194,7 +194,7 @@ describe("development MCP connection", function () {
         browser = new WebSocket(`ws://${url.host}/mcp-relay`);
         await once(browser, "open");
         const paired = once(browser, "message");
-        browser.send(JSON.stringify({ type: "attach", version: 2, key: url.hash.slice(1) }));
+        browser.send(JSON.stringify({ type: "attach", versions: [1], key: url.hash.slice(1) }));
         const { generation } = JSON.parse((await paired)[0].toString());
         const tools = [{
             name: "read_document", description: "Read this view", inputSchema: { type: "object", properties: {} },
@@ -363,7 +363,7 @@ describe("development MCP connection", function () {
         browser = new WebSocket(`ws://${paired.host}/mcp-relay`);
         await once(browser, "open");
         const attached = once(browser, "message");
-        browser.send(JSON.stringify({ type: "attach", version: 2, key: paired.hash.slice(1) }));
+        browser.send(JSON.stringify({ type: "attach", versions: [1], key: paired.hash.slice(1) }));
         assert.equal(JSON.parse((await attached)[0].toString()).type, "attached");
         assert.match((await run("--status")).output, /Spotfire: connected/);
         assert.equal((await run("--pair")).code, 1);
@@ -410,7 +410,7 @@ describe("development MCP connection", function () {
         browser = new WebSocket(`ws://${url.host}/mcp-relay`);
         await once(browser, "open");
         const refused = once(browser, "close");
-        browser.send(JSON.stringify({ type: "attach", version: 2, key: url.hash.slice(1) }));
+        browser.send(JSON.stringify({ type: "attach", versions: [1], key: url.hash.slice(1) }));
         assert.equal((await refused)[0], 1008);
 
         server.send("renew-pairing");
@@ -426,7 +426,7 @@ describe("development MCP connection", function () {
         browser = new WebSocket(`ws://${url.host}/mcp-relay`);
         await once(browser, "open");
         const attached = once(browser, "message");
-        browser.send(JSON.stringify({ type: "attach", version: 2, key: url.hash.slice(1) }));
+        browser.send(JSON.stringify({ type: "attach", versions: [1], key: url.hash.slice(1) }));
         assert.equal(JSON.parse((await attached)[0].toString()).type, "attached");
     });
 

@@ -47,8 +47,7 @@ The experimental `mods-dev-server-mcp` entrypoint reserves stdout for MCP JSON-R
 and sends all server diagnostics to stderr. The existing CLI, HTTP endpoints and
 live-reload protocol are unchanged.
 Until Spotfire is paired, tool discovery lists no tools. After pairing a
-Spotfire client using relay protocol version 2, tool discovery lists that
-document view's direct C# tools. Version 1 clients get no document tools.
+Spotfire client, tool discovery lists that document view's direct C# tools.
 Direct tools require no AI conversation; existing license and permission gates
 still apply. When the paired view has Ask Spotfire available, `ask_spotfire`
 delegates a `message` to that assistant and waits for its response. The result
@@ -147,7 +146,7 @@ an expired unused URL.
 
 Spotfire clients with the Mods development relay discover the server through `GET /@spotfire/api/info`.
 Normal mode advertises `capabilities.developmentConnection: 1`; MCP mode also
-advertises `capabilities.mcpRelay: 2`. Older clients continue to use ordinary
+advertises `capabilities.mcpRelay: 1`. Older clients continue to use ordinary
 manifest serving, snapshots and literal `reload` messages on `/live-reload`.
 
 The private pairing URL connects MCP and, if the paired folder has a
@@ -159,9 +158,9 @@ pairing.
 
 Spotfire can also pair without the key in the URL. When `/@spotfire/api/info` has `capabilities.mcpPairingRequest: 1`,
 connect Spotfire to the server's plain address, for example `http://127.0.0.1:8090/`. Spotfire opens `/mcp-relay`
-and sends `{ "type": "requestPairing", "version": 2 }`. The server then creates a key for that socket only, shows it in
+and sends `{ "type": "requestPairing", "versions": [1] }`. The server then creates a key for that socket only, shows it in
 the terminal (and copies it to the clipboard), and answers `{ "type": "pairingRequested" }`.
-Spotfire asks for the key and sends it as `{ "type": "attach", "version": 2, "key": "<key>" }` on the same socket.
+Spotfire asks for the key and sends it as `{ "type": "attach", "versions": [1], "key": "<key>" }` on the same socket.
 A wrong key gets `{ "type": "pairingRefused", "remaining": <n> }`, and the socket is closed after three. The key
 never leaves the server other than through the terminal, so a web page that asks for one cannot use it. The server
 issues at most five such keys a minute, and none while an analysis is connected (close code 1013).

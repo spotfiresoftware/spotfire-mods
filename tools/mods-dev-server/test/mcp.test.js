@@ -82,7 +82,7 @@ describe("MCP relay", function () {
         sockets.push(socket);
         await once(socket, "open");
         const reply = once(socket, "message");
-        socket.send(JSON.stringify({ type: "attach", version, key, ...handshake }));
+        socket.send(JSON.stringify({ type: "attach", versions: [version], key, ...handshake }));
         return { socket, reply };
     }
 
@@ -98,7 +98,7 @@ describe("MCP relay", function () {
         await once(socket, "open");
         const reply = once(socket, "message");
         const shown = diagnostics.length;
-        socket.send(JSON.stringify({ type: "requestPairing", version: 2 }));
+        socket.send(JSON.stringify({ type: "requestPairing", versions: [1] }));
         assert.equal(JSON.parse((await reply)[0].toString()).type, "pairingRequested");
         for (let i = 0; i < 100; i++) {
             const match = /Enter this pairing key in Spotfire: ([a-f0-9]{4}-[a-f0-9]{4})/.exec(diagnostics.slice(shown));
@@ -124,7 +124,7 @@ describe("MCP relay", function () {
             once(socket, "message").then(([data]) => JSON.parse(data.toString())),
             once(socket, "close").then(([code]) => ({ closed: code }))
         ]);
-        socket.send(JSON.stringify({ type: "attach", version: 2, key }));
+        socket.send(JSON.stringify({ type: "attach", versions: [1], key }));
         return reply;
     }
 
@@ -143,8 +143,8 @@ describe("MCP relay", function () {
 
     it("discovers capabilities and attaches with a generation", async () => {
         const info = await (await fetch(new URL("/@spotfire/api/info", connection))).json();
-        assert.deepEqual(info.capabilities, { developmentConnection: 1, modsChanged: 1, mcpRelay: 2, mcpPairingRequest: 1 });
-        const { socket, reply } = await attach(undefined, 2);
+        assert.deepEqual(info.capabilities, { developmentConnection: 1, modsChanged: 1, mcpRelay: 1, mcpPairingRequest: 1 });
+        const { socket, reply } = await attach();
         const attached = JSON.parse((await reply)[0].toString());
         assert.deepEqual(Object.keys(attached).sort(), ["generation", "server", "type", "version"]);
         assert.equal(attached.server, `mods-dev-server ${require("../package.json").version}`);
@@ -160,15 +160,8 @@ describe("MCP relay", function () {
         assert.match(diagnostics, /No mods in .* yet: Spotfire can connect to pair/);
     });
 
-    it("refuses document tools over a version 1 pairing and passes on Spotfire's errors", async () => {
-        const first = await attach();
-        await first.reply;
-        await assert.rejects(client.callTool({ name: "read_document" }), /relay protocol version 2/);
-        const closed = once(first.socket, "close");
-        first.socket.close();
-        await closed;
-        await nextPairingUrl(connection);
-        const { socket, reply } = await attach(undefined, 2);
+    it("passes on Spotfire's errors", async () => {
+        const { socket, reply } = await attach();
         const { generation } = JSON.parse((await reply)[0].toString());
         const request = once(socket, "message");
         const failed = assert.rejects(client.callTool({ name: "read_document" }), /backend unavailable/);
@@ -177,12 +170,12 @@ describe("MCP relay", function () {
         await failed;
     });
 
-    it("routes live discovery and complete MCP tool results after version 2 pairing", async () => {
+    it("routes live discovery and complete MCP tool results after pairing", async () => {
         const changes = [];
         client.setNotificationHandler(ToolListChangedNotificationSchema, notification => changes.push(notification));
-        const { socket, reply } = await attach(undefined, 2);
+        const { socket, reply } = await attach();
         const attachment = JSON.parse((await reply)[0].toString());
-        assert.equal(attachment.version, 2);
+        assert.equal(attachment.version, 1);
         assert.equal(typeof attachment.generation, "string");
         const tools = [{
             name: "read_document", description: "Read this view",
@@ -221,7 +214,7 @@ describe("MCP relay", function () {
     });
 
     it("propagates timeouts as cancellation and does not apply a late result to the next call", async () => {
-        const { socket, reply } = await attach(undefined, 2);
+        const { socket, reply } = await attach();
         const { generation } = JSON.parse((await reply)[0].toString());
         const incoming = once(socket, "message");
         const timedOut = assert.rejects(client.callTool({ name: "write_document" }), /timed out.*unknown/);
@@ -241,7 +234,7 @@ describe("MCP relay", function () {
     });
 
     it("queues parallel calls so Spotfire gets one at a time, and drops a call cancelled while it waits", async () => {
-        const { socket, reply } = await attach(undefined, 2);
+        const { socket, reply } = await attach();
         const { generation } = JSON.parse((await reply)[0].toString());
         const received = [];
         socket.on("message", data => received.push(JSON.parse(data.toString())));
@@ -274,7 +267,7 @@ describe("MCP relay", function () {
     });
 
     it("forwards MCP cancellation independently of an unfinished tool call", async () => {
-        const { socket, reply } = await attach(undefined, 2);
+        const { socket, reply } = await attach();
         const { generation } = JSON.parse((await reply)[0].toString());
         const controller = new AbortController();
         const incoming = once(socket, "message");
@@ -288,7 +281,7 @@ describe("MCP relay", function () {
     });
 
     it("accepts exactly 64 KiB and rejects one additional byte before forwarding work", async () => {
-        const { socket, reply } = await attach(undefined, 2);
+        const { socket, reply } = await attach();
         const { generation } = JSON.parse((await reply)[0].toString());
         const received = [];
         socket.on("message", data => {
@@ -307,16 +300,19 @@ describe("MCP relay", function () {
     });
 
     it("pairs with the newest relay version both sides speak, and says so when they share none", async () => {
-        const { reply } = await attach(undefined, 2, undefined, { versions: [3, 2, 1] });
-        assert.equal(JSON.parse((await reply)[0].toString()).version, 2);
-        const { socket } = await attach(undefined, 3, undefined, { versions: [3] });
-        const [code, reason] = await once(socket, "close");
-        assert.equal(code, 1008);
-        assert.match(reason.toString(), /share no relay protocol version/);
+        const { reply } = await attach(undefined, 1, undefined, { versions: [3, 2, 1] });
+        assert.equal(JSON.parse((await reply)[0].toString()).version, 1);
+        // A Spotfire that offers only a version this server doesn't speak, and one built before the relay was version 1.
+        for (const handshake of [{ versions: [2] }, { versions: undefined, version: 2 }]) {
+            const { socket } = await attach(undefined, 1, undefined, handshake);
+            const [code, reason] = await once(socket, "close");
+            assert.equal(code, 1008);
+            assert.match(reason.toString(), /share no relay protocol version/);
+        }
     });
 
     it("keeps requests within the size Spotfire says it accepts", async () => {
-        const { socket, reply } = await attach(undefined, 2, undefined, { limits: { requestBytes: 1024 } });
+        const { socket, reply } = await attach(undefined, 1, undefined, { limits: { requestBytes: 1024 } });
         const { generation } = JSON.parse((await reply)[0].toString());
         socket.on("message", data => {
             const request = JSON.parse(data.toString());
@@ -327,7 +323,7 @@ describe("MCP relay", function () {
     });
 
     it("fails rather than accepting a response from a previous attachment", async () => {
-        const { socket, reply } = await attach(undefined, 2);
+        const { socket, reply } = await attach();
         await reply;
         const incoming = once(socket, "message");
         const failed = assert.rejects(client.callTool({ name: "read_document" }), /disconnected.*unknown/);
@@ -339,7 +335,7 @@ describe("MCP relay", function () {
     });
 
     it("correlates ten backend responses and keeps HTTP diagnostics off stdout", async () => {
-        const { socket, reply } = await attach(undefined, 2);
+        const { socket, reply } = await attach();
         const { generation } = JSON.parse((await reply)[0].toString());
         const received = new Set();
         socket.on("message", data => {
@@ -369,7 +365,7 @@ describe("MCP relay", function () {
             sockets.push(socket);
             await once(socket, "open");
             const closed = once(socket, "close");
-            socket.send(JSON.stringify({ type: "attach", version: 1, key: invalidKey }));
+            socket.send(JSON.stringify({ type: "attach", versions: [1], key: invalidKey }));
             assert.equal((await closed)[0], 1008);
         }
         const { reply } = await attach(key, 1, "https://unconfigured.example");
@@ -385,7 +381,7 @@ describe("MCP relay", function () {
             sockets.push(socket);
             await once(socket, "open");
             const closed = once(socket, "close");
-            socket.send(JSON.stringify({ type: "attach", version: 1, key: wrongKey }));
+            socket.send(JSON.stringify({ type: "attach", versions: [1], key: wrongKey }));
             assert.equal((await closed)[0], 1008);
         }
         // The relay logs this after it has closed the socket.
@@ -397,7 +393,7 @@ describe("MCP relay", function () {
         sockets.push(socket);
         await once(socket, "open");
         const closed = once(socket, "close");
-        socket.send(JSON.stringify({ type: "attach", version: 1, key }));
+        socket.send(JSON.stringify({ type: "attach", versions: [1], key }));
         assert.equal((await closed)[0], 1008, "the right key no longer pairs");
     });
 
@@ -667,22 +663,22 @@ describe("MCP relay", function () {
         sockets.push(flooding);
         await once(flooding, "open");
         const refused = once(flooding, "close");
-        flooding.send(JSON.stringify({ type: "requestPairing", version: 2 }));
+        flooding.send(JSON.stringify({ type: "requestPairing", versions: [1] }));
         assert.equal((await refused)[0], 1008);
 
-        const { reply } = await attach(undefined, 2);
+        const { reply } = await attach();
         assert.equal(JSON.parse((await reply)[0].toString()).type, "attached");
         const second = new WebSocket(`ws://${connection.host}/mcp-relay`);
         sockets.push(second);
         await once(second, "open");
         const busy = once(second, "close");
-        second.send(JSON.stringify({ type: "requestPairing", version: 2 }));
+        second.send(JSON.stringify({ type: "requestPairing", versions: [1] }));
         assert.equal((await busy)[0], 1013);
     });
 
     it("pairs with the URL key from changing browser origins without origin configuration", async () => {
         for (const origin of ["http://localhost:8016", "http://localhost:9123", "https://spotfire.example.com", "null", null]) {
-            const { socket, reply } = await attach(undefined, 2, origin);
+            const { socket, reply } = await attach(undefined, 1, origin);
             const attached = JSON.parse((await reply)[0].toString());
             assert.equal(attached.type, "attached");
             assert.equal(typeof attached.generation, "string");
@@ -696,7 +692,7 @@ describe("MCP relay", function () {
     it("offers only reading and mod tools by default, and refuses a changing tool even unlisted", async () => {
         await client.close();
         await start([]);
-        const { socket, reply } = await attach(undefined, 2);
+        const { socket, reply } = await attach();
         const { generation } = JSON.parse((await reply)[0].toString());
         const tool = (name, readOnlyHint) => ({
             name, description: name, inputSchema: { type: "object", properties: {} },
@@ -720,7 +716,7 @@ describe("MCP relay", function () {
     });
 
     it("offers and logs the changing tools with --allow-changes", async () => {
-        const { socket, reply } = await attach(undefined, 2);
+        const { socket, reply } = await attach();
         const { generation } = JSON.parse((await reply)[0].toString());
         const tools = [{
             name: "write_document", description: "w", inputSchema: { type: "object", properties: {} },
@@ -744,7 +740,7 @@ describe("MCP relay", function () {
         content: [{ type: "text", text: "The analysis is back as it was." }],
         structuredContent: { undone: true, undoState: state, notUndone: [] }, isError: false
     })) {
-        const { socket, reply } = await attach(undefined, 2);
+        const { socket, reply } = await attach();
         const { generation } = JSON.parse((await reply)[0].toString());
         const tool = (name, readOnlyHint) => ({
             name, description: name, inputSchema: { type: "object", properties: {} },
@@ -860,7 +856,7 @@ describe("MCP relay", function () {
     });
 
     it("fails a pending request on disconnect and does not replay it", async () => {
-        const { socket, reply } = await attach(undefined, 2);
+        const { socket, reply } = await attach();
         await reply;
         const sent = once(socket, "message");
         const result = assert.rejects(client.callTool({ name: "write_document" }), /disconnected.*unknown/);
@@ -869,7 +865,7 @@ describe("MCP relay", function () {
         socket.close();
         await result;
         await nextPairingUrl(previous);
-        const next = await attach(undefined, 2);
+        const next = await attach();
         const { generation } = JSON.parse((await next.reply)[0].toString());
         const received = [];
         next.socket.on("message", data => {
@@ -886,13 +882,13 @@ describe("MCP relay", function () {
     });
 
     it("times out a silent backend and rejects a second analysis", async () => {
-        const first = await attach(undefined, 2);
+        const first = await attach();
         await first.reply;
         const second = new WebSocket(`ws://${connection.host}/mcp-relay`, { origin: "http://localhost" });
         sockets.push(second);
         await once(second, "open");
         const closed = once(second, "close");
-        second.send(JSON.stringify({ type: "attach", version: 1, key: connection.hash.slice(1) }));
+        second.send(JSON.stringify({ type: "attach", versions: [1], key: connection.hash.slice(1) }));
         assert.equal((await closed)[0], 1008);
         await assert.rejects(client.callTool({ name: "read_document" }), /timed out/);
     });
@@ -909,9 +905,9 @@ describe("MCP relay", function () {
         sockets.push(replay);
         await once(replay, "open");
         const refused = once(replay, "close");
-        replay.send(JSON.stringify({ type: "attach", version: 2, key: previous.hash.slice(1) }));
+        replay.send(JSON.stringify({ type: "attach", versions: [1], key: previous.hash.slice(1) }));
         assert.equal((await refused)[0], 1008);
-        const next = await attach(undefined, 2);
+        const next = await attach();
         assert.equal(JSON.parse((await next.reply)[0].toString()).type, "attached");
     });
 });
