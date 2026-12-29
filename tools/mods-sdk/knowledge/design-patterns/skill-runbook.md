@@ -117,6 +117,11 @@ result.
   `"visibility": "internal"`. Spotfire's AI can
   run a mod's internal scripts once it has read a skill of the same mod, and lists
   them with that skill's instructions. They don't clutter the Actions flyout.
+- Skills are public by default: offered to the user and Spotfire's AI in every
+  conversation. Keep public a skill a user would ask for on its own (a mod with one
+  skill keeps it public). Set `"visibility": "internal"` on a skill that only makes
+  sense after another of the mod, such as a follow-up step: Spotfire's AI reads it
+  only once it has read a skill of the same mod.
 - Script and parameter `description`s say what each returns and when to use it.
   The skill names the script; the descriptions tell the AI how to call it.
 

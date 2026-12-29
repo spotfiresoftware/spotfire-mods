@@ -129,6 +129,8 @@ export type AgentType = "marking" | "visual";
 
 export interface ManifestAgent extends ScriptBase {
     type?: AgentType;
+    /** Public by default; an internal agent is started only once a skill or agent of the same mod is in use. API 2.8. */
+    visibility?: Visibility;
 }
 
 export interface ManifestSkill {
@@ -136,6 +138,8 @@ export interface ManifestSkill {
     name?: string;
     description?: string;
     icon?: string;
+    /** Public by default; an internal skill is read only once a skill or agent of the same mod is in use. API 2.8. */
+    visibility?: Visibility;
 }
 
 export interface Manifest {

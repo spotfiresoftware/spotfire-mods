@@ -198,6 +198,10 @@ Rules:
   manifest). It is internal unless it sets `"visibility": "public"`; leave it internal. Action scripts in `scripts` set
   `"visibility": "internal"` unless the user should also run them from the Actions flyout. Ids are unique across
   `scripts`, `readOnlyScripts` and `agents`. A skill refers to a script by its manifest `name`.
+- Skills and agents are public by default: Spotfire offers them to the user and its AI in every conversation. Keep
+  public the ones a user would ask for on their own (the mod's entry points; a mod with one skill keeps it public). Set
+  `"visibility": "internal"` on those that only make sense after one of them, such as a follow-up step, so Spotfire's
+  AI doesn't choose among entries that read alike; it can use them once it has used a skill or agent of the same mod.
 - A read-only script never sets `wrapInTransaction`. Return `{ error: string }` to tell the AI what to do
   differently; throw only for bugs. Code is synchronous: no `async`, Promises or `setTimeout`.
 - Don't edit the files this SDK manages (they say so in their first line); `npx mods-sdk coding-agent update` replaces
