@@ -4,8 +4,13 @@ Test releases are named by their label: `test.N` from test.25 on (`test1` to `te
 packages are prereleases with that label, such as `@spotfire/mods-sdk` 1.4.0-test.25. A test release that is also
 published on npm as a preview (`preview` tag, versions such as 1.4.0-preview.1) says so in its heading.
 
-## test.25 (not built yet): @spotfire/mods-sdk 1.4.0-test.25, @spotfire/mods-dev-server 1.5.0-test.25, @spotfire/mods-api 2.8.0-test.25
+## test.25 (22 December 2026): @spotfire/mods-sdk 1.4.0-test.25, @spotfire/mods-dev-server 1.5.0-test.25, @spotfire/mods-api 2.8.0-test.25
 
+Needs a Spotfire build with relay protocol 1 (from 22 December); it can't pair with an older one, and test24 can't
+pair with Spotfire from 22 December.
+
+- **Relay protocol 1:** the development server and Spotfire agree on the newest relay protocol version both speak,
+  and when they share none, the message names both sides' versions (Erik).
 - **mods-sdk 1.4.0:** 1.3.0 is already on npm, without the coding agent.
 - **Package versions name the build:** the SDK says which test release it is, and `npx mods-sdk coding-agent update`
   is suggested when a project's coding-agent files are older than the installed release.
@@ -146,7 +151,7 @@ with an older build everything works as in test7.
 ## test7 (December 2026): same package versions as test1
 
 Install into the same `mods-test` folder and upgrade projects as TESTING.md says. Needs a Spotfire build with
-TS-88048, as test6.
+read-only scripts under `readOnlyScripts`, as test6.
 
 - **Questions after the agent has looked, a few at a time.** The message that asks you to pair now asks only that.
   Once connected, the agent looks at your analysis and then asks what only you can define, at most three questions at
@@ -165,7 +170,7 @@ TS-88048, as test6.
 ## test6 (December 2026): same package versions as test1
 
 Install into the same `mods-test` folder and upgrade projects as TESTING.md says. Needs a Spotfire build with
-TS-88048 (read-only scripts under `readOnlyScripts`).
+read-only scripts under `readOnlyScripts`.
 
 - **Read-only scripts have their own list.** `mod-manifest.json` declares them under a top-level `readOnlyScripts`
   instead of under `scripts` with `"readOnly": true`, which Spotfire no longer accepts. They are internal unless they set
@@ -177,8 +182,8 @@ TS-88048 (read-only scripts under `readOnlyScripts`).
   URL itself when it first needs Spotfire, instead of asking you to run `npm run dev`. It keeps the definitions the mod
   already uses and doesn't ask you to define them again.
 - **Development server fixes:**
-  - When its preferred port is taken and it moves to another one, live reload and file watching keep working
-    (TS-89218). Before, the move stopped them, so Spotfire disconnected from the mod.
+  - When its preferred port is taken and it moves to another one, live reload and file watching keep working.
+    Before, the move stopped them, so Spotfire disconnected from the mod.
   - A server whose folder holds several mods, and no `mod-manifest.json` at its root, lists the mods' manifest paths
     at its root URL, so Spotfire can find them.
 
