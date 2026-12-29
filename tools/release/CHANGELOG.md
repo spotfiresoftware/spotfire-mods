@@ -4,6 +4,14 @@ Test releases are named by their label: `test.N` from test.25 on (`test1` to `te
 packages are prereleases with that label, such as `@spotfire/mods-sdk` 1.4.0-test.25. A test release that is also
 published on npm as a preview (`preview` tag, versions such as 1.4.0-preview.1) says so in its heading.
 
+## test.26 (29 December 2026): @spotfire/mods-sdk 1.4.0-test.26, @spotfire/mods-dev-server 1.5.0-test.26, @spotfire/mods-api 2.8.0-test.26
+
+Needs the same Spotfire build as test.25.
+
+- **Skill and agent `visibility`:** the SDK's manifest types have it, and the agent's instructions say when to keep a
+  skill or agent public and when to make it internal.
+- **Development server README:** says which Spotfire builds the relay pairs with.
+
 ## test.25 (22 December 2026): @spotfire/mods-sdk 1.4.0-test.25, @spotfire/mods-dev-server 1.5.0-test.25, @spotfire/mods-api 2.8.0-test.25
 
 Needs a Spotfire build with relay protocol 1 (from 22 December); it can't pair with an older one, and test24 can't
