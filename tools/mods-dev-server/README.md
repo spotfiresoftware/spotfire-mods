@@ -142,6 +142,16 @@ Restarting the server creates a new key and requires pairing again. When running
 the MCP server directly rather than through `npm run dev`, restart it to replace
 an expired unused URL.
 
+### Compatibility with Spotfire
+
+No released Spotfire has the relay yet. When Spotfire pairs, it lists the relay protocol versions it speaks, and the
+server uses the newest version both speak. This version of the server speaks relay protocol **1**, as do Spotfire
+builds with the Mods development relay from 22 December 2026. Earlier builds can't pair with it: the server closes the
+connection, and both Spotfire and the terminal say which versions each side speaks, so you can update the older one.
+
+New fields and messages don't change the protocol version; changing what one means, or removing one, does. Later
+versions of the server keep speaking every version that a supported Spotfire release speaks.
+
 ### One development connection
 
 Spotfire clients with the Mods development relay discover the server through `GET /@spotfire/api/info`.
@@ -214,8 +224,8 @@ client; this is not a production-ready release.
 
 Run `npm test` for both existing server compatibility tests and relay integration
 tests. The latter use a simulated browser/backend; they do not prove a real
-Spotfire C# round trip. The design document records separate rebuilt-Analyst
-and local native Web Player checks of real reads, pairing, automatic mod loading,
+Spotfire C# round trip. Separate checks with a rebuilt Analyst and a local native
+Web Player covered real reads, pairing, automatic mod loading,
 `connect_mod` and invalid/missing manifest handling. Web Player also verified a
 page-title mutation, explicit disconnect/reconnect, same-user two-analysis
 isolation, foreign-reference rejection and invalidation on document closure.
