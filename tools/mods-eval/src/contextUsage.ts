@@ -573,7 +573,8 @@ function isApiDeclaration(p: string): boolean {
     return /(^|\/)node_modules\/@spotfire\/mods-api(\/|$)/.test(n) || /(^|\/)api\.d\.ts$/.test(n);
 }
 
-function existedAtStart(target: string, startingFiles: ReadonlySet<string>): boolean {
+/** Whether a file, or a folder holding files, was there when the run started. */
+export function existedAtStart(target: string, startingFiles: ReadonlySet<string>): boolean {
     if (startingFiles.has(target)) {
         return true;
     }

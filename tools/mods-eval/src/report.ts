@@ -15,6 +15,7 @@ import {
     summarizeKnowledgeTargets,
     type ContextUsage
 } from "./contextUsage.js";
+import { parseCopilotContext } from "./copilotContext.js";
 import { exists, toPosix } from "./fsUtil.js";
 import { ValidationError } from "./parser.js";
 import type { RunMetadata, TrajectoryLog } from "./types.js";
@@ -409,7 +410,9 @@ export async function csvTables(
         }
     }
 
-    const summaries = new Map(runs.map((r) => [r, contexts.has(r) ? summarizeContext(contexts.get(r)!) : null]));
+    // Copilot CLI runs have reads and lookups but no context sizes per request: no summary of the context.
+    const measured = (u: ContextUsage | null | undefined): u is ContextUsage => !!u && u.requests.length > 0;
+    const summaries = new Map(runs.map((r) => [r, measured(contexts.get(r)) ? summarizeContext(contexts.get(r)!) : null]));
     // The start of a run without instruction files (CLAUDE.md, AGENTS.md, .claude/) on the same task: the rest of a
     // run's start is what its instruction files added. Runs of this experiment first; otherwise the start
     // references' runs with the same setup (model, agent CLI, Spotfire build and tools, disallowed tools).
@@ -457,7 +460,7 @@ export async function csvTables(
                     continue;
                 }
                 const usage = await loadContextUsage(ref.dir, r);
-                if (usage) {
+                if (measured(usage)) {
                     starts.push(summarizeContext(usage).startTokens);
                 }
             }
@@ -572,11 +575,11 @@ export async function csvTables(
             subagent_knowledge_tokens_in_context: c?.subagentKnowledgeTokensInContext ?? "",
             regraded_checks: r.report.regraded ? r.report.regraded.changed.length : "",
             outcome_before_regrade: r.report.regraded ? r.report.regraded.outcomeBefore ?? "" : "",
-            api_dts_lookups: c?.apiLookups ?? "",
-            api_dts_tokens_in_context: c?.apiTokensInContext ?? "",
+            api_dts_lookups: ctx ? ctx.apiLookups.length : "",
+            api_dts_tokens_in_context: ctx ? ctx.apiLookups.reduce((a, l) => a + l.tokens, 0) : "",
             ...costs(r),
             knowledge_listings: ctx ? listings(ctx, r) : "",
-            subagent_input_cost_usd: ctx && ctx.requests.every((q) => q.inputCostUsd !== null)
+            subagent_input_cost_usd: measured(ctx) && ctx.requests.every((q) => q.inputCostUsd !== null)
                 ? usd(ctx.requests.filter((q) => q.agent !== MAIN_AGENT).reduce((a, q) => a + q.inputCostUsd!, 0))
                 : "",
             family: r.report.family ?? "",
@@ -637,8 +640,8 @@ export async function csvTables(
                 partial_reads: s?.partialReads ?? (ctx ? 0 : ""),
                 tokens_into_context: s ? Math.round(s.tokensIntoContext) : ctx ? 0 : "",
                 first_request: s?.firstRequest ?? "",
-                carried_tokens: s ? Math.round(s.carriedTokens) : ctx ? 0 : "",
-                carried_tokens_over_100k: s ? Math.round(s.carriedTokensOverThreshold) : ctx ? 0 : "",
+                carried_tokens: !measured(ctx) ? "" : s ? Math.round(s.carriedTokens) : 0,
+                carried_tokens_over_100k: !measured(ctx) ? "" : s ? Math.round(s.carriedTokensOverThreshold) : 0,
                 agents: s ? [...s.agents].sort().join(";") : ""
             };
         });
@@ -801,9 +804,13 @@ export async function csvTables(
     };
 }
 
-/** The run's context, request by request, from its Claude Code transcript; null for other agents. */
+/**
+ * The run's context from its transcript: request by request for Claude Code; for Copilot CLI only its knowledge reads
+ * and API lookups (no requests). Null for other agents.
+ */
 async function loadContextUsage(experimentDir: string, r: LoadedRun): Promise<ContextUsage | null> {
-    if (r.meta.agent.adapter !== "claude-code") {
+    const adapter = r.meta.agent.adapter;
+    if (adapter !== "claude-code" && adapter !== "copilot-cli") {
         return null;
     }
     const file = path.join(experimentDir, r.meta.variant.name, r.meta.taskId, `trial-${r.meta.trial}`, "agent-stdout.jsonl");
@@ -811,7 +818,10 @@ async function loadContextUsage(experimentDir: string, r: LoadedRun): Promise<Co
         return null;
     }
     const startingFiles = r.meta.fingerprint ? new Set(Object.keys(r.meta.fingerprint.files)) : undefined;
-    return parseClaudeContext(await readFile(file, "utf8"), r.meta.workspaceDir, startingFiles);
+    const text = await readFile(file, "utf8");
+    return adapter === "claude-code"
+        ? parseClaudeContext(text, r.meta.workspaceDir, startingFiles)
+        : parseCopilotContext(text, r.meta.workspaceDir, startingFiles);
 }
 
 /** The run's relay columns: what the simulated user did when the agent started the relay itself. Empty otherwise. */
