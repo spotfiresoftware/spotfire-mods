@@ -154,6 +154,16 @@ async function migrateManifest(
     const previousVersion = manifest.apiVersion;
     manifest.apiVersion = apiVersion.toManifest();
 
+    // Below apiVersion 2.0 every mod is a visualization and the manifest has no 'type'; from 2.0 the build needs one.
+    const typed = new ApiVersion(2, 0);
+    const previous = previousVersion === undefined ? undefined : parseApiVersion(previousVersion);
+    const wasUntyped = previous === undefined || (previous.status === "success" && typed.isNewerThan(previous.result));
+    let addedType = false;
+    if (manifest.type === undefined && wasUntyped && !typed.isNewerThan(apiVersion)) {
+        manifest.type = "visualization";
+        addedType = true;
+    }
+
     const renames: InterfaceRename[] = [];
     let removedEntryPoints = 0;
     if (apiVersion.supportsFeature("Esm")) {
@@ -200,6 +210,9 @@ async function migrateManifest(
             previousVersion ?? "unspecified"
         }' to '${manifest.apiVersion}'.`
     );
+    if (addedType) {
+        stdout(`Set 'type' to 'visualization' in '${manifestPath}': from apiVersion 2.0 the manifest says the mod's type.`);
+    }
     if (removedEntryPoints > 0) {
         stdout(
             `Removed the 'entryPoint' field from ${removedEntryPoints} script(s)/agent(s); entry points are now registered solely via RegisterEntryPoint.`

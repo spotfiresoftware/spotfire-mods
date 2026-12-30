@@ -609,7 +609,7 @@ export async function build({
 
     const modType = await getTypeFromManifest(manifestPath);
     if (!modType) {
-        return;
+        throw new Error(`Nothing was built: the mod type can't be read from '${manifestPath}' (see above).`);
     } else if (modType === ModType.Action) {
         await buildActionMod({
             absOutDir,

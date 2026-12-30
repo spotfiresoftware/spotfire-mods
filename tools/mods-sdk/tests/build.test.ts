@@ -1,4 +1,4 @@
-import { describe, expect, test } from "@jest/globals";
+import { describe, expect, jest, test } from "@jest/globals";
 import { build, generateEnvFile } from "../src/build";
 import { addScript } from "../src/add-script";
 import path from "path";
@@ -256,6 +256,31 @@ describe("build.ts", () => {
 
             const sourceMapPath = path.join(buildDir, "main.js.map");
             expect(existsSync(sourceMapPath)).toBeTruthy();
+        });
+
+        test("fails when the manifest's type can't be read", async () => {
+            await setupProject(project, ModType.Visualization);
+            // From apiVersion 2.0 the type is required; this manifest has none.
+            const manifest = JSON.parse(await readFile(manifestPath, "utf-8"));
+            manifest.apiVersion = "2.8";
+            delete manifest.type;
+            await writeFile(manifestPath, JSON.stringify(manifest));
+            const errorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+
+            await expect(
+                build({
+                    outdir: buildDir,
+                    src: srcDir,
+                    watch: false,
+                    debug: false,
+                    manifestPath: manifestPath,
+                    envPath,
+                    esbuildConfig,
+                    quiet: true,
+                })
+            ).rejects.toThrow("Nothing was built");
+            expect(existsSync(path.join(buildDir, "main.js"))).toBeFalsy();
+            errorSpy.mockRestore();
         });
     });
 

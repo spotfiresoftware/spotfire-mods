@@ -405,9 +405,10 @@ export async function writeManifest(
     manifest: Manifest,
     quiet = false
 ) {
+    // Indented, so the file stays readable when prettier isn't installed.
     const jsonOutput = await formatIfPossible(
         manifestPath,
-        JSON.stringify(manifest),
+        JSON.stringify(manifest, null, 4) + "\n",
         quiet
     );
     await writeFile(manifestPath, jsonOutput, {

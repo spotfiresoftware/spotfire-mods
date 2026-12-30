@@ -83,6 +83,35 @@ describe("migrate.test.ts", () => {
         expect(manifest.scripts?.[0].entryPoint).toEqual("myScript");
     });
 
+    test("adds the visualization type when a visualization mod moves to 2.0 or later", async () => {
+        await setupProject(project, ModType.Visualization);
+        const before = await readManifest(manifestPath);
+        expect(Number.parseFloat(before.apiVersion!)).toBeLessThan(2);
+        expect(before.type).toBeUndefined();
+
+        await runMigrate("2.8");
+
+        const after = await readManifest(manifestPath);
+        expect(after.apiVersion).toEqual("2.8");
+        expect(after.type).toEqual("visualization");
+    });
+
+    test("leaves the type out when a visualization mod stays below 2.0", async () => {
+        await setupProject(project, ModType.Visualization);
+        await runMigrate("1.3");
+
+        const after = await readManifest(manifestPath);
+        expect(after.type).toBeUndefined();
+    });
+
+    test("keeps an action mod's type", async () => {
+        await setupProject(project, ModType.Action);
+        await runMigrate("2.8");
+
+        const after = await readManifest(manifestPath);
+        expect(after.type).toEqual("action");
+    });
+
     test("updates @spotfire/mods-api in package.json", async () => {
         await setupProject(project, ModType.Action);
         await runMigrate("2.6");
