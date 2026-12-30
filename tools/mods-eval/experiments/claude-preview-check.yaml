@@ -1,0 +1,44 @@
+# claude-preview-check: does the build going out as the npm preview (test.26 and later) still do what v6.8 did on
+# 9 Dec? Semi-automatic and cheap: 3 brd-v1 tasks, 1 trial, no judge at run time.
+# The variant applies nothing: the agent sees the rebuilt starter snapshot (`npm run snapshot`) as it is, with its
+# own coding-agent files and the installed SDK's knowledge (v6.8 plus what has landed since: multi-mod workspaces,
+# pairing by code, skill and agent visibility). Rebuild the snapshot before each run on a new build.
+#
+#   npx mods-eval run --config experiments/claude-preview-check.yaml --experiment claude-preview-check-<date> --report
+#       --allow-managed-settings
+#   node scripts/check-marking.mjs runs/claude-preview-check-<date>
+# Then read each run's BRD.md, TDD.md and SKILL.md against the checklist (knowledge base, manual-evaluation.md).
+# Judge later only if credits allow: npx mods-eval judge runs/claude-preview-check-<date>.
+#
+# Baseline: claude-v6.8-20261209 (same agent model and settings; 11/12 there). Not strictly comparable: new Spotfire
+# build and relay protocol, 1 trial instead of 2, no judge.
+name: claude-preview-check
+tasks:
+  - ../tasks/brd-v1/brd-underperformers.yaml
+  - ../tasks/brd-v1/brd-asset-review.yaml
+  - ../tasks/brd-v1/brd-field-trend-grain.yaml
+variants:
+  - name: snapshot-as-is
+    dir: ../snapshots/starter
+    include: []
+agent:
+  adapter: claude-code
+  model: claude-sonnet-5-5
+  reasoningEffort: medium
+  disallowedTools: [WebSearch, WebFetch, AskUserQuestion]
+  settingsFile: claude-settings.json
+keepMods: all
+judge:
+  model: claude-opus-5-5
+  votes: 3
+spotfire:
+  fixture: ../fixtures/ads
+proxyPort: 9334
+devServer:
+  relay: true
+spotfireServer: session
+user:
+  # The simulated user answers the agent's questions with this model; without it, the judge's Opus.
+  model: claude-sonnet-5-5
+  restartsUnasked: false
+trials: 1
