@@ -4,6 +4,26 @@ Test releases are named by their label: `test.N` from test.25 on (`test1` to `te
 packages are prereleases with that label, such as `@spotfire/mods-sdk` 1.4.0-test.25. A test release that is also
 published on npm as a preview (`preview` tag, versions such as 1.4.0-preview.1) says so in its heading.
 
+## test.27 (31 December 2026): @spotfire/mods-sdk 1.4.0-test.27, @spotfire/mods-dev-server 1.5.0-test.27, @spotfire/mods-api 2.8.0-test.27
+
+Needs the same Spotfire build as test.25. Run `npx mods-sdk coding-agent update` in an existing project to get the new
+knowledge.
+
+- **Consistent knowledge for action mods:** the rules every page, chart and table follows (a data table, a marking
+  and a title for each chart; pages and tables found before they are added; fixed names so a rerun replaces rather
+  than adds; names in expressions escaped; errors returned, not thrown) are stated once, and every guide and example
+  follows them. API names that don't exist are corrected, and every helper compiles against API 2.8.
+- **Charts read the user's data first:** the agent charts the user's own table whenever that chart can show the
+  figures, and writes a table of its own only for figures it can't, such as a ranking or a forecast.
+- **New helpers** for what agents looked up most: writing a computed table (`addOrReplaceTable`, which keeps the
+  charts on it when the script runs again), joining columns, relations, data functions and escaping names
+  (`columnRef`). In our evaluation, agents looked up the API less than half as often.
+- **Visualization starter:** split into a read loop, a model, a reader and a drawing that doesn't use the Spotfire
+  API, as the agent's instructions describe, so the drawing can be tested without Spotfire. It now signals that
+  rendering is complete after showing an error too, so export no longer waits for it.
+- **`migrate` of old visualization mods:** a mod moved to apiVersion 2.0 or later gets `"type": "visualization"`, and
+  `build` fails when it can't read the mod's type instead of building nothing.
+
 ## test.26 (29 December 2026): @spotfire/mods-sdk 1.4.0-test.26, @spotfire/mods-dev-server 1.5.0-test.26, @spotfire/mods-api 2.8.0-test.26
 
 Needs the same Spotfire build as test.25.
