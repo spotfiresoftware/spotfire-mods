@@ -418,6 +418,14 @@ To compare experiments, append the tables of several experiments: the `experimen
 
 **Decision criteria.** `node scripts/analyze-experiment.mjs runs/<experiment> --baseline <variant> --candidate <variant>` reads the CSV tables and prints, per task, passes, mean cost, knowledge cost, API lookups, wrong API names, folder listings and `design-patterns/README.md` reads; the pooled cost ratio (geometric mean of the per-task ratios of mean cost) with a bootstrap 95% interval (runs resampled within task and variant); and whether each criterion is met: no task loses more than one pass (`--task-loss`), total passes not lower, cost at least 15% lower with the interval below 1 (`--cost-drop`), API lookups and wrong names at least halved (`--api-drop`), listings and README reads at least halved (`--listing-drop`). Set the thresholds before the run.
 
+**Invariants in the agents' code.** `node scripts/check-invariants.mjs runs/<experiment> [--csv <file>] [--verbose]` checks the code of each trial (`final-files/src`, the files the agent added or changed) against the knowledge's invariants, without the judge:
+- every chart added gets a data table, a marking (or `AutoConfigure()`, which sets the default one) and a title;
+- a page is added only after looking for it;
+- no `CreateUniqueName` or `Tables.Remove`: a rerun rebuilds the same table in place;
+- every name put into an expression in brackets is escaped.
+
+It prints, per variant, the findings and the trials with any; `--verbose` gives each finding's file and line, and `--csv` writes one row per trial. The check parses the code with TypeScript, so comments don't count. It follows a chart into one of the agent's functions it is passed to, and leaves out text areas, error messages and the agent's own constant names. It doesn't change a run's result: compare variants with it next to the pass rate. `scripts/check-marking.mjs` is the earlier, file-level marking check.
+
 ## The judge
 
 Some failures leave no trace that the tiers can check: a script that compiles, loads and runs, but builds the wrong thing, e.g. a "ranked" bar chart that is not sorted, or a reset that also restores the layout. Without live Spotfire, scripts are not even executed. For these, a task can have a **rubric**, and `mods-eval judge` asks an LLM to grade the agent's final code against it after the runs.
