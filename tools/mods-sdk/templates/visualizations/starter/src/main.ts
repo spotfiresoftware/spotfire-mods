@@ -1,67 +1,53 @@
-Spotfire.initialize(async (mod: Spotfire.Mod) => {
-    /**
-     * Create the read function.
-     */
-    const reader = mod.createReader(mod.visualization.data(), mod.windowSize(), mod.property("myProperty"));
+import { readModel } from "./read-model";
+import { renderVisual } from "./render-visual";
 
-    /**
-     * Store the context.
-     */
+/**
+ * The read loop: everything that should cause a render, then check for errors, read the model, draw it and signal
+ * that the render is complete. The reading is in read-model.ts and the drawing in render-visual.ts, which never
+ * touches the Spotfire API and so can be tested without Spotfire.
+ */
+Spotfire.initialize(async (mod: Spotfire.Mod) => {
+    const reader = mod.createReader(mod.visualization.data(), mod.windowSize(), mod.property("myProperty"));
     const context = mod.getRenderContext();
 
-    /**
-     * Initiate the read loop
-     */
     reader.subscribe(render);
 
     async function render(dataView: Spotfire.DataView, windowSize: Spotfire.Size, prop: Spotfire.ModProperty<string>) {
-        /**
-         * Check the data view for errors
-         */
-        let errors = await dataView.getErrors();
+        const container = document.querySelector<HTMLElement>("#mod-container");
+        if (!container) {
+            showError("Failed to find the DOM node with id #mod-container which should contain the visualization.");
+            return;
+        }
+
+        const errors = await dataView.getErrors();
         if (errors.length > 0) {
-            // Showing an error overlay will hide the mod iframe.
-            // Clear the mod content here to avoid flickering effect of
-            // an old configuration when next valid data view is received.
-            mod.controls.errorOverlay.show(errors);
+            // The error overlay hides the mod. Clear the content so an old configuration doesn't flicker when the
+            // next valid data view arrives.
+            container.textContent = "";
+            showError(errors);
+            return;
+        }
+
+        const model = await readModel(dataView, prop);
+        if (model === "expired") {
+            // Newer data is on its way and will render; keep what is shown and don't signal.
+            return;
+        }
+        if (typeof model === "string") {
+            showError(model);
             return;
         }
         mod.controls.errorOverlay.hide();
 
-        /**
-         * Get the hierarchy of the categorical X-axis.
-         */
-        const xHierarchy = await dataView.hierarchy("X");
-        if (!xHierarchy) {
-            mod.controls.errorOverlay.show("Cannot find hierarchy in data view for axis 'X'.");
-            return;
-        }
-        const xRoot = await xHierarchy.root();
+        renderVisual(container, model, { width: windowSize.width, height: windowSize.height });
 
-        if (xRoot == null) {
-            // User interaction caused the data view to expire.
-            // Don't clear the mod content here to avoid flickering.
-            return;
-        }
+        // Export and preview wait for this.
+        context.signalRenderComplete();
+    }
 
-        /**
-         * Print out to document
-         */
-        const container = document.querySelector("#mod-container");
-        if (!container) {
-            mod.controls.errorOverlay.show(
-                "Failed to find the DOM node with id #mod-container which should contain the visualization."
-            );
-            return;
-        }
-
-        container.textContent = `windowSize: ${windowSize.width}x${windowSize.height}\r\n`;
-        container.textContent += `should render: ${xRoot.rows().length} rows\r\n`;
-        container.textContent += `${prop.name}: ${prop.value()}`;
-
-        /**
-         * Signal that the mod is ready for export.
-         */
+    /** Shows the error over the mod and signals that the render is complete: export and preview wait for it too. */
+    function showError(message: string | string[]) {
+        mod.controls.errorOverlay.show(typeof message === "string" ? [message] : message);
         context.signalRenderComplete();
     }
 });
