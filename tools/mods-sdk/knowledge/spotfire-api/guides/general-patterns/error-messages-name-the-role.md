@@ -6,7 +6,7 @@ version: "1.0.0"
 
 ## Error messages name the role
 
-A script takes the data table and each column as parameters (see [roles, not names](../../../design-patterns/roles-not-names.md)). When a column is missing or has the wrong type, the error names the column's **role** in the user's terms: "the volume column", "the well identifier", "the date column". It may add the column the user passed.
+A script takes the data table and each column as parameters (see [roles, not names](../../../design-patterns/roles-not-names.md)). When a column is missing or has the wrong type, the error names the column's **role** in the user's terms: "the volume column", "the store identifier", "the date column". It may add the column the user passed.
 
 - **Lead with the role.** `No volume column "Vol" in Production.` tells the user what the script needed. `Column 'Vol' not found.` only tells them what failed, and they cannot see whether the mod, their data or the choice of column is wrong.
 - **Add what helps the next step:** the column the user passed, and the columns of the right type that could fill the role, so the assistant can ask the user which one to use.

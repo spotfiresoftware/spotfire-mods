@@ -79,9 +79,10 @@ export function executeMultiInputDataFunction(
 ### Usage
 
 ```typescript
-import { executeMultiInputDataFunction } from "../../utils/executeMultiInputDataFunction";
+import { executeMultiInputDataFunction } from "../../utils/datafunction";
+import { getImportContext } from "../../utils/services";
 
-const { invocation, dispose } = executeMultiInputDataFunction(definition, context.ImportContext, {
+const { invocation, dispose } = executeMultiInputDataFunction(definition, getImportContext(document), {
     tables: [{ paramName: "in_data", table: myTable }],
     strings: [{ paramName: "target_col", value: "Revenue" }],
     reals: [{ paramName: "threshold", value: 0.85 }]

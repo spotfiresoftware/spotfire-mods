@@ -6,12 +6,12 @@ version: "1.0.0"
 
 ## Working with Data Tables
 
-Access and manipulate data tables in the recommendation phase. Look up tables/columns by name through the `utils/tables.ts` helpers (`getTableByName`, `getColumnByName`, plus `tryGet*` non-throwing variants) — they wrap the `OutParam.create(...)` + `TryGetValue` pattern and produce a useful error listing available names.
+Look up tables and columns by name through the `utils/tables.ts` helpers — they wrap the `OutParam.create(...)` + `TryGetValue` pattern. For a name that comes from the user (a parameter), use `tryGetTableByName` / `tryGetColumnByName` and return `{ error }` that lists what exists (`availableNames`). The throwing `getTableByName` / `getColumnByName` are for names the mod owns, where a miss is a bug.
 
 ```typescript
-import { getTableByName, tryGetTableByName } from "../../utils/tables";
+import { availableNames, tryGetTableByName } from "../../utils/tables";
 
-function my_action({ document, application, resources, dataTable, tableName }: My_actionParameters) {
+function my_action({ document, dataTable, tableName }: My_actionParameters) {
     // If a DataTable parameter is defined in the manifest, it's passed directly
     console.log(`Table: ${dataTable.Name}`);
     console.log(`Row count: ${dataTable.RowCount}`);
@@ -22,13 +22,16 @@ function my_action({ document, application, resources, dataTable, tableName }: M
         console.log(`  - ${column.Name} (${column.DataType.Name})`);
     }
 
-    // Throwing lookup (preferred when the table MUST be present).
-    const otherTable = getTableByName(document, tableName);
+    // A name from the user: a miss is a result the caller can fix.
+    const otherTable = tryGetTableByName(document, tableName);
+    if (otherTable == null) {
+        return { error: `There is no table '${tableName}'. The tables: ${availableNames(document.Data.Tables)}.` };
+    }
 
-    // Non-throwing variant when absence is recoverable.
-    const maybeOther = tryGetTableByName(document, "optional_supporting_table");
-    if (maybeOther == null) {
-        console.log("[my_action] Optional supporting table missing — skipping enrichment.");
+    // A table the mod builds: absent means "not built yet".
+    const summary = tryGetTableByName(document, SUMMARY_TABLE_NAME);
+    if (summary == null) {
+        console.log("[my_action] Summary table not built yet — skipping.");
     }
 }
 

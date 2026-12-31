@@ -1,60 +1,54 @@
 ---
 name: "action/idempotent-recommendation-phase-helpers"
-title: "Idempotent Recommendation-Phase Helpers"
-version: "1.0.0"
+title: "Helpers for running an action script again"
+version: "2.0.0"
 ---
 
-## Idempotent Recommendation-Phase Helpers
+## Helpers for running an action script again
 
-Insight cards may be accepted multiple times by the user — and a card that ships ranked sub-cards runs the **same** action script once per accepted sub-card, so N invocations of one page build is the normal case, not an edge case. Every recommendation script that creates pages, joins tables, or adds calculated columns MUST be safe to re-execute. The canonical utilities under `utils/page.ts`, `utils/relations.ts`, and `utils/dataflow.ts` cover the recurring cases. Copy them as-is.
+The user can run an action script any number of times, with the same or other arguments, and Spotfire's assistant may
+run it again on its own. Every action script that creates pages, data tables, relations or calculated columns must
+leave the analysis as one run would. The utilities under `utils/page.ts`, `utils/tables.ts`, `utils/relations.ts` and
+`utils/dataflow.ts` cover the recurring cases. Copy them as they are.
 
 ```typescript
+import { columnRef } from "../../utils/axes";
 import { addOrFindPage, clearPageVisuals } from "../../utils/page";
+import { addOrReplaceTable } from "../../utils/tables";
 import { ensureRelation } from "../../utils/relations";
-import { addOrUpdateCalculatedColumn, getOrCreateSupportingTable } from "../../utils/dataflow";
-const { VisualTypeIdentifiers } = Spotfire.Dxp.Application.Visuals;
+import { addOrUpdateCalculatedColumn } from "../../utils/dataflow";
 
-// 1. Page: lookup-or-create, auto-suffixed when the title is taken.
-//    Re-clicking the card returns the same page instead of producing duplicates —
-//    but ONLY the page: it keeps the visuals it already has, and Visuals.AddNew
-//    appends. Clear before rebuilding, or every re-applied card (and every
-//    accepted ranked sub-card, which re-runs this same script) stacks another
-//    copy of every chart. Lint W039 pairs the two calls.
-const page = addOrFindPage(document, "Top Gaps");
-clearPageVisuals(page);
-//    When another script also writes to this page by design, clear only the
-//    visual types this script owns. The table-plot identifier is
-//    VisualTypeIdentifiers.Table — NOT TablePlot, even though the class is TablePlot.
-//    (The helper collects the visuals into an array before removing them —
-//    removing while enumerating the live VisualCollection is unsafe.)
-// clearPageVisuals(memoPage, [VisualTypeIdentifiers.Table]);
+// 1. Data table: a fixed name the mod owns. The first run adds it; every later run
+//    replaces its data in place (ReplaceData), so charts on it stay bound.
+//    Never remove a table and add it again: the charts on it lose their table.
+const summary = addOrReplaceTable(document, SUMMARY_TABLE_NAME, buildSummaryFlow(source));
 
-// 2. Relation: idempotent join between source and supporting tables.
-//    Does nothing when a relation already exists; never throws on re-click.
+// 2. Relation: added once; later runs find it and do nothing.
 ensureRelation(
     document,
-    sourceTable,
-    supportingTable,
-    `[${sourceTable.Name}].[entity_id] = [${supportingTable.Name}].[entity_id]`
+    source,
+    summary,
+    `${source.NameEscapedForExpression}.[entity_id] = ${summary.NameEscapedForExpression}.[entity_id]`
 );
 
-// 3. Calculated column: guarded by Columns.TryGetValue so the AddTransformation
-//    is only applied the first time. Useful for columns derived from a joined
-//    supporting table (e.g. `First([metrics].[is_newly_declining]) OVER ([entity_id])`).
-addOrUpdateCalculatedColumn(
-    sourceTable,
-    "is_newly_declining",
-    `First([entity_outlier_metrics].[is_newly_declining]) OVER ([entity_id])`
+// 3. Calculated column: added, updated when the expression changed, or left alone.
+//    An invalid expression comes back as { error } and leaves nothing behind.
+const flag = addOrUpdateCalculatedColumn(
+    source,
+    "is_flagged",
+    `First(${columnRef(SUMMARY_TABLE_NAME)}.[is_flagged]) OVER ([entity_id])`
 );
+if (typeof flag === "object") return flag;
 
-// 4. Supporting table: deterministic name + lazy build. First click materializes
-//    the shared DataFlow; every later click (and every sibling insight card from
-//    the same agent) reuses the existing table in place.
-const supportingTable = getOrCreateSupportingTable(
-    document,
-    SUPPORTING_TABLE_NAME,
-    () => buildSupportingDataFlow({ ... }),
-);
+// 4. Page: found by its title, or added. The page keeps the charts it already has and
+//    Visuals.AddNew always adds, so clear the page before building it again.
+const page = addOrFindPage(document, "Top gaps");
+clearPageVisuals(page);
+// When another script also writes to this page by design, clear only the chart
+// types this script owns. The table identifier is VisualTypeIdentifiers.Table,
+// not TablePlot, even though the class is TablePlot:
+// clearPageVisuals(sharedPage, [VisualTypeIdentifiers.Table]);
 ```
 
-Reserve `CreateUniqueName` only for tables the user is expected to see multiple instances of — never for deterministic supporting tables that the next click should reuse.
+Give a table the mod builds a fixed name, never `Tables.CreateUniqueName`: a unique name adds another table on every
+run, and the next run cannot find the one it built.

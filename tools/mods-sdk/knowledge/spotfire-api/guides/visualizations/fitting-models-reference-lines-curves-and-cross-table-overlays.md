@@ -8,7 +8,7 @@ version: "1.0.0"
 
 > **Design-level pattern:** see [`reference-overlay.md`](../../../design-patterns/reference-overlay.md) for the request phrasings that call for a reference line / curve / band / box and the TDD decisions each one locks in (overlay shape, `AffectAxisRanges = true` rule, WhereClauseExpression interaction, sibling-overlay-table sourcing).
 
-> **Description ↔ overlay consistency.** When the chart's `Description` (set via `applyVizContext` / `viz.Description`) names a reference curve, decline curve, trend line, forecast, spec limit, control band, regression, golden run, or envelope, the chart's `FittingModels` collection MUST back that promise. Pick the closest match:
+> **Description ↔ overlay consistency.** When the chart's `Description` (set via `applyVizContext` / `viz.Description`) names a reference curve, trend line, forecast, spec limit, control band, regression, golden run, or envelope, the chart's `FittingModels` collection MUST back that promise. Pick the closest match:
 >
 > - Cross-table overlay (forecast / golden run / spec rails) sourced from a sibling `DataTable` → `AddColumnValuesLine(table, xCol, yCol)`. Register a `Relation` first when the chart is trellised; see [Cross-table overlays in a trellis](cross-table-overlays-in-a-trellis--set-a-data-relation.md), and set `overlay.AffectAxisRanges = true` so the overlay actually renders in-range — see [Cross-table overlays — `AddColumnValuesLine`](cross-table-overlays--addcolumnvaluesline.md).
 > - Per-panel statistical fit (no sibling forecast available) → `AddStraightLineFit()`. Trellis-aware by construction.

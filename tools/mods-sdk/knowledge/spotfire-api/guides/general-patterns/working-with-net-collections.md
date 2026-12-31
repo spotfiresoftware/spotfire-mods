@@ -12,9 +12,9 @@ The API uses .NET collections. Here's how to work with them:
 const { List, Dictionary, KeyValuePair } = System.Collections.Generic;
 
 // Create a List: the element type first, as a type
-const myList = new List(Spotfire.Dxp.Application.Insights.ActionModInsight);
-myList.Add(insight1);
-myList.Add(insight2);
+const columns = new List(Spotfire.Dxp.Data.DataColumn);
+columns.Add(salesColumn);
+columns.Add(costColumn);
 
 // Create a Dictionary: the key and value types first
 const totals = new Dictionary(System.String, System.Double);

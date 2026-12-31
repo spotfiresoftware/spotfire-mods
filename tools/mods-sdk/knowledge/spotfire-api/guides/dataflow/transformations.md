@@ -104,12 +104,14 @@ dataTable.AddTransformation(unpivot);
 Exclude specific columns from the data flow.
 
 ```typescript
+import { getImportContext } from "../../utils/services";
+
 const { List } = System.Collections.Generic;
 const { DataColumnSignature } = Spotfire.Dxp.Data;
 const { ExcludeColumnsTransformation } = Spotfire.Dxp.Data.Transformations;
 
 const columnsToExclude = new List(DataColumnSignature);
-for (const column of getDataSourceColumns(dfb.Build(), context.ImportContext)) {
+for (const column of getDataSourceColumns(dfb.Build(), getImportContext(document))) {
     if (column.Name !== "Target") {
         columnsToExclude.Add(new DataColumnSignature(column.Name, column.DataType));
     }

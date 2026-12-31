@@ -18,7 +18,7 @@ Custom document property names MUST be identifier-style: each name segment may c
 > The name segments of a custom property name must be identifier-style names, starting with a letter and containing only letters and digits.
 > Parameter name: propertyName
 
-Use `camelCase` or `PascalCase` (e.g., `unitPrice`, NOT `oil_price_usd_per_bbl`). When the BRD names the value in snake_case, the TDD must transcribe it to an identifier-style name and record the mapping under Parts (document properties).
+Use `camelCase` or `PascalCase` (e.g., `unitPrice`, NOT `unit_price_usd_per_kg`). When the BRD names the value in snake_case, the TDD must transcribe it to an identifier-style name and record the mapping under Parts (document properties).
 
 ### 2. Registration — the register-then-assign idempotent dance
 

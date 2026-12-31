@@ -2,7 +2,7 @@
  * Table plot columns.
  * Split from the toolkit's single visualization helper file; copy only the files you use.
  */
-import { getColumnByName } from "./tables";
+import { availableNames, tryGetColumnByName } from "./tables";
 
 /**
  * Seed a TablePlot's columns from an explicit, ordered column-name list.
@@ -13,23 +13,32 @@ import { getColumnByName } from "./tables";
  * grid that reads as "no data matched" rather than "never configured".
  * This helper makes the correct form the shortest form: it clears any
  * defaults and adds each named column in list order (list order is the
- * displayed order). `getColumnByName` throws with the available column
- * names on a miss, so a typo in the TDD's column list surfaces immediately
- * instead of silently dropping a column.
+ * displayed order). A name that isn't in the table returns `{ error }` with
+ * the table's columns, before the plot is changed, so a wrong column
+ * parameter is reported to the caller instead of silently dropped.
  *
- * Use `tablePlot.AutoConfigure()` instead only when the TDD genuinely says
+ * Use `tablePlot.AutoConfigure()` instead only when the design says
  * "show all columns". `AutoAddNewColumns = true` is NOT a substitute — it
  * governs only columns appended to the table after the flag is set.
- * Lint rule `W030` accepts this helper, an explicit `TableColumns.Add` /
- * `AddRange` call, or `AutoConfigure()` as the column seed.
+ * A table plot with no columns renders blank: seed them with this helper,
+ * `TableColumns.Add` / `AddRange`, or `AutoConfigure()` (every column).
  */
 export function configureTablePlotColumns(
     tablePlot: Spotfire.Dxp.Application.Visuals.TablePlot,
     table: Spotfire.Dxp.Data.DataTable,
     columnNames: readonly string[],
-): void {
-    tablePlot.TableColumns.Clear();
+): { error: string } | undefined {
+    const columns: Spotfire.Dxp.Data.DataColumn[] = [];
     for (const name of columnNames) {
-        tablePlot.TableColumns.Add(getColumnByName(table, name));
+        const column = tryGetColumnByName(table, name);
+        if (column == null) {
+            return { error: `Column '${name}' is not in '${table.Name}'. Its columns: ${availableNames(table.Columns)}.` };
+        }
+        columns.push(column);
     }
+    tablePlot.TableColumns.Clear();
+    for (const column of columns) {
+        tablePlot.TableColumns.Add(column);
+    }
+    return undefined;
 }

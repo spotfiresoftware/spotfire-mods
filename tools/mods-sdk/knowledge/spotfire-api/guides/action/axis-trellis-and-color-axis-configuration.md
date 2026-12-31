@@ -9,5 +9,5 @@ version: "1.0.0"
 Configure axis expressions, trellis panels, color axes, and data filters on visualizations.
 
 - Column names are wrapped in square brackets: `[column_name]`
-- Multiple value expressions are comma-separated: `"StdDev([production]), Avg([production])"`
+- Multiple value expressions are comma-separated: `"StdDev([Sales]), Avg([Sales])"`
 - Categorical (grouping) expressions are wrapped in `<>` and nested with `NEST`: `"<[country] NEST [entity_id]>"`

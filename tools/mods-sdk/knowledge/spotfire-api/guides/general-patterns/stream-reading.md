@@ -11,13 +11,8 @@ Read resource files or other streams.
 ```typescript
 function readResourceAsString(resources: any, path: string): string {
     const stream = resources.LoadResource(path);
-    const streamReader = new System.IO.StreamReader(stream);
-    try {
-        return streamReader.ReadToEnd();
-    } finally {
-        streamReader.Dispose();
-        stream.Dispose();
-    }
+    // The API's StreamReader and Stream have no Dispose or Close; read to the end and let go.
+    return new System.IO.StreamReader(stream).ReadToEnd();
 }
 
 // Usage

@@ -8,19 +8,24 @@ version: "1.0.0"
 
 **Requires: LibraryRead capability**
 
-> **Agent name = display name.** The third argument to `searchLibraryForDataFunction` (and the wildcard in the raw `description:` filter below) must be the agent **display name** as written into the SFD `<Description>` (`"Used by <display name>."`) — for example `"Pump Health Agent"`. Do **not** pass the snake_case agent id (`"pump_health_agent"`); the wildcard match will fail and the call will fall through to the title-only fallback.
+Use `searchLibraryForDataFunction(importContext, title, descriptionContains?)` from
+[`utils/datafunction.ts`](../utils/datafunction.ts). It returns `{ error }` when the library has no such data
+function. It takes an `ImportContext`: get one with `getImportContext(document)` from `utils/services.ts`.
 
-> **First arg = `ImportContext`.** `searchLibraryForDataFunction` and `addPersistentDataFunction` both take an `ImportContext` as their first argument.
+The raw calls, to list a definition's parameters:
 
 ```typescript
+import { getImportContext } from "../../utils/services";
+
 const { LibraryManager, LibraryItemRetrievalOption, LibraryItemType } = Spotfire.Dxp.Framework.Library;
 const { DataFunctionDefinition } = Spotfire.Dxp.Data.DataFunctions;
 
-const libraryManager = context.ImportContext.GetService(LibraryManager)!;
+const libraryManager = getImportContext(document).GetService(LibraryManager);
+if (libraryManager == null) throw new Error("The import context has no LibraryManager.");
 
-// Search for data function in library by exact title, agent display name in description, and type
+// Search the library by exact title and type.
 const results = Array.from(libraryManager.Search(
-    'title:"My Analysis Function" AND description:"*Pump Health Agent*" AND type::datafunction',
+    'title:"My Analysis Function" AND type::datafunction',
     LibraryItemRetrievalOption.IncludePath
 ));
 

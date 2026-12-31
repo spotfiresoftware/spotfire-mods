@@ -16,11 +16,11 @@ The Spotfire API uses `TryGetValue()` + `OutParam.create()` for safe collection 
 // OutParam.create(Type) creates a typed wrapper
 // .out extracts the actual out-parameter reference for the .NET call
 // After the call, access the value via .value (may be null if not found)
-const tableOut = OutParam.create(DataTable);
-if (!tables.TryGetValue("sales", tableOut.out)) {
-    throw new Error("Table 'sales' not found");
+const tableOut = OutParam.create(Spotfire.Dxp.Data.DataTable);
+if (!document.Data.Tables.TryGetValue(tableName, tableOut.out)) {
+    return { error: `There is no table '${tableName}'.` };  // a name from the user: a result, not a throw
 }
-const table = tableOut.value!;  // ← Non-null assertion required after truthiness check
+const table = tableOut.value!;  // ← Non-null assertion right after a successful TryGetValue
 ```
 
 **Why not just use nullable return types?** The underlying .NET API uses `bool TryGetValue(key, out T value)` — the boolean return indicates success/failure, while the out parameter receives the value. OutParam bridges this to TypeScript.
@@ -31,8 +31,9 @@ const table = tableOut.value!;  // ← Non-null assertion required after truthin
 const { DataTable } = Spotfire.Dxp.Data;
 
 const tableOut = OutParam.create(DataTable);
-if (!document.Data.Tables.TryGetValue("wafer_test_data", tableOut.out)) {
-    throw new Error("Table 'wafer_test_data' not found in document.");
+if (!document.Data.Tables.TryGetValue(SUMMARY_TABLE_NAME, tableOut.out)) {
+    // A table the mod builds: absent means the script that builds it hasn't run yet.
+    return { error: `Build the summary first: there is no table '${SUMMARY_TABLE_NAME}'.` };
 }
 const table = tableOut.value!;
 ```

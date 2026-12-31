@@ -30,7 +30,7 @@ if (existingRelation != null) {
     console.log("Relation already exists — skipping.");
 } else {
     document.Data.Relations.Add(mainTable, relatedTable,
-        `[${mainTable.Name}].[wafer_id] = [${relatedTable.Name}].[wafer_id]`);
+        `${mainTable.NameEscapedForExpression}.[wafer_id] = ${relatedTable.NameEscapedForExpression}.[wafer_id]`);
 }
 ```
 

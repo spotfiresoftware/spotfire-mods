@@ -23,8 +23,12 @@ const outputs = addPersistentDataFunction(document, definition, {
 });
 
 const scoresViz   = page.Visuals.AddNew(BarChart);
+scoresViz.Title = "Scores";
 scoresViz.Data.DataTableReference = outputs["out_scores"];
+scoresViz.Data.MarkingReference = document.Data.Markings.DefaultMarkingReference;
 
 const matrixViz   = page.Visuals.AddNew(HeatMap);
+matrixViz.Title = "Confusion matrix";
 matrixViz.Data.DataTableReference = outputs["out_confusion"];
+matrixViz.Data.MarkingReference = document.Data.Markings.DefaultMarkingReference;
 ```

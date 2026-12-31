@@ -61,5 +61,5 @@ total's trajectory.
 
 ## API touch-points
 
-- Waterfall construction — subtotal flagging + running-total colouring → [snippets/visualizations.md § Waterfall chart — subtotals and running-total colouring](../spotfire-api/guides/visualizations/waterfall-chart--subtotals-and-running-total-colouring.md)
-- Generic visualisation-add scaffolding → [snippets/action.md § Creating Visualizations](../spotfire-api/guides/action/creating-visualizations.md)
+- Waterfall construction — subtotal flagging + running-total colouring → [Waterfall chart — subtotals and running-total colouring](../spotfire-api/guides/visualizations/waterfall-chart--subtotals-and-running-total-colouring.md)
+- Generic visualisation-add scaffolding → [Creating Visualizations](../spotfire-api/guides/action/creating-visualizations.md)

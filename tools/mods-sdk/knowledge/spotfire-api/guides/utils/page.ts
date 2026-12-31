@@ -12,12 +12,11 @@
  * `ActivePageReference`) would navigate them to it.
  *
  * The common shape is a two-script pair where one script builds the analysis
- * page and a later script writes a recommendation onto a separate page once
- * the user accepts it. The recommendation script should own the page's
- * creation (`addOrFindPage` when it has something to put on it) and every
- * other script that touches the page should reach for `findPage` and no-op
- * on `null` — otherwise every user who declines the recommendation ends up
- * with an empty tab in the strip.
+ * page and a later script, which the user may never run, adds to a separate
+ * page. The script that fills the page owns its creation (`addOrFindPage` when
+ * it has something to put on it) and every other script that touches the page
+ * uses `findPage` and returns `{ error }` on `null` — otherwise every user
+ * who doesn't run the later script ends up with an empty page.
  */
 export function findPage(
     document: Spotfire.Dxp.Application.Document,
@@ -30,14 +29,15 @@ export function findPage(
 }
 
 /**
- * Find a page by exact title; otherwise add a new page, suffixing with `(2)`, `(3)`, ...
- * if the desired name is taken. Makes the returned page active.
+ * Find a page by exact title; otherwise add a new page with that title. Makes the
+ * returned page active, so the user sees what the script built: call it for the
+ * page the script fills, not for pages it only reads.
  *
  * Idempotent **at the page level only**: re-running an action script that calls this
  * with the same desiredTitle returns the existing page instead of creating duplicates —
  * but the page keeps the visualizations it already has, and `Visuals.AddNew` appends
  * unconditionally. Call `clearPageVisuals(page)` before rebuilding, otherwise every
- * re-applied card stacks another copy of every chart (lint W039).
+ * rerun stacks another copy of every chart.
  *
  * **Call this only from a script that populates the page.** A script that
  * merely wants to touch a page some *other* script owns should use
@@ -56,18 +56,7 @@ export function addOrFindPage(
         }
     }
 
-    let title = desiredTitle;
-    let suffix = 2;
-    const existingTitles = new Set<string>();
-    for (const p of document.Pages) {
-        existingTitles.add(p.Title as unknown as string);
-    }
-    while (existingTitles.has(title)) {
-        title = `${desiredTitle} (${suffix})`;
-        suffix += 1;
-    }
-
-    const page = document.Pages.AddNew(title);
+    const page = document.Pages.AddNew(desiredTitle);
     document.ActivePageReference = page;
     return page;
 }
@@ -76,9 +65,8 @@ export function addOrFindPage(
  * Remove the visualizations a mod-owned page already carries, so re-running the
  * script that builds it rebuilds rather than duplicates.
  *
- * Accepting an insight card re-runs its whole action script, and a card that
- * ships ranked sub-cards runs the same script once per accepted sub-card — five
- * accepted cards would otherwise leave five copies of every chart on the page.
+ * `Visuals.AddNew` always adds, so every run of a script that builds a page
+ * would otherwise leave another copy of every chart on it.
  *
  * Pass `typeIds` to clear only the visualizations this script owns when the page
  * is shared with another script. Note the table-plot identifier is

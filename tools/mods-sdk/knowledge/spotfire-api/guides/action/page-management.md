@@ -15,30 +15,16 @@ version: "1.0.0"
 
 Create, navigate, and find pages in the document.
 
-`ActivePageReference` is nullable — always null-check before use.
-
-### Handling Missing ActivePageReference
+A script that builds charts builds them on a page it owns, found by its title (`addOrFindPage`), not on whatever page
+is active: the active page is the user's, and a rerun would add a second set of charts to it. When a script does work on
+the active page, check it: `ActivePageReference` is nullable, and when it is null the script returns `{ error }`.
 
 ```typescript
-const page = document.ActivePageReference;
-
-// Strategy 1: Throw error (most common for required operations)
-if (page == null) {
-    throw new Error("No active page. Cannot create visualization.");
-}
-
-// Strategy 2: Create a new page (when you always need a fresh page)
-const targetPage = document.ActivePageReference ?? document.Pages.AddNew();
-targetPage.Title = "Generated Dashboard";
-
-// Strategy 3: Skip operation (for optional visualizations)
-if (page == null) {
-    console.log("No active page — skipping visualization.");
-    return;
+const active = document.ActivePageReference; // Page | null
+if (active == null) {
+    return { error: "No page is active. Open the page to work on, then run this again." };
 }
 ```
-
-**Recommendation phase guarantee:** In the recommendation phase, `ActivePageReference` is almost always non-null (the user triggered an action from a page). However, scripts triggered programmatically or from non-page contexts may still have a null page — always check.
 
 ```typescript
 import { addOrFindPage, findPage, clearPageVisuals } from "../../utils/page";
@@ -48,15 +34,13 @@ const page = addOrFindPage(document, "Overview");
 clearPageVisuals(page);
 // … Visuals.AddNew on `page` …
 
-// A script that only wants to TOUCH a page another script owns — no-ops on null
-// rather than pre-creating an empty tab the user never asked for. addOrFindPage
-// also assigns ActivePageReference, so pre-creation navigates the user to the
-// empty tab; findPage does not.
+// A script that only adds to a page another script fills — returns { error }
+// rather than pre-creating an empty page the user never asked for. addOrFindPage
+// also makes the page active, so pre-creating it would move the user to an
+// empty page; findPage does not.
 const memoPage = findPage(document, "Memo");
-if (memoPage == null) return;   // the other script has not run yet
-// … augment `memoPage` …
-
-// Get active page (NULLABLE — always check)
-const activePage = document.ActivePageReference; // Page | null
-if (!activePage) return;
+if (memoPage == null) {
+    return { error: "There is no Memo page yet: build it first." };
+}
+// … add to `memoPage` …
 ```

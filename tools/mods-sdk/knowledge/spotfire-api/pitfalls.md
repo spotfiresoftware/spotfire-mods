@@ -131,13 +131,26 @@ Members tagged with an extended capability need it in the manifest `capabilities
 example `LibraryRead` for searching the library, `LibraryWrite` for saving to it, and `AI` for
 AI services. The user is told about these capabilities when asked to trust the mod.
 
+## Runtime environment
+
+A script runs in a bare, isolated V8 engine with **no host runtime APIs**: no browser or DOM, no Node.js, no Web APIs;
+only the standard ECMAScript built-ins, the Spotfire API and the script's arguments.
+
+- **Logging:** only `console.log()` is there; `console.error`, `console.warn` and the others are not.
+- **No "universal" Web APIs:** globals that browsers and Node share, such as `setTimeout`, `fetch`, `URL`,
+  `TextEncoder`, `crypto`, `structuredClone` and `atob`/`btoa`, are undefined. Keep the code self-contained,
+  plain ECMAScript.
+- **Numbers cross into .NET as the narrowest type that holds them:** 3 as `Int32`, 1.5 as `Single`, 2.7 as
+  `Double`. A .NET member typed `any` or `object` that checks the type rejects them: `StdfTableWriter.WriteValue`
+  into a Double column throws "Cannot assign 3 to an object of type DoubleType". Write a table of computed values with
+  `writeTable` (`guides/utils/tables.ts`).
+
 ## What the API does not have
 
 The API is a subset of the Spotfire .NET API. For security and stability there is:
 
 - no file I/O, no HTTP, no reflection and no threads;
 - no event handlers, and no IronPython or JavaScript scripting APIs;
-- no browser APIs, such as `setTimeout`, `fetch` or `localStorage`;
 - no `async`/`await`: scripts are synchronous and have a time limit.
 
 If something is not in `node_modules/@spotfire/mods-sdk/knowledge/spotfire-api/index/`, it does not exist. Tell the user instead of

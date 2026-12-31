@@ -42,7 +42,7 @@ function dateOf(value: unknown): number {
 }
 ```
 
-When the anti-pattern lands in a "freshest month within N days" guardrail, `POSITIVE_INFINITY > N` fires the guardrail on every run against valid data — the failure mode looks like a legitimate staleness detection but is actually a silent conversion bug. This is the failure the sibling's OG-2 portfolio-valuation agent hit at first deploy: forecast rows spanning 2026-09 through 2034-12 (well in the future) were seen as "8+ years stale" because the max reduction over `dateOf` returned 0 for every row.
+When the anti-pattern lands in a "freshest month within N days" guardrail, `POSITIVE_INFINITY > N` fires the guardrail on every run against valid data — the failure mode looks like a legitimate staleness detection but is actually a silent conversion bug. For example, forecast rows running years into the future were reported as "8+ years stale" because the max reduction over `dateOf` returned 0 for every row.
 
 ### When to reach for these helpers
 

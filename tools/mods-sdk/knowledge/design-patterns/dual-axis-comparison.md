@@ -55,7 +55,7 @@ more than ~10× crushes the smaller series into invisibility.
 
 ## API touch-points
 
-- Combination chart construction with per-series type → [snippets/action.md § CombinationChart (Line + Bar)](../spotfire-api/guides/action/combinationchart-line--bar.md)
-- Generic visualisation-add scaffolding → [snippets/action.md § Creating Visualizations](../spotfire-api/guides/action/creating-visualizations.md)
+- Combination chart construction with per-series type → [CombinationChart (Line + Bar)](../spotfire-api/guides/action/combinationchart-line--bar.md)
+- Generic visualisation-add scaffolding → [Creating Visualizations](../spotfire-api/guides/action/creating-visualizations.md)
 - Number formatting per axis (currency on bars, percentage on line) → governed by [`visualization-number-formatting.md`](visualization-number-formatting.md)
 - When the "target line" is a constant reference rather than a data-driven series → use a reference line via [`reference-overlay.md`](reference-overlay.md) on a plain bar chart instead

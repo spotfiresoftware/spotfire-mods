@@ -8,7 +8,7 @@ title: Editable Document Property Driving a Visualization
 
 The key considerations of this pattern; the sections below explain them.
 
-- **The default constant and the property name are two distinct symbols, and the property name MUST be identifier-style.** The BRD may name the value in snake_case (`oil_price_usd_per_bbl`) but Spotfire rejects underscores at `CreateCustomPrototype`. The TDD must transcribe the BRD's name to identifier-style and record the mapping under Parts (document properties) so the code does not regress to the snake_case form.
+- **The default constant and the property name are two distinct symbols, and the property name MUST be identifier-style.** The BRD may name the value in snake_case (`unit_price_usd_per_kg`) but Spotfire rejects underscores at `CreateCustomPrototype`. The TDD must transcribe the BRD's name to identifier-style and record the mapping under Parts (document properties) so the code does not regress to the snake_case form.
 - **Re-editing must round-trip to every UI surface.** A tile auto-recomputes because the expression string references the live property. The figures a read-only script reports, and the skill's reply built from them, do NOT auto-recompute — they are computed by TypeScript when the script runs and need the reader helper to read the live value on the next run. List every surface that consumes the value in the TDD's Parts so the code wires the helper into all of them.
 - **The idempotent registration check is non-negotiable.** Without the `TryGetProperty` guard, a second run of the action script overwrites the user's edited value with the seed default. The pattern's contract is "the agent owns the schema, the user owns the value"; violating it loses user edits silently.
 - **Fallback to the default constant is correct, not a workaround.** The reader helper must fall back to the default when the property is not yet registered. An insight that fires before the user has ever run the registering action script still needs to render the headline number — the seed default IS the right answer in that case.
@@ -28,16 +28,16 @@ Combine with [`kpi-card.md`](kpi-card.md) when the property drives a KPI tile he
 
 Skip when the value is a one-time default that the BRD does not expect the user to ever change — those stay as constants in the code, not as document properties. Exposing every internal constant as an editable property bloats the *Edit → Document Properties* dialog with internal plumbing the user does not understand. (Property controls in a text area — drop-down, list-box, slider, input-field — are an alternative to the *Edit → Document Properties* dialog when the property is one users edit frequently; see [Text Areas for Document Properties](../spotfire-api/guides/action/text-area-property-controls.md) for what a script can and cannot add.)
 
-The symptom that should make you reach for this pattern: re-editing the value in *Edit → Document Properties* recomputes the live visualization but leaves the insight card's headline summary sentence and preview-thumbnail SVG showing the old number — a silent desync the user catches before the agent does.
+The symptom that should make you reach for this pattern: re-editing the value in *Edit → Document Properties* recomputes the live visualization but leaves the figure the read-only script reports at the old number — a silent mismatch the user notices first.
 
 ## API touch-points
 
-- Property name constraint — identifier-style, no underscores; verbatim Spotfire error at `CreateCustomPrototype` time → [snippets/action.md § Document Properties](../spotfire-api/guides/action/document-properties.md)
-- Idempotent registration — register-then-assign dance with `TryGetProperty` probe, 3-arg `CreateCustomPrototype` overload, and formatter-boxed typed default assigned through the `Value` setter → [snippets/action.md § Document Properties](../spotfire-api/guides/action/document-properties.md)
-- Visualization expression that references the property — `DocumentProperty("name")` (preferred in TypeScript template literals — no `${...}` escaping) or bare `${name}` substitution; NEVER mash them as `${DocumentProperty("name")}` → [snippets/action.md § Document Properties](../spotfire-api/guides/action/document-properties.md)
-- Reading the live value in a read-only script — `readDocumentPropertyNumber(document, name, default)` registry-probe + value-bag-read helper with fallback to the seed default → [snippets/action.md § Document Properties](../spotfire-api/guides/action/document-properties.md)
+- Property name constraint — identifier-style, no underscores; verbatim Spotfire error at `CreateCustomPrototype` time → [Document Properties](../spotfire-api/guides/action/document-properties.md)
+- Idempotent registration — register-then-assign dance with `TryGetProperty` probe, 3-arg `CreateCustomPrototype` overload, and formatter-boxed typed default assigned through the `Value` setter → [Document Properties](../spotfire-api/guides/action/document-properties.md)
+- Visualization expression that references the property — `DocumentProperty("name")` (preferred in TypeScript template literals — no `${...}` escaping) or bare `${name}` substitution; NEVER mash them as `${DocumentProperty("name")}` → [Document Properties](../spotfire-api/guides/action/document-properties.md)
+- Reading the live value in a read-only script — `readDocumentPropertyNumber(document, name, default)` registry-probe + value-bag-read helper with fallback to the seed default → [Document Properties](../spotfire-api/guides/action/document-properties.md)
 
 ## Related patterns
 
 - [`kpi-card.md`](kpi-card.md) — the visualization that typically consumes the property value; combine when the property drives a KPI tile headline.
-- [`read-only-analysis.md`](read-only-analysis.md) — sibling principle (single source of truth across insight and recommendation phases) but for data-flow aggregates rather than document-property scalars.
+- [`read-only-analysis.md`](read-only-analysis.md) — sibling principle (single source of truth across a read-only and an action script) but for data-flow aggregates rather than document-property scalars.

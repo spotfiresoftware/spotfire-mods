@@ -22,6 +22,7 @@ import {
     addConstantColumn,
     addPivotTransformation,
 } from "../../utils/dataflow";
+import { addOrReplaceTable } from "../../utils/tables";
 
 const { DataFlowBuilder, DataType } = Spotfire.Dxp.Data;
 const { DataTableDataSource } = Spotfire.Dxp.Data.Import;
@@ -56,8 +57,8 @@ function buildKpiTable(
         // transferNamingExpression defaults to "%T" — preserves original names.
     });
 
-    const name = document.Data.Tables.CreateUniqueName("KPI Snapshot");
-    return document.Data.Tables.Add(name, dfb.Build());
+    // A fixed name: a rerun replaces the table's data, so the chart on it stays bound.
+    return addOrReplaceTable(document, "KPI Snapshot", dfb.Build());
 }
 ```
 
@@ -75,7 +76,7 @@ bar.YAxis.Expression =
 ```typescript
 addPivotTransformation(dfb, {
     identity: [{ name: "entity_id", type: DataType.String }],
-    transfer: [{ name: "barrels", type: DataType.Real, aggregation: "Sum" }],
+    transfer: [{ name: "units", type: DataType.Real, aggregation: "Sum" }],
 });
 ```
 
@@ -87,7 +88,7 @@ The bar chart's `XAxis.Expression` then becomes `categoricalAxis("entity_id")` r
 addPivotTransformation(dfb, {
     identity: [{ name: "month", type: DataType.Date }],
     category: [{ name: "entity_id", type: DataType.String }],
-    transfer: [{ name: "barrels", type: DataType.Real, aggregation: "Sum" }],
+    transfer: [{ name: "units", type: DataType.Real, aggregation: "Sum" }],
     transferNamingExpression: "%T for %C",
 });
 ```

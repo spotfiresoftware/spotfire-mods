@@ -6,6 +6,8 @@ version: "1.0.0"
 
 ## Visual Context Structure
 
+> **Insight agents only.** Build one only when the user explicitly asks for an insight agent. Read-only and action scripts get `document` and their parameters instead: see [entry point registration](../general/entry-point-registration.md).
+
 An insight agent receives a `VisualContext` with access to the document snapshot and services.
 
 ```typescript

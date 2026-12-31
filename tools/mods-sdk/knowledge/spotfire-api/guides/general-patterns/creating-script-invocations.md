@@ -6,12 +6,12 @@ version: "1.0.0"
 
 ## Creating Script Invocations
 
-Build the action-script invocation that an insight card hands off to the recommendation phase.
+Build an invocation of one of the mod's action scripts, for an action trigger on a visualization (see [Action triggers on visualizations](../action/action-triggers-on-visualizations.md)).
 
 ```typescript
 const { ActionModScriptArgumentLiteral, ActionModScriptArgumentNode } = Spotfire.Dxp.Application.Mods;
 
-// `utils` is provided as an argument to every insight function.
+// `utils` is in every action script's parameters.
 // utils.CreateScriptInvocation is type-safe per scriptId: the compiler
 // validates that the argument object lists every parameter declared in
 // mod-manifest.json for that script with the correct argument class.
@@ -28,4 +28,4 @@ const action = utils.CreateScriptInvocation("my-action", {
 });
 ```
 
-All action-script parameters are required (see [Reading Script Arguments](../action/reading-script-arguments.md)). When the insight agent has no real value to pass, substitute a sentinel default literal: `""` for `String`, `0` for `Real` / `Integer`, `false` for `Boolean`.
+All action-script parameters are required (see [Reading Script Arguments](../action/reading-script-arguments.md)). When there is no real value to pass, substitute a default literal the script recognizes: `""` for `String`, `0` for `Real` / `Integer`, `false` for `Boolean`.

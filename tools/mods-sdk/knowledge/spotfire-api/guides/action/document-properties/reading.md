@@ -18,19 +18,14 @@ The symmetric `readDocumentPropertyNumber` helper in [`utils/documentProperties.
 ```typescript
 import { readDocumentPropertyNumber } from "../../utils/documentProperties";
 
-import { DEFAULT_OIL_PRICE_USD_PER_BBL, OIL_PRICE_DOCUMENT_PROPERTY } from "../../utils/wellOutlier";
-
-// Mirror the live KPI tile expression so re-editing the document property
-// flows through to the headline summary and preview SVG. Falls back to the
-// seed default when the property has not yet been registered — correct,
-// not a workaround: an insight that fires before any action script has
-// registered the property still needs to render its headline number.
-const unitPrice = readDocumentPropertyNumber(
-    document, OIL_PRICE_DOCUMENT_PROPERTY, DEFAULT_OIL_PRICE_USD_PER_BBL,
-);
+// UNIT_PRICE_PROPERTY and DEFAULT_UNIT_PRICE are the mod's own constants, in utils/<domain>.ts.
+// Read the live property so a value the user edited flows through to the
+// reported figure, the same as the KPI tile that reads it. Falls back to the
+// default when no action script has registered the property yet.
+const unitPrice = readDocumentPropertyNumber(document, UNIT_PRICE_PROPERTY, DEFAULT_UNIT_PRICE);
 ```
 
-The fallback path matters precisely because a read-only script may run before any action script has registered the property; the seed default IS the right answer in that case. Without this reader, re-editing the live property leaves the reported figure saying the old number while the KPI tile recomputes — a silent desync the user catches before the agent does.
+The fallback path matters precisely because a read-only script may run before any action script has registered the property; the seed default IS the right answer in that case. Without this reader, re-editing the live property leaves the reported figure saying the old number while the KPI tile recomputes — a silent mismatch the user notices first.
 
 **Pitfalls:**
 

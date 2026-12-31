@@ -8,11 +8,10 @@ version: "1.0.0"
 
 ### Rules
 
-- `page.Visuals.AddNew(BarChart)` (the class, imported from `spotfire/dxp/application/visuals`) returns the typed chart.
-- Set `Data.DataTableReference` before `AutoConfigure()` and before the axes.
-- **Set `Data.MarkingReference`** on every visualization you add: `Visuals.AddNew` leaves it unset (`AutoConfigure()`
-  sets the default marking, but not when you configure the axes yourself without it), and a chart without a marking
-  can't be selected in. Use the analysis's default marking
+- `page.Visuals.AddNew(BarChart)` (the class, from `Spotfire.Dxp.Application.Visuals` or imported from `spotfire/dxp/application/visuals`) returns the typed chart.
+- In this order: `Title`, `Data.DataTableReference`, `Data.MarkingReference`, then `AutoConfigure()` if you use it, then the axes and the where clause (the `spotfire-pages-and-charts` skill).
+- **Set `Data.MarkingReference`** on every visualization you add: `Visuals.AddNew` leaves it unset, and a chart
+  without a marking can't be selected in. Use the analysis's default marking
   (`document.Data.Markings.DefaultMarkingReference`), as Spotfire does for a chart the user adds, unless the design
   gives the chart another marking (a drill-down detail: its own).
 - Axes are `XAxis`, `YAxis`, `ColorAxis`: categorical `<[Column]>`, continuous `[Column]` or an aggregation.
@@ -22,47 +21,27 @@ version: "1.0.0"
 Add visualizations to the document.
 
 ```typescript
+import { addOrFindPage, clearPageVisuals } from "../../utils/page";
 const { BarChart, TablePlot } = Spotfire.Dxp.Application.Visuals;
-const { DataTable } = Spotfire.Dxp.Data;
 
-function add_visualization({ document, application, resources, tableName, vizType }: Add_visualizationParameters) {
-     // Get the active page or create a new one
-    const page = document.ActivePageReference;
-    if (page == null) {
-        console.log("No active page found");
-        return;
+function add_visualization({ document, dataTable, vizType }: Add_visualizationParameters) {
+    // Check the arguments before changing anything.
+    if (vizType !== "bar" && vizType !== "table") {
+        return { error: `Unknown chart type '${vizType}'. Use "bar" or "table".` };
     }
 
-    // Get the data table
-    const tableOut = OutParam.create(DataTable);
-    if (!document.Data.Tables.TryGetValue(tableName, tableOut.out)) {
-        console.log(`Table not found: ${tableName}`);
-        return;
-    }
-    const dataTable = tableOut.value!;
+    // The mod's own page, rebuilt on every run.
+    const page = addOrFindPage(document, "Data overview");
+    clearPageVisuals(page);
 
-    // Create visualization based on type
-    let visual = null;
+    const visual = vizType === "bar" ? page.Visuals.AddNew(BarChart) : page.Visuals.AddNew(TablePlot);
+    visual.Title = vizType === "bar" ? `${dataTable.Name} by category` : `${dataTable.Name} rows`;
+    visual.Data.DataTableReference = dataTable;
+    visual.Data.MarkingReference = document.Data.Markings.DefaultMarkingReference; // selectable, as a user's chart
+    visual.AutoConfigure(); // after the table and marking, before any explicit axes or where clause
 
-    switch (vizType) {
-        case "bar":
-            visual = page.Visuals.AddNew(BarChart);
-            break;
-        case "table":
-            visual = page.Visuals.AddNew(TablePlot);
-            break;
-        default:
-            console.log(`Unknown visualization type: ${vizType}`);
-            return;
-    }
-
-    // Configure the visualization
-    if (visual != null) {
-        visual.Data.DataTableReference = dataTable;
-        visual.Data.MarkingReference = document.Data.Markings.DefaultMarkingReference; // selectable, as a user's chart
-        visual.AutoConfigure(); // immediately after the data table — before any explicit config
-        console.log(`Created ${vizType} visualization for ${tableName}`);
-    }
+    document.ActivePageReference = page; // the user sees what was built
+    return { pageTitle: page.Title, chartTitle: visual.Title };
 }
 
 RegisterEntryPoint(add_visualization);

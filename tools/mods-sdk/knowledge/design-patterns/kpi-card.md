@@ -1,25 +1,42 @@
 ---
 name: kpi-card
-title: KPI Summary Insight Card
+title: KPI Summary
 ---
 
-# Pattern: KPI Summary Insight Card
+# Pattern: KPI Summary
 
 ## Rules
 
 The key considerations of this pattern; the sections below explain them.
 
-- **One card per severity bucket that fires, never a single card with embedded severity text.** Spotfire's UI ranks cards — split cards give the user the most-severe finding first. The TDD should list one card per bucket in its Parts, not one with "if critical else warning else info" branching.
-- **Always expose an action, even on pure status cards.** Users expect every card to be clickable. A marking drill-down is the standard fallback when no analytical action makes sense.
-- **Pre-compute everything in a read-only script.** Counts, totals, and thresholds must be values a read-only script already returned — never embed computation in the description string.
-- **Column names flow through as parameters.** When the metric depends on columns of the user's data, the drill-down script takes them as parameters, like the read-only script — see [roles, not names](roles-not-names.md).
-- **Zero-count cards are noise.** Avoid emitting a card when the count is zero — the card itself is the signal that the condition fired.
-- **Card title and summary are LLM-produced for the recommendation pane, not the action.** When the drill-down action creates or surfaces visualizations, those visuals get their **own** `Title` / `Description` distinct from the card text — see `applyVizContext` in [utils/visualContext.ts](../spotfire-api/guides/utils/visualContext.ts).
-- **If the drill-down opens a visualization that displays the headline numbers** (a bar chart of the counts, a donut of the bucket shares, a sparkline of the totals) rather than marking the underlying rows, the action script must **not** receive those numbers as scalar `ActionModScriptArgumentLiteral` parameters and rebuild the chart's table from them — that produces a String-typed display table with no lineage and breaks every numeric axis expression. Source the chart's table from the same per-row DataTable a read-only script already reduced, via a fresh `DataFlowBuilder` rooted on it. See [`derived-display-table.md`](derived-display-table.md).
-- **When the headline metrics have mixed units (counts vs. rates vs. percentages vs. currency), use a `KpiChart`, not a `BarChart`.** A `BarChart` with `<[Axis.Default.Names]>` on X and a comma-aliased multi-measure Y expression forces every measure onto one shared Y scale, so a single large-magnitude metric (e.g., a flow rate in the thousands alongside well counts in the single digits) crushes the other bars to near-zero slivers. `KpiChart` gives each tile its own scale by construction — see [snippets/visualizations.md § KPI Chart](../spotfire-api/guides/visualizations/kpi-chart--headline-tiles-with-independent-scales.md) for the construction recipe. The corollary: when the card uses a `CustomIcon(svg)` thumbnail that visually previews a KPI tile grid, the drill-down visualization must be that KPI tile grid — a `BarChart` with a single distorted bar reads as a bug to the user accepting the card.
-- **KPI tile headline values follow the bound column's `Formatter`, not `KpiYAxis.Formatting`.** See [`visualization-number-formatting.md`](visualization-number-formatting.md) for the full formatting policy (column-level for agent-owned snapshot tables, axis-level for charts bound to user tables, axis-level for mixed expressions). Mutating `KpiYAxis.Formatting…DecimalDigits` on the inner `KpiVisualization` has no effect on the headline number — it controls only the (hidden, by default) sparkline scale.
-- **When the KPI tile expression references a user-editable parameter** (commodity price, exchange rate, target threshold) that the BRD expects the engineer to re-edit at runtime, expose the parameter as an editable document property and surface its value to BOTH the tile expression AND the figures the read-only script reports via a registry-probe reader helper. See [`editable-document-property.md`](editable-document-property.md).
-- **When the BRD describes an expert practitioner triaging a portfolio** (production engineer, ops manager, reliability engineer, supply-chain analyst), the headline KPI panel must include a "What changed this week" tile pair (`newly_flagged_Nd` + `recovered_Nd`) immediately after the headline outcome tile. These are the first tiles the engineer reads at morning standup — the W-o-W diff answers *"is today different?"* before any of the work-queue counts answer *"how much work?"*. The headline outcome tile itself leads with the absolute-impact figure (`$/day at risk`, `lost barrels`, `customers at risk`) not the relative-deviation count, for the same priming reason.
+- **Compute the numbers in a read-only script.** Counts, totals and thresholds are values a read-only script returned;
+  the skill quotes them in its reply. The model never computes them itself.
+- **Column names flow through as parameters.** When the metric depends on columns of the user's data, the scripts take
+  them as parameters — see [roles, not names](roles-not-names.md).
+- **Say nothing about a condition that didn't occur.** When a count is zero, the skill leaves it out of its reply
+  instead of reporting "0 items in state Z", unless the user asked about Z.
+- **One finding per severity level.** When thresholds sort the items into levels (critical, warning, info), report each
+  level that occurs, most severe first, rather than one summary with nested conditions.
+- **Offer the next step.** After the numbers, the skill offers what the user can do: show the items (mark them, or a
+  page with a table of them), or change the threshold.
+- **A chart of the headline numbers is built from the source table.** When the action script shows the numbers in a
+  chart (a bar of the counts, a donut of the bucket shares, KPI tiles), it derives the chart's table from the same
+  per-row table the read-only script reduced, with a `DataFlowBuilder` rooted on it and a fixed table name
+  (`addOrReplaceTable`), so the user can see how the numbers came about. See
+  [`derived-display-table.md`](derived-display-table.md). Only numbers no transformation can compute are written with
+  `writeTable`.
+- **When the headline metrics have mixed units (counts vs. rates vs. percentages vs. currency), use a `KpiChart`, not a
+  `BarChart`.** A `BarChart` with `<[Axis.Default.Names]>` on X and a comma-aliased multi-measure Y expression puts
+  every measure on one Y scale, so one large metric (an amount in the thousands next to counts in the single digits)
+  crushes the other bars to slivers. `KpiChart` gives each tile its own scale — see
+  [KPI Chart](../spotfire-api/guides/visualizations/kpi-chart--headline-tiles-with-independent-scales.md).
+- **KPI tile headline values follow the bound column's `Formatter`, not `KpiYAxis.Formatting`.** See
+  [`visualization-number-formatting.md`](visualization-number-formatting.md). Changing
+  `KpiYAxis.Formatting…DecimalDigits` on the inner `KpiVisualization` has no effect on the headline number; it
+  controls only the sparkline scale.
+- **When a tile's expression uses a value the user may change** (a price, an exchange rate, a target), keep it in an
+  editable document property and read it both in the tile expression and in the read-only script. See
+  [`editable-document-property.md`](editable-document-property.md).
 
 ## When to use
 
@@ -27,10 +44,12 @@ Apply this pattern when the request mentions:
 
 - Summary number, headline metric, KPI, "at-a-glance" value
 - "Show the user that X of Y items are in state Z"
-- Pre-recommendation status cards (a card that *reports* a condition without offering a non-trivial action — typically with a "View details" drill-down)
 - Multiple thresholds with severity-coded outcomes (e.g., green / yellow / red)
 
 ## API touch-points
 
-- Drill-down action: marking a row selection via `document.Data.Markings.TryGetValue` + `marking.SetSelection(rowSelection, dataTable)` → [snippets/action.md § Idempotent Recommendation-Phase Helpers](../spotfire-api/guides/action/idempotent-recommendation-phase-helpers.md)
-- Mixed-unit headline KPI tiles (counts + rates + percentages on one card) — use the `addKpiChart(page, table, tiles[, options])` helper, not a `BarChart` with a comma-aliased multi-measure Y → [snippets/visualizations.md § KPI Chart](../spotfire-api/guides/visualizations/kpi-chart--headline-tiles-with-independent-scales.md)
+- Showing the items: mark them in the default marking with `marking.SetSelection(rowSelection, dataTable)` →
+  [Coordinating markings across visualizations](../spotfire-api/guides/action/coordinating-markings-across-visualizations.md)
+- Mixed-unit headline KPI tiles — the `addKpiChart(page, table, tiles[, options])` helper, not a `BarChart` with a
+  comma-aliased multi-measure Y →
+  [KPI Chart](../spotfire-api/guides/visualizations/kpi-chart--headline-tiles-with-independent-scales.md)

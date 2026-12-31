@@ -66,8 +66,8 @@ schemes.
 
 ## API touch-points
 
-- Idempotent scheme creation + per-visualisation subscription → [snippets/action.md § Filters and Filtering Schemes](../spotfire-api/guides/action/filters-and-filtering-schemes.md)
+- Idempotent scheme creation + per-visualisation subscription → [Filters and Filtering Schemes](../spotfire-api/guides/action/filters-and-filtering-schemes.md)
 - Generic visualisation-add scaffolding (per-viz scheme wiring is
-  part of the standard `applyVizContext` idiom) → [snippets/action.md § Creating Visualizations](../spotfire-api/guides/action/creating-visualizations.md)
+  part of the standard `applyVizContext` idiom) → [Creating Visualizations](../spotfire-api/guides/action/creating-visualizations.md)
 - When each scheme lives on its own page → governed by [`multi-page-analysis.md`](multi-page-analysis.md)
 - When markings need to bridge scheme boundaries → governed by [`marking-dashboard.md`](marking-dashboard.md)

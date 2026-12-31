@@ -7,7 +7,6 @@ triggers:
 - a skill reports, ranks or compares figures computed from the data
 - the skill branches on a computed result (anything below a threshold, the largest gap)
 - the same figures should also be shown as a table or chart in the analysis
-- "an insight agent that finds …"
 implements:
 - snippet: dataflow/sharing-a-builder-between-read-only-and-action-scripts.md
 - snippet: action/idempotent-recommendation-phase-helpers.md
@@ -45,9 +44,10 @@ The key considerations of this pattern; the sections below explain them.
 - **A threshold the user tunes** belongs in the read-only script's parameters,
   not in the materialised table. If the table or a chart must follow it too, keep
   it in a document property: see [editable-document-property.md](editable-document-property.md).
-- **Deterministic table name, never `CreateUniqueName`.** Derive the name from the
-  inputs, so a second run, by the user or the skill, reuses the table instead of
-  adding a copy. Don't delete and re-add it: the user may have built on it.
+- **A fixed table name, never `CreateUniqueName`.** The mod owns the name, so a
+  second run, by the user or the skill, with the same or other inputs, finds the
+  table and replaces its data (`addOrReplaceTable`) instead of adding a copy.
+  Don't delete and re-add it: the charts on it would lose their table.
 - **Always relate the table to its source**, so marking in a chart of either
   table highlights the other. To filter or color the user's own visualizations by
   a computed flag, join the flag onto the source table:
@@ -89,9 +89,9 @@ the source table.
 
 | Part | Holds |
 | --- | --- |
-| **`src/utils/<domain>.ts`** | `build<Metric>Flow(opts)`, returning a `DataFlowBuilder`: the only definition of the computation. A deterministic table name derived from the inputs (`marginTableName(opts)`), the computed column names and the join keys, as exports. An input check that returns the problem as text. |
+| **`src/utils/<domain>.ts`** | `build<Metric>Flow(opts)`, returning a `DataFlowBuilder`: the only definition of the computation. A fixed table name the mod owns, the computed column names and the join keys, as exports. An input check that returns the problem as text. |
 | **Read-only script** (`src/scripts/tools/`) | Checks the inputs, runs the flow (`buildAndExecuteFlow`), and returns a compact, rounded result: the entities that matter, counts and totals. |
-| **Action script** (`src/scripts/actions/`), optional | Checks the same inputs, adds the same flow as a table (`getOrCreateSupportingTable`, which reuses the table when it exists), relates it to the source (`ensureRelation`), and adds the visualizations. |
+| **Action script** (`src/scripts/actions/`), optional | Checks the same inputs, adds the same flow as a table (`addOrReplaceTable`, which replaces the table's data when it exists, so a run with other arguments rebuilds it in place), relates it to the source (`ensureRelation`), and adds the visualizations. |
 | **Skill** | Runs the read-only script, quotes its result, and runs the action script, with the same parameter values, when the user wants it shown. |
 
 The worked code is in [sharing-a-builder-between-read-only-and-action-scripts.md](../spotfire-api/guides/dataflow/sharing-a-builder-between-read-only-and-action-scripts.md).

@@ -13,14 +13,14 @@ When plot data lives in one table and positional info lives in another, pass the
 ```typescript
 import { ensureRelation } from "../../utils/relations";
 import { addMarkerLayer } from "../../utils/maps";
-import { categoricalAxis } from "../../utils/axes";
+import { categoricalAxis, columnRef } from "../../utils/axes";
 
 // 1. Register the relation BEFORE adding the marker layer (idempotent).
 ensureRelation(
     document,
     aggregateTable,
     positionalTable,
-    `[${aggregateTable.Name}].[${joinColumn}] = [${positionalTable.Name}].[${joinColumn}]`,
+    `${aggregateTable.NameEscapedForExpression}.${columnRef(joinColumn)} = ${positionalTable.NameEscapedForExpression}.${columnRef(joinColumn)}`,
 );
 
 // 2. Add the marker layer bound to the AGGREGATE-DRIVER table (the table
@@ -31,23 +31,26 @@ const marker = addMarkerLayer(map, aggregateTable, {
     // aggregation wrapper. For one-row-per-entity positional data, Avg()
     // is a pass-through — the marker group collapses to a single row, so
     // Avg of one value is the value itself.
-    x: `Avg([${positionalTable.Name}].[${xColumn}])`,
-    y: `Avg([${positionalTable.Name}].[${yColumn}])`,
+    x: `Avg(${positionalTable.NameEscapedForExpression}.${columnRef(xColumn)})`,
+    y: `Avg(${positionalTable.NameEscapedForExpression}.${columnRef(yColumn)})`,
     markerBy: categoricalAxis(entityKeyColumn),
     // Color / size come from the aggregate-driver table (no qualification needed).
-    color: `Avg([${metricColumn}])`,
+    color: `Avg(${columnRef(metricColumn)})`,
 }, pageMarking);
 ```
 
 **Raw API form** (when explicit layer ordering / `LayerVisibility` is needed):
 
 ```typescript
-// 1. Register the relation BEFORE adding the marker layer (idempotent).
-const relationExpr =
-    `[${aggregateTable.Name}].[${joinColumn}] = [${positionalTable.Name}].[${joinColumn}]`;
-if (!document.Data.Relations.FindRelation(aggregateTable, positionalTable)) {
-    document.Data.Relations.Add(aggregateTable, positionalTable, relationExpr);
-}
+import { columnRef } from "../../utils/axes";
+import { ensureRelation } from "../../utils/relations";
+const { MarkerLayerVisualization } = Spotfire.Dxp.Application.Visuals.Maps;
+
+// 1. Relate the tables BEFORE adding the marker layer; ensureRelation is safe to run again.
+ensureRelation(
+    document, aggregateTable, positionalTable,
+    `${aggregateTable.NameEscapedForExpression}.${columnRef(joinColumn)} = ${positionalTable.NameEscapedForExpression}.${columnRef(joinColumn)}`,
+);
 
 // 2. Add the marker layer bound to the AGGREGATE-DRIVER table (the table
 //    whose row identity becomes one marker). NOT the positional table.
@@ -60,13 +63,13 @@ const marker = markerOut.value!;
 // aggregation wrapper. For one-row-per-entity positional data, Avg()
 // is a pass-through — the marker group collapses to a single row, so
 // Avg of one value is the value itself.
-marker.XAxis.Expression = `Avg([${positionalTable.Name}].[${xColumn}])`;
-marker.YAxis.Expression = `Avg([${positionalTable.Name}].[${yColumn}])`;
+marker.XAxis.Expression = `Avg(${positionalTable.NameEscapedForExpression}.${columnRef(xColumn)})`;
+marker.YAxis.Expression = `Avg(${positionalTable.NameEscapedForExpression}.${columnRef(yColumn)})`;
 // Group rows into one marker per entity. Without this, the per-window
 // aggregate rows in the bound table collapse into a single pane-wide marker.
 marker.MarkerByAxis.Expression = categoricalAxis(entityKeyColumn);
 // Color / size come from the aggregate-driver table (no qualification needed).
-marker.ColorAxis.Expression = `Avg([${metricColumn}])`;
-// REQUIRED — marker layers have no AutoConfigure() to anchor to; default is unset.
+marker.ColorAxis.Expression = `Avg(${columnRef(metricColumn)})`;
+// REQUIRED — a layer added this way does not use the page's marking unless you set it.
 marker.Data.MarkingReference = pageMarking;
 ```

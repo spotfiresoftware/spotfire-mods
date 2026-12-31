@@ -8,7 +8,7 @@ version: "1.1.0"
 
 > **Design-level pattern:** [`join-flags-on-source.md`](../../../design-patterns/join-flags-on-source.md) is what puts per-entity values on a long (entity-period) source table in the first place; both halves below are consequences of that pattern.
 
-A fact table with one row per entity **per period** (well-month, asset-quarter, SKU-week) carries two kinds of column, and Spotfire does not tell them apart:
+A fact table with one row per entity **per period** (store-month, asset-quarter, SKU-week) carries two kinds of column, and Spotfire does not tell them apart:
 
 - **entity-level** — defined `… OVER ([entity_id])`, so the value is repeated on every row of the entity and is constant within it;
 - **period-level** — raw columns read row by row (`[volume]`, `[weight]`, `[price]`), different on every row.
@@ -65,6 +65,7 @@ Sum([Metric] / (Count() OVER ([entity_id])))      -- INVALID: Count() OVER neste
 Materialise the weight once, on the same table and in the same builder that creates the metrics — each row's fraction of its group:
 
 ```typescript
+import { columnRef } from "../../utils/axes";
 // Created alongside the metric columns (same builder — a shared utility cannot
 // own it, because it must land on the table the metrics land on).
 const COL_ENTITY_ROW_SHARE = "entity_row_share";
@@ -77,7 +78,7 @@ columns.push({
 
 /** One entity's worth of a per-entity column, per row — for aggregates that span entities. */
 export function perEntityOnce(columnName: string): string {
-    return `[${columnName}] * [${COL_ENTITY_ROW_SHARE}]`;
+    return `${columnRef(columnName)} * ${columnRef(COL_ENTITY_ROW_SHARE)}`;
 }
 ```
 

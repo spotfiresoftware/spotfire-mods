@@ -24,11 +24,18 @@ Every snippet below was run on Spotfire; the figures are the Sales fixture's.
 ```typescript
 import { DataTable, DataValueCursor, IndexSet } from "spotfire/dxp/data";
 
-/** Sales per region in one year. */
-function salesByRegion(table: DataTable, year: number): Record<string, number> {
-    const region = DataValueCursor.CreateFormatted(table.Columns.Item.get("Region")!);
-    const sales = DataValueCursor.CreateNumeric(table.Columns.Item.get("Sales")!);
-    const date = DataValueCursor.CreateTime(table.Columns.Item.get("OrderDate")!);
+/**
+ * Sales per region in one year. The column names are the script's parameters; the script checked
+ * that they exist (`Contains`) and returned { error } otherwise, so the lookups can't miss.
+ */
+function salesByRegion(
+    table: DataTable,
+    columns: { region: string; sales: string; date: string },
+    year: number
+): Record<string, number> {
+    const region = DataValueCursor.CreateFormatted(table.Columns.Item.get(columns.region)!);
+    const sales = DataValueCursor.CreateNumeric(table.Columns.Item.get(columns.sales)!);
+    const date = DataValueCursor.CreateTime(table.Columns.Item.get(columns.date)!);
     const totals: Record<string, number> = {};
     for (const _row of table.GetRows(new IndexSet(table.RowCount, true), region, sales, date)) {
         if (!sales.IsCurrentValueValid || !date.IsCurrentValueValid) {
@@ -74,6 +81,7 @@ Read the small table into a `Map` first, then look each key up while reading the
 doesn't have is `undefined` in the map: report it as such, don't treat it as 0.
 
 ```typescript
+/** `key` and `value` are column names the script checked with `Contains`. */
 function valuesByKey(table: DataTable, key: string, value: string): Map<string, number> {
     const k = DataValueCursor.CreateFormatted(table.Columns.Item.get(key)!);
     const v = DataValueCursor.CreateNumeric(table.Columns.Item.get(value)!);

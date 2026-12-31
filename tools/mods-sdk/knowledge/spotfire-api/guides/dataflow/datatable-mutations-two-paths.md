@@ -6,46 +6,42 @@ version: "1.0.0"
 
 ## DataTable mutations: two paths
 
-There are two distinct ways to add a calculated column to a `DataTable`, and they are **not interchangeable**.
+There are two ways to add a calculated column, and they give different results.
 
-### Path 1 — Inside an action script (ambient transaction)
+### Path 1 — A calculated column on an existing table
 
-Action scripts already run inside a Spotfire transaction. Use the in-transaction API:
+To add a column the user sees in an existing table, use `addOrUpdateCalculatedColumn(table, name, expression)` from
+`utils/dataflow.ts`. It wraps `Columns.AddCalculatedColumn`, and it is safe to run again: it adds the column, updates
+its expression when it changed, or leaves it alone. It returns `"added"`, `"updated"`, `"unchanged"` or
+`{ error }`. An invalid expression makes `AddCalculatedColumn` throw and still leaves the column in the table
+(checked in Spotfire); the helper removes it and returns `{ error }`. It also returns `{ error }` when a column of that
+name exists that is not a calculated column.
 
 ```typescript
-// Idempotent: returns true if added, false if the column already existed.
-function ensureCalculatedColumn(
-    table: Spotfire.Dxp.Data.DataTable,
-    name: string,
-    expression: string
-): boolean {
-    const out = OutParam.create(Spotfire.Dxp.Data.DataColumn);
-    if (table.Columns.TryGetValue(name, out.out)) return false;
-    table.Columns.AddCalculatedColumn(name, expression);
-    return true;
-}
+import { addOrUpdateCalculatedColumn } from "../../utils/dataflow";
+
+const result = addOrUpdateCalculatedColumn(table, "Margin", `[Sales] - [Cost]`);
+if (typeof result === "object") return result; // { error }
 ```
 
-`utils/dataflow.ts` exposes this as `addOrUpdateCalculatedColumn(table, name, expr)`.
+### Path 2 — In a DataFlow pipeline
 
-### Path 2 — In a DataFlow pipeline (no ambient transaction)
-
-When building a brand-new `DataTable` via `DataFlowBuilder`, or transforming a freshly-imported source, use `AddCalculatedColumnTransformation`:
+When building a new `DataTable` with a `DataFlowBuilder`, use `AddCalculatedColumnTransformation`:
 
 ```typescript
 const { AddCalculatedColumnTransformation } = Spotfire.Dxp.Data.Transformations;
-dfb.AddTransformation(new AddCalculatedColumnTransformation("Residual", `[Production] - [Forecast]`));
+dfb.AddTransformation(new AddCalculatedColumnTransformation("Residual", `[Actual] - [Forecast]`));
 ```
 
-`utils/dataflow.ts` exposes the post-import variant as `addCalculatedColumnTransformation(table, name, expr)`.
+`utils/dataflow.ts` exposes the variant for an existing table as `addCalculatedColumnTransformation(table, name, expr)`:
+it adds a transformation step to the table's data, which the user sees under the table's source information.
 
-### Why the distinction matters
+### Transient transactions
 
-Calling `table.AddTransformation(tx)` from inside an action script throws:
-
-> Attempt to create a transaction snapshot inside a transient transaction
-
-because `AddTransformation` opens its own transaction. The `Columns.AddCalculatedColumn` API does not — it cooperates with the ambient transaction.
+`table.AddTransformation(tx)` works in an action script, under `run_verification` and when Spotfire's assistant runs
+the script (checked in Spotfire). It throws "Attempt to create a transaction snapshot inside a transient transaction"
+only inside a transient transaction, which Spotfire uses for previews. If `run_verification` ever reports that error,
+verify the script end to end instead, as the instructions' Level 3 says.
 
 ### Calculated-column expression limits
 

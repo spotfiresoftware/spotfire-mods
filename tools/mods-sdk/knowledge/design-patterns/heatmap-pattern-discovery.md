@@ -64,7 +64,7 @@ crushing the smaller cells.
 
 ## API touch-points
 
-- Heat map construction (`Visuals.AddNew<HeatMap>()` + measure-axis + coloring) → [snippets/visualizations.md § HeatMap — cell measure (Z) and palette](../spotfire-api/guides/visualizations/heatmap--cell-measure-z-and-palette.md)
-- Row / column dendrograms and their normalisation → [snippets/visualizations.md § HeatMap dendrograms and clustering](../spotfire-api/guides/visualizations/heatmap--cell-measure-z-and-palette.md#heatmap-dendrograms-and-clustering)
-- Generic visualisation-add scaffolding → [snippets/action.md § Creating Visualizations](../spotfire-api/guides/action/creating-visualizations.md)
+- Heat map construction (`Visuals.AddNew<HeatMap>()` + measure-axis + coloring) → [HeatMap — cell measure (Z) and palette](../spotfire-api/guides/visualizations/heatmap--cell-measure-z-and-palette.md)
+- Row / column dendrograms and their normalisation → [HeatMap dendrograms and clustering](../spotfire-api/guides/visualizations/heatmap--cell-measure-z-and-palette.md#heatmap-dendrograms-and-clustering)
+- Generic visualisation-add scaffolding → [Creating Visualizations](../spotfire-api/guides/action/creating-visualizations.md)
 - Coloring-rule design (gradient vs thresholded, palette choice) → [HeatMap — cell measure (Z) and palette](../spotfire-api/guides/visualizations/heatmap--cell-measure-z-and-palette.md)

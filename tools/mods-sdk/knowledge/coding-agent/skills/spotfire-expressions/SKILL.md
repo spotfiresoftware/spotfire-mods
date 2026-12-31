@@ -15,9 +15,10 @@ Rules that agents broke:
   `SN(value, fallback)`, `If([x] Is Null, ...)`, `[x] Is Not Null`.
 - **Check a function before you rely on it:** Spotfire's tools that list and describe the functions available for a
   table (currently `list_available_functions` and `describe_functions`) give the functions and their signatures.
-- **Check the expression before you ship it:** in a script, add the calculated column and read
-  `IsValid`; `run_verification` shows the result. An invalid expression does not fail the
-  build.
+- **Check the expression before you ship it:** an invalid expression does not fail the build.
+  `AddCalculatedColumn` throws on it, with the reason ("Could not find column ...", "Invalid type for method call
+  ..."), and leaves the column in the table: uncaught, the script's transaction undoes it; caught, remove the column.
+  `addOrUpdateCalculatedColumn` (`guides/utils/dataflow.ts`) does both and returns `{ error }`.
 - **Years and periods:** filter inside the aggregation, `Sum(If(Year([Date]) = 2024, [Amount]))`,
   or materialise a key column first. `OVER (Intersect([Group], Year([Date])))` is invalid.
 - **Axes:** categorical slots take `<[Column]>`, continuous ones a bare `[Column]` or an
@@ -27,4 +28,5 @@ Rules that agents broke:
   `node_modules/@spotfire/mods-sdk/knowledge/spotfire-api/guides/visualizations/categorical-sort-order--datacolumnpropertiessetcustomsortorder.md`).
 - **A value the user changes:** a document property, read with `DocumentProperty("Name")` or
   `${Name}`; register it first. See the `spotfire-document-properties` skill.
-- **Escape column names** you build into expressions: `]` doubles (`[A]]B]`).
+- **Escape column names** you build into expressions: `]` doubles (`[A]]B]`). Use `columnRef(name)` from
+  `utils/axes.ts`, or `NameEscapedForExpression` on a column or table.

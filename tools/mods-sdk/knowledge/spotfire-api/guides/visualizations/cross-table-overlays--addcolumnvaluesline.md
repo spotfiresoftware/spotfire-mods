@@ -11,14 +11,15 @@ When the overlay points (forecast curve, historical envelope, golden run, spec-b
 > **Set `AffectAxisRanges = true` on every cross-table overlay.** The property defaults to `false`, which means Spotfire computes the chart's autoscaled axis range from the *primary* series only (after `WhereClauseExpression` / marking limits) and then draws the overlay on top — silently clipping any overlay segment whose value falls outside that envelope. This default is harmless for in-range overlays (constant spec limits inside the data envelope, regression fits derived from the same series), but it is actively misleading for forecasts, golden runs, and spec bands sourced from a sibling table — the bigger the actual-vs-overlay gap (the very condition the chart exists to show), the more reliably the overlay is clipped off-screen. The same caveat applies to `AddHorizontalLine(otherTable, …)` and `AddVerticalLine(otherTable, …)`.
 
 ```typescript
-import { getColumnByName } from "../../utils/tables";
+import { availableNames, tryGetColumnByName } from "../../utils/tables";
 
-const overlay = scatter.FittingModels.AddColumnValuesLine(
-    forecastTable,
-    getColumnByName(forecastTable, timeColumn),
-    getColumnByName(forecastTable, forecastColumn),
-);
-overlay.SortColumnReference = getColumnByName(forecastTable, timeColumn);  // order points along X
+const time = tryGetColumnByName(forecastTable, timeColumn);
+const forecast = tryGetColumnByName(forecastTable, forecastColumn);
+if (time == null || forecast == null) {
+    return { error: `'${forecastTable.Name}' needs the columns '${timeColumn}' and '${forecastColumn}'. Its columns: ${availableNames(forecastTable.Columns)}.` };
+}
+const overlay = scatter.FittingModels.AddColumnValuesLine(forecastTable, time, forecast);
+overlay.SortColumnReference = time;                                        // order points along X
 overlay.BreakOnEmpty = true;                                               // split line at null gaps
 overlay.AffectAxisRanges = true;                                           // include overlay in autoscaled axis range
 overlay.Line.CustomDisplayName = "30-day forecast";

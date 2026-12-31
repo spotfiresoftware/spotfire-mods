@@ -125,7 +125,7 @@ export function applyPercentageFormat(
 /**
  * Set the displayed number format on a single column of `table`. This
  * is the **default** path for agent-owned tables (supporting tables
- * built via the `addOrReuse*` helpers, `Tables.Add(name, dataFlow)`,
+ * built via the `addOrReplaceTable` / `writeTable`, `Tables.Add(name, dataFlow)`,
  * persistent data-function outputs) — the format is set once at the
  * production site, every chart bound to the column inherits it, and
  * the result is invariant to chart-construction timing.

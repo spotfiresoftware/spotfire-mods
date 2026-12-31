@@ -10,7 +10,9 @@ version: "1.0.0"
 const { ScatterPlot } = Spotfire.Dxp.Application.Visuals;
 
 const scatter = page.Visuals.AddNew(ScatterPlot);
+scatter.Title = "Measurements by position";
 scatter.Data.DataTableReference = myTable;
+scatter.Data.MarkingReference = document.Data.Markings.DefaultMarkingReference;
 scatter.XAxis.Expression = "[x_coordinate]";
 scatter.YAxis.Expression = "[y_coordinate]";
 scatter.ColorAxis.Expression = "[measurement_value]";

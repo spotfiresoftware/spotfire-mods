@@ -10,7 +10,7 @@ The key considerations of this pattern; the sections below explain them.
 
 Design-level only.
 
-- **A script creates a page only when it has something to put on it.** Resolve a page you populate with `addOrFindPage`; resolve a page another script owns with the read-only `findPage` and no-op when it returns `null`. Pre-creating a page for a later script to find leaves the analyst an empty tab whenever that later script is not run — and for a recommendation card the user may decline, that is the common case, not the edge case. `addOrFindPage` also sets `ActivePageReference`, so pre-creating a page does not merely add an empty tab — it navigates the user to it. Distinct from `clearPageVisuals`: that helper answers *"two scripts write to one page, how do they avoid clobbering each other?"*; this rule answers the prior question, *"which of them brings the page into existence?"*
+- **A script creates a page only when it has something to put on it.** Resolve a page you populate with `addOrFindPage`; resolve a page another script owns with the read-only `findPage` and return `{ error }` when it returns `null`. Pre-creating a page for a later script to find leaves the user an empty page whenever that later script is not run — and for a script the user runs only when they want its result, that is the common case, not the edge case. `addOrFindPage` also sets `ActivePageReference`, so pre-creating a page does not merely add an empty tab — it navigates the user to it. Distinct from `clearPageVisuals`: that helper answers *"two scripts write to one page, how do they avoid clobbering each other?"*; this rule answers the prior question, *"which of them brings the page into existence?"*
 - **Page name is a stable identifier, not a display artifact.** The
   action script looks pages up by name via `addOrFindPage`; if the
   user renames a page mid-flight or the analyst re-orders pages, the
@@ -54,7 +54,7 @@ re-run (because there's no idempotent lookup).
 
 ## API touch-points
 
-- Idempotent page lookup / creation → [snippets/action.md § Page Management](../spotfire-api/guides/action/page-management.md)
-- Layout choice (`TileMode` for symmetric grids, `LayoutDefinition` when reading order matters) → [snippets/visualizations.md § Page Layout — LayoutDefinition](../spotfire-api/guides/visualizations/page-layout--layoutdefinition.md)
-- Every page-adding action must be idempotent on re-run → [snippets/action.md § Idempotent Recommendation-Phase Helpers](../spotfire-api/guides/action/idempotent-recommendation-phase-helpers.md)
+- Idempotent page lookup / creation → [Page Management](../spotfire-api/guides/action/page-management.md)
+- Layout choice (`TileMode` for symmetric grids, `LayoutDefinition` when reading order matters) → [Page Layout — LayoutDefinition](../spotfire-api/guides/visualizations/page-layout--layoutdefinition.md)
+- Every page-adding action must be idempotent on re-run → [Helpers for running an action script again](../spotfire-api/guides/action/idempotent-recommendation-phase-helpers.md)
 - Coordinated-view rules between pages → governed by [`marking-dashboard.md`](marking-dashboard.md)

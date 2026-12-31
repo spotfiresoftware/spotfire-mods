@@ -9,11 +9,13 @@ version: "1.0.0"
 **Requires: LibraryRead capability**
 
 ```typescript
+import { getService } from "../../utils/services";
+
 const { LibraryManager, LibraryItemRetrievalOption } = Spotfire.Dxp.Framework.Library;
 const { DocumentOpenSettings, AnalysisApplication } = Spotfire.Dxp.Application;
 
-const libraryManager = context.ImportContext.GetService(LibraryManager)!;
-const app = context.GetService(AnalysisApplication)!;
+const libraryManager = getService(document, LibraryManager);
+const app = application /* an action script's AnalysisApplication */;
 
 // Search for the analysis file
 const results = Array.from(libraryManager.Search('title:"Quarterly Report" AND type::dxp', LibraryItemRetrievalOption.IncludePath));

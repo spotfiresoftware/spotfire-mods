@@ -1,76 +1,52 @@
 ---
 name: "datafunctions/complete-example-feature-importance-analysis"
 title: "Complete Example: Feature Importance Analysis"
-version: "1.0.0"
+version: "2.0.0"
 ---
 
 ## Complete Example: Feature Importance Analysis
 
-This example passes the two source tables straight to the data function (the Python side projects the columns it needs) and supplies the target column name as a scalar string \u2014 the dynamic-column-resolution pattern.
+A read-only script that runs a library data function and returns the five most important features to the AI. It
+passes the source table to the data function (the Python side picks the columns it needs) and the target column's
+name as a string input, so the data function never names a column of the user's data.
 
 ```typescript
-const { List } = System.Collections.Generic;
-const { ActionModInsight, InsightImage } = Spotfire.Dxp.Application.Insights;
+import { executeMultiInputDataFunction, readInvocationOutput, searchLibraryForDataFunction } from "../../utils/datafunction";
+import { getImportContext } from "../../utils/services";
+import { availableNames, tryGetColumnByName } from "../../utils/tables";
 
-import { executeMultiInputDataFunction } from "../../utils/executeMultiInputDataFunction";
-import { searchLibraryForDataFunction, readInvocationOutput } from "../../utils/datafunction";
+/** A read-only script: it reads a snapshot of the analysis and returns its result to the AI. */
+function featureImportance({ document, dataTable, targetColumn }: FeatureImportanceParameters) {
+    if (tryGetColumnByName(dataTable, targetColumn) == null) {
+        return { error: `The target column '${targetColumn}' is not in '${dataTable.Name}'. Its columns: ${availableNames(dataTable.Columns)}.` };
+    }
 
-function featureImportanceAnalysis({ context, resources, utils }: VisualContext) {
-    const insights = new List(ActionModInsight);
+    const importContext = getImportContext(document);
+    const definition = searchLibraryForDataFunction(importContext, "Feature Importance");
+    if ("error" in definition) return definition;
 
-    // Get visualization and data table
-    const visualization = context.Visual.As(Spotfire.Dxp.Application.Visuals.Visualization)!;
-    const dataTable = visualization.Data.DataTableReference!;
-
-    // Resolve the target column dynamically (see insight-agents/dynamic-resolution/overview.md).
-    const targetColumnName = /* resolved at runtime */ "Target";
-
-    // Load feature importance data function from library.
-    // The third argument is the agent display name as it appears in the SFD <Description>.
-    const featureImportanceDFD = searchLibraryForDataFunction(
-        context.ImportContext,
-        "Feature Importance",
-        "Pump Health Agent"
-    );
-
-    // Pass the same table twice \u2014 the Python function projects target/features
-    // internally based on the scalar `in_target_column` value.
-    const { invocation, dispose } = executeMultiInputDataFunction(
-        featureImportanceDFD,
-        context.ImportContext,
-        {
-            tables: [
-                { paramName: "target_data",   table: dataTable },
-                { paramName: "features_data", table: dataTable }
-            ],
-            strings: [
-                { paramName: "target_column", value: targetColumnName }
-            ]
-        }
-    );
-
+    const { invocation, dispose } = executeMultiInputDataFunction(definition, importContext, {
+        tables: [
+            { paramName: "target_data", table: dataTable },
+            { paramName: "features_data", table: dataTable },
+        ],
+        strings: [{ paramName: "target_column", value: targetColumn }],
+    });
     try {
-        const featureScores = readInvocationOutput(invocation, "importance_scores")
-            .map(row => ({
-                feature: row["Feature"] as string,
-                importance: row["Importance"] as number,
-            }));
-
-        featureScores.sort((a, b) => b.importance - a.importance);
-        for (const score of featureScores.slice(0, 5)) {
-            // Create insight for each top feature
-            // ... create ActionModInsight
-        }
-
-        context.ReportResult(
-            "Feature Analysis",
-            `Top feature: ${featureScores[0].feature} (${(featureScores[0].importance * 100).toFixed(1)}%)`,
-            insights
-        );
+        const scores = readInvocationOutput(invocation, "importance_scores").map((row) => ({
+            feature: String(row["Feature"]),
+            importancePercent: Math.round((row["Importance"] as number) * 1000) / 10,
+        }));
+        scores.sort((a, b) => b.importancePercent - a.importancePercent);
+        return { featureCount: scores.length, top: scores.slice(0, 5) };
     } finally {
         dispose();
     }
 }
 
-RegisterEntryPoint(featureImportanceAnalysis);
+RegisterEntryPoint(featureImportance);
 ```
+
+The manifest declares `dataTable` as a `DataTable` parameter and `targetColumn` as a `String`. An action script that
+shows the scores as a table the user can chart uses `addPersistentDataFunction` instead: see
+[Persistent data function — single output](persistent-data-function--single-output.md).

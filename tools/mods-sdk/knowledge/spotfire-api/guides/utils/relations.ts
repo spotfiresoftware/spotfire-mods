@@ -1,16 +1,17 @@
 /**
  * @spec-id utilities.relations
  *
- * Idempotent relation helper. Wraps Relations.FindRelation + Relations.Add so action
- * scripts can request a join relation between two tables with a single call.
+ * Relation helper that is safe to run again. Wraps Relations.FindRelation + Relations.Add so
+ * an action script can relate two tables with a single call.
  */
 
 /**
- * Add a relation between `leftTable` and `rightTable` using the given expression if one
- * does not already exist between them. The expression must use qualified column names,
- * e.g. `[Left].[col] = [Right].[col]` (AND-joined for multi-column keys).
+ * Relate `leftTable` and `rightTable` by `expression`: add the relation when there is
+ * none between them, and set its expression when it differs, so a run with another key
+ * column moves the relation instead of keeping the old one. The expression uses qualified,
+ * escaped names, e.g. `[Left].[col] = [Right].[col]` (AND-joined for multi-column keys).
  *
- * Returns true when a new relation was added, false when an existing relation was reused.
+ * Returns true when the relation was added or changed, false when it was already so.
  */
 export function ensureRelation(
     document: Spotfire.Dxp.Application.Document,
@@ -18,9 +19,12 @@ export function ensureRelation(
     rightTable: Spotfire.Dxp.Data.DataTable,
     expression: string
 ): boolean {
-    const existing = document.Data.Relations.FindRelation(leftTable, rightTable);
+    const existing = document.Data.Relations.FindRelation(leftTable, rightTable) as
+        Spotfire.Dxp.Data.DataRelation | null;
     if (existing != null) {
-        return false;
+        if (existing.Expression === expression) return false;
+        existing.Expression = expression;
+        return true;
     }
     document.Data.Relations.Add(leftTable, rightTable, expression);
     return true;

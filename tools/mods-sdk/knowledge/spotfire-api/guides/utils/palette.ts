@@ -39,7 +39,7 @@ const { HeatMap } = Spotfire.Dxp.Application.Visuals;
  * palettes (e.g. a four-stop severity palette pinned to a BRD
  * threshold parameter) stay in the calling script as a thin
  * function that calls this helper with domain-specific stops — see
- * snippets/visualizations.md § "Marker-layer palette — own the
+ * `visualizations/marker-layer-palette--own-the-gradient-via-coloraxiscoloring.md` (own the
  * gradient via `ColorAxis.Coloring`" for the
  * `applySeverityPalette(coloring, threshold)` pattern.
  *

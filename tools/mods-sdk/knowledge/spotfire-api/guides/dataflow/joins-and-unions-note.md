@@ -1,28 +1,41 @@
 ---
 name: "dataflow/joins-and-unions-note"
 title: "Joins and Unions Note"
-version: "1.0.0"
+version: "2.0.0"
 ---
 
 ## Joins and Unions Note
 
-**There is no `JoinTransformation` / `UnionTransformation` in the DataFlow API.** Joining or unioning two tables uses a different API in each phase — pick the one that matches where the code runs:
+**There is no `JoinTransformation` / `UnionTransformation` in the DataFlow API.** Joining or unioning two tables uses a
+different API in each kind of script:
 
-| Phase | Join (add columns) | Union (add rows) |
+| Script | Join (add columns) | Union (add rows) |
 |-------|--------------------|------------------|
-| **Insight** (no document mutation) | Multi-input Python data function via `executeMultiInputDataFunction` — the function takes both tables as `tables` inputs and returns the joined result. | Same — multi-input Python data function performs the union internally. |
-| **Live Preview / Recommendation** (document mutation allowed) | `DataTable.AddColumns(dataSource, settings)` with `AddColumnsSettings(map, joinType, ignoredColumns)`. | `DataTable.AddRows(dataSource, settings)` with `AddRowsSettings(...)`. |
+| **Read-only script** (doesn't change the document) | Multi-input Python data function via `executeMultiInputDataFunction` — the function takes both tables as `tables` inputs and returns the joined result. | Same — the data function performs the union. |
+| **Action script** | `DataTable.AddColumns(dataSource, settings)` with `AddColumnsSettings(map, joinType, ignoredColumns)`; `ensureColumnsJoinedOntoTable` wraps it. | `DataTable.AddRows(dataSource, settings)` with `AddRowsSettings(...)`. |
 
 Notes:
 
-- `DataTable.AddColumns` / `DataTable.AddRows` mutate an existing document table and therefore cannot be used in a read-only script (which only reads the document). In an action script they accept any `DataSource` — including a `DataTableDataSource` wrapping another document table, or a `DataFlow` built from one.
-- The multi-input data-function workaround is the only join/union path available in a read-only script, and the only one that combines two `DataFlow` pipelines without materializing a document table first. See [datafunctions/best-practices.md](../datafunctions/best-practices.md). (`DataFunctionTransformation` is excluded for the same single-input reason — see [§ DataFunctionTransformation — do not use](transformations.md#datafunctiontransformation--do-not-use) for the canonical rule.)
+- `DataTable.AddColumns` / `DataTable.AddRows` change an existing document table, so a read-only script cannot use
+  them. In an action script they accept any `DataSource` — including a `DataTableDataSource` wrapping another document
+  table, or a `DataFlow` built from one.
+- The multi-input data function is the only join/union path in a read-only script, and the only one that combines two
+  `DataFlow` pipelines without adding a document table first. See
+  [datafunctions/best-practices.md](../datafunctions/best-practices.md). (`DataFunctionTransformation` is excluded
+  for the same single-input reason — see
+  [§ DataFunctionTransformation — do not use](transformations.md#datafunctiontransformation--do-not-use).)
 
-### Worked example: join a per-entity metrics table onto its source
+### Worked example: join a per-entity table onto its source
 
-**Design-level pattern:** see [`join-flags-on-source.md`](../../../design-patterns/join-flags-on-source.md) for when to surface per-entity metric columns on the source table and what the TDD records about it.
+**Design-level pattern:** see [`join-flags-on-source.md`](../../../design-patterns/join-flags-on-source.md) for when
+to put per-entity columns on the source table.
 
-When the recommendation phase has just materialized a per-entity metrics table (via `addOrReuseXxxTable` + `addPersistentDataFunction`) carrying categorisation flags and headline measures, and the source-bound visualizations need to categorise on those flags (`Color By [is_flagged]`, `Trellis By [is_declining]`, `[gap_pct] > 0.25` filters), the clean answer is `DataTable.AddColumns(...)` with a `LeftOuterJoin` — called once per project, right after `ensureRelation(...)`. The relation alone propagates *marking* across the two tables but does **not** make the metric columns reachable from a source-bound axis: calc-column expressions on the source table are strictly single-table (`Lookup(..., [other_table].[col])` throws `Column 'other_table.col' refers to a non existing table` — the same single-table rule that bites data-function inputs, see datafunctions.md), and per-script `[<flag>_flag]` calc columns backed by `[id] IN (...)` literal sets duplicate state and drift on metrics refresh.
+An action script has built a per-entity table (with `addOrReplaceTable` or `addPersistentDataFunction`) that holds
+flags and measures, and charts on the source table should color, trellis or filter by those flags. Join the columns
+onto the source with `DataTable.AddColumns(...)` and a `LeftOuterJoin`, right after `ensureRelation(...)`. The
+relation alone carries *marking* across the two tables but does **not** make the per-entity columns usable on a chart
+of the source table, and a calculated column on the source cannot read another table
+(`Lookup(..., [other_table].[col])` fails with `Column 'other_table.col' refers to a non existing table`).
 
 Six API gotchas show up the moment you reach for `AddColumns` from script — `api.d.ts` documents the shapes but not which overload to pick or how to construct the generic containers from ClearScript:
 
@@ -33,53 +46,40 @@ Six API gotchas show up the moment you reach for `AddColumns` from script — `a
 - **`AddColumnsSettings` has multiple overloads.** Pick the `(map, joinType, ignoredColumns)` overload whenever the destination table needs only a subset of the right-hand table's columns — the no-ignored-list overloads will copy every column on the right, ballooning the destination with internal scratch columns.
 - **Never put the right-hand join key in the ignored-columns list.** Spotfire merges it with the destination's key by itself, so it does not duplicate the key. Ignoring it instead empties the destination table: no columns, no rows, and no error (verified in Spotfire 74.0).
 
-**Idempotency probe.** `AddColumns` registers a *transformation node* on the destination table, so a second invocation would either throw on duplicate column names or silently stack a second join (data corruption). Before adding the join, pick one column the join is about to add, look it up on the destination via `TryGetValue`, and return early if it is already present. One probe column per join is enough — if any of the columns from the allow-list is already on the destination, the join was added on a prior invocation.
-
-The six gotchas plus the idempotency probe are encapsulated in `ensureColumnsJoinedOntoTable` in [`utils/dataflow.ts`](../utils/dataflow.ts). The helper hard-codes `LeftOuterJoin` (see the callout below) and takes the join key + allow-list as arguments so no domain-specific constants bake into the helper itself:
+**Running it again.** `AddColumns` adds a transformation step to the destination table, so calling it again would
+fail on duplicate column names or join a second time. `ensureColumnsJoinedOntoTable` in
+[`utils/dataflow.ts`](../utils/dataflow.ts) joins only the columns the destination doesn't have yet, so a rerun with
+the same columns does nothing and a rerun with more columns adds the new ones. It returns `{ added: string[] }`, or
+`{ error }` when a key or a kept column is missing. It wraps the six gotchas above and hard-codes `LeftOuterJoin`:
 
 ```typescript
 import { ensureColumnsJoinedOntoTable } from "../../utils/dataflow";
+import { columnRef } from "../../utils/axes";
 import { ensureRelation } from "../../utils/relations";
 
-// Domain-specific allow-list lives in the same utility module as the
-// per-entity-table materializer (see design-patterns/join-flags-on-source.md).
-export const METRICS_SOURCE_FLAG_COLUMNS = [
-    "is_below_target", "is_declining", "is_flagged",
-    "gap_pct", "slope_pct_per_day", "daily_gap_units",
-] as const;
+/** The per-entity columns the source table's charts use. */
+export const ENTITY_FLAG_COLUMNS = ["is_below_target", "is_flagged", "gap_pct"] as const;
 
-// In the recommendation-phase action script, right after the per-entity
-// table has been materialized and the relation registered:
+// sourceEntityColumn is the script's parameter naming the source table's entity column.
 ensureRelation(
-    document, sourceTable, metricsTable,
-    `[${sourceTable.Name}].[${wellIdColumn}] = [${metricsTable.Name}].[entity_id]`,
+    document, sourceTable, entityTable,
+    `${sourceTable.NameEscapedForExpression}.${columnRef(sourceEntityColumn)} = ${entityTable.NameEscapedForExpression}.[entity_id]`,
 );
-ensureMetricsJoinedOnSource(sourceTable, metricsTable, wellIdColumn);
-
-// Where ensureMetricsJoinedOnSource is the thin domain-scoped wrapper:
-export function ensureMetricsJoinedOnSource(
-    sourceTable: Spotfire.Dxp.Data.DataTable,
-    metricsTable: Spotfire.Dxp.Data.DataTable,
-    sourceEntityIdColumn: string,
-): boolean {
-    return ensureColumnsJoinedOntoTable(
-        sourceTable, metricsTable,
-        { destinationKeyColumn: sourceEntityIdColumn, rightKeyColumn: "entity_id" },
-        METRICS_SOURCE_FLAG_COLUMNS,
-    );
-}
+const joined = ensureColumnsJoinedOntoTable(
+    sourceTable, entityTable,
+    { destinationKeyColumn: sourceEntityColumn, rightKeyColumn: "entity_id" },
+    ENTITY_FLAG_COLUMNS,
+);
+if ("error" in joined) return joined;
 ```
 
-The thin domain-scoped wrapper is optional — call sites that already know both column names can invoke `ensureColumnsJoinedOntoTable` directly. The wrapper exists in projects with five-plus action scripts so each call site reads the domain helper name (`ensureMetricsJoinedOnSource`) rather than re-stating the join shape, and so the domain-specific allow-list constant has exactly one source of truth.
+**`LeftOuterJoin` vs `InnerJoin`.** Use `LeftOuterJoin`, so source rows without a matching per-entity row are kept
+with empty values in the joined columns. `InnerJoin` drops those rows from every chart on the source table, so the
+charts show other row counts after the script runs. Use it only when the design says so, and then call
+`DataTable.AddColumns` directly.
 
-**`LeftOuterJoin` vs `InnerJoin`.** The recommendation phase almost always wants `LeftOuterJoin` so destination rows without a matching right-hand row are preserved with null values in the joined columns. `InnerJoin` is correct only when the destination should hide rows the agent could not analyse — a deliberate design choice that belongs in the TDD, not a default. Picking `InnerJoin` to "clean up" missing rows silently drops them from every visualization bound to the destination table; user-facing visuals will then show different row counts before and after the agent runs, which is rarely what the engineer intends. The helper hard-codes `LeftOuterJoin` for this reason — when `InnerJoin` is the deliberate design, call `DataTable.AddColumns` directly at the call site (re-reading the five gotchas above) and record the choice under Assumptions in BRD.md per [`join-flags-on-source.md`](../../../design-patterns/join-flags-on-source.md).
-
-**Downstream cascade — replace caller-supplied CSV-of-IDs filters with live flag predicates.** Once the per-entity flag columns are joined onto the source table, every consumer of the prior "read-only script computes a CSV of IDs → passes as a `String` script parameter → action script parses to `[<id>] IN (...)`" idiom becomes obsolete. Replace any CSV-of-IDs filter with a single-column boolean predicate against the joined flag column itself: `viz.Data.WhereClauseExpression = "[<flag>] = TRUE"`, or a disjunction like `"[is_below_target] = TRUE OR [is_declining] = TRUE OR [is_flagged] = TRUE"` when the action script targets the union of several flagged buckets. Three cascading simplifications follow:
-
-- **Action manifest shrinks.** Every `String` parameter that carried a comma-separated ID list (top-N ids, union ids, accompanying `topN` counts) disappears from `mod-manifest.json`. Re-declare the affected `*Args` types in `src/env.d.ts` and the action's `*Parameters` interface accordingly; `npx mods-sdk build` regenerates the root `env.d.ts`.
-- **Insight phase shrinks.** The CSV-building helpers (typical shape `(ids) => ids.map(q => '"' + q + '"').join(",")`) and the per-bucket `topBelowTargetIds` / `topDecliningIds` / `allFlaggedIds` computations are no longer passed to any `CreateScriptInvocation(...)` arg map. Keep CSV-shaped values only when the **LLM card text** prompt context needs them (e.g. naming the top entities in the headline) — those stay confined to the insight script and never reach an action script.
-- **Visuals become reactive to data-function refreshes.** The prior IN-list filter froze the chart to whichever entities happened to be flagged at the moment of the `CreateScriptInvocation` call. With the live flag-column filter, re-running the persistent data function with different thresholds flows through the registered `AddColumns` transformation node and re-categorises every visual automatically — the engineer does not have to re-invoke the insight agent. This is the primary user-facing benefit of the pattern.
-
-Side-effect: **empty-set short-circuits become unnecessary.** The prior idiom often paired the CSV parameter with a `notifyInfo("No <bucket> detected") + return` early-exit when the IN-list parsed to empty. With the live flag predicate, the visual simply renders empty under the current thresholds — a deterministic signal to the engineer that no rows match — and re-populates when the thresholds widen. Drop the short-circuits unless the visualization being added is expensive enough that creating it without data is a real regression (rare).
-
-Also drop any **single-table calc-column kludges** like `addOrUpdateCalculatedColumn(sourceTable, "is_flagged_flag", "[entity_id] IN (...)")` that existed only to dodge Spotfire's single-table calc-column rule. The joined flag column is a regular column on the source, so single-table axis / filter references just work without the calc-column workaround, and the "Circular reference found" parser rule that forced a different name for the calc column (e.g. `is_flagged_flag` had to differ from the source-of-truth `is_flagged`) is no longer triggered.
+**Filter by the joined flag, not by a list of ids.** Once the flag columns are on the source table, a chart that should
+show the flagged entities filters on the flag itself — `viz.Data.WhereClauseExpression = "[is_flagged] = TRUE"` — instead
+of a read-only script computing a list of ids that the action script turns into `[id] IN (...)`. This removes the
+id-list parameters from the manifest, keeps the chart right when the per-entity table is rebuilt with other thresholds,
+and makes calculated columns like `[entity_id] IN (...)` unnecessary.

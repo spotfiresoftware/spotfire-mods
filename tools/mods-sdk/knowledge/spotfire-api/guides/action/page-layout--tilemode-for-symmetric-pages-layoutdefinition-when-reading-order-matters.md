@@ -9,11 +9,13 @@ version: "1.0.0"
 **`TileMode.Evenly` is the right choice when every visual on the page carries equal weight** (e.g., a small-multiples grid, a symmetric KPI strip). When the page has a definite reading order (a master visual that should sit at top-left, with details flowing right/down from it), reach for `LayoutDefinition` instead. The cost of the explicit builder is four extra lines; the cost of accepting `TileMode.Evenly`'s slot order in a master/detail page is silently inverting your script's intent.
 
 ```typescript
+import { addOrFindPage, clearPageVisuals } from "../../utils/page";
 const { TileMode } = Spotfire.Dxp.Application.Layout;
 
-const page = document.ActivePageReference!;
-page.Visuals.AddNew(LineChart);
-page.Visuals.AddNew(ScatterPlot);
+const page = addOrFindPage(document, "Overview");   // the mod's own page (utils/page.ts)
+clearPageVisuals(page);
+page.Visuals.AddNew(LineChart);    // configure each one as the spotfire-pages-and-charts skill says:
+page.Visuals.AddNew(ScatterPlot);  // title, table, marking, then AutoConfigure() and axes
 page.Visuals.AddNew(TablePlot);
 
 page.ApplyLayout(TileMode.Evenly); // small-multiples / symmetric pages only

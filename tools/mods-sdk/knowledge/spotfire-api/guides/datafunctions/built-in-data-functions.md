@@ -9,24 +9,30 @@ version: "1.0.0"
 Spotfire provides several built-in data functions that don't require library access.
 
 ```typescript
-const { DataFunctionInvocationBuilder, DataFunctionExecutorService, BuiltInDataFunction } = Spotfire.Dxp.Data.DataFunctions;
+import { getImportContext, getService } from "../../utils/services";
 
-// Available built-in data functions:
+const { DataFunctionInvocationBuilder, DataFunctionExecutorService, BuiltInDataFunction } = Spotfire.Dxp.Data.DataFunctions;
+const { DataValue } = Spotfire.Dxp.Data;
+
+// The built-in data functions (all of them in mods-api 2.8; prefer the "2" versions):
 // - BuiltInDataFunction.CrsTransformationForCoordinates2  (coordinate transformation)
 // - BuiltInDataFunction.CrsTransformationForGeometries2   (geometry transformation)
 // - BuiltInDataFunction.DynamicTimeWarping                (DTW analysis)
 // - BuiltInDataFunction.GeographicAreaOfPolygons          (polygon area calculation)
-// - BuiltInDataFunction.GeographicDistanceMatrix          (distance matrix calculation)
-// - BuiltInDataFunction.GeographicLengthOfLines           (line length calculation)
-// - BuiltInDataFunction.ParseGeometry                     (parse geometry formats)
-// - BuiltInDataFunction.SimplifyGeometry                  (reduce geometry complexity)
-// and more...
+// - BuiltInDataFunction.GeographicDistanceMatrix2         (distance matrix calculation)
+// - BuiltInDataFunction.GeographicNearestNeighbors2       (nearest neighbours)
+// - BuiltInDataFunction.MissingDataSummary                (missing values per column)
+// - BuiltInDataFunction.TimeSeriesResampling              (resample a time series)
+// - BuiltInDataFunction.TimeSeriesSmoothing               (smooth a time series)
+// To attach one to the document, `document.Data.DataFunctions.AddNew(name, builtIn)`; its
+// `DataFunctionDefinition` lists the parameters, and `addPersistentDataFunction` accepts it.
 
-function useBuiltInDataFunction({ context, resources, utils }: VisualContext) {
+/** A read-only script; longitudeReader and latitudeReader are DataRowReaders over the input columns. */
+function useBuiltInDataFunction({ document }: UseBuiltInDataFunctionParameters) {
     // Create invocation using built-in data function
     const invocationBuilder = new DataFunctionInvocationBuilder(
         BuiltInDataFunction.CrsTransformationForCoordinates2,
-        context.ImportContext
+        getImportContext(document)
     );
     
     // Add inputs specific to this built-in function
@@ -37,7 +43,7 @@ function useBuiltInDataFunction({ context, resources, utils }: VisualContext) {
     
     // Execute
     const invocation = invocationBuilder.Build();
-    const executorService = context.ImportContext.GetService(DataFunctionExecutorService)!;
+    const executorService = getService(document, DataFunctionExecutorService);
     executorService.Execute(invocation);
     
     // Get output

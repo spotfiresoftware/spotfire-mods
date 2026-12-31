@@ -1,58 +1,69 @@
 ---
 name: "action/action-triggers-on-visualizations"
 title: "Action Triggers on Visualizations"
-version: "1.0.0"
+version: "2.0.0"
 ---
 
 ## Action Triggers on Visualizations
 
-An **action trigger** binds a visualisation event (click on a visual item, right-click menu entry, marking change) to an Action Mod script invocation, an IronPython script, or a bookmark apply. Modern mods wire click / right-click triggers to their own scripts so users can act on data from any chart.
+An **action trigger** puts a button or a menu entry on a visualization that runs one of the mod's action scripts.
+`visualization.ActionTriggers.Add(accessPoint, invocation)` takes where it shows and what it runs.
+`ActionTriggers` is on the `Visual`, which a `Visualization` parameter gives; for a chart the script adds, use
+`page.Visuals.AddNew(BarChart).Visual!`.
 
-### Wire a right-click menu entry to a script
+- **`ActionTriggerAccessPointDisplay.ContextMenuItem`** — an entry in the visualization's right-click menu.
+- **`ActionTriggerAccessPointDisplay.FloatingButton`** — a button floating on the visualization.
+- **`ActionTriggerAccessPointDisplay.TitleBarButton`** — a button in the visualization's title bar.
 
-The most common pattern: add a named context-menu entry that invokes an Action Mod script with typed arguments pulled from the row the user right-clicked.
+The invocation comes from `utils.CreateScriptInvocation(scriptId, arguments)`: `utils` is in every action script's
+parameters, and the compiler checks the arguments against the script's parameters in `mod-manifest.json`. Do not
+`new ActionModScriptInvocation(...)`: it has no constructor. The arguments are bound when the trigger is added, not
+when the user uses it.
 
 ```typescript
-import { ActionModScriptArgumentLiteral } from "Spotfire.Dxp.Application.Mods";
+const { ActionTriggerAccessPointDisplay } = Spotfire.Dxp.Application.Actions;
+const { ActionModScriptArgumentLiteral } = Spotfire.Dxp.Application.Mods;
 
-const visualization = /* the source visualisation */;
+function add_review_triggers({ visualization, utils }: Add_review_triggersParameters) {
+    // One script can back several triggers, each with its own access point and arguments.
+    const setReviewState = (value: string) =>
+        utils.CreateScriptInvocation("set-document-property", {
+            propertyName: new ActionModScriptArgumentLiteral("ReviewState"),
+            type: new ActionModScriptArgumentLiteral("String"),
+            value: new ActionModScriptArgumentLiteral(value),
+        });
 
-// utils.CreateScriptInvocation is provided by the runtime; do NOT `new`
-// ActionModScriptInvocation directly (the constructor does not exist).
-const invocation = utils.CreateScriptInvocation("open-entity-detail", {
-    entityId: new ActionModScriptArgumentLiteral(/* placeholder — resolved at click time */ ""),
-});
+    const triggers = visualization.ActionTriggers;
+    triggers.Add(ActionTriggerAccessPointDisplay.ContextMenuItem, setReviewState("Reviewed"));
+    triggers.Add(ActionTriggerAccessPointDisplay.FloatingButton, setReviewState("Rejected"));
+}
 
-visualization.ActionTriggers.Add({
-    Trigger: "RightClick",           // or "Click", "MarkingChange"
-    Label: "Open detail view",       // menu-item text
-    Invocation: invocation,
-    // Optional: only show for markers matching a filter on the underlying data.
-});
+RegisterEntryPoint(add_review_triggers);
 ```
 
-### Trigger-type choice
+### Argument kinds
 
-- **Click** — fires on single-click of a visual item (marker, bar, wedge). Best for lightweight actions (open a detail view, drill into rows).
-- **RightClick** — appears in the visualisation's right-click menu with a named label. Best for actions that need discoverability without hijacking the primary click gesture.
-- **MarkingChange** — fires whenever the marking updates. Best for reactive workflows (recompute a supporting table, refresh a preview).
+- **`ActionModScriptArgumentLiteral`** — a fixed value: number, string, boolean or date.
+- **`ActionModScriptArgumentNode`** — a document node: a data table, a visualization, a page.
+- **`ActionModScriptArgumentExpression(table, expression)`** — an expression on a table.
+- **`ActionModScriptArgumentDataView(table, expression, selections)`** — rows of a table, limited by markings or
+  filterings; use it when the script works on the rows the user marked.
 
-### Argument-shape choice
+### Running it again
 
-- **`ActionModScriptArgumentLiteral`** — scalar (number / string / boolean / datetime); use when the value is fixed at trigger-registration time.
-- **`ActionModScriptArgumentExpression`** — evaluated against the row the user acted on; use when the value comes from a column of the clicked row.
-- **`ActionModScriptArgumentDataView`** — the whole DataView (rows + columns + marking + filtering state) passed to the script; use when the script needs the full context (e.g., all marked rows, not just the clicked one).
-- **`ActionModScriptArgumentNode`** — reference to a document node (visualisation, page, marking) resolved by identity; use for cross-visualisation coordination.
-
-### Idempotency for setup scripts
-
-Triggers should be added only once — re-running the recommendation must not stack duplicate menu entries. Probe the `ActionTriggers` collection first (by Label) before Add.
+`ActionTriggers.Add` always adds, so a rerun of the setup script would add a second copy of each trigger. Remove the
+mod's own triggers of that script first: each trigger's `ActionModScript` (null for other kinds of trigger) gives its
+`ScriptId`.
 
 ```typescript
-function ensureActionTrigger(viz, label: string, factory: () => any) {
-    for (const t of viz.ActionTriggers) {
-        if (t.Label === label) return t;  // already registered
-    }
-    return viz.ActionTriggers.Add(factory());
+function removeTriggersOf(visualization: Spotfire.Dxp.Application.Visual, scriptId: string): void {
+    const doomed = Array.from(visualization.ActionTriggers).filter(
+        (t) => t.ActionModScript != null && t.ActionModScript.ScriptId === scriptId,
+    );
+    // Collected first: removing while enumerating the live collection is unsafe.
+    for (const trigger of doomed) visualization.ActionTriggers.Remove(trigger);
 }
 ```
+
+`ScriptId` is the script's id in `mod-manifest.json`, and the trigger's `DisplayName` is the script's `name` there
+(checked in Spotfire 15.3).

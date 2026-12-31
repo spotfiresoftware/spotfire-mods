@@ -10,17 +10,12 @@ version: "1.0.0"
 const { ScatterPlot } = Spotfire.Dxp.Application.Visuals;
 
 import { searchLibraryForDataFunction, addPersistentDataFunction } from "../../utils/datafunction";
+import { addOrFindPage, clearPageVisuals } from "../../utils/page";
+import { getImportContext } from "../../utils/services";
 
-function add_distribution_chart({
-    document, application, sourceTable, valueColumns,
-}: AddDistributionChartParameters) {
-    const importContext = document.Context.GetService(Spotfire.Dxp.Data.Import.ImportContext);
-
-    const definition = searchLibraryForDataFunction(
-        importContext,
-        "Distribution Stats",
-        "Pump Health Agent", // display name from SFD <Description>, not the agent id
-    );
+function add_distribution_chart({ document, sourceTable, valueColumns }: AddDistributionChartParameters) {
+    const definition = searchLibraryForDataFunction(getImportContext(document), "Distribution Stats");
+    if ("error" in definition) return definition;
 
     // Attach the data function to the document, bind inputs, configure each output
     // table, and execute synchronously. Returns one DataTable per output parameter.
@@ -30,11 +25,16 @@ function add_distribution_chart({
         inputs: {
             columns: [{ paramName: "in_values", table: sourceTable, columns: valueColumns }],
         },
+        replaceExisting: true, // the inputs come from this run's arguments
     });
 
-    // Show the output in a scatter plot on the active page.
-    const scatter = document.ActivePageReference!.Visuals.AddNew(ScatterPlot);
+    // Show the output on the mod's own page, rebuilt on every run.
+    const page = addOrFindPage(document, "Distribution stats");
+    clearPageVisuals(page);
+    const scatter = page.Visuals.AddNew(ScatterPlot);
+    scatter.Title = "Distribution stats";
     scatter.Data.DataTableReference = outputs["out_stats"];
+    scatter.Data.MarkingReference = document.Data.Markings.DefaultMarkingReference;
     scatter.AutoConfigure();
 }
 

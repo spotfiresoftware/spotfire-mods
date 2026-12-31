@@ -13,33 +13,31 @@ version: "1.0.0"
 ```
 src/
 ├── scripts/          # Entry-point files ONLY — lean orchestrators
-│   ├── my_insight.ts
-│   └── my_action.ts
+│   ├── tools/            # Read-only scripts
+│   │   └── sales-summary.ts
+│   └── actions/          # Action scripts
+│       └── add-sales-page.ts
 └── utils/            # Reusable helpers imported by scripts
-    ├── dataflow.ts       # DataFlow building, DataRowReader parsing, idempotent calculated columns
-    ├── llm.ts            # LLM chat completion, structured response parsing
-    ├── library.ts        # Library search, data function execution
-    ├── schema.ts         # Zod schemas, JSON schema conversion
-    ├── visualContext.ts  # Visualization context extraction
-    ├── insights.ts       # ActionModInsight construction helpers
-    ├── thumbnail.ts      # SVG resource loading
-    ├── page.ts           # Idempotent page lookup/creation (action scripts only)
-    ├── relations.ts      # Idempotent Relations.Add wrapper (action scripts only)
-    └── <domain>.ts       # Domain-specific analysis classes
+    ├── dataflow.ts       # DataFlow building, DataRowReader parsing, calculated columns
+    ├── tables.ts         # Table and column lookups, tables the mod builds
+    ├── datafunction.ts   # Library search, data function execution
+    ├── page.ts           # Page lookup and rebuild (action scripts only)
+    ├── relations.ts      # Relations that are safe to add again (action scripts only)
+    └── <domain>.ts       # The mod's own computations, shared by its scripts
 ```
 
 ### When to extract to a utility
 
 - Pattern used by more than one script
 - Helper function exceeds ~20 lines and isn't unique to one script's business logic
-- General concern: data reading, LLM interaction, library search, schema validation, visualization context, insight construction
+- General concern: data reading, table and column lookups, library search, the checks of a script's inputs
 
 ### Import pattern
 
 ```typescript
-// In src/scripts/my_insight.ts
-import { extractVisualConfig } from "../../utils/visualContext";
-import { resolveColumns, chatCompletion } from "../../utils/llm";
-import { buildAndExecuteFlow, readDataFromReader } from "../../utils/dataflow";
-import { createInsight, buildArgumentList } from "../../utils/insights";
+// In src/scripts/tools/sales-summary.ts
+import { buildAndExecuteFlow } from "../../utils/dataflow";
+import { getImportContext } from "../../utils/services";
+import { availableNames, tryGetColumnByName } from "../../utils/tables";
+import { buildSalesFlow, checkSalesColumns } from "../../utils/sales";
 ```

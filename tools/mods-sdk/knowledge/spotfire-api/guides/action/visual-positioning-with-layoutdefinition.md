@@ -11,12 +11,15 @@ Use `Page.ApplyLayout()` with a `LayoutDefinition` builder **whenever the page h
 > **Pass `.Visual!` (with the `!` non-null assertion), not `.Visual`.** The typed visualization wrapper (`BarChart`, `ScatterPlot`, `TablePlot`, …) declares `Visual` as `Visual | null` in `api.d.ts`, so `strictNullChecks` (on by default in scaffolder-generated `tsconfig.json`) rejects `layout.Add(bar.Visual)` with `Argument of type 'Visual | null' is not assignable to parameter of type 'Visual'`. The `null` branch is unreachable on the line immediately after `Visuals.AddNew(...)` — the call populates `.Visual` synchronously — so the assertion is safe rather than a deferred-failure risk. Use a runtime null guard only when you have stored the wrapper across an asynchronous boundary, which the action-script pattern does not do. Do **not** reach for `as any` — that suppresses the unrelated brand-field check elsewhere on the wrapper and defeats the type system.
 
 ```typescript
+import { addOrFindPage, clearPageVisuals } from "../../utils/page";
 const { BarChart, ScatterPlot, TablePlot } = Spotfire.Dxp.Application.Visuals;
 const { LayoutDefinition } = Spotfire.Dxp.Application.Layout;
 
-const page = document.Pages.AddNew();
-page.Title = "Dashboard";
+const page = addOrFindPage(document, "Dashboard");  // the mod's own page (utils/page.ts)
+clearPageVisuals(page);
 
+// Configure each one as the spotfire-pages-and-charts skill says:
+// title, table, marking, then AutoConfigure() and axes.
 const bar = page.Visuals.AddNew(BarChart);
 const scatter = page.Visuals.AddNew(ScatterPlot);
 const table = page.Visuals.AddNew(TablePlot);

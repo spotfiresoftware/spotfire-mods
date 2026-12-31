@@ -9,9 +9,11 @@ version: "1.0.0"
 When working with multiple data sources simultaneously, dispose in reverse order of creation:
 
 ```typescript
-const conn1 = df1.Connect(context.ImportContext, DataSourcePromptMode.None);
+import { getImportContext } from "../../utils/services";
+
+const conn1 = df1.Connect(getImportContext(document), DataSourcePromptMode.None);
 const reader1 = conn1.ExecuteQuery2();
-const conn2 = df2.Connect(context.ImportContext, DataSourcePromptMode.None);
+const conn2 = df2.Connect(getImportContext(document), DataSourcePromptMode.None);
 const reader2 = conn2.ExecuteQuery2();
 
 try {

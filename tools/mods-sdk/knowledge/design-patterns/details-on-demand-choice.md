@@ -73,9 +73,9 @@ detail rows arrive per-selection.
 
 ## API touch-points
 
-- User-created details visualisation — single-table rule and marking wiring → [snippets/action.md § TablePlot details tables — single-table rule](../spotfire-api/guides/action/tableplot-details-tables--single-table-rule.md)
-- Marking-consumption pattern (source-viz → details-viz) → [snippets/action.md § Coordinating Markings Across Visualizations](../spotfire-api/guides/action/coordinating-markings-across-visualizations.md)
-- On-demand DataTables — what a script can and cannot do → [snippets/dataflow.md § On-Demand Data Table Configuration](../spotfire-api/guides/dataflow/on-demand-data-table-configuration.md)
+- User-created details visualisation — single-table rule and marking wiring → [TablePlot details tables — single-table rule](../spotfire-api/guides/action/tableplot-details-tables--single-table-rule.md)
+- Marking-consumption pattern (source-viz → details-viz) → [Coordinating Markings Across Visualizations](../spotfire-api/guides/action/coordinating-markings-across-visualizations.md)
+- On-demand DataTables — what a script can and cannot do → [On-Demand Data Table Configuration](../spotfire-api/guides/dataflow/on-demand-data-table-configuration.md)
 - Detail visualisations often re-use a shared DataFlow with their source → governed by [`read-only-analysis.md`](read-only-analysis.md)
 - Basic `TablePlot` detail table (row-grid drill-down) → governed by [`detail-table.md`](detail-table.md)
 - Multiple linked visualisations across the drill flow → governed by [`marking-dashboard.md`](marking-dashboard.md)

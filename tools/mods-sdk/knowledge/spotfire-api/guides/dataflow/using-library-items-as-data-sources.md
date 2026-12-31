@@ -9,6 +9,8 @@ version: "1.0.0"
 Use SBDF data files or information links from the library as data sources.
 
 ```typescript
+import { getImportContext } from "../../utils/services";
+
 const { SbdfLibraryDataSource, InformationLinkDataSource } = Spotfire.Dxp.Data.Import;
 const { LibraryItemType } = Spotfire.Dxp.Framework.Library;
 
@@ -24,7 +26,7 @@ if (item.ItemType === LibraryItemType.SbdfDataFile) {
 
 if (dataSource != null) {
     result += `  - Columns:\n`;
-    for (const column of getDataSourceColumns(dataSource, context.ImportContext)) {
+    for (const column of getDataSourceColumns(dataSource, getImportContext(document))) {
         result += `    - ${column.Name} (${column.DataType.Name})\n`;
     }
 }

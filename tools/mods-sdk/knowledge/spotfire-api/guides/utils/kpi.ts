@@ -28,7 +28,7 @@ export interface KpiTile {
     expression: string;
     /**
      * Optional flat tile color, applied via `viz.ColorAxis.DefaultColor`.
-     * Use when there is no color-by column and the card's `CustomIcon` SVG
+     * Use when there is no color-by column and the tile's `CustomIcon` SVG
      * thumbnail uses a coordinated palette (the thumbnail and the
      * visualization the action script places must be visually coherent).
      */
@@ -108,7 +108,7 @@ function hasTopLevelComma(expression: string): boolean {
  *    at most ONE tile — never the others — while a sibling chart wired the
  *    same way narrows correctly. The helper applies `table` only to inner
  *    `content.Visualization`; apply markings, filterings and where clauses
- *    the same way, per tile (lint W041):
+ *    the same way, per tile:
  *
  *        for (const tile of kpi.KpiCollection) {
  *            ensureFilteringMarking(tile.Visualization, marking);
@@ -116,9 +116,10 @@ function hasTopLevelComma(expression: string): boolean {
  *                LimitingMarkingsEmptyBehavior.ShowAll;
  *        }
  *
- *  - **No `AutoConfigure()` call.** `kpi.AutoConfigure()` does not seed any
- *    tiles; the helper seeds them explicitly from `tiles[]`, so callers
- *    can't reach for the no-op shortcut.
+ *  - **No `AutoConfigure()` call.** `kpi.AutoConfigure()` adds one tile
+ *    with a measure Spotfire picks (checked in Spotfire), not the measures
+ *    the design asks for; the helper adds the tiles explicitly from
+ *    `tiles[]`.
  *  - **One tile per metric.** `tiles: KpiTile[]` (one Y expression per
  *    `KpiTile`) makes the per-tile-Y-scale shape the only shape — there is
  *    no comma-joined multi-measure Y slot to misuse.

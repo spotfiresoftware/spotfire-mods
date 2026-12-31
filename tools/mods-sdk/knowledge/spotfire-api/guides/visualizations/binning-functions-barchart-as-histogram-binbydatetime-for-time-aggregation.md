@@ -19,17 +19,19 @@ A histogram in Spotfire is a `BarChart` whose categorical X axis is a binned exp
 **DateTime binning levels:** `"Year"`, `"Year.Quarter"`, `"Year.Month"`, `"Year.Month.Day"`, `"Year.Week.Day"`, `"Hour"`, `"Minute"`.
 
 ```typescript
-import { categoricalAxis } from "../../utils/axes";
+import { categoricalAxis, columnRef } from "../../utils/axes";
 const { BarChart } = Spotfire.Dxp.Application.Visuals;
 
 const bar = page.Visuals.AddNew(BarChart);
+bar.Title = "Orders per month";
 bar.Data.DataTableReference = sourceTable;
+bar.Data.MarkingReference = document.Data.Markings.DefaultMarkingReference;
 bar.AutoConfigure();
 
 // Histogram: binned categorical X + Count() Y. The binned expression IS already
 // categorical — feed it through categoricalAxis so the `<...>` wrapping is applied
 // consistently (see action.md § "Categorical vs continuous axes").
-bar.XAxis.Expression = `<BinByEvenDistribution([${numericColumn}], 10)>`;
+bar.XAxis.Expression = `<BinByEvenDistribution(${columnRef(numericColumn)}, 10)>`;
 bar.YAxis.Expression = "Count()";
 bar.BarWidth = 1.0;  // remove gaps → true histogram appearance
 

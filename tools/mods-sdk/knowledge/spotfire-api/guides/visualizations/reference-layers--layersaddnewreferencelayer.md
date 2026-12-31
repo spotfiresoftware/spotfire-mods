@@ -13,14 +13,15 @@ When a chart needs to highlight a rolling window (recent N days, in-spec band, c
 > A `ReferenceLayer` is a container of optional sub-renderers — `Band`, `Line`, `Box`, `Marker`, `Label`. **Every sub-renderer is disabled by default**; opt in via `.Enabled = true` (or, for the band specifically, `Band.FillEnabled = true`). Adding the layer alone renders nothing.
 
 ```typescript
+import { columnRef } from "../../utils/axes";
 const { ReferenceElements } = Spotfire.Dxp.Application.Visuals;
 
 const refLayer = lineChart.Layers.AddNewReferenceLayer();
 refLayer.ValueAxis = ReferenceElements.ValueAxis.X;                       // vertical band, not horizontal
 refLayer.ValueColumn.Expression =
-    `DateAdd("dd", -90, Max([${timeColumn}])) as [From]`;                  // band start
+    `DateAdd("dd", -90, Max(${columnRef(timeColumn)})) as [From]`;                  // band start
 refLayer.SecondaryValueColumn.Expression =
-    `Max([${timeColumn}]) as [To]`;                                        // band end
+    `Max(${columnRef(timeColumn)}) as [To]`;                                        // band end
 refLayer.Band.FillEnabled = true;
 refLayer.IsBackground = true;                                              // render behind the data layer
 refLayer.Transparency = 0.85;                                              // subtle backdrop, not a foreground patch
@@ -45,13 +46,14 @@ refLine.IsBackground = true;
 This is the case `FittingModels.AddHorizontalLine` cannot serve (see [Fitting Models § Reference elements: line vs layer](fitting-models-reference-lines-curves-and-cross-table-overlays.md#reference-elements-line-vs-layer)). A reference layer inherits the parent visualization's category, colour and trellis axes, and `ReferenceValueEvaluationModes` selects which of them it groups by — `Category` evaluates the expression **once per categorical X/Y value**, which is exactly "each bar gets its own reference":
 
 ```typescript
+import { columnRef } from "../../utils/axes";
 const { ReferenceValueEvaluationModes } = Spotfire.Dxp.Application.Visuals.ReferenceElements;
 
 // A reference layer rather than a fitting model: with `Category` evaluation it
 // takes the parent's category axis, so the reference is each entity's own
 // threshold rather than one number for the whole population.
 const reference = ranking.Layers.AddNewReferenceLayer();
-reference.Expression = `Avg([${thresholdColumn}])`;        // per-entity column on the bound table
+reference.Expression = `Avg(${columnRef(thresholdColumn)})`;        // per-entity column on the bound table
 reference.EvaluationModes = perEntity
     ? ReferenceValueEvaluationModes.Category
     : ReferenceValueEvaluationModes.None;                  // None = one value over all data (the scalar case)

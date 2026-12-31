@@ -5,7 +5,7 @@ Rules and worked code for building with the Action Mods API: how to configure ea
 ## How to use them
 
 - **Before writing code,** find the topic below and read the guides about what you build. Each guide is short and covers one decision.
-- **Helpers.** Many guides call helper functions such as `ensureMarking`, `addOrFindPage` or `categoricalAxis`. Their code is in [`utils/`](utils/). To use one, copy the file to `src/utils/<name>.ts` (it compiles in this project, together with the helper files it imports) and import it from `../../utils/<name>` in a script under `src/scripts/actions/` or `src/scripts/tools/`. Imports of other helpers (`llm`, `library`, `insights`, `executeMultiInputDataFunction`, `wellOutlier`) come from the toolkit's own projects and are not available.
+- **Helpers.** Many guides call helper functions such as `ensureMarking`, `addOrFindPage` or `categoricalAxis`. Their code is in [`utils/`](utils/). To use one, copy the file to `src/utils/<name>.ts` (it compiles in this project, together with the helper files it imports) and import it from `../../utils/<name>` in a script under `src/scripts/actions/` or `src/scripts/tools/`. Imports of other helpers (`llm`, `library`, `insights`, `executeMultiInputDataFunction`) come from the toolkit's own projects and are not available.
 - **Whole features,** such as a dashboard with drill-down, a parameter the user edits, or a reset button: start with the [design patterns](../../design-patterns/README.md), which link back to the guides.
 
 ## Reading the guides
@@ -123,11 +123,9 @@ Coding patterns: .NET collections, reading rows, resources, errors, type convers
 - [Error Handling Pattern](general-patterns/error-handling-pattern.md)
 - [Error messages name the role](general-patterns/error-messages-name-the-role.md)
 - [Getting Services](general-patterns/getting-services.md)
-- [Progress Reporting](general-patterns/progress-reporting.md)
 - [Reading Data from DataRowReader](general-patterns/reading-data-from-datarowreader.md)
 - [Resource Management Pattern](general-patterns/resource-management-pattern.md)
 - [Stream Reading](general-patterns/stream-reading.md)
-- [Visual Context Structure](general-patterns/visual-context-structure.md)
 - [Working with .NET Collections](general-patterns/working-with-net-collections.md)
 
 ### general
@@ -198,3 +196,5 @@ Build these only when the user explicitly asks for an insight agent. An insight 
 - [Complete Dynamic Resolution Pattern](insight-agents/dynamic-resolution/complete-dynamic-resolution-pattern.md)
 - [Cross-table roles](insight-agents/dynamic-resolution/cross-table-roles.md)
 - [Passing Resolved Columns to Action Scripts](insight-agents/dynamic-resolution/passing-resolved-columns-to-action-scripts.md)
+- [Visual Context Structure](general-patterns/visual-context-structure.md)
+- [Progress Reporting](general-patterns/progress-reporting.md)

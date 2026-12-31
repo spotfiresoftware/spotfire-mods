@@ -11,8 +11,8 @@ version: "1.0.0"
 - **Pass column names as scalar string inputs** — `in_time_column`, `in_value_column`, etc.; see [Column names as parameters](#column-names-as-parameters). The Python function reads `df[in_time_column]`, never `df["DateColumn"]`.
 - **Multi-input as the read-only script's join surface** — the DataFlow API has no `JoinTransformation` / `UnionTransformation`, so a read-only script combines two tables by writing the join/union inside the Python data function and passing both tables via the `tables` array. (In the action script, `DataTable.AddColumns()` / `DataTable.AddRows()` are also available — see [dataflow.md § Joins and Unions Note](../dataflow/joins-and-unions-note.md).)
 - **Resource cleanup** — for the transient path always call the returned `dispose()` in a `finally` block. The persistent path manages reader lifecycle internally; `ExecuteSynchronously()` returns when the output table is fully written.
-- **Idempotency for persistent data functions** — `addPersistentDataFunction` reuses an existing output table by name. Pass `replaceExisting: true` only when inputs have actually changed and the function must be rebuilt.
-- **Error handling** — check that the library item exists before loading the `DataFunctionDefinition` (the `searchLibraryForDataFunction` utility throws if not found).
+- **Running again** — `addPersistentDataFunction` returns the existing output tables unchanged when they are all there. Pass `replaceExisting: true` when the inputs come from the script's arguments: it adds the data function again and writes into the existing output tables, so the charts on them stay bound.
+- **Error handling** — `searchLibraryForDataFunction` returns `{ error }` when the library has no such data function; return it to the caller.
 - **Input validation** — verify input parameter names match the data function definition.
 - **Built-in functions** — use `BuiltInDataFunction` constants when available; they still go through `executeMultiInputDataFunction` (pass the constant as the `definition` argument).
 - **Output handling** — for the transient path, use `TryGetOutput()` for optional outputs.

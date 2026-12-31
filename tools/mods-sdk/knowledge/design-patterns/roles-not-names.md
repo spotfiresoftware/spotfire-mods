@@ -42,7 +42,7 @@ export function resolveColumn(
 // e.g. resolveColumn(table, dateColumn, "date", [DataType.Date, DataType.DateTime])
 ```
 
-In an expression, use the resolved name with `]` escaped: `` `[${column.Name.replace(/]/g, "]]")}]` ``, or
+In an expression, use the resolved name escaped: `columnRef(name)` from `utils/axes.ts`, or
 `column.NameEscapedForExpression` when you have the `DataColumn`
 ([escaping identifiers](../spotfire-api/guides/general-patterns/building-expressions-always-escape-identifiers.md)).
 

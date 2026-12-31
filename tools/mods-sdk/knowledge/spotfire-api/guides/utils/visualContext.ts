@@ -24,7 +24,7 @@ export interface VisualConfig {
  * document nodes and the API classes are type tokens with no prototype, so
  * `visual instanceof BarChart` throws `TypeError: Function has non-object
  * prototype 'undefined' in instanceof check` (lint E016). See
- * `snippets/general/document-nodes-are-wrappers.md`.
+ * `general/document-nodes-are-wrappers.md`.
  */
 export function extractVisualConfig(visual: Spotfire.Dxp.Application.Visual): VisualConfig | null {
     switch (visual.TypeId) {
@@ -232,7 +232,7 @@ export function getVisualDataTable(
  * script's own reference is not a reliable test and can admit visualizations
  * built over other tables — which then receive expressions naming columns they
  * do not have. The failure is silent (no throw), which is what makes the
- * reference-compare idiom dangerous; lint W034 flags it.
+ * reference-compare idiom dangerous.
  *
  *     for (const visual of page.Visuals) {
  *         const viz = visual.As(Visualization);
@@ -249,9 +249,8 @@ export function isBoundToTable(
 }
 
 /**
- * Apply the per-visualization Title + Description that the insight agent
- * produced for THIS chart (one (title, description) pair per chart — distinct
- * from the insight card's own title/description).
+ * Apply the per-visualization Title + Description the script was given for
+ * THIS chart (one (title, description) pair per chart, passed as parameters).
  *
  * Sentinel-safe: empty strings (the runtime's "not supplied" default for
  * required `String` script parameters) are skipped, so an empty description
@@ -263,7 +262,7 @@ export function isBoundToTable(
  * ScatterPlot, PieChart, CombinationChart, TablePlot, KpiChart, CrossTablePlot,
  * SummaryTable, etc.). Not available on HtmlTextArea.
  *
- * See `snippets/action.md` § "Visualization Title and Description".
+ * See `action/autoconfigure-call-ordering-after-data-table-reference.md`.
  */
 export function applyVizContext(
     viz: Spotfire.Dxp.Application.Visuals.Visualization,

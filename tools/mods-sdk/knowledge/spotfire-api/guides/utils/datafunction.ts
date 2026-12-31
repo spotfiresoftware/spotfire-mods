@@ -13,40 +13,42 @@ const { DataTableDataSource } = Spotfire.Dxp.Data.Import;
 
 // ─── Data Function Search ───────────────────────────────────────────────────
 
+/** A service from the import context; a missing one is a bug in the script's setup, so it throws. */
+function requireService<T>(
+    importContext: Spotfire.Dxp.Data.Import.ImportContext,
+    type: TypeRefParam<T>,
+    name: string,
+): JsType<T> {
+    const service = importContext.GetService(type);
+    if (service == null) throw new Error(`The import context has no ${name}.`);
+    return service;
+}
+
 /**
- * Search the Spotfire library for a data function by title and agent name.
+ * Find a data function in the Spotfire library by its exact title, optionally
+ * only among items whose description contains `descriptionContains` (for
+ * example the name of the mod that ships it, when titles may repeat).
  *
- * `agentName` MUST be the agent **display name** (e.g. `"Pump Health Agent"`) —
- * the same string written into the SFD `<Description>`
- * as `"Used by <display name>."`. Passing the snake_case agent id
- * (e.g. `"pump_health_agent"`) will not match and the search will fall through
- * to the title-only fallback.
- *
- * Returns the first matching DataFunctionDefinition or throws.
+ * Returns `{ error }` when no data function matches: the library item is
+ * something the user or an administrator provides, so its absence is a result
+ * the caller reports, not a bug.
  */
 export function searchLibraryForDataFunction(
     importContext: Spotfire.Dxp.Data.Import.ImportContext,
     title: string,
-    agentName: string
-): Spotfire.Dxp.Data.DataFunctions.DataFunctionDefinition {
-    const libraryManager = importContext.GetService(LibraryManager)!;
-
-    const searchExpression =
-        `title:"${title}" AND description:"*${agentName}*" AND type::datafunction`;
-
-    const results = Array.from(libraryManager.Search(searchExpression));
-
+    descriptionContains?: string
+): Spotfire.Dxp.Data.DataFunctions.DataFunctionDefinition | { error: string } {
+    const libraryManager = requireService(importContext, LibraryManager, "LibraryManager");
+    const quoted = title.replace(/"/g, '\\"');
+    const description = descriptionContains == null
+        ? ""
+        : ` AND description:"*${descriptionContains.replace(/"/g, '\\"')}*"`;
+    const results = Array.from(
+        libraryManager.Search(`title:"${quoted}"${description} AND type::datafunction`)
+    );
     if (results.length === 0) {
-        // Fallback: search by title keyword only
-        const fallback = Array.from(
-            libraryManager.Search(`title:"*${title.split(" ")[0]}*" AND type::datafunction`)
-        );
-        if (fallback.length === 0) {
-            throw new Error(`Data function not found: "${title}" (agent: ${agentName})`);
-        }
-        return DataFunctionDefinition.Load(fallback[0], libraryManager);
+        return { error: `No data function titled "${title}" in the library${descriptionContains == null ? "" : ` with "${descriptionContains}" in its description`}.` };
     }
-
     return DataFunctionDefinition.Load(results[0], libraryManager);
 }
 
@@ -61,7 +63,7 @@ export function executeDataFunction(
     importContext: Spotfire.Dxp.Data.Import.ImportContext
 ): Spotfire.Dxp.Data.DataFunctions.DataFunctionInvocation {
     const invocation = invocationBuilder.Build();
-    const executorService = importContext.GetService(DataFunctionExecutorService)!;
+    const executorService = requireService(importContext, DataFunctionExecutorService, "DataFunctionExecutorService");
     executorService.Execute(invocation);
     return invocation;
 }
@@ -110,7 +112,7 @@ export function executeMultiInputDataFunction(
     }
 
     const invocation = builder.Build();
-    const executor = importContext.GetService(DataFunctionExecutorService)!;
+    const executor = requireService(importContext, DataFunctionExecutorService, "DataFunctionExecutorService");
     executor.Execute(invocation);
 
     return {
@@ -147,7 +149,7 @@ export function readInvocationOutput(
  * (a count, a `Set` of distinct ids, a min/max, a top-k, …) and you want to
  * stream the reader rather than materialize every row × every column into a
  * plain-JS array via `readInvocationOutput`. See
- * `snippets/datafunctions.md § When NOT to use readInvocationOutput` for the
+ * `datafunctions/reading-data-function-outputs.md` for the
  * sizing rule and the per-row streaming pattern.
  *
  * This helper only manages the reader lifecycle — it does not iterate rows or
@@ -169,7 +171,7 @@ export function withInvocationOutputReader<T>(
     }
 }
 
-// ─── Persistent Data Function (Live Preview / Recommendation phases) ────────
+// ─── Persistent Data Function (action scripts) ──────────────────────────────
 
 export interface PersistentInputArgs {
     /**
@@ -207,18 +209,22 @@ export interface AddPersistentDataFunctionOptions {
     /** Inputs to bind on the data function. */
     inputs: PersistentInputArgs;
     /**
-     * If true and a data function or any of the output tables already exist with these
-     * names, remove them first. If false (default), reuse the existing output tables when
-     * **all** of them are present and return them without re-creating the data function.
-     * Set to true when input bindings may have changed.
+     * If true, rebuild: remove a data function with this name, add it again with these
+     * inputs, and write its outputs into the existing output tables (`Outputs.SetReplaceDataOutput`),
+     * so charts on them stay bound. If false (default), return the existing output tables
+     * unchanged when **all** of them are present. Set to true when the inputs may have changed.
      */
     replaceExisting?: boolean;
 }
 
 /**
  * Attach a data function to the document so its outputs become refreshable DataTables.
- * Use this in Live Preview and Recommendation phases — never in the Insight phase, where
- * the document is read-only (use `executeMultiInputDataFunction` instead).
+ * For an action script; a read-only script uses `executeMultiInputDataFunction` instead.
+ *
+ * An output table that already exists is never removed: on a rebuild the data function
+ * writes into it, because removing a table and adding it again leaves the charts on it
+ * with no table. Checked in Spotfire 15.3: a rebuild keeps one data function and one
+ * output table, writes the new rows into it, and the charts on it stay bound.
  *
  * Returns a record keyed by output parameter name, where each value is the materialized
  * DataTable ready to be referenced from a visual.
@@ -261,16 +267,8 @@ export function addPersistentDataFunction(
     if (allExist && !replaceExisting) {
         return existing;
     }
-    if (replaceExisting) {
-        for (const df of Array.from(document.Data.DataFunctions)) {
-            if (df.Name === name) { document.Data.DataFunctions.Remove(df); }
-        }
-        for (const tableName of Object.values(outputTables)) {
-            const out = OutParam.create(Spotfire.Dxp.Data.DataTable);
-            if (document.Data.Tables.TryGetValue(tableName, out.out)) {
-                document.Data.Tables.Remove(out.value!);
-            }
-        }
+    for (const df of Array.from(document.Data.DataFunctions)) {
+        if (df.Name === name) { document.Data.DataFunctions.Remove(df); }
     }
 
     const dataFunction = document.Data.DataFunctions.AddNew(name, definition);
@@ -296,10 +294,15 @@ export function addPersistentDataFunction(
         dataFunction.Inputs.SetInput(findInputParam(definition, paramName), value ? "True" : "False");
     }
 
-    // Wire each table-typed output parameter to a new DataTable.
+    // Wire each table-typed output parameter into its table: the existing one, or a new one.
     for (const param of tableOutputParams) {
-        const tableName = outputTables[param.Name as unknown as string];
-        dataFunction.Outputs.SetTableOutput(param, new TableOutputBuilder(tableName));
+        const paramName = param.Name as unknown as string;
+        const current = existing[paramName];
+        if (current != null) {
+            dataFunction.Outputs.SetReplaceDataOutput(param, current);
+        } else {
+            dataFunction.Outputs.SetTableOutput(param, new TableOutputBuilder(outputTables[paramName]));
+        }
     }
 
     // Block until the output tables are materialized so callers can immediately reference them.

@@ -56,6 +56,6 @@ or if one group has a bimodal shape.
 
 ## API touch-points
 
-- Box plot creation (`Visuals.AddNew<BoxPlot>()` + per-box statistic configuration) → [snippets/action.md § Creating Visualizations](../spotfire-api/guides/action/creating-visualizations.md)
+- Box plot creation (`Visuals.AddNew<BoxPlot>()` + per-box statistic configuration) → [Creating Visualizations](../spotfire-api/guides/action/creating-visualizations.md)
 - Adding a violin overlay (kernel-density curve) — no dedicated snippet yet; add one when scripting a violin plot for the first time. Meanwhile the box-plot construction snippet covers the base case.
 - Number formatting on the Y axis → governed by [`visualization-number-formatting.md`](visualization-number-formatting.md)

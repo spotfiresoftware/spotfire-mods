@@ -2,14 +2,22 @@
  * @spec-id utilities.dataflow
  *
  * DataFlow building, DataRowReader parsing, and column inspection utilities.
+ *
+ * A table the mod derives from the user's table: build a `DataFlow` rooted at
+ * it (`createFlowFromTable`), add transformations (`addFilterRowsTransformation`,
+ * `addCalculatedColumnTransformation`, `addPivotTransformation`), and add or
+ * rebuild the table with `addOrReplaceTable` (`tables.ts`). Columns from
+ * another table are joined with `DataTable.AddColumns`
+ * (`ensureColumnsJoinedOntoTable`): the API has no join transformation for a
+ * `DataFlowBuilder`.
  */
 
-import { getColumnByName } from "./tables";
+import { availableNames, tryGetColumnByName } from "./tables";
 
 const { Dictionary, List } = System.Collections.Generic;
 const { AddColumnsSettings, DataFlowBuilder, DataSourcePromptMode, DataColumnSignature, DataType, JoinType } = Spotfire.Dxp.Data;
 const { DataTableDataSource } = Spotfire.Dxp.Data.Import;
-const { AddCalculatedColumnTransformation, PivotTransformation, ColumnAggregation } = Spotfire.Dxp.Data.Transformations;
+const { AddCalculatedColumnTransformation, FilterRowsTransformation, PivotTransformation, ColumnAggregation } = Spotfire.Dxp.Data.Transformations;
 
 /**
  * Read all rows from a DataRowReader into an array of plain objects.
@@ -182,41 +190,75 @@ export function createFlowFromTable(
 }
 
 /**
- * Add a calculated column to a DataTable via the in-transaction
- * `Columns.AddCalculatedColumn` API, guarded by a `TryGetValue` check so
- * repeated invocations are idempotent.
+ * Brings a calculated column on `table` to `expression`: adds it, updates its
+ * expression when it differs (a run with other arguments), or leaves it. So a
+ * rerun converges on the current arguments instead of keeping the first run's.
  *
- * Safe to call from action scripts (which run inside an ambient transaction).
- * For pipelines that build a DataTable from scratch via DataFlowBuilder, use
- * `addCalculatedColumnTransformation` instead.
+ * Returns what it did, or `{ error }` with Spotfire's reason when the expression
+ * is not valid, or when a column of that name exists and is not a calculated
+ * column (the user's own column: pick another name).
  *
- * Cross-table caveat: calculated-column expressions cannot reference other
- * tables with `[OtherTable].[col]` syntax — that is allowed only in axis
- * expressions. Also: never name the column the same as a column it references
- * (triggers "Circular reference found").
+ * An invalid expression makes `AddCalculatedColumn` throw ("Could not find
+ * column ...", "Invalid type for method call ...") **and leaves the column in
+ * the table**; reading `IsValid` afterwards never sees it. This removes it.
+ * (Checked in Spotfire 15.3.)
  *
- * Returns true when the column was added, false when it already existed.
+ * A calculated column refers only to its own table (`[OtherTable].[col]` is
+ * for axis expressions), and is never named like a column it refers to
+ * ("Circular reference found"). Escape the names you build into `expression`
+ * (`spotfire-expressions` skill).
  */
 export function addOrUpdateCalculatedColumn(
     table: Spotfire.Dxp.Data.DataTable,
     columnName: string,
     expression: string
-): boolean {
-    const out = OutParam.create(Spotfire.Dxp.Data.DataColumn);
-    if (table.Columns.TryGetValue(columnName, out.out)) {
-        return false;
+): "added" | "updated" | "unchanged" | { error: string } {
+    const invalid = (e: unknown) => ({
+        error: `The expression '${expression}' is not valid for '${columnName}': ${(e as Error).message}`
+    });
+    const existing = tryGetColumnByName(table, columnName);
+    if (existing) {
+        let calculated: Spotfire.Dxp.Data.CalculatedColumn;
+        try {
+            // Throws "The column is not a calculated column." for any other column.
+            calculated = existing.As(Spotfire.Dxp.Data.CalculatedColumn);
+        } catch {
+            return { error: `The table '${table.Name}' already has a column '${columnName}' that is not a calculated column.` };
+        }
+        const previous = calculated.Expression;
+        if (previous === expression) {
+            return "unchanged";
+        }
+        try {
+            calculated.Expression = expression;
+        } catch (e) {
+            calculated.Expression = previous;
+            return invalid(e);
+        }
+        return "updated";
     }
-    table.Columns.AddCalculatedColumn(columnName, expression);
-    return true;
+    try {
+        table.Columns.AddCalculatedColumn(columnName, expression);
+    } catch (e) {
+        if (table.Columns.Contains(columnName)) {
+            table.Columns.Remove(columnName);
+        }
+        return invalid(e);
+    }
+    return "added";
 }
 
 /**
- * Add a calculated column to a DataTable via `AddCalculatedColumnTransformation`.
- * Opens a new transaction — DO NOT call from inside an action script (will
- * throw "Attempt to create a transaction snapshot inside a transient
- * transaction"). Use `addOrUpdateCalculatedColumn` there instead.
+ * Adds a calculated column as a transformation of `table`
+ * (`AddCalculatedColumnTransformation`): the column's values are computed once
+ * and the step is listed under *Data > Source Information*, unlike
+ * `addOrUpdateCalculatedColumn`, whose column recalculates. Works in an action
+ * script, and `run_verification` verifies it (checked in Spotfire 15.3). Inside
+ * a transient transaction it throws "Attempt to create a transaction snapshot
+ * inside a transient transaction"; insight-agent previews ran in one.
  *
- * Intended for non-action-script callers building data pipelines.
+ * Not updated on a rerun: a transformation can't be changed, only added. Prefer
+ * `addOrUpdateCalculatedColumn` unless the values must not recalculate.
  *
  * Returns true when the column was added, false when it already existed.
  */
@@ -225,13 +267,19 @@ export function addCalculatedColumnTransformation(
     columnName: string,
     expression: string
 ): boolean {
-    const out = OutParam.create(Spotfire.Dxp.Data.DataColumn);
-    if (table.Columns.TryGetValue(columnName, out.out)) {
+    if (tryGetColumnByName(table, columnName)) {
         return false;
     }
-    const tx = new AddCalculatedColumnTransformation(columnName, expression);
-    table.AddTransformation(tx);
+    table.AddTransformation(new AddCalculatedColumnTransformation(columnName, expression));
     return true;
+}
+
+/**
+ * Keeps only the rows of a DataFlow for which `expression` is true, e.g.
+ * `[Year] = 2026` (`FilterRowsTransformation`). Escape the names you build in.
+ */
+export function addFilterRowsTransformation(dfb: Spotfire.Dxp.Data.DataFlowBuilder, expression: string): void {
+    dfb.AddTransformation(new FilterRowsTransformation(expression));
 }
 
 /**
@@ -254,7 +302,7 @@ export function addCalculatedColumnTransformation(
  *       transfer: [{ name: "Failed", type: DataType.Integer, aggregation: "Sum" }],
  *   });
  *
- * See snippets/dataflow.md § "Deriving Display Tables from an Existing DataTable".
+ * See `dataflow/deriving-display-tables-from-an-existing-datatable.md`.
  */
 export function addConstantColumn(
     dfb: Spotfire.Dxp.Data.DataFlowBuilder,
@@ -337,18 +385,18 @@ export interface PivotOptions {
  * Per-category aggregation (one output row per category value):
  *   addPivotTransformation(dfb, {
  *       identity: [{ name: "entity_id", type: DataType.String }],
- *       transfer: [{ name: "barrels", type: DataType.Real, aggregation: "Sum" }],
+ *       transfer: [{ name: "units", type: DataType.Real, aggregation: "Sum" }],
  *   });
  *
  * Cross-tab (categories spread into per-value columns — needs `%C` template):
  *   addPivotTransformation(dfb, {
  *       identity: [{ name: "month", type: DataType.Date }],
  *       category: [{ name: "entity_id", type: DataType.String }],
- *       transfer: [{ name: "barrels", type: DataType.Real, aggregation: "Sum" }],
+ *       transfer: [{ name: "units", type: DataType.Real, aggregation: "Sum" }],
  *       transferNamingExpression: "%T for %C",
  *   });
  *
- * See snippets/dataflow.md § "Deriving Display Tables from an Existing DataTable".
+ * See `dataflow/deriving-display-tables-from-an-existing-datatable.md`.
  */
 export function addPivotTransformation(
     dfb: Spotfire.Dxp.Data.DataFlowBuilder,
@@ -387,43 +435,9 @@ export function addPivotTransformation(
 }
 
 /**
- * Look up a supporting DataTable by deterministic name; build and import it on
- * first call, reuse it on subsequent calls (idempotent across repeated insight
- * clicks and shared across sibling cards from the same agent).
- *
- * `buildFlow` is called lazily — only when the table is absent — so an
- * expensive pipeline is not rebuilt on every reuse.
- *
- * Reserved for the Live Preview / Recommendation phase (mutates the document).
- * Never use `CreateUniqueName` for shared supporting tables — that defeats reuse.
- *
- * Do NOT pass a `buildFlow` that wraps a Python data function via
- * `executeMultiInputDataFunction(...)` + `readRowsAsSbdfFileDataSource(reader, dataManager)`.
- * That composition severs data lineage to the data function — the resulting
- * supporting table is a one-shot SBDF import with no link back to the source
- * columns, so the user cannot inspect or refresh it. For data-function outputs
- * in action scripts use `addPersistentDataFunction` instead — see
- * `snippets/datafunctions.md` § Sharing inputs between Insight and Action phases.
- *
- * See snippets/dataflow.md § "Reusing the Insight Phase DataFlow in the Action Script".
- */
-export function getOrCreateSupportingTable(
-    document: Spotfire.Dxp.Application.Document,
-    tableName: string,
-    buildFlow: () => Spotfire.Dxp.Data.DataFlow
-): Spotfire.Dxp.Data.DataTable {
-    const out = OutParam.create(Spotfire.Dxp.Data.DataTable);
-    if (document.Data.Tables.TryGetValue(tableName, out.out)) {
-        return out.value!;
-    }
-    const dataFlow = buildFlow();
-    return document.Data.Tables.Add(tableName, dataFlow);
-}
-
-/**
  * Join a subset of columns from `rightTable` onto `destinationTable` via
  * `DataTable.AddColumns` with a `LeftOuterJoin`. Idempotent — bails out if any
- * column from `keepColumns` is already present on the destination.
+ * Columns already on the destination are not joined again.
  *
  * - `joinKey` maps `destinationKeyColumn` on the destination to
  *   `rightKeyColumn` on the right-hand table.
@@ -433,8 +447,9 @@ export function getOrCreateSupportingTable(
  *   internal scratch columns — except the right-hand join key, which is
  *   never ignored (gotcha 6 below).
  *
- * Returns `true` when the join was newly added, `false` when an earlier
- * invocation had already added it.
+ * Returns `{ added }`, the columns it joined (none when an earlier run joined
+ * them all), or `{ error }` when a key column isn't there: a key the user named
+ * (a parameter) is their mistake to fix, not a bug.
  *
  * Pre-condition: caller already registered a `Relation` between the two tables
  * via {@link ensureRelation} (so cross-table marking propagates) — this helper
@@ -464,78 +479,69 @@ export function getOrCreateSupportingTable(
  *    destination's key; ignoring it instead empties the destination table (no
  *    columns, no rows, no error). Verified in Spotfire 74.0.
  *
- * `LeftOuterJoin` is hard-coded because the recommendation phase almost always
+ * `LeftOuterJoin` is hard-coded because a mod almost always
  * wants entities without a matching right-hand row preserved with null values
  * — silently dropping them via `InnerJoin` changes what the user sees and
  * breaks the contract that source-bound visualizations show every entity. When
  * `InnerJoin` is the deliberate design, call `AddColumns` directly at the call
- * site and record the choice under Assumptions in BRD.md per
- * `design-patterns/join-flags-on-source.md`.
+ * site and record the choice in the design.
  *
- * See `dataflow/joins-and-unions-note.md` § "Worked example: join a per-entity metrics table
- * onto its source" for the prose context, the downstream-cascade enumeration
- * (CSV-of-IDs script parameters and calc-column kludges become obsolete
- * together), and `design-patterns/join-flags-on-source.md` for when to
- * apply this pattern.
+ * See `dataflow/joins-and-unions-note.md` for the worked example and
+ * `design-patterns/join-flags-on-source.md` for when to apply this pattern.
  */
 export function ensureColumnsJoinedOntoTable(
     destinationTable: Spotfire.Dxp.Data.DataTable,
     rightTable: Spotfire.Dxp.Data.DataTable,
     joinKey: { destinationKeyColumn: string; rightKeyColumn: string },
     keepColumns: readonly string[]
-): boolean {
-    // Idempotency probe — any keep-column on the destination means the join
-    // was already added on a prior invocation.
-    const probe = OutParam.create(Spotfire.Dxp.Data.DataColumn);
-    for (const name of keepColumns) {
-        if (destinationTable.Columns.TryGetValue(name, probe.out)) return false;
+): { added: string[] } | { error: string } {
+    const destinationKey = tryGetColumnByName(destinationTable, joinKey.destinationKeyColumn);
+    const rightKey = tryGetColumnByName(rightTable, joinKey.rightKeyColumn);
+    if (!destinationKey || !rightKey) {
+        const [table, column] = destinationKey ? [rightTable, joinKey.rightKeyColumn] : [destinationTable, joinKey.destinationKeyColumn];
+        return { error: `The table '${table.Name}' has no column '${column}'. Its columns: ${availableNames(table.Columns)}.` };
+    }
+    const absent = keepColumns.filter((name) => !tryGetColumnByName(rightTable, name));
+    if (absent.length > 0) {
+        return { error: `The table '${rightTable.Name}' has no column '${absent.join("', '")}'. Its columns: ${availableNames(rightTable.Columns)}.` };
+    }
+    // Join only what an earlier run didn't: a run with more columns adds the new ones.
+    const missing = keepColumns.filter((name) => !tryGetColumnByName(destinationTable, name));
+    if (missing.length === 0) {
+        return { added: [] };
     }
     const map = new Dictionary(DataColumnSignature, DataColumnSignature);
-    map.Add(
-        new DataColumnSignature(getColumnByName(destinationTable, joinKey.destinationKeyColumn)),
-        new DataColumnSignature(getColumnByName(rightTable, joinKey.rightKeyColumn))
-    );
+    map.Add(new DataColumnSignature(destinationKey), new DataColumnSignature(rightKey));
     // Ignore every right-hand column outside the keep-set so the destination
     // does not balloon. The right-hand join key stays out of the ignored list:
     // Spotfire merges it with the destination's key, and ignoring it empties
     // the destination table.
-    const keep = new Set<string>([joinKey.rightKeyColumn, ...keepColumns]);
+    const keep = new Set<string>([joinKey.rightKeyColumn, ...missing]);
     const ignored = new List(DataColumnSignature);
     for (const col of rightTable.Columns) {
         if (!keep.has(String(col.Name))) ignored.Add(new DataColumnSignature(col));
     }
     const settings = new AddColumnsSettings(map, JoinType.LeftOuterJoin, ignored);
     destinationTable.AddColumns(new DataTableDataSource(rightTable), settings);
-    return true;
+    return { added: missing };
 }
 
 /**
  * Stream the rows from a `DataRowReader` into an SBDF-backed in-memory
- * `DataSource` via `DataManager.CreateDataWriter(SbdfDataWriter)`. Used by the
- * Insight phase to feed data-function output (or any other reader-shaped
- * source) into a new `DataFlowBuilder` when the document cannot be mutated.
+ * `DataSource` via `DataManager.CreateDataWriter(SbdfDataWriter)`: typed
+ * columns, without materializing the rows in JavaScript. Use it to feed a
+ * data function's output (or any other reader) into a `DataFlowBuilder` in a
+ * read-only script, which cannot add a table.
  *
- * Streams directly from the reader to a `MemoryStream` — does not materialize
- * the rows in JavaScript memory. The SBDF format preserves column data types,
- * so downstream axis expressions like `Sum([gap_pct])` work as expected.
+ * **Single-use.** `SbdfFileDataSource` closes its stream after the `DataFlow`
+ * that reads it; a second `DataFlowBuilder` on the same source raises
+ * "Cannot access a closed Stream". For several flows use
+ * {@link readReaderAsSbdfStream}.
  *
- * **Single-use.** The returned `DataSource` can drive exactly one `DataFlow`.
- * `SbdfFileDataSource` takes ownership of the underlying stream and closes it
- * after the consuming `DataFlow` finishes; building a second `DataFlowBuilder`
- * against the same `DataSource` raises `Cannot access a closed Stream`. When
- * one data-function execution must feed multiple sequential `DataFlow`s (e.g.
- * one pass-through flow for typed rows + one transformed flow for headline
- * aggregates that the SVG thumbnail consumes), use {@link readReaderAsSbdfStream}
- * instead.
- *
- * Insight phase only. Do NOT use in Live Preview / Recommendation phases —
- * there, attach the data function persistently via `addPersistentDataFunction`
- * so the output remains a refreshable, lineage-preserving DataTable. This rule
- * also applies transitively: do not hide a `readRowsAsSbdfFileDataSource(...)`
- * call inside a `buildXxxDataFlow()` helper that an action script then passes
- * to `getOrCreateSupportingTable` — the resulting supporting table would be a
- * one-shot SBDF import with no lineage back to the data function, so the user
- * cannot inspect or refresh it from *Data > Data Functions*.
+ * Not for the mod's own tables: a table added from this source is a one-shot
+ * import with no link to the data function, so the user can't inspect or
+ * refresh it. In an action script, attach the data function persistently
+ * (`addPersistentDataFunction`, `datafunctions/persistent-data-function--single-output.md`).
  */
 export function readRowsAsSbdfFileDataSource(
     dataRowReader: Spotfire.Dxp.Data.DataRowReader,
@@ -564,14 +570,8 @@ export function readRowsAsSbdfFileDataSource(
  * `MemoryStream`.
  *
  * Use this (rather than {@link readRowsAsSbdfFileDataSource}) whenever one
- * data-function execution needs to feed two or more `DataFlow`s — most
- * commonly when the Insight phase reads typed rows AND applies a shared
- * transformation helper for cross-phase parity (the same helper the
- * Recommendation phase calls against the persisted data-function output table
- * via `addPersistentDataFunction`). See `snippets/dataflow.md` § "Handling
- * Data Function Output by Phase" for the canonical cross-phase pattern.
- *
- * Insight phase only — same lineage / refreshability constraints as
+ * reader must feed two or more `DataFlow`s, such as typed rows and an
+ * aggregate from the same data-function run. Same limits as
  * {@link readRowsAsSbdfFileDataSource}.
  *
  * **ClearScript host-object pitfalls.** The intermediate `BinaryWriter` is

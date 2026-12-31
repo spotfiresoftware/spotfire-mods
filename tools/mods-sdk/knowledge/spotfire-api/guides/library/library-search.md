@@ -10,26 +10,28 @@ version: "1.0.0"
 
 The library search uses an expression syntax similar to the "Open from Library" dialog in Spotfire.
 
-> ⚠️ **Single-Word Query Limitation:** Library search queries effectively work with **single keywords only**. Multi-word quoted phrases often return 0 results silently. Use wildcards within single words (e.g., `title:"*decline*"`) or combine single-word conditions with `OR`.
+> ⚠️ **Single-Word Query Limitation:** Library search queries effectively work with **single keywords only**. Multi-word quoted phrases often return 0 results silently. Use wildcards within single words (e.g., `title:"*trend*"`) or combine single-word conditions with `OR`.
 >
 > ```typescript
 > // ❌ WRONG — Will silently return 0 results
-> libraryManager.Search('title:"Decline Curve Fit"', ...);
+> libraryManager.Search('title:"Trend Curve Fit"', ...);
 >
 > // ✅ CORRECT — Use single keyword with wildcards
-> libraryManager.Search('title:"*decline*"', ...);
+> libraryManager.Search('title:"*trend*"', ...);
 >
 > // ✅ CORRECT — Combine single-word conditions
-> libraryManager.Search('(title:"*decline*" OR title:"*curve*") AND type::datafunction', ...);
+> libraryManager.Search('(title:"*trend*" OR title:"*curve*") AND type::datafunction', ...);
 > ```
 
 ### Basic Search
 
 ```typescript
+import { getService } from "../../utils/services";
+
 const { LibraryManager, LibraryItemRetrievalOption } = Spotfire.Dxp.Framework.Library;
 
 // Get the LibraryManager service
-const libraryManager = context.ImportContext.GetService(LibraryManager)!;
+const libraryManager = getService(document, LibraryManager);
 
 // Simple search by title
 const results = Array.from(libraryManager.Search("Sales", LibraryItemRetrievalOption.IncludePath));
@@ -43,9 +45,11 @@ for (const item of results) {
 ### Advanced Search with Expression Syntax
 
 ```typescript
+import { getService } from "../../utils/services";
+
 const { LibraryManager, LibraryItemRetrievalOption } = Spotfire.Dxp.Framework.Library;
 
-const libraryManager = context.ImportContext.GetService(LibraryManager)!;
+const libraryManager = getService(document, LibraryManager);
 
 // Search with wildcards in title, description, and keywords
 // Filter by type (sbdf = SBDF data files, query = information links)
@@ -78,14 +82,12 @@ Common search patterns:
 
 ### Data Function Search Best Practice
 
-When searching for a data function, combine the exact title, the insight agent name in description, and the `datafunction` type filter to uniquely identify the correct definition:
+Search by the exact title and the `datafunction` type filter. When titles may repeat, also match a text the data function's description contains, such as the name of the mod that ships it. `searchLibraryForDataFunction` in [`utils/datafunction.ts`](../utils/datafunction.ts) does this and returns `{ error }` when nothing matches:
 
 ```typescript
-// ✅ CORRECT — match title + agent name in description + type
+// Match the title, a text in the description, and the type.
 libraryManager.Search(
-    'title:"Decline Curve Fit" AND description:"*PumpHealthAgent*" AND type::datafunction'
-    // Path is not used with data funcntion, so we can omit IncludePath option
+    'title:"Curve Fit" AND description:"*Sales Forecast mod*" AND type::datafunction'
+    // A data function has no path to use, so the IncludePath option is left out.
 );
 ```
-
-This pattern relies on the SFD `<Description>` element containing the insight agent name (set when the data function is saved to the library).

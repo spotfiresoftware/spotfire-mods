@@ -34,7 +34,9 @@ const COLORS: Record<string, [number, number, number]> = {
 };
 
 const chart = page.Visuals.AddNew(BarChart);
+chart.Title = "Sales by region";
 chart.Data.DataTableReference = salesTable;
+chart.Data.MarkingReference = document.Data.Markings.DefaultMarkingReference;
 chart.XAxis.Expression = "<[Region]>";
 chart.YAxis.Expression = "Sum([Sales])";
 chart.ColorAxis.Expression = "<[Product]>";

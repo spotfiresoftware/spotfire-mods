@@ -7,17 +7,18 @@ version: "1.0.0"
 ## Getting Item by ID
 
 ```typescript
+import { getService } from "../../utils/services";
+
 const { LibraryManager, LibraryItemRetrievalOption } = Spotfire.Dxp.Framework.Library;
 
-const libraryManager = context.ImportContext.GetService(LibraryManager)!;
+const libraryManager = getService(document, LibraryManager);
 
 // If you have a GUID from a previous search or stored reference
 const itemId = System.Guid.Parse("12345678-1234-1234-1234-123456789abc");
 
-const { item, found } = libraryManager.TryGetItem(itemId, LibraryItemRetrievalOption.IncludePath);
-
-if (found) {
-    console.log(`Found item: ${item.Title}`);
-    console.log(`Path: ${item.Path}`);
+const item = OutParam.create(Spotfire.Dxp.Framework.Library.LibraryItem);
+if (libraryManager.TryGetItem(itemId, item.out, LibraryItemRetrievalOption.IncludePath)) {
+    console.log(`Found item: ${item.value!.Title}`);
+    console.log(`Path: ${item.value!.Path}`);
 }
 ```

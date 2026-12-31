@@ -11,10 +11,12 @@ version: "1.0.0"
 `WaterfallChart` visualises a running total across an ordered categorical axis — floating bars for individual contributions, anchor bars for subtotals and totals. The action script must flag which category values are subtotals versus deltas; without the flag every bar floats and the reader loses their reference anchors.
 
 ```typescript
-import { WaterfallChart } from "Spotfire.Dxp.Application.Visuals";
+const { WaterfallChart } = Spotfire.Dxp.Application.Visuals;
 
-const waterfall = document.ActivePageReference.Visuals.AddNew<WaterfallChart>();
+const waterfall = page.Visuals.AddNew(WaterfallChart);
+waterfall.Title = "Margin bridge, Q1 to Q2";
 waterfall.Data.DataTableReference = varianceTable;
+waterfall.Data.MarkingReference = document.Data.Markings.DefaultMarkingReference;
 waterfall.AutoConfigure();
 
 // X axis: ordered contribution categories. Order matters — put the
@@ -45,15 +47,9 @@ waterfall.RootLevelTotalBarName = "Q2 Actual";
 
 ### Positive / negative / subtotal colouring
 
-Every waterfall reader recognises the convention: rising bars = one colour (typically green), descending bars = another (typically red), anchors = neutral. The Colors panel on the chart holds three rules that map bar type to colour; script them via the standard `Colorings` collection or leave to the document default palette.
-
-```typescript
-import { Coloring, RuleValue } from "Spotfire.Dxp.Application.Visuals.ConditionalColoring";
-// Apply the same conditional-coloring pattern as any other chart's Color axis.
-// The Y axis holds signed values; a `Positive` / `Negative` / `Anchor` rule set
-// works exactly like the categorical-color-rule pattern documented at
-// [TablePlot per-column coloring](tableplot-per-column-coloring--categorical-and-numeric-gradient-rules.md).
-```
+Every waterfall reader recognises the convention: rising bars = one colour (typically green), descending bars = another (typically red), anchors = neutral. Colour the bars through the chart's `ColorAxis` and its `Coloring` rules, as on any other chart's colour axis
+([TablePlot per-column coloring](tableplot-per-column-coloring--categorical-and-numeric-gradient-rules.md) shows the
+rule API), or leave the document's default palette. `TotalBarColor` colours the total bars.
 
 ### Cardinality bound
 

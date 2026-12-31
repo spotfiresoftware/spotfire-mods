@@ -14,7 +14,7 @@ Spotfire's default numeric output is two trailing decimals with no thousands sep
 
 | Bound table / axis expression | Formatting call | Where in code |
 |---|---|---|
-| Single agent-owned column (e.g. `[agent_col]` or `Sum([agent_col])`, where the agent built the table) | `setColumnNumberFormat(table, columnName, opts)` | At the table-production helper (`addOrReuseXxxTable`, `Tables.Add(name, dataFlow)`, the wrapper around `addPersistentDataFunction`). Applied **once on creation**; every chart that later binds to the column inherits the format. |
+| Single agent-owned column (e.g. `[agent_col]` or `Sum([agent_col])`, where the agent built the table) | `setColumnNumberFormat(table, columnName, opts)` | At the table-production helper (`addOrReplaceTable`, `Tables.Add(name, dataFlow)`, the wrapper around `addPersistentDataFunction`). Applied **once on creation**; every chart that later binds to the column inherits the format. |
 | Single user-supplied column (table pre-dates the agent — typically a script parameter) | `applyNumberFormat(viz.YAxis.Scale.Formatting, …)` (or `applyPercentageFormat` / `applyIntegerFormat`) | On the chart that needs it, **after** the axis expression is set. The agent must not mutate the user's column formatters. |
 | Mixed expression — spans tables via a relation, computes a derived value, or `<[Axis.Default.Names]>` multi-measure | Axis-level via `applyNumberFormat(viz.YAxis.Scale.Formatting, …)`. Column-level is **not** an option — there is no single source column for the axis value to inherit from. | Same as the user-table case. |
 
@@ -35,7 +35,7 @@ const { BarChart, LineChart } = Spotfire.Dxp.Application.Visuals;
 
 // 1. Agent-owned snapshot table — format columns at the production site.
 //    Every chart that binds to these columns (KpiChart, BarChart, ...) inherits.
-const snapshot = addOrReuseSnapshotTable(document, /* ...DataFlow inputs... */);
+const snapshot = addOrReplaceTable(document, SNAPSHOT_TABLE_NAME, buildSnapshotFlow(/* ... */).Build());
 setColumnNumberFormat(snapshot, "open_count",   { decimalDigits: 0, useGrouping: true });
 setColumnNumberFormat(snapshot, "total_value",  { decimalDigits: 0, useGrouping: true });
 setColumnNumberFormat(snapshot, "gap_pct",      { percentage: true, decimalDigits: 0 });
@@ -48,11 +48,13 @@ const kpi = addKpiChart(page, snapshot, [
     { title: "Gap %",       expression: `Avg([gap_pct])     as [Gap %]` },
 ]);
 
-// 2. Chart bound to a USER-supplied production table — axis-level only.
-//    The agent must not touch column formatters on a table it doesn't own.
-const productionTable: Spotfire.Dxp.Data.DataTable = /* script parameter */;
+// 2. Chart bound to a USER-supplied table — axis-level only.
+//    The script must not touch column formatters on a table it doesn't own.
+const salesTable: Spotfire.Dxp.Data.DataTable = /* script parameter */;
 const line = page.Visuals.AddNew(LineChart);
-line.Data.DataTableReference = productionTable;
+line.Title = "Rate over time";
+line.Data.DataTableReference = salesTable;
+line.Data.MarkingReference = document.Data.Markings.DefaultMarkingReference;
 line.AutoConfigure();
 line.XAxis.Expression = `[date]`;
 line.YAxis.Expression = `Sum([rate])`;
@@ -60,12 +62,14 @@ applyNumberFormat(line.YAxis.Scale.Formatting, 0);  // 123456 → 123,456
 
 // 3. Mixed expression spanning two tables — axis-level is the only option.
 //    No single source column owns this axis value; column-level can't apply.
-//    (Assumes a DataRelation between snapshot and productionTable is registered.)
+//    (Assumes a DataRelation between snapshot and salesTable is registered.)
 const bar = page.Visuals.AddNew(BarChart);
+bar.Title = "Rate minus gap by region";
 bar.Data.DataTableReference = snapshot;
+bar.Data.MarkingReference = document.Data.Markings.DefaultMarkingReference;
 bar.AutoConfigure();
 bar.XAxis.Expression = `<[region]>`;
-bar.YAxis.Expression = `Sum([${productionTable.Name}].[rate]) - Avg([gap_pct])`;
+bar.YAxis.Expression = `Sum(${salesTable.NameEscapedForExpression}.[rate]) - Avg([gap_pct])`;
 applyNumberFormat(bar.YAxis.Scale.Formatting, 1);
 ```
 

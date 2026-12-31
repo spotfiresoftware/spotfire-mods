@@ -17,16 +17,15 @@
  * default when the property has not yet been registered (i.e. the user has
  * not run the action script that registers it yet).
  *
- * PHASE RULE: `ensureDocumentProperty` WRITES to the document and is legal
- * ONLY in the Live Preview / Recommendation phases (action scripts). The
- * Insight phase holds a read-only snapshot; calling it from an insight
- * agent throws `The node is in state 'Snapshot' that does not allow
- * manipulation.` Insight agents must use the `readDocumentProperty*`
- * readers below, which already fall back to the seed default when the
- * property is unregistered — so an agent that has never had its action
- * script accepted still gets the right value.
+ * SCRIPT RULE: `ensureDocumentProperty` WRITES to the document and works
+ * ONLY in an action script. A read-only script holds a snapshot; calling it
+ * there throws `The node is in state 'Snapshot' that does not allow
+ * manipulation.` Read-only scripts use the `readDocumentProperty*` readers
+ * below, which fall back to the default when the property is not registered
+ * — so a read-only script still gets the right value before the action
+ * script that registers it has run.
  *
- * See `snippets/action.md` § "Document Properties".
+ * See `action/document-properties/`.
  */
 
 const { DataProperty, DataPropertyClass } = Spotfire.Dxp.Data;
@@ -61,8 +60,7 @@ const { DataProperty, DataPropertyClass } = Spotfire.Dxp.Data;
  * Without that, every re-run recomputes against the first run's value: the
  * prompt is accepted, the agent's card shows the new number, and nothing in
  * the document moves, because the calculated columns read
- * `DocumentProperty(...)`. Lint W038 prompts for this when an action script
- * registers several properties and never assigns any.
+ * `DocumentProperty(...)`.
  *
  *     ensureDocumentProperty(document, RATE_PROPERTY, DataType.Real, discountRate);
  *     document.Properties.Set(RATE_PROPERTY, discountRate);   // this run's prompted answer

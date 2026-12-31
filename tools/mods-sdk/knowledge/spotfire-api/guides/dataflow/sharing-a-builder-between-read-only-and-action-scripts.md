@@ -18,10 +18,12 @@ that returns a `DataFlowBuilder`, and call it from both scripts:
 
 - The read-only script runs the flow and reads the rows: `buildAndExecuteFlow`
   from [`utils/dataflow.ts`](../utils/dataflow.ts).
-- The action script adds the same flow as a table: `getOrCreateSupportingTable`
-  from the same file. The name is deterministic, so a second run reuses the table.
-  It then relates the table to the source table with `ensureRelation`, from
-  [`utils/relations.ts`](../utils/relations.ts).
+- The action script adds the same flow as a table: `addOrReplaceTable` from
+  [`utils/tables.ts`](../utils/tables.ts). The name is fixed, so every run finds
+  the same table and replaces its data, also when it runs with other columns, and
+  the charts on it stay bound. It then relates the table to the source table with
+  `ensureRelation`, from [`utils/relations.ts`](../utils/relations.ts), which
+  also moves the relation to a new key column.
 
 Both scripts get the `ImportContext` from the document with `getImportContext`
 ([`utils/services.ts`](../utils/services.ts)). A read-only script receives
@@ -47,6 +49,7 @@ Rules:
 ### `src/utils/margin.ts`
 
 ```typescript
+import { columnRef } from "./axes";
 import { addPivotTransformation, createFlowFromTable } from "./dataflow";
 
 const { AddCalculatedColumnTransformation } = Spotfire.Dxp.Data.Transformations;
@@ -63,15 +66,8 @@ export interface MarginFlowOptions {
 /** The computed columns, besides the entity column and the summed sales and cost columns. */
 export const MARGIN_COLUMN = "Margin";
 
-/** The name of the materialised table: derived from the inputs, so every script finds the same table. */
-export function marginTableName(opts: Pick<MarginFlowOptions, "entityColumn">): string {
-    return `Margin by ${opts.entityColumn}`;
-}
-
-/** Brackets a column name for an expression, escaping "]". */
-export function col(name: string): string {
-    return `[${name.replace(/]/g, "]]")}]`;
-}
+/** The name of the materialised table: fixed, so every script and every run finds the same table. */
+export const MARGIN_TABLE_NAME = "Margin by entity";
 
 /**
  * The single definition of the margin computation: one row per entity, with the summed sales and cost and
@@ -88,11 +84,11 @@ export function buildMarginFlow(opts: MarginFlowOptions): Spotfire.Dxp.Data.Data
             { name: opts.costColumn, type: columns.Item.get(opts.costColumn)!.DataType, aggregation: "Sum" },
         ],
     });
-    const sales = col(opts.salesColumn);
+    const sales = columnRef(opts.salesColumn);
     dfb.AddTransformation(
         new AddCalculatedColumnTransformation(
             MARGIN_COLUMN,
-            `If(${sales} <> 0, (${sales} - ${col(opts.costColumn)}) / ${sales})`
+            `If(${sales} <> 0, (${sales} - ${columnRef(opts.costColumn)}) / ${sales})`
         )
     );
     return dfb;
@@ -191,11 +187,12 @@ RegisterEntryPoint<MarginByEntityParameters, MarginByEntityResult>(marginByEntit
 ### `src/scripts/actions/add-margin-page.ts`
 
 ```typescript
-import { getOrCreateSupportingTable } from "../../utils/dataflow";
-import { buildMarginFlow, checkMarginColumns, col, MARGIN_COLUMN, marginTableName } from "../../utils/margin";
+import { columnRef } from "../../utils/axes";
+import { buildMarginFlow, checkMarginColumns, MARGIN_COLUMN, MARGIN_TABLE_NAME } from "../../utils/margin";
 import { addOrFindPage, clearPageVisuals } from "../../utils/page";
 import { ensureRelation } from "../../utils/relations";
 import { getImportContext } from "../../utils/services";
+import { addOrReplaceTable } from "../../utils/tables";
 
 const { BarChart } = Spotfire.Dxp.Application.Visuals;
 
@@ -213,24 +210,26 @@ function addMarginPage({ document, dataTable, entityColumn, salesColumn, costCol
     }
 
     const importContext = getImportContext(document);
-    const name = marginTableName(opts);
-    const marginTable = getOrCreateSupportingTable(document, name, () =>
+    const marginTable = addOrReplaceTable(
+        document,
+        MARGIN_TABLE_NAME,
         buildMarginFlow({ ...opts, importContext }).Build()
     );
     ensureRelation(
         document,
         dataTable,
         marginTable,
-        `${col(dataTable.Name)}.${col(entityColumn)} = ${col(marginTable.Name)}.${col(entityColumn)}`
+        `${columnRef(dataTable.Name)}.${columnRef(entityColumn)} = ${columnRef(marginTable.Name)}.${columnRef(entityColumn)}`
     );
 
-    const page = addOrFindPage(document, `Margin review by ${entityColumn}`);
+    const page = addOrFindPage(document, "Margin review");
     clearPageVisuals(page);
     const chart = page.Visuals.AddNew(BarChart);
-    chart.Data.DataTableReference = marginTable;
     chart.Title = `Margin by ${entityColumn}`;
-    chart.XAxis.Expression = `<${col(entityColumn)}>`;
-    chart.YAxis.Expression = `Sum(${col(MARGIN_COLUMN)})`;
+    chart.Data.DataTableReference = marginTable;
+    chart.Data.MarkingReference = document.Data.Markings.DefaultMarkingReference;
+    chart.XAxis.Expression = `<${columnRef(entityColumn)}>`;
+    chart.YAxis.Expression = `Sum(${columnRef(MARGIN_COLUMN)})`;
     chart.SortedBars = true;
 
     return { tableName: marginTable.Name, pageTitle: page.Title };

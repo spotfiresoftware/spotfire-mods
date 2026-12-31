@@ -18,7 +18,7 @@ The key considerations of this pattern; the sections below explain them.
 
 Apply this pattern when the request mentions:
 
-- Geographical visualization, "show on a map", "by region / country / well location"
+- Geographical visualization, "show on a map", "by region / country / site location"
 - Points plotted by longitude/latitude, or polygons/lines from a geometry column (WKB/WKT)
 - Spatial overlays, "heatmap of incidents", "flow lines between sites"
 - Non-geographical 2-D pane that still needs layered rendering (e.g., wafer maps, semiconductor die layouts, floor plans, x-ray detector pixel grids, arbitrary cartesian scatter with a custom background image where overlays must compose layer-by-layer)
@@ -27,8 +27,8 @@ The symptom that should make you reach for this pattern: the request implies *sp
 
 ## API touch-points
 
-- `MapChart` creation, sub-namespace import (`Spotfire.Dxp.Application.Visuals.Maps`), visual type identifier (`MapChart2`) → [snippets/action.md § MapChart Namespace and Identifier](../spotfire-api/guides/action/mapchart-namespace-and-identifier.md)
-- Explicit layer creation: `addMarkerLayer` / `addFeatureLayer` helpers (recommended path — grouping axis and `MarkingReference` required by signature) or the raw `AddNewStandardTileLayer`, `AddNewMarkerLayer`, `AddNewFeatureLayer` API (fallback for explicit layer-add ordering / `LayerVisibility`); projection selection, single-table vs separate-table wiring (including `GeocodingTableReferences` for feature layers) → [snippets/visualizations.md § Map Chart layers — overview](../spotfire-api/guides/visualizations/map-chart-layers--overview.md)
-- `OutParam.create(...)` for the second (out) parameter of `AddNewMarkerLayer` / `AddNewFeatureLayer` when using the raw API (absorbed by the `addMarkerLayer` / `addFeatureLayer` helpers) → [snippets/action.md § Working with Data Tables](../spotfire-api/guides/action/working-with-data-tables.md)
-- Cross-table axis expressions on a marker layer (qualified `[OtherTable].[col]` when plot and positional data live in different tables) → [snippets/action.md § TablePlot details tables — single-table rule](../spotfire-api/guides/action/tableplot-details-tables--single-table-rule.md) (same `[OtherTable].[col]` rule, opposite direction — `MapChart` supports it)
+- `MapChart` creation, sub-namespace import (`Spotfire.Dxp.Application.Visuals.Maps`), visual type identifier (`MapChart2`) → [MapChart Namespace and Identifier](../spotfire-api/guides/action/mapchart-namespace-and-identifier.md)
+- Explicit layer creation: `addMarkerLayer` / `addFeatureLayer` helpers (recommended path — grouping axis and `MarkingReference` required by signature) or the raw `AddNewStandardTileLayer`, `AddNewMarkerLayer`, `AddNewFeatureLayer` API (fallback for explicit layer-add ordering / `LayerVisibility`); projection selection, single-table vs separate-table wiring (including `GeocodingTableReferences` for feature layers) → [Map Chart layers — overview](../spotfire-api/guides/visualizations/map-chart-layers--overview.md)
+- `OutParam.create(...)` for the second (out) parameter of `AddNewMarkerLayer` / `AddNewFeatureLayer` when using the raw API (absorbed by the `addMarkerLayer` / `addFeatureLayer` helpers) → [Working with Data Tables](../spotfire-api/guides/action/working-with-data-tables.md)
+- Cross-table axis expressions on a marker layer (qualified `[OtherTable].[col]` when plot and positional data live in different tables) → [TablePlot details tables — single-table rule](../spotfire-api/guides/action/tableplot-details-tables--single-table-rule.md) (same `[OtherTable].[col]` rule, opposite direction — `MapChart` supports it)
 - Per-viz `Title` / `Description` via `applyVizContext` → [utils/visualContext.ts](../spotfire-api/guides/utils/visualContext.ts)

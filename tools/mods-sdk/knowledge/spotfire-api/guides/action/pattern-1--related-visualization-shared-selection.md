@@ -11,7 +11,7 @@ Use when the new visual shows **the same logical entities** as the source visual
 ```typescript
 const sourceMarking =
     source.Data.MarkingReference ?? document.ActiveMarkingSelectionReference;
-// must follow AutoConfigure() on `related` — otherwise the document default is restored
+// Right after related.Data.DataTableReference, before AutoConfigure() (which keeps it).
 related.Data.MarkingReference = sourceMarking;
 ```
 

@@ -20,12 +20,14 @@ const { MarkerLayerVisualization, FeatureLayerVisualization } = Spotfire.Dxp.App
  * Use this helper at every categorical axis assignment so the distinction is grep-able
  * and the wrapping never regresses:
  *
- *     chart.Trellis.PanelAxis.Expression = categoricalAxis(wellIdColumn);
- *     bar.XAxis.Expression = categoricalAxis("entity_id");
- *     heatmap.XAxis.Expression = categoricalAxis("month");
+ *     chart.Trellis.PanelAxis.Expression = categoricalAxis(entityColumn);
+ *     bar.XAxis.Expression = categoricalAxis(categoryColumn);
+ *     heatmap.XAxis.Expression = categoricalAxis(monthColumn);
  *
- * For continuous axes (time, numeric Y, map lat/lon, aggregations), keep using bare
- * `[col]` brackets — those slots will reject `<…>` with the inverse error.
+ * Names are escaped (`]` doubled), so any column name works.
+ *
+ * For continuous axes (time, numeric Y, map lat/lon, aggregations), use `columnRef(col)`
+ * (`[col]`, escaped) — those slots reject `<…>` with the inverse error.
  *
  * For a drillable time axis use BinByDateTime on one date column, not NEST of date parts: see
  * guides/visualizations/drillable-time-axis.md.
@@ -38,7 +40,7 @@ const { MarkerLayerVisualization, FeatureLayerVisualization } = Spotfire.Dxp.App
  *
  * NEVER join columns inside a `<…>` wrapper with commas — Spotfire's expression
  * parser raises `expecting "GREATERTHAN", found ','` at runtime when it hits a
- * comma inside the wrapper. The lint rule W018 catches this exact pattern.
+ * comma inside the wrapper.
  *
  * **Multi-measure value axes.** When a chart's value axis carries more than one
  * aliased measure (`Sum([a]) as [A], Sum([b]) as [B]` — the tornado /
@@ -52,10 +54,9 @@ const { MarkerLayerVisualization, FeatureLayerVisualization } = Spotfire.Dxp.App
  * with `With multiple columns on the value axis, "(Column Names)" has to be
  * selected on the category axis or used to color by or trellis by` — no
  * exception reaches the script's catch, so the author's only signal is the
- * banner on the chart. Lint rule W033 flags a multi-measure Y axis whose
- * receiver has no `Axis.Default.Names` on X / Color / Trellis.PanelAxis.
+ * banner on the chart.
  *
- * See `snippets/action.md` § "Use the `categoricalAxis` helper from `utils/axes.ts`".
+ * See `action/use-the-categoricalaxis-helper-from-utilsaxests.md`.
  */
 export function categoricalAxis(...columnNames: string[]): string {
     if (columnNames.length === 0) {
@@ -65,7 +66,18 @@ export function categoricalAxis(...columnNames: string[]): string {
     // Single-column case collapses to `<[col]>`. Comma-separated columns inside
     // `<…>` are NOT valid syntax — the Spotfire expression parser raises
     // `expecting "GREATERTHAN", found ','`.
-    return `<${columnNames.map((c) => `[${c}]`).join(" NEST ")}>`;
+    return `<${columnNames.map(columnRef).join(" NEST ")}>`;
+}
+
+/**
+ * A column (or table) name as an expression reference: `[name]`, with each `]` in the
+ * name doubled. Use it for every name a script builds into an expression or an alias;
+ * a `DataColumn` or `DataTable` already has it as `NameEscapedForExpression`.
+ *
+ *     line.YAxis.Expression = `Avg(${columnRef(valueColumn)})`;
+ */
+export function columnRef(name: string): string {
+    return `[${name.replace(/]/g, "]]")}]`;
 }
 
 /**

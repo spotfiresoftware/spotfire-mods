@@ -12,17 +12,18 @@ When the data has a single **geometry column** (WKB binary or WKT text) per row 
 
 ```typescript
 import { addFeatureLayer } from "../../utils/maps";
-import { categoricalAxis } from "../../utils/axes";
+import { categoricalAxis, columnRef } from "../../utils/axes";
 
 const feature = addFeatureLayer(map, geoTable, {
     geometryBy: categoricalAxis(entityKeyColumn),       // REQUIRED — categorical
-    color: `Avg([${yieldColumn}])`,                     // optional
+    color: `Avg(${columnRef(yieldColumn)})`,                     // optional
 }, pageMarking);
 ```
 
 **Raw API form** (when explicit layer ordering / `LayerVisibility` is needed):
 
 ```typescript
+import { columnRef } from "../../utils/axes";
 const { FeatureLayerVisualization } = Spotfire.Dxp.Application.Visuals.Maps;
 
 const featureOut = OutParam.create(FeatureLayerVisualization);
@@ -34,7 +35,7 @@ const feature = featureOut.value!;
 // bound table collapses into a single pane-wide feature.
 feature.GeometryByAxis.Expression = categoricalAxis(entityKeyColumn);
 // Color the polygons / lines by a metric column on the same table.
-feature.ColorAxis.Expression = `Avg([${yieldColumn}])`;
-// REQUIRED — feature layers have no AutoConfigure() to anchor to; default is unset.
+feature.ColorAxis.Expression = `Avg(${columnRef(yieldColumn)})`;
+// REQUIRED — a layer added this way does not use the page's marking unless you set it.
 feature.Data.MarkingReference = pageMarking;
 ```

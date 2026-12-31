@@ -11,15 +11,17 @@ version: "1.0.0"
 **Cell colour (Z value) — `MeasureAxis.Expression`, not `ColorAxis.Expression`.** Every other chart in this skill (`BarChart`, `LineChart`, `ScatterPlot`, `MarkerLayerVisualization`, `KpiChart`, …) exposes the colour-encoding measure as `ColorAxis.Expression`. `HeatMap` is the conspicuous outlier — it has no `ColorAxis` property at all and TypeScript rejects `hm.ColorAxis.Expression = ...` with `Property 'ColorAxis' does not exist on type 'HeatMap'`. Always set `MeasureAxis.Expression` explicitly; never rely on `AutoConfigure()` alone to pick a default, which silently lands on the bound table's first numeric column and changes meaning whenever the column order changes.
 
 ```typescript
-import { categoricalAxis } from "../../utils/axes";
+import { categoricalAxis, columnRef } from "../../utils/axes";
 const { HeatMap } = Spotfire.Dxp.Application.Visuals;
 
 const hm = page.Visuals.AddNew(HeatMap);
+hm.Title = "Gap by entity and month";
 hm.Data.DataTableReference = table;
+hm.Data.MarkingReference = document.Data.Markings.DefaultMarkingReference;
 hm.AutoConfigure();
-hm.XAxis.Expression       = `<BinByDateTime([${dateColumn}], "Year.Month", 1)>`;
-hm.YAxis.Expression       = categoricalAxis(wellIdColumn);
-hm.MeasureAxis.Expression = `Avg([${gapPctDailyColumn}])`;   // ← NOT ColorAxis
+hm.XAxis.Expression       = `<BinByDateTime(${columnRef(dateColumn)}, "Year.Month", 1)>`;
+hm.YAxis.Expression       = categoricalAxis(entityColumn);
+hm.MeasureAxis.Expression = `Avg(${columnRef(gapPctColumn)})`;   // ← NOT ColorAxis
 ```
 
 **Cell palette — own the gradient via `Colorings.DefaultNumericReference`.** With `MeasureAxis.Expression` pinned, the chart still inherits its cell-colour palette from the document-default numeric `Coloring` — an engine-decided gradient whose anchor points depend on the rendered data range (Spotfire's auto-anchors typically map to the rendered set's `MinValue` / `MaxValue`, locale / version dependent). A cell that crosses a script-named threshold (e.g. a BRD target line) will not necessarily render in a warning tone, and re-running with different data silently re-anchors the scale. Own the palette in script using literal breakpoints tied to the same threshold parameter the data function consumes.

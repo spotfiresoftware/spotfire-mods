@@ -45,9 +45,9 @@ their rules; read further only for the code you need.
 | figures the skill reports (a read-only script) | `design-patterns/read-only-analysis.md`, `spotfire-api/guides/dataflow/reading-data-values.md` |
 | figures from dates (years, months, periods) | `spotfire-api/guides/dataflow/reading-data-values.md` (dates section) |
 | data that comes in another shape on other analyses (a date or a period number, another scale, a second table) | `design-patterns/roles-not-names.md` (One role, several shapes) |
-| figures from two tables (lookups, targets, joins) | `spotfire-api/guides/dataflow/reading-data-values.md` (two tables), `spotfire-api/guides/dataflow/table-relations.md` when the analysis needs a relation |
+| figures from two tables (lookups, targets, joins) | `spotfire-api/guides/dataflow/reading-data-values.md` (two tables), `spotfire-api/guides/dataflow/table-relations.md` when the analysis needs a relation; columns joined onto a table: `ensureColumnsJoinedOntoTable` in `spotfire-api/guides/utils/dataflow.ts` (`DataTable.AddColumns`; there is no join transformation) |
 | the same figures in a read-only and an action script | `spotfire-api/guides/dataflow/sharing-a-builder-between-read-only-and-action-scripts.md` |
-| a page with charts | `spotfire-api/guides/action/page-management.md`, `spotfire-api/guides/action/creating-visualizations.md`, `spotfire-api/guides/action/idempotency-checklist.md` |
+| a page with charts | skill `spotfire-pages-and-charts` first, then `spotfire-api/guides/action/page-management.md`, `spotfire-api/guides/action/creating-visualizations.md`, `spotfire-api/guides/action/idempotency-checklist.md` |
 | a bar chart: colors per category, side by side or stacked, several measures | `spotfire-api/guides/visualizations/bar-chart-colors-and-layout.md` |
 | axes and color (categorical or continuous) | `spotfire-api/guides/action/categorical-vs-continuous-axes--choose-the-right-wrapping.md`, `spotfire-api/guides/action/axis-trellis-and-color-axis-configuration.md` |
 | bars or categories in a set order | `spotfire-api/guides/action/sorting-bars-by-value-categorical-x-axis.md`, `spotfire-api/guides/visualizations/categorical-sort-order--datacolumnpropertiessetcustomsortorder.md` |
@@ -58,7 +58,8 @@ their rules; read further only for the code you need.
 | a value the user changes | skill `spotfire-document-properties` |
 | number formats on a chart | `spotfire-api/guides/visualizations/number-formatting-on-visualizations.md` |
 | filtering, bookmarks | `spotfire-api/guides/action/filters-and-filtering-schemes.md`, `spotfire-api/guides/action/bookmarks.md` |
-| a table added from data (pivot, aggregate) | `design-patterns/derived-display-table.md`, `spotfire-api/guides/dataflow/basic-dataflow-structure.md` |
+| a chart of the user's data: per item, over time, for some rows | skill `spotfire-pages-and-charts` (What a chart reads): the chart reads the user's table |
+| a data table the mod builds, only for figures a chart of the user's table can't show: derived from it (filter, pivot, aggregate), or computed by a script (a fit, a ranking with ties, a forecast) | skill `spotfire-pages-and-charts` (Data tables the mod builds); derived: `design-patterns/derived-display-table.md`; computed: `writeTable` in `spotfire-api/guides/utils/tables.ts` |
 | a map, heat map, scatter plot, KPI, waterfall, histogram | the pattern of that name in `design-patterns/README.md` |
 | anything else | `design-patterns/README.md` and `spotfire-api/guides/README.md`: the full indexes |
 

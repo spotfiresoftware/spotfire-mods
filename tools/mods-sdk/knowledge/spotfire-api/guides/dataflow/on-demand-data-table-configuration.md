@@ -21,8 +21,8 @@ import { DataTable } from "spotfire/dxp/data";
 import { InformationLinkOnDemandOperation } from "spotfire/dxp/data/dataoperations";
 
 const found = OutParam.create(DataTable);
-if (!document.Data.Tables.TryGetValue("Well Detail (On-Demand)", found.out)) {
-    return { error: "Add the on-demand table 'Well Detail (On-Demand)' first: Data > Add data table, Load on demand." };
+if (!document.Data.Tables.TryGetValue("Order Detail (On-Demand)", found.out)) {
+    return { error: "Add the on-demand table 'Order Detail (On-Demand)' first: Data > Add data table, Load on demand." };
 }
 const detailTable = found.value!;
 

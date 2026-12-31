@@ -9,9 +9,11 @@ version: "1.0.0"
 **Requires: LibraryWrite capability**
 
 ```typescript
+import { getService } from "../../utils/services";
+
 const { LibraryManager, LibraryItemRetrievalOption, LibraryItemMetadataSettings } = Spotfire.Dxp.Framework.Library;
 
-const libraryManager = context.ImportContext.GetService(LibraryManager)!;
+const libraryManager = getService(document, LibraryManager);
 
 // Get parent folder
 const parentResults = Array.from(libraryManager.Search('title:"Projects"', LibraryItemRetrievalOption.IncludePath));

@@ -63,7 +63,7 @@ Tell-tales:
 The symptom that pushes you here: the developer implements the fit inside
 the agent, then re-implements it inside the action script "so the script
 doesn't have to depend on the agent module" — and the two implementations
-disagree at the third decimal. The card claims a well is a workover
+disagree at the third decimal. The reply claims an item needs action
 candidate; the accepted forecast shows it inside the acceptable band.
 
 Skip this pattern when the computation is a single line of arithmetic (a

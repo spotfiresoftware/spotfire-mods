@@ -25,12 +25,12 @@ The `CategoryKey` constructor takes the `DataColumn.Name` of the target column a
 When the colour story is "one colour per value of a string column" (cohort label, severity flag, suggested action), use a `CategoricalColorRule` built from one `AddStringColorRule(StringComparisonOperator.Equal, ConditionValue.CreateLiteral(value), color)` call per known value. Each call adds one rule with one condition to the `Coloring`; the collection of rules forms the categorical palette. Values not listed render in the engine-picked fallback colour — list every value you care about.
 
 ```typescript
-const { CategoryKey } = Spotfire.Dxp.Data;
+const { CategoryKey } = Spotfire.Dxp.Application.Visuals;
 const { ConditionValue, StringComparisonOperator } = Spotfire.Dxp.Application.Visuals.ConditionalColoring;
 const { Color } = System.Drawing;
 
 const COHORT_COLORS = {
-    "Workover candidate": Color.FromArgb(217,  83,  79),  // red
+    "Replace": Color.FromArgb(217,  83,  79),  // red
     "ALS tune":           Color.FromArgb(240, 173,  78),  // amber
     "Investigate now":    Color.FromArgb(249, 115,  22),  // orange
     "Monitor":            Color.FromArgb( 91, 192, 222),  // blue

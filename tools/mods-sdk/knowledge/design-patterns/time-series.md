@@ -19,15 +19,15 @@ The key considerations of this pattern; the sections below explain them.
 Apply this pattern when the request mentions:
 
 - Trend over time, time series, temporal evolution
-- "Show [metric] over time", "production decline", "rolling average"
+- "Show [metric] over time", "sales trend", "rolling average"
 - Forecast or projection overlay on historical data
 - Event bands (e.g., shutdowns, anomalies) along a date axis
 
 ## API touch-points
 
-- `LineChart` axis configuration; continuous X axis with `BinByDateTime` for coarser granularity → [snippets/visualizations.md § Binning Functions](../spotfire-api/guides/visualizations/binning-functions-barchart-as-histogram-binbydatetime-for-time-aggregation.md)
-- Rolling/smoothed series via a calculated column with a `LastPeriods(...)` window → [snippets/dataflow.md § DataTable mutations: two paths](../spotfire-api/guides/dataflow/datatable-mutations-two-paths.md)
-- Forecast overlay as a `ColumnValuesLine` bound to a supporting `DataTable` → [snippets/visualizations.md § Fitting Models](../spotfire-api/guides/visualizations/fitting-models-reference-lines-curves-and-cross-table-overlays.md)
-- Event bands via `AddVerticalLine` (fixed timestamp) or `AddColumnValuesLine(eventsTable, …)` (multi-event) → [snippets/visualizations.md § Fitting Models](../spotfire-api/guides/visualizations/fitting-models-reference-lines-curves-and-cross-table-overlays.md)
-- Trellis for many-entity charts → [snippets/visualizations.md § Trellis](../spotfire-api/guides/visualizations/trellis-panel-axis-vs-grid.md)
+- `LineChart` axis configuration; continuous X axis with `BinByDateTime` for coarser granularity → [Binning Functions](../spotfire-api/guides/visualizations/binning-functions-barchart-as-histogram-binbydatetime-for-time-aggregation.md)
+- Rolling/smoothed series via a calculated column with a `LastPeriods(...)` window → [DataTable mutations: two paths](../spotfire-api/guides/dataflow/datatable-mutations-two-paths.md)
+- Forecast overlay as a `ColumnValuesLine` bound to a supporting `DataTable` → [Fitting Models](../spotfire-api/guides/visualizations/fitting-models-reference-lines-curves-and-cross-table-overlays.md)
+- Event bands via `AddVerticalLine` (fixed timestamp) or `AddColumnValuesLine(eventsTable, …)` (multi-event) → [Fitting Models](../spotfire-api/guides/visualizations/fitting-models-reference-lines-curves-and-cross-table-overlays.md)
+- Trellis for many-entity charts → [Trellis](../spotfire-api/guides/visualizations/trellis-panel-axis-vs-grid.md)
 - Cross-phase shared DataFlow for the underlying metric series → [Sharing a builder between a read-only script and an action script](../spotfire-api/guides/dataflow/sharing-a-builder-between-read-only-and-action-scripts.md) (motivated by [`read-only-analysis.md`](read-only-analysis.md))

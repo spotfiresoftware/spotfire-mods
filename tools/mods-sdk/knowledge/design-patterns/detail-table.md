@@ -19,7 +19,7 @@ The key considerations of this pattern; the sections below explain them.
 Apply this pattern when the request mentions:
 
 - "Show the rows behind the insight" / "list the records that …" / "drill into the underlying data"
-- A detail pane that lists the offending wells / orders / events / batches a KPI card flagged
+- A detail pane that lists the offending items / orders / events / batches a KPI card flagged
 - A marking-linked grid that updates as the user selects rows in another chart
 - "Export the matching rows" or "let the user inspect the raw data"
 
@@ -27,6 +27,6 @@ The symptom that should make you reach for this pattern: the BRD asks for tabula
 
 ## API touch-points
 
-- Explicit `TableColumns.Add(...)` loop driven by the TDD's column list, with `Clear()` first and `getColumnByName(...)` lookups → [snippets/action.md § TablePlot Column Configuration](../spotfire-api/guides/action/tableplot-column-configuration.md)
-- Optional `WhereClauseExpression` for row filtering → [snippets/action.md § TablePlot Column Configuration](../spotfire-api/guides/action/tableplot-column-configuration.md)
+- `configureTablePlotColumns(tablePlot, table, columnNames)` with the design's column list: `Clear()` first, then one `TableColumns.Add(...)` per name, and `{ error }` for a name the table doesn't have → [TablePlot Column Configuration](../spotfire-api/guides/action/tableplot-column-configuration.md)
+- Optional `WhereClauseExpression` for row filtering → [TablePlot Column Configuration](../spotfire-api/guides/action/tableplot-column-configuration.md)
 - Cross-table marking + `DataRelations` when the detail rows live on a different table than the trigger visual → governed by [`marking-dashboard.md`](marking-dashboard.md)

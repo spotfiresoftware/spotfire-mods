@@ -9,11 +9,13 @@ version: "1.0.0"
 Load SBDF files or information links from the library as data sources for data flows.
 
 ```typescript
+import { getImportContext, getService } from "../../utils/services";
+
 const { SbdfLibraryDataSource, InformationLinkDataSource } = Spotfire.Dxp.Data.Import;
 const { LibraryItemType, LibraryManager, LibraryItemRetrievalOption } = Spotfire.Dxp.Framework.Library;
 const { DataFlowBuilder, DataSourcePromptMode } = Spotfire.Dxp.Data;
 
-const libraryManager = context.ImportContext.GetService(LibraryManager)!;
+const libraryManager = getService(document, LibraryManager);
 
 // Search for a specific data file
 const results = Array.from(libraryManager.Search('title:"Customer Data"', LibraryItemRetrievalOption.IncludePath));
@@ -31,7 +33,7 @@ if (results.length > 0) {
     
     if (dataSource != null) {
         // Use the data source in a data flow
-        const dfb = new DataFlowBuilder(dataSource, context.ImportContext);
+        const dfb = new DataFlowBuilder(dataSource, getImportContext(document));
         // Add transformations...
         const reader = dfb.Execute(DataSourcePromptMode.None);
         // Process data...

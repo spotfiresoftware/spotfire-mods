@@ -10,11 +10,13 @@ version: "1.0.0"
 **Note: Set `wrapInTransaction: false` in manifest**
 
 ```typescript
+import { getService } from "../../utils/services";
+
 const { LibraryManager, LibraryItemRetrievalOption, LibraryItemMetadataSettings } = Spotfire.Dxp.Framework.Library;
 const { DocumentSaveSettings, AnalysisApplication } = Spotfire.Dxp.Application;
 
-const libraryManager = context.ImportContext.GetService(LibraryManager)!;
-const app = context.GetService(AnalysisApplication)!;
+const libraryManager = getService(document, LibraryManager);
+const app = application /* an action script's AnalysisApplication */;
 
 // Get the target folder
 const folderResults = Array.from(libraryManager.Search('title:"Reports" AND type::folder', LibraryItemRetrievalOption.IncludePath));

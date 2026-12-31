@@ -1,10 +1,13 @@
 /**
  * @spec-id utilities.notifications
  *
- * NotificationService helpers. Centralise the `Spotfire.Dxp.Framework.ApplicationModel`
- * namespace (the wrong-namespace pitfall documented in `snippets/general.md` § Common
- * Pitfalls) and standardise the title-prefix convention so script-emitted notifications
- * share a consistent shape.
+ * NotificationService helpers (`Spotfire.Dxp.Framework.ApplicationModel`), for telling
+ * the user something in Spotfire's notification area.
+ *
+ * **Not for errors.** A script returns what the caller can fix as `{ error }` and
+ * throws for bugs; both reach Spotfire's AI, which tells the user. Catching an error to
+ * show it as a notification hides it from the AI, and in an action script keeps the
+ * changes made before it (only an uncaught error undoes the transaction).
  *
  * Both helpers swallow the case where `NotificationService` is unavailable (returns
  * null) — they log to console instead, so a missing service never raises an error in
@@ -16,16 +19,8 @@ const { NotificationService } = Spotfire.Dxp.Framework.ApplicationModel;
 /**
  * Extract a human-readable message from a thrown value.
  *
- * Host (.NET) exceptions reach script code as objects that satisfy
- * `instanceof Error` but expose the CLR `Message` property (capital M)
- * instead of the JS `message` one, so a bare `error.message` read yields
- * `undefined` and the diagnostic is lost — an agent that then interpolates
- * `${message}` into a text-bundle entry reports `⟦message⟧` as its summary
- * body (the loader's missing-param marker), and the real exception text
- * never reaches the user or the Spotfire diagnostics log.
- *
- * Always use this instead of `error instanceof Error ? error.message : String(error)`.
- * Lint rule `W027` flags the bare-ternary shape and points here.
+ * Handles JavaScript errors, .NET exceptions (whose `message` holds the .NET
+ * message, e.g. "Could not find column 'T.X'."), and thrown non-errors.
  */
 export function describeError(error: unknown): string {
     if (error == null) return "Unknown error";
@@ -49,8 +44,6 @@ export function describeError(error: unknown): string {
  *
  * Reads the JS `.stack`; a script error that reaches the script is a JS
  * `Error`, and the API declares no CLR `StackTrace` member.
- * Lint rule `W028` flags a `notifyError(...)` inside a catch block that
- * omits the details argument or passes an empty literal there.
  *
  * A production `mods-sdk build` minifies to a single line with mangled
  * identifiers, so `error.stack` yields `at le (build/<script>.js:1:2345)`.
@@ -85,17 +78,11 @@ export function notifyInfo(
 }
 
 /**
- * Show an error notification to the user.
+ * Show an error notification to the user, for an error the script has handled and
+ * the user should still hear about. Not a way to report a failure: return
+ * `{ error }` or throw (see the top of this file).
  *
  * `title` is the source/header (typically the script name); `message` is the body.
- * Pass `describeError(error)` as `message` and `describeErrorDetail(error)` as
- * `details`. In an ACTION SCRIPT this notification is the only diagnostic channel
- * that exists — `console.log` from an action script is discarded by every
- * Spotfire deployment (installed client, Server, WebPlayer, container), so a
- * stack omitted here is lost. See `snippets/general/diagnostic-logging.md`
- * § "Where console.log goes" for the agent-vs-action-script log-capture split
- * (and the environment-invariant logger name to filter on), and lint rule
- * `W028` for the catch-block enforcement.
  */
 export function notifyError(
     document: Spotfire.Dxp.Application.Document,

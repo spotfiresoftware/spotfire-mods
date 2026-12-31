@@ -13,24 +13,27 @@ When the plot data (per-region metrics) and the geocoding info (region polygons 
 ```typescript
 import { ensureRelation } from "../../utils/relations";
 import { addFeatureLayer } from "../../utils/maps";
-import { categoricalAxis } from "../../utils/axes";
+import { categoricalAxis, columnRef } from "../../utils/axes";
 
 ensureRelation(
     document,
     aggregateTable,
     geocodingTable,
-    `[${aggregateTable.Name}].[${regionKey}] = [${geocodingTable.Name}].[${regionKey}]`,
+    `${aggregateTable.NameEscapedForExpression}.${columnRef(regionKey)} = ${geocodingTable.NameEscapedForExpression}.${columnRef(regionKey)}`,
 );
 
 const feature = addFeatureLayer(map, aggregateTable, {
     geometryBy: categoricalAxis(entityKeyColumn),
-    color: `Avg([${metricColumn}])`,                    // from the aggregate-driver table
+    color: `Avg(${columnRef(metricColumn)})`,                    // from the aggregate-driver table
 }, pageMarking, { geocodingTable });
 ```
 
 **Raw API form** (when explicit layer ordering / `LayerVisibility` is needed):
 
 ```typescript
+import { columnRef } from "../../utils/axes";
+const { FeatureLayerVisualization } = Spotfire.Dxp.Application.Visuals.Maps;
+
 const featureOut = OutParam.create(FeatureLayerVisualization);
 // Bind to the AGGREGATE-DRIVER table (per-region metrics). NOT the geocoding table.
 map.Layers.AddNewFeatureLayer(aggregateTable, featureOut.out);
@@ -44,9 +47,9 @@ feature.GeocodingTableReferences.Add(geocodingTable);
 // pane-wide feature.
 feature.GeometryByAxis.Expression = categoricalAxis(entityKeyColumn);
 // Color comes from the aggregate-driver table (no qualification needed).
-feature.ColorAxis.Expression = `Avg([${metricColumn}])`;
-// REQUIRED — feature layers have no AutoConfigure() to anchor to; default is unset.
+feature.ColorAxis.Expression = `Avg(${columnRef(metricColumn)})`;
+// REQUIRED — a layer added this way doesn't use the page's marking unless you set it.
 feature.Data.MarkingReference = pageMarking;
 ```
 
-As with marker layers, a `DataRelation` joining the aggregate-driver and geocoding tables on the region-key column(s) must be registered before the layer evaluates (same `Relations.FindRelation` / `Relations.Add` pattern as in [Cross-table overlays in a trellis](cross-table-overlays-in-a-trellis--set-a-data-relation.md)).
+As with marker layers, a `DataRelation` joining the aggregate-driver and geocoding tables on the region-key column(s) must be registered before the layer evaluates (`ensureRelation` from `utils/relations.ts`, as in [Cross-table overlays in a trellis](cross-table-overlays-in-a-trellis--set-a-data-relation.md)).

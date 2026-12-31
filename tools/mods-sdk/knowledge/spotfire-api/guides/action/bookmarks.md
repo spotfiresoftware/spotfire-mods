@@ -8,7 +8,7 @@ version: "1.1.0"
 
 > **Design-level pattern:** see [`bookmark-guided-flow.md`](../../../design-patterns/bookmark-guided-flow.md) for when a mod ships bookmarks (the TDD's Parts list the bookmarks with their captured components and scope, and the idempotent capture-setup and text-area apply buttons).
 
-A bookmark is a named snapshot of analysis state — active page, filter values, markings, visualisation state, property values (whichever `BookmarkComponentFlags` the mod records) — that the mod can capture once and apply on demand later. Mods author bookmarks in two shapes: **seed bookmarks** the recommendation phase captures once during setup (baseline, scenario A, scenario B, …); and **decision-record bookmarks** an action script captures at the moment a card is accepted, so the state the analyst signed off against is recoverable without re-running the workflow.
+A bookmark is a named snapshot of analysis state — active page, filter values, markings, visualisation state, property values (whichever `BookmarkComponentFlags` the mod records) — that the mod can capture once and apply on demand later. Mods author bookmarks in two shapes: **seed bookmarks** a setup script captures once (baseline, scenario A, scenario B, …); and **decision-record bookmarks** an action script captures when the user confirms a decision, so the state the user signed off against is recoverable without re-running the workflow.
 
 ### The type surface has three non-obvious edges
 
@@ -21,7 +21,7 @@ Confirmed against `node_modules/@spotfire/mods-api/action-mods/api.d.ts`:
 
 ### Idempotent seed via `ensureBookmark`
 
-The setup script captures a bookmark only when it doesn't already exist — re-clicking the recommendation must not overwrite the user's edits to a bookmark of the same name. Iterate `manager.GetBookmarks()` to look one up (the collection is not indexed by name; every lookup is a linear scan).
+The setup script captures a bookmark only when it doesn't already exist — a rerun must not overwrite the user's edits to a bookmark of the same name. Iterate `manager.GetBookmarks()` to look one up (the collection is not indexed by name; every lookup is a linear scan).
 
 ```typescript
 const { BookmarkManager } = Spotfire.Dxp.Application.AnalyticItems;
@@ -68,8 +68,8 @@ function apply_baseline_bookmark({ application }: Apply_baseline_bookmarkParamet
         if (manager.CanApply(b)) manager.Apply(b);
         return;
     }
-    // Missing-bookmark fallback: quietly no-op is usually right; escalate
-    // via notifyError only when the flow is broken without it.
+    // No such bookmark: say so in the result, so the caller can act on it.
+    return { error: "There is no bookmark named 'Baseline'." };
 }
 
 RegisterEntryPoint(apply_baseline_bookmark);
@@ -133,7 +133,8 @@ Note: `AddNew` accepts a name string directly and returns a `Bookmark`; the name
 `page.Panels` is per-page. Look the panel up with `TryGetPanel(PanelTypeIdentifiers.BookmarkPanel2, out)`, fall back to `Panels.AddNew(...)` when absent, then **set `PanelState = Docked` before `Visible = true`** — `Visible` is documented as disregarded while the panel is a popover, so the reverse order silently does nothing.
 
 ```typescript
-const { PanelTypeIdentifiers, PanelState } = Spotfire.Dxp.Application.Layout;
+const { PanelTypeIdentifiers } = Spotfire.Dxp.Application;
+const { PanelState } = Spotfire.Dxp.Application.Layout;
 
 const out = OutParam.create(Spotfire.Dxp.Application.Panel);
 const bookmarkPanel = page.Panels.TryGetPanel(PanelTypeIdentifiers.BookmarkPanel2, out.out)

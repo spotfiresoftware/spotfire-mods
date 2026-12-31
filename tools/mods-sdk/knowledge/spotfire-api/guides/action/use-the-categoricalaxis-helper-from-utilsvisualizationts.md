@@ -12,10 +12,10 @@ Because TypeScript cannot catch the bare-bracket mistake, every categorical assi
 2. **Regression resistance.** Reviewers and future agent runs only need to enforce "categorical axis assignments use the helper" rather than re-deriving the wrapping rule each time.
 
 ```typescript
-import { categoricalAxis } from "../../utils/axes";
+import { categoricalAxis, columnRef } from "../../utils/axes";
 
 // Categorical slots — always via the helper.
-chart.Trellis.PanelAxis.Expression = categoricalAxis(wellIdColumn);
+chart.Trellis.PanelAxis.Expression = categoricalAxis(entityColumn);
 bar.XAxis.Expression               = categoricalAxis("entity_id");
 heatmap.XAxis.Expression           = categoricalAxis("month");
 heatmap.YAxis.Expression           = categoricalAxis("entity_id");
@@ -30,11 +30,11 @@ heatmap.YAxis.Expression           = categoricalAxis("chronic_pattern", "entity_
 crossTable.RowAxis.Expression      = categoricalAxis("cohort", "entity_id");
 trellis.PanelAxis.Expression       = categoricalAxis("region", "entity_id");
 
-// Continuous slots — keep bare brackets / aggregations (the helper does not apply).
-line.XAxis.Expression  = `[${timeColumn}]`;
-line.YAxis.Expression  = `Avg([${valueColumn}])`;
+// Continuous slots — columnRef (escaped `[col]`) or an aggregation of it, never `<…>`.
+line.XAxis.Expression  = columnRef(timeColumn);
+line.YAxis.Expression  = `Avg(${columnRef(valueColumn)})`;
 bar.YAxis.Expression   = "Sum([gap_pct_30d])";
-mapLayer.XAxis.Expression = `[${longitudeColumn}]`;
+mapLayer.XAxis.Expression = columnRef(longitudeColumn);
 ```
 
 > **Never join columns inside a `<…>` wrapper with commas.** Spotfire's expression parser raises `expecting "GREATERTHAN", found ','` at runtime when it hits a comma inside the categorical-axis wrapper, e.g. `<[a], [b]>`. The correct join keyword for hierarchical category axes is `NEST`. Use `categoricalAxis(a, b)` (which joins with `NEST`) or write the literal as `<[a] NEST [b]>` — never `<[a], [b]>`.
@@ -49,7 +49,9 @@ const { BarChart, LineChart } = Spotfire.Dxp.Application.Visuals;
 // value axis, regardless of Orientation. Horizontal orientation only flips the visual
 // rendering — it does NOT swap which axis takes the categorical vs. value expression.
 const bar = page.Visuals.AddNew(BarChart);
+bar.Title = "Amount by category";
 bar.Data.DataTableReference = myTable;
+bar.Data.MarkingReference = document.Data.Markings.DefaultMarkingReference;
 bar.Orientation = BarChartOrientation.Horizontal;
 bar.XAxis.Expression = "<[entity_id]>";           // categorical (always XAxis)
 bar.YAxis.Expression = "Avg([forecast_gap])";   // value (always YAxis)
@@ -57,13 +59,15 @@ bar.ColorAxis.Expression = "[status]";
 
 // Trellis line chart
 const line = page.Visuals.AddNew(LineChart);
+line.Title = "Amount over time";
 line.Data.DataTableReference = myTable;
+line.Data.MarkingReference = document.Data.Markings.DefaultMarkingReference;
 line.XAxis.Expression = "[date]";
 line.YAxis.Expression = "[rate]";
 line.Trellis.PanelAxis.Expression = "<[entity_id]>";
 
 // Filter data shown in any visualization
-bar.Data.WhereClauseExpression = `[entity_id] IN ("W1", "W2")`;     // string list
+bar.Data.WhereClauseExpression = `[entity_id] IN ("E1", "E2")`;     // string list
 bar.Data.WhereClauseExpression = `[status] = "active"`;           // string equality
 bar.Data.WhereClauseExpression = `[flagged] = true`;    // boolean — use true/false, NOT 1/0
 ```

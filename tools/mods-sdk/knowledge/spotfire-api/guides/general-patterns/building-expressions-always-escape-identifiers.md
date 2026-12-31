@@ -1,52 +1,46 @@
 ---
 name: "general-patterns/building-expressions-always-escape-identifiers"
 title: "Building Expressions: Always Escape Identifiers"
-version: "1.0.0"
+version: "2.0.0"
 ---
 
 ## Building Expressions: Always Escape Identifiers
 
-When emitting Spotfire expressions, **never wrap a column or table name in `[...]` manually**. Names may contain `]`, spaces, or other special characters; the expression grammar requires each `]` inside a name to be doubled (`]]`). A hand-rolled `` `[${name}]` `` silently produces an invalid expression when the name contains those characters. Use the API helpers, which delegate to `ExpressionUtilities.EscapeIdentifier`:
+When a script builds a Spotfire expression, **never wrap a column or table name in `[...]` by hand**. Names may
+contain `]`, spaces or other characters; the expression grammar needs each `]` inside a name doubled (`]]`). A
+hand-written `` `[${name}]` `` gives an invalid expression for such a name, at run time, not at build.
 
 | You have… | Use this | Returns |
 | --- | --- | --- |
-| A `DataColumn` object | `column.NameEscapedForExpression` | escaped column identifier (e.g., `[Sales]`) |
-| A `DataTable` object | `table.NameEscapedForExpression` | escaped table identifier (e.g., `[Orders]`) |
-| Only a `string` name (e.g., a column parameter) | `Spotfire.Dxp.Data.Expressions.ExpressionUtilities.EscapeIdentifier(name)` | escaped identifier |
+| A `DataColumn` | `column.NameEscapedForExpression` | escaped column reference, e.g. `[Sales]` |
+| A `DataTable` | `table.NameEscapedForExpression` | escaped table reference, e.g. `[Orders]` |
+| Only a name (e.g. a column parameter) | `columnRef(name)` from `utils/axes.ts` | escaped reference |
 
-- **Each helper escapes one identifier.** To produce a qualified `[Table].[Column]` reference, concatenate the two escaped parts with a `.` — `NameEscapedForExpression` is **not** self-qualifying.
-- **Prefer the `DataColumn`.** When the column can be cheaply looked up (`table.Columns.Item.get(name)` / `TryGetValue`), do that and use `NameEscapedForExpression`.
-- **Escape a string once.** When a string parameter is embedded into several expressions, escape it once into a local and reuse the escaped form.
-
-> **Never wrap `NameEscapedForExpression` in additional `[...]` brackets.** It already returns a bracket-escaped identifier (e.g., `[summary_fits]`). Wrapping it produces `[[summary_fits]]`, which Spotfire rejects at runtime — most visibly inside a relation expression with `The relation with expression "[[a]].[k] = [[b]].[k]" could not be created. A relation expression should only contain references to two tables.` The trap shows up in mixed expressions that combine a `DataColumn` / `DataTable` reference with a raw string join key, because only the raw string needs manual `[...]` wrapping:
->
-> ```typescript
-> // CORRECT — NameEscapedForExpression bare, raw string key in brackets.
-> `${table.NameEscapedForExpression}.[${joinKey}] = ${otherTable.NameEscapedForExpression}.[${joinKey}]`
->
-> // WRONG — double brackets on the table name.
-> `[${table.NameEscapedForExpression}].[${joinKey}] = [${otherTable.NameEscapedForExpression}].[${joinKey}]`
-> ```
->
+- **Each escapes one identifier.** A qualified `[Table].[Column]` is two escaped parts joined with a `.`.
+- **Never wrap an escaped name in more brackets.** `NameEscapedForExpression` and `columnRef` already include them;
+  `[${table.NameEscapedForExpression}]` gives `[[Orders]]`, which Spotfire rejects. In a relation expression the
+  error reads `The relation with expression "[[a]].[k] = [[b]].[k]" could not be created. A relation expression should
+  only contain references to two tables.`
+- **Escape once, reuse.** When a name goes into several expressions, keep the escaped form in a local.
 
 ```typescript
-const { ExpressionUtilities } = Spotfire.Dxp.Data.Expressions;
+import { columnRef } from "../../utils/axes";
 
-// Preferred — DataColumn / DataTable in scope.
+const { AddCalculatedColumnTransformation } = Spotfire.Dxp.Data.Transformations;
+
+// A DataColumn or DataTable in scope.
 chart.XAxis.Expression = timeCol.NameEscapedForExpression as unknown as string;
-const qualified = `${table.NameEscapedForExpression}.${timeCol.NameEscapedForExpression}`;  // [Orders].[OrderDate]
+const qualified = `${table.NameEscapedForExpression}.${timeCol.NameEscapedForExpression}`; // [Orders].[OrderDate]
 
-// In a calculated column — reuse the escaped form.
-const rateExpr = `${rateCol.NameEscapedForExpression}`;                       // [oil_rate]
-dfb.AddTransformation(new AddCalculatedColumnTransformation(
-    "Rate_Normalized",
-    `${rateExpr} / Max(${rateExpr})`,
-));
+// Only names (script parameters): a relation on a key column the user named.
+const key = columnRef(joinKey);
+const relation = `${table.NameEscapedForExpression}.${key} = ${otherTable.NameEscapedForExpression}.${key}`;
 
-// String parameter only (e.g., a column parameter) — escape at the use site.
-chart.YAxis.Expression = ExpressionUtilities.EscapeIdentifier(valueColumn) as unknown as string;
+// A calculated column: escape once, use twice.
+const rate = columnRef(rateColumn);
+dfb.AddTransformation(new AddCalculatedColumnTransformation("Rate normalized", `${rate} / Max(${rate})`));
 
-// Unsafe — silently breaks for names with `]` / special characters.
+// Wrong: breaks for a name with `]`.
 // chart.YAxis.Expression = `[${valueColumn}]`;
 ```
 

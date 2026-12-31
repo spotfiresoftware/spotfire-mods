@@ -28,11 +28,11 @@ Most of the other patterns come from an insight-agent toolkit. Read their terms 
 | --- | --- |
 | [Bar Chart as Histogram](histogram.md) | show the distribution of [column]; distribution analysis, frequency distribution, or histograms; binned data visualization |
 | [Scatter Plot with Trellis](scatter-plot.md) | correlation, relationship, or pattern between two numeric variables; plot X versus Y; compare X and Y across [dimension] |
-| [Time Series Line Chart](time-series.md) | trend over time, time series, temporal evolution; show [metric] over time", "production decline", "rolling average; forecast or projection overlay on historical data |
+| [Time Series Line Chart](time-series.md) | trend over time, time series, temporal evolution; show [metric] over time", "sales trend", "rolling average; forecast or projection overlay on historical data |
 | [Marking-Linked Dashboard](marking-dashboard.md) | coordinated views / linked visualizations; selecting data in one chart filters/highlights another; analytical dashboards with drill-down |
-| [KPI Summary Insight Card](kpi-card.md) | Summary number, headline metric, KPI, "at-a-glance" value; "Show the user that X of Y items are in state Z" |
-| [Detail Table (TablePlot)](detail-table.md) | show the rows behind the insight" / "list the records that …" / "drill into the underlying data; a detail pane that lists the offending wells / orders / events / batches a kpi card flagged; a marking-linked grid that updates as the user selects rows in another chart |
-| [Map Chart with Explicit Layers](map-chart.md) | geographical visualization, "show on a map", "by region / country / well location; points plotted by longitude/latitude, or polygons/lines from a geometry column; spatial overlays, "heatmap of incidents", "flow lines between sites |
+| [KPI Summary](kpi-card.md) | Summary number, headline metric, KPI, "at-a-glance" value; "Show the user that X of Y items are in state Z" |
+| [Detail Table (TablePlot)](detail-table.md) | show the rows behind the insight" / "list the records that …" / "drill into the underlying data; a detail pane that lists the offending items / orders / events / batches a kpi card flagged; a marking-linked grid that updates as the user selects rows in another chart |
+| [Map Chart with Explicit Layers](map-chart.md) | geographical visualization, "show on a map", "by region / country / site location; points plotted by longitude/latitude, or polygons/lines from a geometry column; spatial overlays, "heatmap of incidents", "flow lines between sites |
 | [Reference Overlay (Line, Curve, Band, Box)](reference-overlay.md) | reference line; reference curve; reference band |
 | [Distribution Comparison Across Groups](distribution-comparison.md) | "Compare the distribution of X across categories" — one distribution; "Quartile analysis" / "IQR" / "spread by group" |
 | [Dual-Axis Comparison (Combination Chart)](dual-axis-comparison.md) | "Volume and rate on the same chart" (bars for count, line for rate); "Actual with a target / forecast line" where the target is a series |
@@ -40,7 +40,7 @@ Most of the other patterns come from an insight-agent toolkit. Read their terms 
 | [Heat Map for Two-Dimensional Pattern Discovery](heatmap-pattern-discovery.md) | "Correlation matrix" (columns vs columns, cell = correlation); "Activity / occupancy heat map" (row = entity, column = time slot, |
 | [Waterfall Bridge Chart for Contribution Analysis](waterfall-bridge.md) | "P & L walk" / "revenue walk" / "cost walk"; "Variance bridge" / "budget-to-actual bridge" |
 | [Derived Display Table from an Existing DataTable](derived-display-table.md) | an action script needs a small derived or aggregated table to bind a visualization to; the **per-row source data already exists; the visualization's axes will aggregate numerically |
-| [Join Per-Entity Flags on Source](join-flags-on-source.md) | the recommendation phase materialises a per-entity supporting table; at least one visualization in scope binds to the source entity table; read-only-analysis.md covers production of the per-entity supporting table |
+| [Join Per-Entity Flags on Source](join-flags-on-source.md) | an action script materialises a per-entity supporting table; at least one visualization in scope binds to the source entity table; read-only-analysis.md covers production of the per-entity supporting table |
 | [Editable Document Property Driving a Visualization](editable-document-property.md) | a numeric assumption the user should be able to edit at runtime without re-running scripts; the same value appearing in two or more ui surfaces |
 | [Multi-Page Analysis Structure](multi-page-analysis.md) | "Summary page + detail page" / "overview + drill-down"; "Scenario A and Scenario B on separate pages" |
 | [Bookmark-Driven Guided Flow](bookmark-guided-flow.md) | "Reset to defaults" button that clears filters and returns to a; "Guided flow" — each named step advances the user with a |

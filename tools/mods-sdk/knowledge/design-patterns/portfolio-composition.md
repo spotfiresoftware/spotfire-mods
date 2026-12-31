@@ -55,6 +55,6 @@ share-of-whole rather than the ranking.
 
 ## API touch-points
 
-- Chart-creation scaffolding (applies to treemap, pie, or bar) → [snippets/action.md § Creating Visualizations](../spotfire-api/guides/action/creating-visualizations.md)
+- Chart-creation scaffolding (applies to treemap, pie, or bar) → [Creating Visualizations](../spotfire-api/guides/action/creating-visualizations.md)
 - When composition is over time (composition trend) → use 100 %-stacked bar or stacked area via [`time-series.md`](time-series.md)
 - Coloring the composition segments → governed by the coloring rule the analysis already uses on the categorical column; see the `coloring-rules` feature

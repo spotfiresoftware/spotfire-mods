@@ -6,7 +6,7 @@ version: "1.0.0"
 
 ## Accessing Document Services
 
-Get services to interact with the document in the recommendation phase.
+Get services to interact with the document in an action script.
 
 ```typescript
 const { DataManager } = Spotfire.Dxp.Data;

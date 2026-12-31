@@ -62,8 +62,8 @@ maintenance every time a filter is added.
 
 ## API touch-points
 
-- Bookmark capture / apply / update API surface with idempotent seed helper → [snippets/action.md § Bookmarks](../spotfire-api/guides/action/bookmarks.md)
-- Text-area authoring for action buttons (the trigger surface for `apply-bookmark`) → [snippets/action.md § Creating Visualizations](../spotfire-api/guides/action/creating-visualizations.md) (add-a-text-area coverage; the button-authoring is dialog-driven)
-- Idempotent setup — capture the seed bookmark only once → [snippets/action.md § Idempotent Recommendation-Phase Helpers](../spotfire-api/guides/action/idempotent-recommendation-phase-helpers.md)
+- Bookmark capture / apply / update API surface with idempotent seed helper → [Bookmarks](../spotfire-api/guides/action/bookmarks.md)
+- Text-area authoring for action buttons (the trigger surface for `apply-bookmark`) → [Creating Visualizations](../spotfire-api/guides/action/creating-visualizations.md) (add-a-text-area coverage; the button-authoring is dialog-driven)
+- Idempotent setup — capture the seed bookmark only once → [Helpers for running an action script again](../spotfire-api/guides/action/idempotent-recommendation-phase-helpers.md)
 - When the flow toggles a numeric assumption rather than a filter, the mechanism is a document property, not a bookmark → governed by [`editable-document-property.md`](editable-document-property.md)
 - When the flow needs each step on its own page → [`multi-page-analysis.md`](multi-page-analysis.md)

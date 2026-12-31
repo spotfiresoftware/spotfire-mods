@@ -9,26 +9,23 @@ A time axis the user can drill (year → quarter → month, with the hierarchy s
 column binned by `BinByDateTime`**, not several columns or functions nested together.
 
 ```ts
-const { BarChart } = Spotfire.Dxp.Application.Visuals;
+import { columnRef } from "../../utils/axes";
 
-/** `[name]` with `]` escaped, for a column the script received as a parameter. */
-function col(name: string): string {
-    return `[${name.replace(/]/g, "]]")}]`;
-}
+const { BarChart } = Spotfire.Dxp.Application.Visuals;
 
 /**
  * Levels from coarse to fine, separated by dots; `shownLevel` is the index (0-based) of the level the axis opens on.
  * Year.Quarter.Month opening on Month is `shownLevel` 2.
  */
 export function dateHierarchyAxis(dateColumn: string, levels = "Year.Quarter.Month", shownLevel = 2): string {
-    return `<BinByDateTime(${col(dateColumn)},"${levels}",${shownLevel})>`;
+    return `<BinByDateTime(${columnRef(dateColumn)},"${levels}",${shownLevel})>`;
 }
 
 // In an action script, with the table and both column names as script parameters:
 // const chart = page.Visuals.AddNew(BarChart);            // or LineChart, CombinationChart
 // chart.Data.DataTableReference = table;
 // chart.XAxis.Expression = dateHierarchyAxis(dateColumn);  // <BinByDateTime([month],"Year.Quarter.Month",2)>
-// chart.YAxis.Expression = `Sum(${col(valueColumn)})`;
+// chart.YAxis.Expression = `Sum(${columnRef(valueColumn)})`;
 ```
 
 - **Levels:** any of `Year`, `Quarter`, `Month`, `DayOfMonth`, `Hour`, `Minute`, … from coarse to fine. The axis shows

@@ -10,17 +10,20 @@ Data functions support different input parameter types:
 
 ### Table Input (DataRowReader)
 ```typescript
+import { getImportContext } from "../../utils/services";
+
 // From a data flow
 const dataFlow = dfb.Build();
-const conn = dataFlow.Connect(context.ImportContext, DataSourcePromptMode.None);
-const reader = conn.ExecuteQuery2();
-invocationBuilder.AddInput("input_table", reader);
+const flowConnection = dataFlow.Connect(getImportContext(document), DataSourcePromptMode.None);
+invocationBuilder.AddInput("input_table", flowConnection.ExecuteQuery2());
 
 // From a data table directly
 const dataSource = new DataTableDataSource(dataTable);
-const conn = dataSource.Connect(context.ImportContext, DataSourcePromptMode.None);
-const reader = conn.ExecuteQuery2();
-invocationBuilder.AddInput("input_table", reader);
+const tableConnection = dataSource.Connect(getImportContext(document), DataSourcePromptMode.None);
+invocationBuilder.AddInput("other_table", tableConnection.ExecuteQuery2());
+
+// Dispose the readers and connections after the invocation ran:
+// executeMultiInputDataFunction in utils/datafunction.ts does this for you.
 ```
 
 ### Scalar Inputs (DataValue)

@@ -1,63 +1,54 @@
 ---
 name: "dataflow/basic-dataflow-structure"
 title: "Basic DataFlow Structure"
-version: "1.0.0"
+version: "2.0.0"
 ---
 
 ## Basic DataFlow Structure
 
-This snippet demonstrates the basic program structure for using the DataFlow API. It includes how to create a data flow, execute it, and read the results.
+The basic program structure for using the DataFlow API: create a data flow, execute it and read the results. In
+practice, use `buildAndExecuteFlow` from [`utils/dataflow.ts`](../utils/dataflow.ts), which does the reading and
+the cleanup.
 
 ```typescript
-const { List } = System.Collections.Generic;
+import { getImportContext } from "../../utils/services";
+
 const { DataTableDataSource } = Spotfire.Dxp.Data.Import;
 const { DataFlowBuilder, DataSourcePromptMode } = Spotfire.Dxp.Data;
-const { ActionModInsight } = Spotfire.Dxp.Application.Insights;
 
-function my_insight({ context, resources, utils }: VisualContext) {
-    const insights = new List(ActionModInsight);
-    
-    // Get the main data table from the visual's data context
-    const visualization = context.Visual.As(Spotfire.Dxp.Application.Visuals.Visualization)!;
-    const mainTable = visualization.Data.DataTableReference;
-    if (mainTable == null) {
-        throw new Error("Failed to get main data table from visual.");
-    }
+/** A read-only script: it reads a snapshot of the analysis and returns its result. */
+function count_by_id({ document, dataTable }: Count_by_idParameters) {
+    const importContext = getImportContext(document);
 
-    // Create a data flow starting from the main data table
-    const ds = new DataTableDataSource(mainTable);
-    const dfb = new DataFlowBuilder(ds, context.ImportContext);
+    // Create a data flow starting from the table the user chose.
+    const dfb = new DataFlowBuilder(new DataTableDataSource(dataTable), importContext);
 
     // Add transformations and chain them together (filtering, grouping, pivoting, etc.)
     // dfb.AddTransformation(someTransformation);
 
     const dataFlow = dfb.Build();
-    const conn = dataFlow.Connect(context.ImportContext, DataSourcePromptMode.None);
+    const conn = dataFlow.Connect(importContext, DataSourcePromptMode.None);
     const reader = conn.ExecuteQuery2();
-
     try {
+        // Map the reader's columns by name for easy access.
         const cols: { [key: string]: Spotfire.Dxp.Data.DataRowReaderColumn } = {};
-        // Map the columns from the reader to a dictionary for easy access
         for (const col of reader.Columns) {
             cols[col.Name] = col;
         }
 
+        const counts: { id: string; count: number }[] = [];
         while (reader.MoveNext()) {
-            // Read data from the reader
-            const id = cols["ID"].Cursor.CurrentDataValue.ValidValue as string;
-            const rowCount = cols["Count"].Cursor.CurrentDataValue.ValidValue as number;
-
-            // Process the data as needed for insights generation
-            // insights.Add(new ActionModInsight(...));
+            counts.push({
+                id: cols["ID"].Cursor.CurrentDataValue.ValidValue as string,
+                count: cols["Count"].Cursor.CurrentDataValue.ValidValue as number,
+            });
         }
-
-        // Report the insight results
-        context.ReportResult("My insight title", "A summary of the insight", insights);
+        return { counts };
     } finally {
         reader.Dispose();
         conn.Dispose();
     }
 }
 
-RegisterEntryPoint(my_insight);
+RegisterEntryPoint(count_by_id);
 ```

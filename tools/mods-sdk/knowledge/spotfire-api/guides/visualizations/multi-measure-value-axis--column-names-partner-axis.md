@@ -13,16 +13,18 @@ A `BarChart` (or `LineChart`) that compares several computed measures side by si
 Construction-succeeds / render-fails is the worst failure mode for a generated action script: no exception reaches the `catch`, no notification fires, and action-script `console.log` reaches no log — the author's only signal is the banner on the chart.
 
 ```typescript
-import { categoricalAxis, AXIS_COLUMN_NAMES } from "../../utils/axes";
+import { categoricalAxis, AXIS_COLUMN_NAMES, columnRef } from "../../utils/axes";
 const { BarChart, BarChartOrientation } = Spotfire.Dxp.Application.Visuals;
 
 const tornado = page.Visuals.AddNew(BarChart);
+tornado.Title = "Sensitivity by driver";
 tornado.Data.DataTableReference = supporting;
+tornado.Data.MarkingReference = document.Data.Markings.DefaultMarkingReference;
 tornado.Orientation = BarChartOrientation.Horizontal;
 
 // N aliased measures on the value axis …
 tornado.YAxis.Expression = drivers
-    .map((d) => `${d.expression} as [${d.label}]`)     // labels from the text bundle
+    .map((d) => `${d.expression} as ${columnRef(d.label)}`)     // labels from the text bundle
     .join(", ");
 
 // … so the category axis MUST be the column names. Any other category axis

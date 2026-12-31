@@ -25,12 +25,12 @@ Apply this pattern when the request mentions:
 - Correlation, relationship, or pattern between two numeric variables
 - "Plot X versus Y", "compare X and Y across [dimension]"
 - Outlier detection or cluster visualization
-- Per-entity small multiples ("one chart per well", "one chart per device")
+- Per-entity small multiples ("one chart per store", "one chart per device")
 
 ## API touch-points
 
-- `ScatterPlot` creation, `AutoConfigure()` ordering → [snippets/action.md § AutoConfigure call ordering](../spotfire-api/guides/action/autoconfigure-call-ordering-after-data-table-reference.md)
-- Axis-expression escaping rules and the `categoricalAxis()` helper for `ColorAxis` / `ShapeAxis` → [snippets/action.md § Categorical vs continuous axes](../spotfire-api/guides/action/categorical-vs-continuous-axes--choose-the-right-wrapping.md)
-- Trellis: `PanelAxis` (flow) vs `RowAxis` + `ColumnAxis` (grid) → [snippets/visualizations.md § Trellis](../spotfire-api/guides/visualizations/trellis-panel-axis-vs-grid.md)
-- Reference lines (horizontal/vertical) and cross-table overlays driven by a supporting DataTable → [snippets/visualizations.md § Fitting Models](../spotfire-api/guides/visualizations/fitting-models-reference-lines-curves-and-cross-table-overlays.md)
+- `ScatterPlot` creation, `AutoConfigure()` ordering → [AutoConfigure call ordering](../spotfire-api/guides/action/autoconfigure-call-ordering-after-data-table-reference.md)
+- Axis-expression escaping rules and the `categoricalAxis()` helper for `ColorAxis` / `ShapeAxis` → [Categorical vs continuous axes](../spotfire-api/guides/action/categorical-vs-continuous-axes--choose-the-right-wrapping.md)
+- Trellis: `PanelAxis` (flow) vs `RowAxis` + `ColumnAxis` (grid) → [Trellis](../spotfire-api/guides/visualizations/trellis-panel-axis-vs-grid.md)
+- Reference lines (horizontal/vertical) and cross-table overlays driven by a supporting DataTable → [Fitting Models](../spotfire-api/guides/visualizations/fitting-models-reference-lines-curves-and-cross-table-overlays.md)
 - Per-viz `Title` / `Description` via `applyVizContext` → [utils/visualContext.ts](../spotfire-api/guides/utils/visualContext.ts)

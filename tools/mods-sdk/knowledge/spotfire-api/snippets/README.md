@@ -16,6 +16,13 @@ copy the code to the matching `src/scripts/` folder and add the `capabilities` i
 official snippets return nothing; when a script is run by the AI, return a result or
 `{ error }` as the read-only snippets do. *API* is the lowest `apiVersion` the snippet needs.
 
+**The action snippets show API calls, not this project's rules.** They were written as stand-alone examples,
+so some add a page with `Pages.AddNew` on every run, catch errors to show a notification, add a chart without a
+title or marking, or build a table from values with a typed writer. Where a snippet differs from the project rules in
+`coding-agent/instructions.md` or from a guide, follow the rules: `addOrFindPage` for the mod's pages, `{ error }`
+for a problem the user can fix, a title and the default marking on every chart, a fixed name per table rebuilt in
+place, and `writeTable` (`utils/tables.ts`) for rows the script computed.
+
 These files are documentation: `tsconfig.json` excludes `node_modules/@spotfire/mods-sdk/knowledge/`, so they are not compiled
 with the project.
 
